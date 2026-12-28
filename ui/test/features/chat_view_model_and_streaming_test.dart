@@ -136,10 +136,10 @@ void main() {
         findsWidgets,
       );
 
-      // Provider & Model Router Popover (Comment #2)
+      // Provider & Model Router Popover (v1.8 Master-Detail)
       await tester.tap(find.text('IntoChat Auto'));
       await tester.pumpAndSettle();
-      expect(find.text('IntoChat AI'), findsOneWidget);
+      expect(find.byType(IcProviderModelPicker), findsOneWidget);
       expect(find.text('IntoChat Spark'), findsOneWidget);
 
       await tester.tap(find.text('Manage AI Providers…'));
@@ -159,6 +159,7 @@ void main() {
             'progress': {
               'title': 'Live Task Progress · Step 2 of 2',
               'steps': [
+                {'label': 'Opened Book1.xlsx', 'status': 'done'},
                 {'label': 'Verified Book1.xlsx', 'status': 'done'},
               ],
             },

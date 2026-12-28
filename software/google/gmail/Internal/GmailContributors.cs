@@ -36,8 +36,16 @@ internal sealed class GmailToolContributor : ISoftwareToolContributor
     public IReadOnlyList<SoftwareToolDescriptor> DescribeTools() =>
     [
         new SoftwareToolDescriptor("gmail_list_threads", "List recent Gmail inbox threads.", RequiresApproval: false),
+        new SoftwareToolDescriptor("gmail_read_thread", "Read messages in a Gmail thread by threadId.", RequiresApproval: false),
+        new SoftwareToolDescriptor("gmail_send_draft", "Send a Gmail draft or reply (requires user approval).", RequiresApproval: true),
     ];
 
     public Task<string> InvokeAsync(BrainId brain, string toolName, JsonElement arguments, CancellationToken ct = default)
-        => Task.FromResult("{\"connector\":\"gmail\",\"status\":\"ready\"}");
+    {
+        _ = brain;
+        _ = arguments;
+        _ = ct;
+        return Task.FromResult(
+            $"{{\"status\":\"auth_required\",\"connector\":\"google\",\"tool\":\"{toolName}\",\"actionUrl\":\"settings/connections\",\"message\":\"Connect Google Workspace in Settings -> Connections & MCP to access Gmail.\"}}");
+    }
 }

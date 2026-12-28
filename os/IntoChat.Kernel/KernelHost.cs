@@ -34,6 +34,8 @@ public static class KernelHost
         var catalog = DiscoverCatalog(topology);
         var dashboardEnabled = ResolveDashboardEnabled(builder, topology);
         ConfigureKernelServices(builder, topology, catalog, dashboardEnabled, configureServices);
+        builder.Services.TryAddSingleton<IntoChat.Sdk.Connectors.Http.IConnectionTokenProvider, Connections.OrleansConnectionTokenProvider>();
+        builder.Services.TryAddSingleton<IntoChat.Host.Http.OAuth.IOAuthPendingLoginStore, Connections.OrleansOAuthPendingLoginStore>();
 #if !INTOCHAT_OS_AOT
         builder.AddDevUIForAssistant();
 #endif

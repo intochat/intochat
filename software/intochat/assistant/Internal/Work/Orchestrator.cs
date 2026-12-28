@@ -16,6 +16,8 @@ internal sealed class Orchestrator(
     TimeProvider clock)
     : Neuron<OrchestratorState>(state), IOrchestrator
 {
+    private const int MaxTerminalRuns = 50;
+
     public async Task<OrchestrationRunDto> Spawn(OrchestrationSpawnRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -37,6 +39,7 @@ internal sealed class Orchestrator(
             Steps: steps);
 
         State.Runs[runId] = run;
+        PruneTerminalRuns();
         await Store(State);
         return run;
     }
@@ -73,6 +76,7 @@ internal sealed class Orchestrator(
         };
 
         State.Runs[runId] = updated;
+        PruneTerminalRuns();
         await Store(State);
         return updated;
     }
@@ -81,6 +85,21 @@ internal sealed class Orchestrator(
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         State.Runs[snapshot.RunId] = snapshot;
+        PruneTerminalRuns();
         await Store(State);
+    }
+
+    private void PruneTerminalRuns()
+    {
+        var terminal = State.Runs.Values
+            .Where(static r => OrchestrationPhases.IsTerminal(r.Phase))
+            .OrderByDescending(static r => r.UpdatedAtUtc)
+            .Skip(MaxTerminalRuns)
+            .Select(static r => r.RunId)
+            .ToArray();
+        foreach (var id in terminal)
+        {
+            State.Runs.Remove(id);
+        }
     }
 }

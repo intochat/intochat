@@ -47,3 +47,27 @@ public sealed record CallDock(
 
     public override int GetHashCode() => HashCode.Combine(Key, SequenceHash.Of(Actions));
 }
+
+
+public sealed record ImageGalleryItem(string Uri, string? Caption = null, string? MediaType = null);
+
+public sealed record ImageGalleryCard(
+    string Key,
+    IReadOnlyList<ImageGalleryItem> Images,
+    string? Title = null) : Node;
+
+public sealed record VideoCard(
+    string Key,
+    string Src,
+    string? Title = null,
+    string? PosterUri = null,
+    string? DurationLabel = null) : Node;
+
+public sealed record EmbeddedAppCard(
+    string Key,
+    string AppId,
+    string Title,
+    string Kind = "artcraft",
+    string? DocumentPath = null,
+    double Height = 400,
+    bool InteractiveByDefault = true) : Node;

@@ -45,6 +45,15 @@ public static class McpHosting
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        // RFC 9728 OAuth 2.0 Protected Resource Metadata for remote MCP clients (AOT-safe)
+        app.MapGet("/.well-known/oauth-protected-resource", (HttpContext http) =>
+        {
+            var origin = $"{http.Request.Scheme}://{http.Request.Host}";
+            var escaped = JsonEncodedText.Encode(origin).Value;
+            var json = $"{{\"resource\":\"{escaped}/mcp\",\"authorization_servers\":[\"{escaped}\"],\"scopes_supported\":[\"intochat.mcp\"],\"bearer_methods_supported\":[\"header\"]}}";
+            return Results.Content(json, "application/json");
+        }).AllowAnonymous();
+
         app.MapMcp("/mcp")
             .RequireAuthorization(IntoChatAuthSchemes.Policy)
             .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: true));

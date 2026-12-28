@@ -37,4 +37,13 @@ public interface IModelProvisioner : INeuron
     Task<TransferSnapshot[]> ListTransfersAsync(CancellationToken ct = default);
 
     Task<int> ReconcileTransfersAsync(CancellationToken ct = default);
+
+    [AlwaysInterleave]
+    Task SubscribeProgressAsync(ITransferProgressObserver observer);
+
+    [AlwaysInterleave]
+    Task UnsubscribeProgressAsync(ITransferProgressObserver observer);
+
+    [AlwaysInterleave]
+    Task NotifyProgressAsync(TransferProgressTick tick);
 }

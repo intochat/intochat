@@ -9,8 +9,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_markdown.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_thinking_drawer.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_tool_call_card.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_turn_activity.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_task_progress_card.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/data_nodes.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_inline_cards.dart';
@@ -69,7 +68,7 @@ final class _ChatMessageBubbleState extends State<ChatMessageBubble> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: t.space.p8,
       children: [
-        if (message.progress != null && message.progress!.steps.isNotEmpty)
+        if (message.progress != null && message.progress!.steps.length >= 2)
           IcTaskProgressCard(
             title: message.progress!.title,
             steps: [
@@ -77,22 +76,28 @@ final class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                 TaskProgressStepUiModel(label: s.label, status: s.status),
             ],
           ),
-        if (message.thinkingText != null && message.thinkingText!.isNotEmpty)
-          IcThinkingDrawer(
-            text: message.thinkingText!,
-            durationLabel: '1.4s',
-            onToggled: widget.onThinkingToggled,
+        if ((message.thinkingText != null &&
+                message.thinkingText!.trim().isNotEmpty) ||
+            message.toolCalls.isNotEmpty)
+          IcTurnActivity(
+            thinkingText: message.thinkingText,
+            thinkingDurationMs: message.thinkingDurationMs,
+            steps: [
+              for (final tool in message.toolCalls)
+                IcTurnActivityStep(
+                  label: tool.toolName,
+                  status: tool.status,
+                  argumentsJson: tool.argumentsJson,
+                  outputPreview: tool.outputPreview,
+                ),
+            ],
           ),
-        for (final tool in message.toolCalls)
-          IcToolCallCard(
-            toolName: tool.toolName,
-            status: tool.status,
-            outputPreview: tool.outputPreview,
-            onInspect: widget.onInspectTrace,
-          ),
-        if (message.cards.isNotEmpty || message.hyperlinks.isNotEmpty)
+        if (message.cards.isNotEmpty ||
+            message.blocks.isNotEmpty ||
+            message.hyperlinks.isNotEmpty)
           ChatInlineCardsList(
             cards: message.cards,
+            blocks: message.blocks,
             hyperlinks: message.hyperlinks,
             onOpenApp: widget.onOpenApp,
           ),
@@ -176,7 +181,7 @@ final class ChatStreamingTurnView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: t.space.p8,
       children: [
-        if (progress != null && progress!.steps.isNotEmpty)
+        if (progress != null && progress!.steps.length >= 2)
           IcTaskProgressCard(
             title: progress!.title,
             steps: [
@@ -184,13 +189,19 @@ final class ChatStreamingTurnView extends StatelessWidget {
                 TaskProgressStepUiModel(label: s.label, status: s.status),
             ],
           ),
-        if (thinking.isNotEmpty)
-          IcThinkingDrawer(text: thinking, isStreaming: true),
-        for (final tool in tools)
-          IcToolCallCard(
-            toolName: tool.toolName,
-            status: tool.status,
-            outputPreview: tool.outputPreview,
+        if (thinking.isNotEmpty || tools.isNotEmpty)
+          IcTurnActivity(
+            thinkingText: thinking.isNotEmpty ? thinking : null,
+            steps: [
+              for (final tool in tools)
+                IcTurnActivityStep(
+                  label: tool.toolName,
+                  status: tool.status,
+                  argumentsJson: tool.argumentsJson,
+                  outputPreview: tool.outputPreview,
+                ),
+            ],
+            isStreaming: true,
           ),
         if (text.isNotEmpty)
           IcMarkdown(text: text)

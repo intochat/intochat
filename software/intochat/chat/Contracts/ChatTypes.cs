@@ -43,6 +43,17 @@ public sealed record ChatToolCallDto(
     [property: Id(3)] string Status,
     [property: Id(4)] string? OutputPreview = null);
 
+[GenerateSerializer, Alias("chat.content-block")]
+public sealed record ChatContentBlockDto(
+    [property: Id(0)] string Kind,
+    [property: Id(1)] string? Uri = null,
+    [property: Id(2)] string? MediaType = null,
+    [property: Id(3)] string? Title = null,
+    [property: Id(4)] string? AppId = null,
+    [property: Id(5)] string? DocumentPath = null,
+    [property: Id(6)] string? Transcript = null,
+    [property: Id(7)] int? DurationMs = null);
+
 [GenerateSerializer, Alias("chat.message")]
 public sealed record ChatMessageDto(
     [property: Id(0)] string EntryId,
@@ -61,7 +72,12 @@ public sealed record ChatMessageDto(
     [property: Id(13)] string? ThinkingText = null,
     [property: Id(14)] ChatToolCallDto[]? ToolCalls = null,
     [property: Id(15)] AgentTaskProgressDto? Progress = null,
-    [property: Id(16)] ChatHyperlinkDto[]? Hyperlinks = null);
+    [property: Id(16)] ChatHyperlinkDto[]? Hyperlinks = null)
+{
+    [Id(17)] public int? ThinkingDurationMs { get; init; }
+    [Id(18)] public ChatContentBlockDto[]? Blocks { get; init; }
+    [Id(19)] public string? ReasoningProtectedData { get; init; }
+}
 
 [GenerateSerializer, Alias("chat.thread-summary")]
 public sealed record ChatThreadSummaryDto(

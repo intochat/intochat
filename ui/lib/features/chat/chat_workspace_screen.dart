@@ -6,13 +6,12 @@ import 'package:intochat_os_flutter_shell/controls.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
+import 'package:intochat_os_flutter_shell/features/activity/activity_and_notifications_controller.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_composer_bar.dart';
-import 'package:intochat_os_flutter_shell/features/chat/chat_inspector_drawer.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_message_bubble.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_provider_router_popover.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_sidebar.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_view_model.dart';
-import 'package:intochat_os_flutter_shell/features/chat/transfer_activity_controller.dart';
 
 final class ChatWorkspaceScreen extends StatefulWidget {
   const ChatWorkspaceScreen({
@@ -24,7 +23,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
     this.onToggleCompanion,
     this.onOpenConsole,
     this.windowService,
-    this.transferController,
+    this.activityController,
     this.userName = 'Owner',
     this.assistantName = 'Assistant',
   });
@@ -36,7 +35,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
   final VoidCallback? onToggleCompanion;
   final VoidCallback? onOpenConsole;
   final DesktopWindowService? windowService;
-  final TransferActivityController? transferController;
+  final ActivityAndNotificationsController? activityController;
   final String userName;
   final String assistantName;
 
@@ -49,9 +48,8 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
   late final DesktopWindowService _windows =
       widget.windowService ?? DesktopWindowService();
   bool _routingMenuOpen = false;
-  bool _transferPopoverOpen = false;
+  bool _activityPopoverOpen = false;
   bool _voiceCallOpen = false;
-  bool _inspectorOpen = false;
 
   @override
   void initState() {
@@ -110,7 +108,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
         widget.viewModel.loadHistory,
         widget.viewModel.sendMessage,
         widget.viewModel.createNewChat,
-        if (widget.transferController != null) widget.transferController!,
+        if (widget.activityController != null) widget.activityController!,
       ]),
       builder: (ctx, _) {
         final vm = widget.viewModel;
@@ -146,27 +144,37 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                     ),
                   ],
                 ),
-                if (_transferPopoverOpen && widget.transferController != null)
+                if (_activityPopoverOpen && widget.activityController != null)
                   Positioned(
                     right: t.space.p20,
                     top: 58,
-                    child: IcTransferActivityPopover(
-                      transfers: widget.transferController!.transfers,
-                      onPause: (id) =>
-                          unawaited(widget.transferController!.pause(id)),
-                      onResume: (id) =>
-                          unawaited(widget.transferController!.resume(id)),
-                      onCancel: (id) =>
-                          unawaited(widget.transferController!.cancel(id)),
-                      onOpenAiSettings: () {
-                        setState(() => _transferPopoverOpen = false);
-                        widget.onOpenSettings('ai');
+                    child: IcActivityCenterPopover(
+                      running: widget.activityController!.running,
+                      notifications: widget.activityController!.notifications,
+                      onAction: (kind, id, action) => unawaited(
+                        widget.activityController!.triggerAction(
+                          kind,
+                          id,
+                          action,
+                        ),
+                      ),
+                      onMarkRead: (id) =>
+                          unawaited(widget.activityController!.markRead(id)),
+                      onMarkAllRead: () =>
+                          unawaited(widget.activityController!.markAllRead()),
+                      onOpenActionUrl: (url) {
+                        setState(() => _activityPopoverOpen = false);
+                        if (url.startsWith('settings/')) {
+                          widget.onOpenSettings(url.substring(9));
+                        } else {
+                          widget.onOpenApp(url);
+                        }
                       },
                       onClose: () =>
-                          setState(() => _transferPopoverOpen = false),
+                          setState(() => _activityPopoverOpen = false),
                     ),
                   ),
-                if (widget.transferController?.activeToast case final toast?)
+                if (widget.activityController?.activeToast case final toast?)
                   Positioned(
                     right: t.space.p20,
                     top: 58,
@@ -175,10 +183,10 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                       tone: IcStatusTone.done,
                       actionLabel: 'Settings',
                       onAction: () {
-                        widget.transferController!.dismissToast();
+                        widget.activityController!.dismissToast();
                         widget.onOpenSettings('ai');
                       },
-                      onDismiss: widget.transferController!.dismissToast,
+                      onDismiss: widget.activityController!.dismissToast,
                     ),
                   ),
                 if (_routingMenuOpen)
@@ -276,14 +284,6 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                     onOpenConsole: widget.onOpenConsole,
                   ),
                   Expanded(child: chatSheet),
-                  if (_inspectorOpen && constraints.maxWidth >= 980)
-                    ChatInspectorDrawer(
-                      messages: vm.messages,
-                      streamTools: vm.streamTools,
-                      streamThinking: vm.streamThinking,
-                      onOpenApp: widget.onOpenApp,
-                      onClose: () => setState(() => _inspectorOpen = false),
-                    ),
                 ],
               ),
             );
@@ -322,25 +322,17 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                   style: t.type.h3,
                 ),
               ),
-              if (widget.transferController != null &&
-                  widget.transferController!.transfers.isNotEmpty)
-                IcTransferActivityPill(
-                  transfers: widget.transferController!.transfers,
+              if (widget.activityController != null &&
+                  (widget.activityController!.running.isNotEmpty ||
+                      widget.activityController!.unreadCount > 0))
+                IcActivityCenterPill(
+                  runningCount: widget.activityController!.running.length,
+                  unreadCount: widget.activityController!.unreadCount,
+                  primaryLabel: widget.activityController!.primaryRunningLabel,
                   onTap: () => setState(
-                    () => _transferPopoverOpen = !_transferPopoverOpen,
+                    () => _activityPopoverOpen = !_activityPopoverOpen,
                   ),
                 ),
-              IcButton(
-                semanticsId: 'chat/btn:trace-inspector',
-                label: 'Trace',
-                icon: 'terminal',
-                tone: _inspectorOpen
-                    ? IcButtonTone.primary
-                    : IcButtonTone.ghost,
-                size: IcControlSize.sm,
-                onPressed: () =>
-                    setState(() => _inspectorOpen = !_inspectorOpen),
-              ),
               IcButton(
                 semanticsId: 'chat/btn:call-assistant',
                 label: _voiceCallOpen
@@ -362,7 +354,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
   }
 
   Widget? _buildHydrationBanner() {
-    final ctrl = widget.transferController;
+    final ctrl = widget.activityController;
     if (ctrl == null || ctrl.hydrationDismissed) return null;
     final active = ctrl.primaryActiveTransfer;
     if (active == null) return null;
@@ -473,8 +465,6 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                     ChatMessageBubble(
                       message: msg,
                       onOpenApp: widget.onOpenApp,
-                      onInspectTrace: () =>
-                          setState(() => _inspectorOpen = true),
                     ),
                   if (vm.isStreaming)
                     ChatStreamingTurnView(

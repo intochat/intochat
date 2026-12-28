@@ -28,12 +28,30 @@ internal sealed class RingZeroSlotProxyHttpFilter(IServiceProvider services) : I
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            request.Options.TryGetValue(
+                IntoChat.Sdk.Connectors.Http.SoftwareHttpClientExtensions.AllowedEgressSniHostsOptionKey,
+                out var allowedHosts);
+            var hasAllowlist = allowedHosts is { Count: > 0 };
+
+            if (hasAllowlist && request.RequestUri is { Host: { Length: > 0 } host })
+            {
+                var permitted = allowedHosts!.Any(h =>
+                    string.Equals(h, host, StringComparison.OrdinalIgnoreCase)
+                    || (h.StartsWith("*.", StringComparison.Ordinal)
+                        && host.EndsWith(h[1..], StringComparison.OrdinalIgnoreCase)));
+                if (!permitted)
+                {
+                    throw new UnauthorizedAccessException(
+                        $"Ring-0 egress SNI policy rejected host '{host}' (not in software AllowedEgressSniHosts).");
+                }
+            }
+
             if (RequiresSecretResolution(request))
             {
                 var bridge = new SlotProxyAuthBridge(
                     (key, ct) => ResolveRingZeroSecretAsync(services, key, ct),
-                    allowedEgressSniHosts: null,
-                    allowAnyHttpsWhenNoHostList: true,
+                    allowedEgressSniHosts: hasAllowlist ? allowedHosts : null,
+                    allowAnyHttpsWhenNoHostList: !hasAllowlist,
                     allowLoopbackHttp: true);
                 await bridge.ApplyAsync(request, cancellationToken).ConfigureAwait(false);
             }

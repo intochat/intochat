@@ -77,6 +77,12 @@ public sealed record DownloadProgressChanged(
     [property: Id(3)] long TotalBytes,
     [property: Id(4)] string? Error = null) : Signal;
 
+public interface ITransferProgressObserver : IGrainObserver
+{
+    [OneWay]
+    void OnProgress(TransferProgressTick tick);
+}
+
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
 public interface IModelTransfer : INeuron
 {
@@ -85,7 +91,7 @@ public interface IModelTransfer : INeuron
 
     static string Key(string brainId, ModelId model) => $"{brainId}/transfer/{model.Value}";
 
-    [ReadOnly]
+    [ReadOnly, AlwaysInterleave]
     Task<TransferSnapshot> ReadAsync(CancellationToken ct = default);
 
     Task<TransferSnapshot> EnqueueAsync(ModelId modelId, bool promoteWhenReady = false, CancellationToken ct = default);

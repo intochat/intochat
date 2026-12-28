@@ -1,6 +1,7 @@
 ﻿using IntoChat.Invocation;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Tasks.Contracts;
@@ -52,5 +53,6 @@ public sealed class TasksSoftware : ISoftware<TasksOptions, TasksOptionsValidato
         ScreenPackageRegistry.Register(typeof(TasksScreen), static () => TasksScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(TasksScreen));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, TasksSettingsContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, TasksToolContributor>());
     }
 }

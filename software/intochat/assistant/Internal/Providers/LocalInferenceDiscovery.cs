@@ -63,12 +63,22 @@ internal sealed class LocalInferenceDiscovery(
             var (ollamaAvailable, ollamaModels) = await ProbeOllamaAsync(ollamaUri, ct).ConfigureAwait(false);
             var ggufs = localLlama.DiscoverModels();
             var llamaAvailable = localLlama.HasServerBinary && ggufs.Count > 0;
+            var nameCounts = ggufs
+                .GroupBy(static m => FormatDisplayName(m.Alias), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(static g => g.Key, static g => g.Count(), StringComparer.OrdinalIgnoreCase);
             var llamaModels = ggufs
-                .Select(static m => new ModelDescriptorDto(
-                    ModelId: $"llamacpp/{m.Alias}",
-                    DisplayName: FormatDisplayName(m.Alias),
-                    Subtitle: $"{FormatGb(m.SizeBytes)} · On-Device GGUF",
-                    IsLocal: true))
+                .Select(m =>
+                {
+                    var baseName = FormatDisplayName(m.Alias);
+                    var display = nameCounts.TryGetValue(baseName, out var count) && count > 1
+                        ? $"{baseName} ({m.Alias})"
+                        : baseName;
+                    return new ModelDescriptorDto(
+                        ModelId: $"llamacpp/{m.Alias}",
+                        DisplayName: display,
+                        Subtitle: $"{FormatGb(m.SizeBytes)} · On-Device GGUF",
+                        IsLocal: true);
+                })
                 .ToArray();
 
             var snapshot = new LocalDiscoverySnapshot(

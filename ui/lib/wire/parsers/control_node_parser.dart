@@ -252,6 +252,44 @@ abstract final class UiV8NodeParser {
           onResume: UiCommand.fromJson(json['onResume']),
           onCancel: UiCommand.fromJson(json['onCancel']),
         ),
+        'providerModelPicker' => ProviderModelPickerUiNode(
+          key: _str(json['key']),
+          providers: _maps(json['providers']),
+          models: _maps(json['models']),
+          selectedProviderId: _strOrNull(json['selectedProviderId']),
+          activeModelId: _strOrNull(json['activeModelId']),
+          searchQuery: _strOrNull(json['searchQuery']),
+          onSelectModel: UiCommand.fromJson(json['onSelectModel']),
+          onManageProviders: UiCommand.fromJson(json['onManageProviders']),
+        ),
+        'turnActivity' => TurnActivityUiNode(
+          key: _str(json['key']),
+          thinkingText: _strOrNull(json['thinkingText']),
+          thinkingDurationMs: _intOrNull(json['thinkingDurationMs']),
+          steps: _maps(json['steps']),
+          streaming: json['streaming'] == true,
+        ),
+        'imageGalleryCard' => ImageGalleryCardUiNode(
+          key: _str(json['key']),
+          images: _maps(json['images']),
+          caption: _strOrNull(json['caption']),
+        ),
+        'videoCard' => VideoCardUiNode(
+          key: _str(json['key']),
+          title: _str(json['title']),
+          url: _strOrNull(json['url']),
+          durationLabel: _strOrNull(json['durationLabel']),
+          posterUrl: _strOrNull(json['posterUrl']),
+        ),
+        'embeddedAppCard' => EmbeddedAppCardUiNode(
+          key: _str(json['key']),
+          appId: _str(json['appId']),
+          title: _str(json['title']),
+          subtitle: _strOrNull(json['subtitle']),
+          resourceUri: _strOrNull(json['resourceUri']),
+          maxHeight: _num(json['maxHeight'], 420),
+          onOpenFull: UiCommand.fromJson(json['onOpenFull']),
+        ),
         _ => null,
       };
 
@@ -303,6 +341,10 @@ IcChatComposerMode _parseComposerMode(Object? raw) =>
     };
 
 List<Object?> _list(Object? v) => v is List ? v : const [];
+List<Map<String, dynamic>> _maps(Object? v) => [
+  for (final item in _list(v))
+    if (item is Map) Map<String, dynamic>.from(item),
+];
 List<String>? _stringsOrNull(Object? v) =>
     v is List ? [for (final s in v) '$s'] : null;
 String _str(Object? v, [String fallback = '']) => v?.toString() ?? fallback;

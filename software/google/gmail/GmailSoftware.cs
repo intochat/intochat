@@ -47,9 +47,10 @@ public sealed class GmailSoftware : ISoftware<GmailOptions, GmailOptionsValidato
         services.AddSoftwareHttpClient<GmailApiClient>(
             PackageId,
             EgressPolicy.Public,
-            auth: SecretHeaderBinding.Bearer("connector.google.gmail_token"),
+            auth: SecretHeaderBinding.Connection("google", ["https://www.googleapis.com/auth/gmail.readonly"]),
             resilience: HttpResilienceProfile.Standard,
-            configure: static c => c.BaseAddress = new Uri("https://gmail.googleapis.com/"));
+            configure: static c => c.BaseAddress = new Uri("https://gmail.googleapis.com/"),
+            allowedSniHosts: Descriptor.AllowedEgressSniHosts);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IConnectorDescriptor, GmailConnectorDescriptor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, GmailSettingsContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, GmailToolContributor>());

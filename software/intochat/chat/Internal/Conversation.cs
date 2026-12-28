@@ -106,6 +106,8 @@ internal sealed partial class Conversation(
     private readonly StringBuilder _activeThinking = new();
     private readonly List<ChatToolCallDto> _activeTools = [];
     private AgentTaskProgressDto? _activeProgress;
+    private DateTimeOffset? _thinkingStartedAt;
+    private DateTimeOffset? _thinkingEndedAt;
     private IGrainTimer? _turnWatchdog;
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
@@ -156,6 +158,8 @@ internal sealed partial class Conversation(
         _activeThinking.Clear();
         _activeTools.Clear();
         _activeProgress = null;
+        _thinkingStartedAt = null;
+        _thinkingEndedAt = null;
     }
 
     [GeneratedRegex(@"(?:^|[\s(\[""',:;])@([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})(?=$|[\s,.:;!?)\]\""'])", RegexOptions.CultureInvariant)]
@@ -341,14 +345,17 @@ internal sealed partial class Conversation(
         switch (ev.Kind)
         {
             case AgentTurnEventKind.TextDelta when !string.IsNullOrEmpty(ev.Text):
+                if (_thinkingStartedAt is not null && _thinkingEndedAt is null) { _thinkingEndedAt = Clock.GetUtcNow(); }
                 _activeBuffer.Append(ev.Text);
                 break;
 
             case AgentTurnEventKind.ThinkingDelta when !string.IsNullOrEmpty(ev.Text):
+                _thinkingStartedAt ??= Clock.GetUtcNow();
                 _activeThinking.Append(ev.Text);
                 break;
 
             case AgentTurnEventKind.ToolCallStarted:
+                if (_thinkingStartedAt is not null && _thinkingEndedAt is null) { _thinkingEndedAt = Clock.GetUtcNow(); }
                 _activeTools.Add(new ChatToolCallDto(
                     CallId: ev.CallId ?? Guid.NewGuid().ToString("N"),
                     ToolName: ev.ToolName ?? "tool",
@@ -427,6 +434,9 @@ internal sealed partial class Conversation(
         DisarmWatchdog();
         var replyText = _activeBuffer.ToString();
         var thinkingText = _activeThinking.Length > 0 ? _activeThinking.ToString() : null;
+        int? thinkingDurationMs = _thinkingStartedAt is { } started
+            ? Math.Max(100, (int)Math.Round(((_thinkingEndedAt ?? Clock.GetUtcNow()) - started).TotalMilliseconds))
+            : null;
         var toolCalls = _activeTools.Count > 0 ? _activeTools.ToArray() : null;
         var finalProgress = _activeProgress;
         ClearActiveBuffers();
@@ -451,7 +461,10 @@ internal sealed partial class Conversation(
             ThinkingText: thinkingText,
             ToolCalls: toolCalls,
             Progress: finalProgress,
-            Hyperlinks: hyperlinks);
+            Hyperlinks: hyperlinks)
+        {
+            ThinkingDurationMs = thinkingDurationMs,
+        };
 
         var updatedMessages = new List<ChatMessageDto>(State.Messages) { assistantMsg };
         var max = Math.Max(1, options.Value.MaxRecentMessages);

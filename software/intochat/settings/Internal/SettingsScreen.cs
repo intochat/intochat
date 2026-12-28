@@ -187,7 +187,8 @@ internal sealed class SettingsScreen(
                 SearchValue: s.SearchQuery,
                 SearchPlaceholder: "Search settings",
                 OnSearch: Sends(new SearchSettings()),
-                OnSelect: Sends(new SelectSettingsPane())));
+                OnSelect: Sends(new SelectSettingsPane()),
+                ContentFullViewport: NormalizePane(s.ActivePane) is "ai" or "connections"));
     }
 
     private Node RenderActiveSection(SettingsShellState s)

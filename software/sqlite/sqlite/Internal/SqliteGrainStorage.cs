@@ -11,8 +11,19 @@ internal sealed class SqliteGrainStorage(
     IGrainStorageSerializer serializer,
     TimeProvider clock) : IGrainStorage
 {
+    private readonly string _normalizedConnectionString = NormalizeConnectionString(connectionString);
     private readonly SemaphoreSlim _initGate = new(1, 1);
     private volatile bool _initialized;
+
+    private static string NormalizeConnectionString(string raw)
+    {
+        var csb = new SqliteConnectionStringBuilder(raw)
+        {
+            DefaultTimeout = 5,
+            Pooling = true,
+        };
+        return csb.ToString();
+    }
 
     public async Task ReadStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
     {
@@ -176,11 +187,8 @@ internal sealed class SqliteGrainStorage(
 
     private async Task<SqliteConnection> OpenConnectionAsync()
     {
-        var conn = new SqliteConnection(connectionString);
+        var conn = new SqliteConnection(_normalizedConnectionString);
         await conn.OpenAsync().ConfigureAwait(false);
-        await using var pragma = conn.CreateCommand();
-        pragma.CommandText = "PRAGMA busy_timeout=5000;";
-        await pragma.ExecuteNonQueryAsync().ConfigureAwait(false);
         return conn;
     }
 }

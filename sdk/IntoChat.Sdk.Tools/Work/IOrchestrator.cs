@@ -90,9 +90,11 @@ public interface IOrchestrator : IGrainWithStringKey
     [Description("Spawn a durable orchestrated work run at the requested 3-tier delegation level.")]
     Task<OrchestrationRunDto> Spawn(OrchestrationSpawnRequest request, CancellationToken ct = default);
 
+    [Orleans.Concurrency.ReadOnly]
     [Description("Fetch the latest durable snapshot of an orchestrated work run.")]
     Task<OrchestrationRunDto?> Get(string runId, CancellationToken ct = default);
 
+    [Orleans.Concurrency.ReadOnly]
     [Description("List all non-terminal orchestrated work runs tracked by this orchestrator.")]
     Task<OrchestrationRunDto[]> Active(CancellationToken ct = default);
 

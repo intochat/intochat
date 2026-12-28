@@ -7,10 +7,12 @@ final class ChatModelOption {
     required this.displayName,
     required this.subtitle,
     this.isLocal = false,
+    this.tags = const [],
   });
 
   final String modelId, displayName, subtitle;
   final bool isLocal;
+  final List<String> tags;
 
   factory ChatModelOption.fromJson(Map<String, dynamic> json) =>
       ChatModelOption(
@@ -18,6 +20,10 @@ final class ChatModelOption {
         displayName: (json['displayName'] ?? '').toString(),
         subtitle: (json['subtitle'] ?? '').toString(),
         isLocal: json['isLocal'] == true,
+        tags: [
+          if (json['tags'] is List)
+            for (final t in json['tags'] as List<Object?>) '$t',
+        ],
       );
 }
 
@@ -30,11 +36,14 @@ final class ChatProviderStatus {
     required this.isConfigured,
     this.isLocal = false,
     this.models = const [],
+    this.authMode,
+    this.statusDetail,
   });
 
   final String providerId, displayName, brandAsset;
   final bool isConfigured, isLocal;
   final List<ChatModelOption> models;
+  final String? authMode, statusDetail;
 
   factory ChatProviderStatus.fromJson(Map<String, dynamic> json) =>
       ChatProviderStatus(
@@ -43,6 +52,8 @@ final class ChatProviderStatus {
         brandAsset: (json['brandAsset'] ?? '').toString(),
         isConfigured: json['isConfigured'] == true,
         isLocal: json['isLocal'] == true,
+        authMode: json['authMode']?.toString(),
+        statusDetail: json['statusDetail']?.toString(),
         models: [
           if (json['models'] is List)
             for (final m in json['models'] as List<Object?>)
@@ -317,6 +328,33 @@ final class ChatToolCallItem {
 }
 
 @immutable
+final class ChatContentBlock {
+  const ChatContentBlock({
+    required this.kind,
+    this.title,
+    this.uri,
+    this.mediaType,
+    this.appId,
+    this.documentPath,
+    this.durationLabel,
+  });
+
+  final String kind;
+  final String? title, uri, mediaType, appId, documentPath, durationLabel;
+
+  factory ChatContentBlock.fromJson(Map<String, dynamic> json) =>
+      ChatContentBlock(
+        kind: (json['kind'] ?? '').toString(),
+        title: json['title']?.toString(),
+        uri: json['uri']?.toString(),
+        mediaType: json['mediaType']?.toString(),
+        appId: json['appId']?.toString(),
+        documentPath: json['documentPath']?.toString(),
+        durationLabel: json['durationLabel']?.toString(),
+      );
+}
+
+@immutable
 final class ChatMessageItem {
   const ChatMessageItem({
     required this.entryId,
@@ -324,8 +362,10 @@ final class ChatMessageItem {
     required this.authorName,
     required this.text,
     this.thinkingText,
+    this.thinkingDurationMs,
     this.toolCalls = const [],
     this.cards = const [],
+    this.blocks = const [],
     this.hyperlinks = const [],
     this.progress,
     this.modelId,
@@ -333,44 +373,54 @@ final class ChatMessageItem {
 
   final String entryId, role, authorName, text;
   final String? thinkingText, modelId;
+  final int? thinkingDurationMs;
   final List<ChatToolCallItem> toolCalls;
   final List<ChatCardItem> cards;
+  final List<ChatContentBlock> blocks;
   final List<ChatHyperlinkItem> hyperlinks;
   final ChatTaskProgress? progress;
 
   bool get isUser => role.toLowerCase() == 'user';
 
-  factory ChatMessageItem.fromJson(Map<String, dynamic> json) =>
-      ChatMessageItem(
-        entryId: (json['entryId'] ?? '').toString(),
-        role: (json['role'] ?? 'assistant').toString(),
-        authorName: (json['authorName'] ?? 'Assistant').toString(),
-        text: (json['text'] ?? '').toString(),
-        thinkingText: json['thinkingText']?.toString(),
-        modelId: json['modelId']?.toString(),
-        toolCalls: [
-          if (json['toolCalls'] is List)
-            for (final t in json['toolCalls'] as List<Object?>)
-              if (t is Map)
-                ChatToolCallItem.fromJson(Map<String, dynamic>.from(t)),
-        ],
-        cards: [
-          if (json['cards'] is List)
-            for (final c in json['cards'] as List<Object?>)
-              if (c is Map) ChatCardItem.fromJson(Map<String, dynamic>.from(c)),
-        ],
-        hyperlinks: [
-          if (json['hyperlinks'] is List)
-            for (final h in json['hyperlinks'] as List<Object?>)
-              if (h is Map)
-                ChatHyperlinkItem.fromJson(Map<String, dynamic>.from(h)),
-        ],
-        progress: json['progress'] is Map
-            ? ChatTaskProgress.fromJson(
-                Map<String, dynamic>.from(json['progress'] as Map),
-              )
-            : null,
-      );
+  factory ChatMessageItem.fromJson(
+    Map<String, dynamic> json,
+  ) => ChatMessageItem(
+    entryId: (json['entryId'] ?? '').toString(),
+    role: (json['role'] ?? 'assistant').toString(),
+    authorName: (json['authorName'] ?? 'Assistant').toString(),
+    text: (json['text'] ?? '').toString(),
+    thinkingText: json['thinkingText']?.toString(),
+    thinkingDurationMs: json['thinkingDurationMs'] is num
+        ? (json['thinkingDurationMs'] as num).toInt()
+        : null,
+    modelId: json['modelId']?.toString(),
+    toolCalls: [
+      if (json['toolCalls'] is List)
+        for (final t in json['toolCalls'] as List<Object?>)
+          if (t is Map) ChatToolCallItem.fromJson(Map<String, dynamic>.from(t)),
+    ],
+    cards: [
+      if (json['cards'] is List)
+        for (final c in json['cards'] as List<Object?>)
+          if (c is Map) ChatCardItem.fromJson(Map<String, dynamic>.from(c)),
+    ],
+    blocks: [
+      if (json['blocks'] is List)
+        for (final b in json['blocks'] as List<Object?>)
+          if (b is Map) ChatContentBlock.fromJson(Map<String, dynamic>.from(b)),
+    ],
+    hyperlinks: [
+      if (json['hyperlinks'] is List)
+        for (final h in json['hyperlinks'] as List<Object?>)
+          if (h is Map)
+            ChatHyperlinkItem.fromJson(Map<String, dynamic>.from(h)),
+    ],
+    progress: json['progress'] is Map
+        ? ChatTaskProgress.fromJson(
+            Map<String, dynamic>.from(json['progress'] as Map),
+          )
+        : null,
+  );
 }
 
 @immutable

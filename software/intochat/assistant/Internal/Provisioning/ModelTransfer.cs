@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Manifests;
@@ -290,6 +291,39 @@ internal sealed class ModelProvisioner(
     ResumableCasDownloader downloader) : Neuron<ProvisionerState>(state), IModelProvisioner
 {
     private const int MaxTrackedModels = 128;
+    private readonly ConcurrentDictionary<ITransferProgressObserver, byte> _observers = new();
+
+    public Task SubscribeProgressAsync(ITransferProgressObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        _observers[observer] = 0;
+        return Task.CompletedTask;
+    }
+
+    public Task UnsubscribeProgressAsync(ITransferProgressObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        _observers.TryRemove(observer, out _);
+        return Task.CompletedTask;
+    }
+
+    public Task NotifyProgressAsync(TransferProgressTick tick)
+    {
+        foreach (var observer in _observers.Keys)
+        {
+            try
+            {
+                observer.OnProgress(tick);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _ = ex;
+                _observers.TryRemove(observer, out _);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
 
     public async Task<HardwareCapabilityProfile> ProbeHardwareAsync(CancellationToken ct = default)
     {
