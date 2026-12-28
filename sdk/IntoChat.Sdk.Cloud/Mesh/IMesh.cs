@@ -17,7 +17,11 @@ public sealed record MeshPeerTarget(
     [property: Id(4)] long MaxStorageBytes,
     [property: Id(5)] int MaxRequestsPerMinute,
     [property: Id(6)] string? WireGuardPublicKeyBase64 = null,
-    [property: Id(7)] string? WireGuardEndpointHint = null);
+    [property: Id(7)] string? WireGuardEndpointHint = null)
+{
+    [Id(8)] public string? IrohNodeId { get; init; }
+    [Id(9)] public string? RelayUrl { get; init; }
+}
 
 [GenerateSerializer]
 public sealed record MeshStatusSnapshot(
@@ -42,11 +46,15 @@ public sealed record MeshReplicationReport(
     [property: Id(3)] long LastReplicatedSequence,
     [property: Id(4)] string[] PendingLazyCasCids);
 
+[GenerateSerializer, Alias("mesh.peer-registered")]
 [Signal("mesh.peer-registered")]
-public sealed record MeshPeerRegistered(string PeerId) : Signal;
+public sealed record MeshPeerRegistered([property: Id(0)] string PeerId) : Signal;
 
+[GenerateSerializer, Alias("mesh.peer-revoked")]
 [Signal("mesh.peer-revoked")]
-public sealed record MeshPeerRevoked(string PeerId, long NewRevocationEpoch) : Signal;
+public sealed record MeshPeerRevoked(
+    [property: Id(0)] string PeerId,
+    [property: Id(1)] long NewRevocationEpoch) : Signal;
 
 [NeuronAlias("mesh"), DefaultNeuronType(ModuleId), DefaultNeuronKey(DefaultKey)]
 [Description("Zero-trust peer-to-peer Mesh device pairing, trust pinning, and capability revocation epochs.")]

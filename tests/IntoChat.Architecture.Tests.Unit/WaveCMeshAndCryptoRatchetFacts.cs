@@ -1,0 +1,76 @@
+using Xunit;
+
+namespace IntoChat.Architecture.Tests.Unit;
+
+public sealed class WaveCMeshAndCryptoRatchetFacts
+{
+    private static string RepoRoot => FindRepoRoot();
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "IntoChat.slnx")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate IntoChat.slnx from AppContext.BaseDirectory.");
+    }
+
+    [Fact]
+    public void IntoChatNetCrate_UsesIrohBlobsAndOpenMlsWithPermissiveLicenseConfig()
+    {
+        var crateDir = Path.Combine(RepoRoot, "native", "intochat_net");
+        var cargoPath = Path.Combine(crateDir, "Cargo.toml");
+        var denyPath = Path.Combine(crateDir, "deny.toml");
+        var headerPath = Path.Combine(crateDir, "include", "intochat_net.h");
+
+        Assert.True(File.Exists(cargoPath), $"Expected Cargo.toml at {cargoPath}");
+        Assert.True(File.Exists(denyPath), $"Expected deny.toml at {denyPath}");
+        Assert.True(File.Exists(headerPath), $"Expected C header at {headerPath}");
+
+        var cargo = File.ReadAllText(cargoPath);
+        Assert.Contains("iroh =", cargo, StringComparison.Ordinal);
+        Assert.Contains("iroh-blobs =", cargo, StringComparison.Ordinal);
+        Assert.Contains("openmls =", cargo, StringComparison.Ordinal);
+        Assert.Contains("MIT OR Apache-2.0", cargo, StringComparison.Ordinal);
+
+        var deny = File.ReadAllText(denyPath);
+        Assert.DoesNotContain("GPL", deny, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("AGPL", deny, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void MeshSoftware_UsesSourceGeneratedLibraryImportAnd4TierFallback()
+    {
+        var transportDir = Path.Combine(RepoRoot, "software", "intochat", "mesh", "Runtime", "Mesh", "Transport");
+        var interopPath = Path.Combine(transportDir, "IntoChatNetInterop.cs");
+        var irohTransportPath = Path.Combine(transportDir, "IrohMeshTransport.cs");
+
+        Assert.True(File.Exists(interopPath));
+        Assert.True(File.Exists(irohTransportPath));
+
+        var interop = File.ReadAllText(interopPath);
+        Assert.Contains("[LibraryImport(", interop, StringComparison.Ordinal);
+        Assert.DoesNotContain("[DllImport(", interop, StringComparison.Ordinal);
+
+        var transport = File.ReadAllText(irohTransportPath);
+        Assert.Contains("MeshConnectionPath", transport, StringComparison.Ordinal);
+        Assert.Contains("MeshQuicRttMs", transport, StringComparison.Ordinal);
+        Assert.Contains("MeshRelayFallbackCount", transport, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FlutterUi_ProvidesConditionalDartFfiBridge()
+    {
+        var transportDir = Path.Combine(RepoRoot, "ui", "lib", "runtime", "transport");
+        Assert.True(File.Exists(Path.Combine(transportDir, "intochat_net_bridge.dart")));
+        Assert.True(File.Exists(Path.Combine(transportDir, "intochat_net_bridge_stub.dart")));
+        Assert.True(File.Exists(Path.Combine(transportDir, "intochat_net_bridge_ffi.dart")));
+    }
+}

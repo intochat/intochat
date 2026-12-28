@@ -1,0 +1,21 @@
+[package]
+name = "intochat_net"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Permissive MIT/Apache-2.0 native QUIC (iroh), BLAKE3 blobs (iroh-blobs), and OpenMLS (RFC 9420) networking core for IntoChat OS."
+publish = false
+
+[lib]
+name = "intochat_net"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+iroh = { version = "1.7.0", default-features = false, features = ["tls-ring"] }
+iroh-blobs = { version = "0.105.0", default-features = false, features = ["rpc"] }
+openmls = "0.10.0"
+openmls_rust_crypto = "0.7.0"
+openmls_basic_credential = "0.7.0"
+blake3 = "1.8.2"
+hex = "0.4.3"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "io-util", "macros", "net"] }
