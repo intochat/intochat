@@ -39,7 +39,17 @@ internal sealed class SqliteOrleansStorageProvider : IOrleansStorageProvider
             return false;
         }
 
-        return true;
+        if (OperatingSystem.IsIOS() || OperatingSystem.IsAndroid())
+        {
+            return true;
+        }
+
+        if (string.Equals(configuration["IntoChatOS:Storage:Provider"], "sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(configuration["IntoChatOS:Software:sqlite:sqlite:DatabasePath"]);
     }
 
     public void Configure(ISiloBuilder silo, IConfiguration configuration)

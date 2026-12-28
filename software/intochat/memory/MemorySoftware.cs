@@ -50,7 +50,10 @@ public sealed class MemorySoftware : ISoftware<MemoryOptions, MemoryOptionsValid
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddSingleton<IMemoryScopeAuthorizer, LatticeMemoryScopeAuthorizer>();
-        services.TryAddSingleton<IVectorIndex, SqliteVectorIndex>();
+        services.TryAddSingleton<IVectorIndex>(sp =>
+            new PgVectorHybridStore(
+                sp.GetService<Npgsql.NpgsqlDataSource>(),
+                sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.TryAddSingleton<IMemoryGraph, InMemoryZettelGraph>();
         RuntimeProtocol.Register(BrainMemoryScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(BrainMemoryScreen), static () => BrainMemoryScreen.Bundle);

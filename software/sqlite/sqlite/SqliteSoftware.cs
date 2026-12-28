@@ -27,8 +27,8 @@ public sealed class SqliteSoftware : ISoftware<SqliteOptions, SqliteOptionsValid
 
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
-        Title = "SQLite Sovereign Storage",
-        Description = "Zero-Docker sovereign SQLite WAL storage provider for Orleans grains, reminders, and read-only .sqlite inspection.",
+        Title = "SQLite Import & Mobile Cache",
+        Description = "SQLite provider for DataStudio read-only .sqlite import and thin mobile (iOS/Android) local cache.",
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(SqliteSoftware),

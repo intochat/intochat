@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 var builder = DistributedApplication.CreateBuilder(args);
 builder.AddIntoChatOSPipelines();
 
-var postgres = TryAddPostgres(builder);
+var brainDb = BrainDatabaseHosting.TryAddBrainDatabase(builder, args);
 var qdrant = TryAddQdrant(builder);
 var livekit = TryAddLiveKit(builder);
 
@@ -16,7 +16,7 @@ builder.AddEnabledSoftwareContainers(builder.Configuration);
 var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis);
 var replicas = ResolveReplicas(builder.Configuration, out var isCluster);
 var kernels = builder.AddIntoChatKernelCluster(brain.Os, "../../os/IntoChat.Kernel/IntoChat.Kernel.csproj", replicas)
-    .Select(k => AttachOptionalReferences(k, postgres, qdrant, livekit))
+    .Select(k => AttachOptionalReferences(k, brainDb, qdrant, livekit))
     .ToArray();
 
 if (isCluster || kernels.Length > 1)
@@ -37,25 +37,12 @@ if (CandidateHosting.ShouldStartCandidate(builder))
 {
     _ = AttachOptionalReferences(
         builder.AddIntoChatKernelCandidate(brain.Os, "../../os/IntoChat.Kernel/IntoChat.Kernel.csproj"),
-        postgres,
+        brainDb,
         qdrant,
         livekit);
 }
 
 builder.Build().Run();
-
-static IResourceBuilder<PostgresDatabaseResource>? TryAddPostgres(IDistributedApplicationBuilder builder)
-{
-    if (!IsFeatureEnabled(builder.Configuration, "IntoChatOS:Software:postgres:postgres:Enabled", "IntoChatOS:Postgres:Enabled"))
-    {
-        return null;
-    }
-
-    var server = builder.AddPostgres("postgres")
-        .WithDataVolume("intochat-postgres-data")
-        .WithPgAdmin();
-    return server.AddDatabase("intochat-postgres");
-}
 
 static IResourceBuilder<QdrantResource>? TryAddQdrant(IDistributedApplicationBuilder builder)
 {
@@ -109,12 +96,12 @@ static string[] ResolveReplicas(IConfiguration config, out bool isCluster)
 
 static IResourceBuilder<TResource> AttachOptionalReferences<TResource>(
     IResourceBuilder<TResource> resource,
-    IResourceBuilder<PostgresDatabaseResource>? postgres,
+    BrainDatabaseHandle? brainDb,
     IResourceBuilder<QdrantResource>? qdrant,
     IResourceBuilder<LiveKitResource>? livekit)
     where TResource : IResourceWithEnvironment, IResourceWithWaitSupport
 {
-    if (postgres is not null) { resource = resource.WithReference(postgres).WaitFor(postgres); }
+    if (brainDb is not null) { resource = resource.AttachBrainDatabase(brainDb); }
     if (qdrant is not null) { resource = resource.WithReference(qdrant); }
     if (livekit is not null) { resource = resource.WithReference(livekit); }
     return resource;

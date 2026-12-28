@@ -4,6 +4,7 @@ using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage;
 using IntoChat.Telemetry;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 
@@ -16,7 +17,8 @@ internal sealed class BrainMemory(
     IVectorIndex vectors,
     IOptions<MemoryOptions> options,
     IStorageMounts? storageMounts = null,
-    IFastCdcInformationStore? cas = null) : Neuron<MemoryLedgerState>(state), IMemory
+    IFastCdcInformationStore? cas = null,
+    IEmbeddingGenerator<string, Embedding<float>>? embedder = null) : Neuron<MemoryLedgerState>(state), IMemory
 {
     public async Task<string> RememberAsync(MemoryDraft draft, CancellationToken ct = default)
     {
@@ -63,7 +65,7 @@ internal sealed class BrainMemory(
             await graph.LinkSupersedesAsync(memoryId, supersedesId, ct);
         }
 
-        var vector = SqliteVectorIndex.EmbedDeterministic384($"{draft.Title} {draft.Body}");
+        var vector = await EmbedAsync($"{draft.Title} {draft.Body}", ct);
         await vectors.UpsertPointerAsync(memoryId, vector, scopeKey, ct);
 
         return memoryId;
@@ -87,7 +89,7 @@ internal sealed class BrainMemory(
         ArgumentNullException.ThrowIfNull(query);
         IntoChatTelemetry.MemoryRecalls.Add(1);
         var allowedScopes = GetAllowedScopeKeys(query.Scope);
-        var queryVec = SqliteVectorIndex.EmbedDeterministic384(query.Text);
+        var queryVec = await EmbedAsync(query.Text, ct);
         var pointerHits = await vectors.SearchAsync(queryVec, allowedScopes, query.Limit * 2, ct);
 
         var results = new List<MemoryHit>();
@@ -271,6 +273,17 @@ internal sealed class BrainMemory(
 
     private static string ToScopeKey(MemoryScope scope)
         => scope == MemoryScope.Brain ? "owner" : scope.ToString();
+
+    private async Task<float[]> EmbedAsync(string text, CancellationToken ct)
+    {
+        if (embedder is not null && !string.IsNullOrWhiteSpace(text))
+        {
+            var embedding = await embedder.GenerateVectorAsync(text, cancellationToken: ct);
+            return PgVectorHybridStore.NormalizeTo256(embedding.Span);
+        }
+
+        return PgVectorHybridStore.EmbedDeterministic256(text);
+    }
 
     private static MemoryHit ToHit(MemoryRecord record, double score)
         => new(
