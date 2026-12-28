@@ -62,7 +62,7 @@ internal sealed class BrainMemoryContextProvider(
 
 internal sealed class TurnPipeline(
     IProviderChatClientFactory clientFactory,
-    CapabilityBelt belt,
+    ToolEmbeddingCache toolEmbeddingCache,
     IOptions<AssistantOptions> options,
     TimeProvider clock,
     IEnumerable<ISoftwareToolContributor>? toolContributors = null,
@@ -148,11 +148,20 @@ internal sealed class TurnPipeline(
 
             var (rawClient, modelId) = await clientFactory.CreateAsync(brain, req.Role, requestedModel, routerSnapshot, ct);
             IntoChatTelemetry.AiRouterSelectedProvider.Add(1, new KeyValuePair<string, object?>("model", modelId));
-            var tools = belt.SelectForTurn(req.Authority, maxLocalSlots: 12);
             var contextProviders = new List<AIContextProvider>
             {
                 new BrainMemoryContextProvider(getMemory, req, options.Value.MaxWokenZettels),
-                new OsCapabilityContextProvider(brain, req.Authority, signalSink, toolContributors ?? [], req.ReplySink, mcpToolProvider, leaseBroker),
+                new SemanticToolContextProvider(
+                    toolEmbeddingCache,
+                    brain,
+                    req.Authority,
+                    signalSink,
+                    toolContributors ?? [],
+                    req.ReplySink,
+                    mcpToolProvider,
+                    leaseBroker,
+                    options.Value.GetEffectiveEnterprisePolicy(),
+                    turnPrompt: req.Prompt),
             };
 
             var agent = new HarnessAgent(rawClient, new HarnessAgentOptions
@@ -160,7 +169,6 @@ internal sealed class TurnPipeline(
                 Name = req.AgentHandle,
                 MaxOutputTokens = options.Value.MaxOutputTokens,
                 MaximumIterationsPerRequest = 12,
-                ChatOptions = new ChatOptions { Tools = tools.Count > 0 ? tools : null },
                 AIContextProviders = contextProviders,
                 DisableFileMemory = true,
                 DisableWebSearch = true,

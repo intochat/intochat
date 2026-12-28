@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Numerics.Tensors;
 using IntoChat.Sdk.Memory;
 
 namespace IntoChat.Software.Memory.Internal;
@@ -87,6 +88,11 @@ internal sealed class SqliteVectorIndex : IVectorIndex
 
     private static float CosineSimilarity(float[] a, float[] b)
     {
+        if (a.Length == b.Length && a.Length > 0)
+        {
+            return TensorPrimitives.CosineSimilarity(a, b);
+        }
+
         var denom = MathF.Sqrt(Dot(a, a)) * MathF.Sqrt(Dot(b, b));
         return denom > 0f ? Dot(a, b) / denom : 0f;
     }

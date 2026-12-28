@@ -40,5 +40,6 @@
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="OllamaSharp" />
     <PackageReference Include="Polly.Core" />
+    <PackageReference Include="System.Numerics.Tensors" />
   </ItemGroup>
 </Project>

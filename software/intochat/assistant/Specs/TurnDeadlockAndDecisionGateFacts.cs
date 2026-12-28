@@ -40,7 +40,7 @@ public sealed class TurnDeadlockAndDecisionGateFacts
         var ct = TestContext.Current.CancellationToken;
         var pipeline = new TurnPipeline(
             new FakeProviderChatClientFactory(),
-            new CapabilityBelt(),
+            new ToolEmbeddingCache(),
             Microsoft.Extensions.Options.Options.Create(new AssistantOptions { EnableSystemOneFastPath = true }),
             TimeProvider.System);
 
