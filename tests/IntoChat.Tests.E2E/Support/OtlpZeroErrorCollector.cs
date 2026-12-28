@@ -64,6 +64,8 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
             return Results.Ok();
         });
 
+        app.MapPost("/v1/metrics", () => Results.Ok());
+
         await app.StartAsync(ct);
         var address = app.Services.GetRequiredService<IServer>()
             .Features.Get<IServerAddressesFeature>()?.Addresses.FirstOrDefault()

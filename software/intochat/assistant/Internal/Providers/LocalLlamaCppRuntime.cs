@@ -1,7 +1,10 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.AI.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -109,11 +112,11 @@ internal sealed class LocalLlamaCppRuntime(
                 StopProcessLocked();
             }
 
-            var started = await TryLaunchAsync(serverExe, ggufPath, alias, gpuLayers: 999, ct);
+            var started = await TryLaunchAsync(serverExe, ggufPath, alias, useGpu: true, ct);
             if (!started)
             {
                 logger?.LogWarning("Local llama-server GPU launch did not become healthy; retrying on CPU (-ngl 0).");
-                started = await TryLaunchAsync(serverExe, ggufPath, alias, gpuLayers: 0, ct);
+                started = await TryLaunchAsync(serverExe, ggufPath, alias, useGpu: false, ct);
             }
 
             if (!started || _endpoint is null)
@@ -129,7 +132,90 @@ internal sealed class LocalLlamaCppRuntime(
         }
     }
 
-    private async Task<bool> TryLaunchAsync(string serverExe, string ggufPath, string alias, int gpuLayers, CancellationToken ct)
+    internal static string[] BuildLaunchArguments(
+        string ggufPath,
+        string alias,
+        int port,
+        Hardware hardware,
+        int contextWindowTokens = 16_384)
+    {
+        var fileName = Path.GetFileName(ggufPath);
+        var matchedSpec = ResolveCatalogSpec(alias, fileName);
+        var fileInfo = new FileInfo(ggufPath);
+        var weightsBytes = fileInfo.Exists ? fileInfo.Length : 4L * 1024 * 1024 * 1024;
+        var spec = matchedSpec is not null
+            ? matchedSpec with { Id = new ModelId(alias) }
+            : new LlamaCppModelSpec(
+                Id: new ModelId(alias),
+                Weights: new LlamaCppAssetFile(fileName, new Uri("https://localhost/local.gguf"), weightsBytes, Sha256: null),
+                Mmproj: null,
+                IsSparseMoe: false,
+                UsesLazyMmap: false,
+                MaxContextTokens: 32_768);
+
+        var mmprojPath = FindCompanionMmproj(ggufPath, matchedSpec);
+        return LlamaCppModels.BuildServerArguments(
+            spec,
+            ggufPath,
+            mmprojPath,
+            port,
+            Math.Max(16_384, contextWindowTokens),
+            hardware);
+    }
+
+    private static LlamaCppModelSpec? ResolveCatalogSpec(string alias, string fileName)
+    {
+        if (LlamaCppModels.Catalog.TryGetValue(alias, out var direct))
+        {
+            return direct;
+        }
+
+        if (KnownModels.Find(alias) is { } known && LlamaCppModels.Catalog.TryGetValue(known.Id.Value, out var byKnown))
+        {
+            return byKnown;
+        }
+
+        return LlamaCppModels.Catalog.Values.FirstOrDefault(s =>
+            string.Equals(s.Weights.FileName, fileName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string? FindCompanionMmproj(string ggufPath, LlamaCppModelSpec? spec)
+    {
+        var dir = Path.GetDirectoryName(ggufPath);
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+        {
+            return null;
+        }
+
+        if (spec?.Mmproj is { FileName.Length: > 0 } mmprojSpec)
+        {
+            var exact = Path.Combine(dir, mmprojSpec.FileName);
+            if (File.Exists(exact))
+            {
+                return exact;
+            }
+        }
+
+        return Directory.EnumerateFiles(dir, "mmproj*.gguf", SearchOption.TopDirectoryOnly).FirstOrDefault();
+    }
+
+    private static Hardware BuildHardwareProfile(bool useGpu)
+    {
+        var totalRam = Math.Max(8L * 1024 * 1024 * 1024, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
+        if (!useGpu)
+        {
+            return new Hardware(totalRam, 0L, [Accelerator.Cpu]);
+        }
+
+        if (OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64)
+        {
+            return new Hardware(totalRam, 0L, [Accelerator.Metal]);
+        }
+
+        return new Hardware(totalRam, 16L * 1024 * 1024 * 1024, [Accelerator.Vulkan]);
+    }
+
+    private async Task<bool> TryLaunchAsync(string serverExe, string ggufPath, string alias, bool useGpu, CancellationToken ct)
     {
         StopProcessLocked();
 
@@ -143,18 +229,8 @@ internal sealed class LocalLlamaCppRuntime(
             RedirectStandardError = true,
         };
 
-        string[] args =
-        [
-            "-m", ggufPath,
-            "--alias", alias,
-            "--host", "127.0.0.1",
-            "--port", port.ToString(CultureInfo.InvariantCulture),
-            "-c", "8192",
-            "-ngl", gpuLayers.ToString(CultureInfo.InvariantCulture),
-            "--jinja",
-            "--no-warmup",
-            "-np", "1",
-        ];
+        var hardware = BuildHardwareProfile(useGpu);
+        var args = BuildLaunchArguments(ggufPath, alias, port, hardware, contextWindowTokens: 16_384);
         foreach (var arg in args)
         {
             psi.ArgumentList.Add(arg);

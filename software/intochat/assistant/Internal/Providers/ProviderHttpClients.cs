@@ -11,10 +11,15 @@ using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 using OpenAI;
+using Polly;
+using Polly.CircuitBreaker;
+using Polly.Retry;
+using Polly.Timeout;
 
 namespace IntoChat.Software.Assistant.Internal.Providers;
 
@@ -85,8 +90,59 @@ internal sealed class SmartRoutingChatClientFactory(
     LocalLlamaCppRuntime? localLlama = null,
     LocalLlamaCppHttpClient? localLlamaHttp = null,
     IntoChatInferenceHttpClient? intoChat = null,
-    ILocalInferenceDiscovery? discovery = null) : IProviderChatClientFactory
+    ILocalInferenceDiscovery? discovery = null,
+    TimeProvider? clock = null) : IProviderChatClientFactory
 {
+    private readonly ResiliencePipeline _resiliencePipeline = CreateDefaultResiliencePipeline(clock ?? TimeProvider.System);
+
+    internal static ResiliencePipeline CreateDefaultResiliencePipeline(TimeProvider timeProvider) =>
+        new ResiliencePipelineBuilder { TimeProvider = timeProvider }
+            .AddRetry(new RetryStrategyOptions
+            {
+                MaxRetryAttempts = 2,
+                Delay = TimeSpan.FromMilliseconds(200),
+                BackoffType = DelayBackoffType.Exponential,
+                UseJitter = true,
+                ShouldHandle = new PredicateBuilder()
+                    .Handle<HttpRequestException>()
+                    .Handle<TimeoutRejectedException>()
+                    .Handle<ClientResultException>(static ex => ex.Status is 429 or 502 or 503 or 504),
+            })
+            .AddCircuitBreaker(new CircuitBreakerStrategyOptions
+            {
+                FailureRatio = 0.5,
+                MinimumThroughput = 5,
+                SamplingDuration = TimeSpan.FromSeconds(30),
+                BreakDuration = TimeSpan.FromSeconds(15),
+                ShouldHandle = new PredicateBuilder()
+                    .Handle<HttpRequestException>()
+                    .Handle<TimeoutRejectedException>(),
+            })
+            .AddTimeout(TimeSpan.FromSeconds(120))
+            .Build();
+
+    internal static IChatClient BuildGuardedChatClient(
+        IChatClient rawClient,
+        ResiliencePipeline resiliencePipeline,
+        bool applyOllamaContextFloor,
+        int minContextTokens = 16_384,
+        int maxContextTokens = 131_072)
+    {
+        var builder = rawClient.AsBuilder()
+            .UseOpenTelemetry(
+                sourceName: IntoChatTelemetry.ServiceName,
+                configure: static o => o.EnableSensitiveData = false)
+            .Use(inner => new PollyResilienceChatClient(inner, resiliencePipeline));
+
+        if (applyOllamaContextFloor)
+        {
+            builder = builder.Use(inner => new OllamaContextFloorChatClient(inner, minContextTokens, maxContextTokens));
+        }
+
+        return builder
+            .Use(static inner => new ReasoningStreamSanitizerChatClient(inner))
+            .Build();
+    }
     public Task<(IChatClient Client, string ModelId)> CreateAsync(
         BrainId brain,
         ModelRole role,
@@ -188,7 +244,7 @@ internal sealed class SmartRoutingChatClientFactory(
         if (await HasSecretAsync(brain, "provider.anthropic.api_key", ct).ConfigureAwait(false))
         {
             var model = role == ModelRole.Deep ? "claude-opus-4-6" : "claude-sonnet-4-6";
-            candidates.Add((new AnthropicMessagesSseChatClient(anthropic.Http, model), model));
+            candidates.Add((BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, model), _resiliencePipeline, applyOllamaContextFloor: false), model));
         }
 
         if (await HasSecretAsync(brain, "provider.openai.api_key", ct).ConfigureAwait(false))
@@ -220,12 +276,12 @@ internal sealed class SmartRoutingChatClientFactory(
             var tag = chosen.ModelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase)
                 ? chosen.ModelId["ollama/".Length..]
                 : chosen.ModelId;
-            candidates.Add((new OllamaApiClient(local.OllamaUri, tag), $"ollama/{tag}"));
+            candidates.Add((BuildGuardedChatClient(new OllamaApiClient(local.OllamaUri, tag), _resiliencePipeline, applyOllamaContextFloor: true), $"ollama/{tag}"));
         }
         else if (options?.Value.OllamaEndpoint is { } explicitOllamaUri)
         {
             const string fallbackTag = "llama3.2";
-            candidates.Add((new OllamaApiClient(explicitOllamaUri, fallbackTag), $"ollama/{fallbackTag}"));
+            candidates.Add((BuildGuardedChatClient(new OllamaApiClient(explicitOllamaUri, fallbackTag), _resiliencePipeline, applyOllamaContextFloor: true), $"ollama/{fallbackTag}"));
         }
 
         if (localLlama is { HasLocalAssets: true } && localLlamaHttp is not null)
@@ -234,7 +290,7 @@ internal sealed class SmartRoutingChatClientFactory(
             var chosen = ggufs.Count > 0
                 ? (tier == ModelTier.Light ? ggufs[^1].Alias : ggufs[0].Alias)
                 : "local";
-            candidates.Add((new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, chosen, preferSmallest: tier == ModelTier.Light), $"llamacpp/{chosen}"));
+            candidates.Add((BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, chosen, preferSmallest: tier == ModelTier.Light), _resiliencePipeline, applyOllamaContextFloor: false), $"llamacpp/{chosen}"));
         }
     }
 
@@ -253,14 +309,14 @@ internal sealed class SmartRoutingChatClientFactory(
             && localLlamaHttp is not null)
         {
             var alias = modelId["llamacpp/".Length..];
-            return (new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, alias), modelId);
+            return (BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, alias), _resiliencePipeline, applyOllamaContextFloor: false), modelId);
         }
 
         if (modelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase))
         {
             var tag = modelId["ollama/".Length..];
             var uri = options?.Value.OllamaEndpoint ?? ollama.Http.BaseAddress ?? new Uri("http://localhost:11434/");
-            return (new OllamaApiClient(uri, tag), modelId);
+            return (BuildGuardedChatClient(new OllamaApiClient(uri, tag), _resiliencePipeline, applyOllamaContextFloor: true), modelId);
         }
 
         if (modelId.Contains('/', StringComparison.Ordinal))
@@ -270,7 +326,7 @@ internal sealed class SmartRoutingChatClientFactory(
 
         if (modelId.StartsWith("claude", StringComparison.OrdinalIgnoreCase))
         {
-            return (new AnthropicMessagesSseChatClient(anthropic.Http, modelId), modelId);
+            return (BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, modelId), _resiliencePipeline, applyOllamaContextFloor: false), modelId);
         }
 
         if (modelId.StartsWith("gpt", StringComparison.OrdinalIgnoreCase)
@@ -323,7 +379,7 @@ internal sealed class SmartRoutingChatClientFactory(
             Transport = new HttpClientPipelineTransport(http),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-        return sdkClient.GetChatClient(upstreamModel).AsIChatClient();
+        return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), _resiliencePipeline, applyOllamaContextFloor: false);
     }
 
     private async Task<bool> HasSecretAsync(BrainId brain, string key, CancellationToken ct)
@@ -343,7 +399,7 @@ internal sealed class SmartRoutingChatClientFactory(
         }
     }
 
-    private static IChatClient CreateOpenAiCompatible(HttpClient http, string modelId)
+    private IChatClient CreateOpenAiCompatible(HttpClient http, string modelId)
     {
         var clientOptions = new OpenAIClientOptions
         {
@@ -351,7 +407,74 @@ internal sealed class SmartRoutingChatClientFactory(
             Transport = new HttpClientPipelineTransport(http),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-        return sdkClient.GetChatClient(modelId).AsIChatClient();
+        return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), _resiliencePipeline, applyOllamaContextFloor: false);
+    }
+}
+
+internal sealed class PollyResilienceChatClient(
+    IChatClient innerClient,
+    ResiliencePipeline resiliencePipeline) : DelegatingChatClient(innerClient)
+{
+    public override async Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        var materialized = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
+        return await resiliencePipeline.ExecuteAsync(
+            async ct => await base.GetResponseAsync(materialized, options, ct),
+            cancellationToken);
+    }
+
+    public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var materialized = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
+        var (enumerator, hasFirst, first) = await resiliencePipeline.ExecuteAsync(
+            async ct =>
+            {
+                var e = base.GetStreamingResponseAsync(materialized, options, ct).GetAsyncEnumerator(ct);
+                try
+                {
+                    if (await e.MoveNextAsync())
+                    {
+                        return (e, true, e.Current);
+                    }
+
+                    await e.DisposeAsync();
+                    return ((IAsyncEnumerator<ChatResponseUpdate>?)null, false, (ChatResponseUpdate?)null);
+                }
+                catch
+                {
+                    await e.DisposeAsync();
+                    throw;
+                }
+            },
+            cancellationToken);
+
+        if (!hasFirst || enumerator is null)
+        {
+            yield break;
+        }
+
+        try
+        {
+            if (first is not null)
+            {
+                yield return first;
+            }
+
+            while (await enumerator.MoveNextAsync())
+            {
+                yield return enumerator.Current;
+            }
+        }
+        finally
+        {
+            await enumerator.DisposeAsync();
+        }
     }
 }
 

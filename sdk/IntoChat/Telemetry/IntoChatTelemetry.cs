@@ -33,6 +33,10 @@ public static class IntoChatTelemetry
 
     public static readonly Counter<long> AiRouterSelectedProvider = Meter.CreateCounter<long>("intochat.ai.router.selected_provider");
 
+    public static readonly Counter<long> AiContextFloorApplied = Meter.CreateCounter<long>("intochat.ai.context_floor_applied");
+
+    public static readonly Counter<long> AiReasoningTagsStripped = Meter.CreateCounter<long>("intochat.ai.reasoning_tags_stripped");
+
     public static readonly Counter<long> ChatMessagesSent = Meter.CreateCounter<long>("intochat.chat.messages.sent");
 
     public static readonly Counter<long> ChatCardsRendered = Meter.CreateCounter<long>("intochat.chat.cards.rendered");

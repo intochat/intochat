@@ -18,6 +18,7 @@ using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Orleans;
 
 namespace IntoChat.Software.Assistant;
@@ -56,6 +57,17 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddSingleton(TimeProvider.System);
+
+        var optionsSection = configuration.GetSection(SoftwareConfiguration.Section(PackageId));
+        services.TryAddSingleton<IValidateOptions<AssistantOptions>, AssistantOptionsValidator>();
+        services.AddOptions<AssistantOptions>()
+            .Configure(opts =>
+            {
+                if (optionsSection.Exists())
+                {
+                    BindOptions(opts, optionsSection);
+                }
+            });
 
         services.AddSoftwareHttpClient<IntoChatInferenceHttpClient>(
             PackageId,
