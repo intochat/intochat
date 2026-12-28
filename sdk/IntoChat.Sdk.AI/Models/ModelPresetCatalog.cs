@@ -90,7 +90,7 @@ public sealed partial record ModelPreset(
             [ModelRole.Hard] = KnownModels.Qwen3Abliterated14B.Id,
             [ModelRole.Light] = KnownModels.Lfm317BUncensored.Id,
             [ModelRole.Vision] = KnownModels.Gemma412B.Id,
-            [ModelRole.Embed] = KnownModels.EmbeddingGemma.Id,
+            [ModelRole.Embed] = KnownModels.SnowflakeArcticEmbedMv2.Id,
             [ModelRole.Hear] = KnownModels.WhisperLargeV3Turbo.Id,
             [ModelRole.Speak] = KnownModels.Kokoro82M.Id,
             [ModelRole.Talk] = KnownModels.Lfm317BUncensored.Id,

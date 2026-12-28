@@ -68,7 +68,8 @@ public sealed record ModelRegistrySnapshot(
     [property: Id(0)] ModelCard[] Models,
     [property: Id(1)] RoutingProfile Profile,
     [property: Id(2)] ModelRoleBindingDto[] RoleBindings,
-    [property: Id(3)] DateTimeOffset CapturedUtc);
+    [property: Id(3)] DateTimeOffset CapturedUtc,
+    [property: Id(4)] ModelManifest[]? Manifests = null);
 
 [NeuronAlias(TypeName, Formerly = ["os.ai.models", "ai.models"]), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IModelRegistry : INeuron
@@ -78,6 +79,9 @@ public interface IModelRegistry : INeuron
 
     [ReadOnly]
     Task<ModelRegistrySnapshot> ReadAsync(CancellationToken ct = default);
+
+    [ReadOnly]
+    Task<ModelManifest[]> ListManifestsAsync(CancellationToken ct = default);
 
     [ReadOnly]
     Task<ResolvedRoute> ResolveAsync(

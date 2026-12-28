@@ -75,6 +75,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddSingleton(TimeProvider.System);
 
         var optionsSection = configuration.GetSection(SoftwareConfiguration.Section(PackageId));
+        var globalAiSection = configuration.GetSection("IntoChatOS:AI");
         services.TryAddSingleton<IValidateOptions<AssistantOptions>, AssistantOptionsValidator>();
         services.AddOptions<AssistantOptions>()
             .Configure(opts =>
@@ -82,6 +83,20 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
                 if (optionsSection.Exists())
                 {
                     BindOptions(opts, optionsSection);
+                }
+
+                if (globalAiSection.Exists())
+                {
+                    if (bool.TryParse(globalAiSection["PreferApacheOnly"], out var preferApache) && preferApache)
+                    {
+                        opts.PreferApacheOnly = true;
+                    }
+
+                    var policySection = globalAiSection.GetSection("EnterprisePolicy");
+                    if (policySection.Exists())
+                    {
+                        policySection.Bind(opts.EnterprisePolicy);
+                    }
                 }
             });
 
@@ -141,6 +156,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddSingleton<TurnPipeline>();
         services.TryAddSingleton<IToolExecutionGate>(sp => new ToolExecutionGate(
             (brainId, convKey) => sp.GetRequiredService<IGrainFactory>().GetGrain<IToolApprovalPolicy>($"{brainId}/{IToolApprovalPolicy.Key(convKey)}"),
-            sp.GetService<IFastCdcInformationStore>()));
+            sp.GetService<IFastCdcInformationStore>(),
+            sp.GetService<IOptions<AssistantOptions>>()));
     }
 }

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using IntoChat.Sdk.AI.Manifests;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software.Assistant.Contracts;
@@ -28,6 +29,24 @@ public sealed class AssistantOptions
 
     [Range(1, 64)]
     public int MaxWokenZettels { get; set; } = 8;
+
+    public bool PreferApacheOnly { get; set; }
+
+    public AiEnterprisePolicy EnterprisePolicy { get; set; } = new();
+
+    public AiEnterprisePolicy GetEffectiveEnterprisePolicy()
+    {
+        var src = EnterprisePolicy ?? new AiEnterprisePolicy();
+        return new AiEnterprisePolicy
+        {
+            Enabled = src.Enabled,
+            PreferApacheOnly = PreferApacheOnly || src.PreferApacheOnly,
+            DisallowUncensoredModels = src.DisallowUncensoredModels,
+            AllowedProviders = src.AllowedProviders ?? [],
+            AllowedModels = src.AllowedModels ?? [],
+            AllowedCommands = src.AllowedCommands ?? [],
+        };
+    }
 }
 
 internal sealed class AssistantOptionsValidator : IValidateOptions<AssistantOptions>

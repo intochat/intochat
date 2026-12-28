@@ -145,6 +145,7 @@
     <Project Path="software/intochat/ui/IntoChat.Software.UI.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/IntoChat.AI.Eval.Tests.Unit/IntoChat.AI.Eval.Tests.Unit.csproj" />
     <Project Path="tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj" />
     <Project Path="tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj" />
     <Project Path="tests/IntoChat.Tests.Integration/IntoChat.Tests.Integration.csproj" />

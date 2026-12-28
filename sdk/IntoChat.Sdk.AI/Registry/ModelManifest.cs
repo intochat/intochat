@@ -23,4 +23,5 @@ public sealed record ModelManifest(
     [property: Id(8)] long MinVramOrUnifiedBytes,
     [property: Id(9)] ModelArtifact[] Artifacts,
     [property: Id(10)] string? JinjaTemplateOverride = null,
-    [property: Id(11)] bool EmitsThinkTags = false);
+    [property: Id(11)] bool EmitsThinkTags = false,
+    [property: Id(12)] bool IsUncensored = false);

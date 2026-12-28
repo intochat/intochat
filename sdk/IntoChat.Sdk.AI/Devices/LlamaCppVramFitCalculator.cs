@@ -1,7 +1,9 @@
 using System.Globalization;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Telemetry;
 
 namespace IntoChat.Sdk.AI.Devices;
 
@@ -29,7 +31,8 @@ public static class LlamaCppVramFitCalculator
 {
     private const long MiB = 1024L * 1024L;
     private const long GiB = 1024L * MiB;
-    public const long DefaultDesktopAndVoiceReserveBytes = 4_608L * MiB;
+    public const long DefaultDesktopReserveCpuPerceptionBytes = 1_843L * MiB; // ~1.8 GiB DWM/Flutter (0 MB GPU perception)
+    public const long LegacyGpuVoiceReserveBytes = 4_608L * MiB;
 
     public static LlamaCppVramFitVerdict Evaluate(
         LlamaCppModelSpec spec,
@@ -42,7 +45,7 @@ public static class LlamaCppVramFitCalculator
 
         var maxCtx = Math.Max(2048, spec.MaxContextTokens);
         var clampedCtx = Math.Clamp(contextWindowTokens, 2048, maxCtx);
-        var reserve = osAndVoiceReserveBytes ?? DefaultDesktopAndVoiceReserveBytes;
+        var reserve = osAndVoiceReserveBytes ?? DefaultDesktopReserveCpuPerceptionBytes;
         var weightsBytes = spec.TotalBytes;
         var kvBytesPerToken = ResolveKvBytesPerToken(spec, weightsBytes);
         var scratchBytes = 384L * MiB + (spec.UsesHybridGlobalAttention ? 40L * MiB : 0L);
@@ -54,6 +57,11 @@ public static class LlamaCppVramFitCalculator
         var requiresCpuMoe = !fitsPureVram && spec.IsSparseMoe && weightsBytes > (long)(vramBytes * 0.85);
         var (tokMin, tokMax) = EstimateThroughput(fitsPureVram, requiresCpuMoe, spec.IsSparseMoe, weightsBytes);
         var summary = BuildSummary(fitsPureVram, requiresCpuMoe, weightsBytes, kvAndScratch, reserve, totalRequired, vramBytes, tokMin, tokMax);
+
+        IntoChatTelemetry.AiVramFitEvaluated.Add(
+            1,
+            new KeyValuePair<string, object?>("tier", (int)HardwareTierSelector.SelectTier(hardware)),
+            new KeyValuePair<string, object?>("fits_pure_vram", fitsPureVram));
 
         return new LlamaCppVramFitVerdict(
             spec.Id, weightsBytes, kvAndScratch, reserve, totalRequired, vramBytes,

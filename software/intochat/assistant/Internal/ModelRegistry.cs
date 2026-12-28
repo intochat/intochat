@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Software.Assistant.Contracts;
@@ -72,12 +73,30 @@ internal sealed class ModelRegistry(
         new("ollama/llama3.2", "Ollama · llama3.2", "Local · Fast", IsLocal: true),
     ];
 
+    private AiEnterprisePolicy EffectivePolicy => options?.Value.GetEffectiveEnterprisePolicy() ?? new AiEnterprisePolicy();
+
     public async Task<ModelRegistrySnapshot> ReadAsync(CancellationToken ct = default)
     {
         var router = await BuildRouterSnapshotAsync(forceRefreshDiscovery: false, ct);
         var models = State.Models.Count > 0 ? State.Models.ToArray() : [.. KnownModels.All];
         var profile = RoutingProfiles.Parse(State.RoutingProfile);
-        return new ModelRegistrySnapshot(models, profile, router.RoleBindings ?? [], clock.GetUtcNow());
+        var manifests = await ListManifestsAsync(ct);
+        return new ModelRegistrySnapshot(models, profile, router.RoleBindings ?? [], clock.GetUtcNow(), manifests);
+    }
+
+    public Task<ModelManifest[]> ListManifestsAsync(CancellationToken ct = default)
+    {
+        var filtered = OfficialModelCatalog.Filter(EffectivePolicy);
+        var verified = new List<ModelManifest>(filtered.Length);
+        foreach (var manifest in filtered)
+        {
+            if (OfficialModelCatalog.TryVerifyManifest(manifest, out _))
+            {
+                verified.Add(manifest);
+            }
+        }
+
+        return Task.FromResult(verified.ToArray());
     }
 
     public async Task<ResolvedRoute> ResolveAsync(
@@ -87,6 +106,7 @@ internal sealed class ModelRegistry(
         CancellationToken ct = default)
     {
         var profile = RoutingProfiles.Parse(State.RoutingProfile);
+        var policy = EffectivePolicy;
         var router = await BuildRouterSnapshotAsync(forceRefreshDiscovery: false, ct);
 
         if (State.RoleBindings.TryGetValue(role, out var explicitId)
@@ -94,37 +114,43 @@ internal sealed class ModelRegistry(
             && !string.Equals(explicitId, "auto", StringComparison.OrdinalIgnoreCase))
         {
             var explicitCard = KnownModels.Find(explicitId);
-            var runtime = InferRuntimeId(explicitId, explicitCard);
-            var route = new ResolvedRoute(
-                role,
-                new ModelId(explicitId),
-                runtime,
-                explicitCard?.Can ?? (required == ModelAbilities.None ? RoleNeeds.Of(role) : required),
-                Math.Max(minContextTokens, explicitCard?.ContextWindowTokens ?? 32_768),
-                IsLocalRuntime(runtime),
-                explicitCard?.Name ?? explicitId);
-            RecordRouteResolved(route, profile);
-            return route;
+            if (!policy.IsActive || policy.IsModelIdAllowed(explicitId, explicitCard))
+            {
+                var runtime = InferRuntimeId(explicitId, explicitCard);
+                var route = new ResolvedRoute(
+                    role,
+                    new ModelId(explicitId),
+                    runtime,
+                    explicitCard?.Can ?? (required == ModelAbilities.None ? RoleNeeds.Of(role) : required),
+                    Math.Max(minContextTokens, explicitCard?.ContextWindowTokens ?? 32_768),
+                    IsLocalRuntime(runtime),
+                    explicitCard?.Name ?? explicitId);
+                RecordRouteResolved(route, profile);
+                return route;
+            }
         }
 
         var existingBinding = router.RoleBindings?.FirstOrDefault(b => b.Role == role && b.IsReady);
         if (existingBinding is not null && !string.IsNullOrWhiteSpace(existingBinding.ResolvedModelId))
         {
             var card = KnownModels.Find(existingBinding.ResolvedModelId);
-            var runtime = InferRuntimeId(existingBinding.ResolvedModelId, card);
-            var abilities = card?.Can ?? (required == ModelAbilities.None ? RoleNeeds.Of(role) : required);
-            if ((abilities & required) == required)
+            if (!policy.IsActive || policy.IsModelIdAllowed(existingBinding.ResolvedModelId, card))
             {
-                var route = new ResolvedRoute(
-                    role,
-                    new ModelId(existingBinding.ResolvedModelId),
-                    runtime,
-                    abilities,
-                    Math.Max(minContextTokens, card?.ContextWindowTokens ?? 32_768),
-                    IsLocalRuntime(runtime),
-                    existingBinding.ResolvedDisplayName);
-                RecordRouteResolved(route, profile);
-                return route;
+                var runtime = InferRuntimeId(existingBinding.ResolvedModelId, card);
+                var abilities = card?.Can ?? (required == ModelAbilities.None ? RoleNeeds.Of(role) : required);
+                if ((abilities & required) == required)
+                {
+                    var route = new ResolvedRoute(
+                        role,
+                        new ModelId(existingBinding.ResolvedModelId),
+                        runtime,
+                        abilities,
+                        Math.Max(minContextTokens, card?.ContextWindowTokens ?? 32_768),
+                        IsLocalRuntime(runtime),
+                        existingBinding.ResolvedDisplayName);
+                    RecordRouteResolved(route, profile);
+                    return route;
+                }
             }
         }
 
@@ -138,6 +164,26 @@ internal sealed class ModelRegistry(
                 : KnownModels.Lfm317BUncensored.Id;
 
         var defaultCard = KnownModels.Find(defaultId.Value);
+        if (policy.IsActive && !policy.IsModelIdAllowed(defaultId.Value, defaultCard))
+        {
+            var tierDefaults = HardwareTierSelector.SelectDefaultManifests(
+                new HardwareCapabilityProfile(16L * 1024 * 1024 * 1024, 0, 64L * 1024 * 1024 * 1024, [Accelerator.Cpu]),
+                policy);
+            if (tierDefaults.TryGetValue(role, out var replacement))
+            {
+                var replacedRoute = new ResolvedRoute(
+                    role,
+                    replacement.Id,
+                    replacement.PreferredRuntime,
+                    replacement.Abilities | RoleNeeds.Of(role) | required,
+                    Math.Max(minContextTokens, replacement.MaxContextTokens),
+                    IsLocalRuntime(replacement.PreferredRuntime),
+                    replacement.DisplayName);
+                RecordRouteResolved(replacedRoute, profile);
+                return replacedRoute;
+            }
+        }
+
         var defaultRuntime = InferRuntimeId(defaultId.Value, defaultCard);
         var resolved = new ResolvedRoute(
             role,
@@ -168,6 +214,16 @@ internal sealed class ModelRegistry(
         var normalized = modelId is null || string.IsNullOrWhiteSpace(modelId.Value.Value) || string.Equals(modelId.Value.Value.Trim(), "auto", StringComparison.OrdinalIgnoreCase)
             ? "auto"
             : modelId.Value.Value.Trim();
+
+        if (!string.Equals(normalized, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            var policy = EffectivePolicy;
+            if (policy.IsActive && !policy.IsModelIdAllowed(normalized, KnownModels.Find(normalized)))
+            {
+                throw new InvalidOperationException($"enterprise_policy_blocked: Model '{normalized}' is not permitted by IntoChatOS:AI:EnterprisePolicy.");
+            }
+        }
+
         State.RoleBindings[role] = normalized;
         await Save(State, []);
         return await BuildRouterSnapshotAsync(forceRefreshDiscovery: false, ct);
