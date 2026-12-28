@@ -73,4 +73,45 @@ public sealed class WaveCMeshAndCryptoRatchetFacts
         Assert.True(File.Exists(Path.Combine(transportDir, "intochat_net_bridge_stub.dart")));
         Assert.True(File.Exists(Path.Combine(transportDir, "intochat_net_bridge_ffi.dart")));
     }
+
+    [Fact]
+    public void Stage11_MeshSyncSplitsControlGrainAndBackgroundWorkerWithoutGrainSuffix()
+    {
+        var syncDir = Path.Combine(RepoRoot, "software", "intochat", "mesh", "Runtime", "Mesh", "Sync");
+        var grainPath = Path.Combine(syncDir, "MeshSync.cs");
+        var workerPath = Path.Combine(syncDir, "MeshSyncWorker.cs");
+        var mlsServicePath = Path.Combine(RepoRoot, "software", "intochat", "mesh", "Runtime", "Mesh", "Mls", "MlsGroupService.cs");
+        var blobSourcePath = Path.Combine(RepoRoot, "software", "intochat", "mesh", "Runtime", "Mesh", "Blobs", "IrohBlobPeerModelSource.cs");
+
+        Assert.True(File.Exists(grainPath), $"Expected {grainPath}");
+        Assert.True(File.Exists(workerPath), $"Expected {workerPath}");
+        Assert.True(File.Exists(mlsServicePath), $"Expected {mlsServicePath}");
+        Assert.True(File.Exists(blobSourcePath), $"Expected {blobSourcePath}");
+
+        var grainSrc = File.ReadAllText(grainPath);
+        Assert.Contains("class MeshSync(", grainSrc, StringComparison.Ordinal);
+        Assert.DoesNotContain("class MeshSyncGrain", grainSrc, StringComparison.Ordinal);
+        Assert.Contains("IRemindable", grainSrc, StringComparison.Ordinal);
+        Assert.DoesNotContain("ConfigureAwait(false)", grainSrc, StringComparison.Ordinal);
+
+        var workerSrc = File.ReadAllText(workerPath);
+        Assert.Contains("BackgroundService", workerSrc, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Stage11_SpacesAndAssistantUsePureSdkSeamsWithoutPeerSoftwareReferences()
+    {
+        var spacesCsproj = File.ReadAllText(Path.Combine(RepoRoot, "software", "intochat", "spaces", "IntoChat.Software.Spaces.csproj"));
+        var assistantCsproj = File.ReadAllText(Path.Combine(RepoRoot, "software", "intochat", "assistant", "IntoChat.Software.Assistant.csproj"));
+
+        Assert.DoesNotContain("IntoChat.Software.Mesh", spacesCsproj, StringComparison.Ordinal);
+        Assert.DoesNotContain("IntoChat.Software.Mesh", assistantCsproj, StringComparison.Ordinal);
+
+        var spaceSrc = File.ReadAllText(Path.Combine(RepoRoot, "software", "intochat", "spaces", "Internal", "Space.cs"));
+        Assert.Contains("IMlsGroupService", spaceSrc, StringComparison.Ordinal);
+        Assert.Contains("SetRoomSafeAiConsentAsync", spaceSrc, StringComparison.Ordinal);
+
+        var downloaderSrc = File.ReadAllText(Path.Combine(RepoRoot, "software", "intochat", "assistant", "Internal", "Provisioning", "ResumableCasDownloader.cs"));
+        Assert.Contains("IPeerModelBlobSource", downloaderSrc, StringComparison.Ordinal);
+    }
 }

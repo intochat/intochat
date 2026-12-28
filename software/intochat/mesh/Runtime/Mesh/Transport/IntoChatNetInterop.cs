@@ -111,6 +111,14 @@ internal static partial class IntoChatNetInterop
         int secretLen,
         Span<byte> outSecret);
 
+    [LibraryImport(LibName, EntryPoint = "ic_mls_group_remove_member", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int RemoveMlsMember(
+        nint clientHandle,
+        string groupIdUtf8,
+        string memberIdentityUtf8,
+        Span<byte> outCommit,
+        int commitCap);
+
     [LibraryImport(LibName, EntryPoint = "ic_mls_group_epoch", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long GetMlsGroupEpoch(nint clientHandle, string groupIdUtf8);
 }

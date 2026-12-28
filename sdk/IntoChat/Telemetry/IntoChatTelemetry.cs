@@ -136,4 +136,10 @@ public static class IntoChatTelemetry
     public static readonly Histogram<double> MeshQuicRttMs = Meter.CreateHistogram<double>("intochat.mesh.quic_rtt_ms");
 
     public static readonly Counter<long> MeshRelayFallbackCount = Meter.CreateCounter<long>("intochat.mesh.relay_fallback_count");
+
+    public static readonly Counter<long> MeshSyncDeltasApplied = Meter.CreateCounter<long>("intochat.mesh.sync_deltas_applied");
+
+    public static readonly Counter<long> MeshP2pBlobBytes = Meter.CreateCounter<long>("intochat.mesh.p2p_blob_bytes");
+
+    public static readonly Counter<long> MlsEpochCommits = Meter.CreateCounter<long>("intochat.mls.epoch_commits");
 }

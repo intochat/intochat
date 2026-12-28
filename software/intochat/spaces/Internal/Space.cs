@@ -8,6 +8,7 @@ using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
@@ -24,9 +25,16 @@ internal sealed record SpaceState
     [Id(3)] public SpaceMemberDto[] Members { get; init; } = [];
     [Id(4)] public int ChannelSequence { get; init; }
     [Id(5)] public int SkillSequence { get; init; }
+    [Id(6)] public bool RoomSafeAiConsented { get; init; }
+    [Id(7)] public ulong MlsEpoch { get; init; }
+    [Id(8)] public string? MlsGroupId { get; init; }
 
     public SpaceSnapshotDto ToSnapshot(string spaceId)
-        => new(spaceId, Title, Icon, Channels, Members);
+        => new(spaceId, Title, Icon, Channels, Members)
+        {
+            RoomSafeAiConsented = RoomSafeAiConsented,
+            MlsEpoch = MlsEpoch,
+        };
 }
 
 [GrainType(ISpace.TypeName)]
@@ -34,7 +42,8 @@ internal sealed class Space(
     [PersistentState("spaces-space", "brain-state")] IPersistentState<SpaceState> state,
     SpaceInviteSigner signer,
     TimeProvider clock,
-    IFastCdcInformationStore? casStore = null) : Neuron<SpaceState>(state), ISpace
+    IFastCdcInformationStore? casStore = null,
+    IMlsGroupService? mls = null) : Neuron<SpaceState>(state), ISpace
 {
     protected override async Task Save(SpaceState next, IReadOnlyList<Signal> signals)
     {
@@ -195,6 +204,61 @@ internal sealed class Space(
             Title: title.Trim(),
             ShardCid: putResult.Manifest.RootCid,
             CrystallizedAtUtc: now);
+    }
+
+    public async Task<SpaceSnapshotDto> SetRoomSafeAiConsentAsync(
+        bool consented,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var callerId = ResolveCaller()?.For?.Account ?? Id.Brain.Value;
+        if (State.Members.Length > 0)
+        {
+            var member = State.Members.FirstOrDefault(m => string.Equals(m.MemberId, callerId, StringComparison.OrdinalIgnoreCase));
+            if (member is null || member.Role < SpaceRole.Admin)
+            {
+                throw new UnauthorizedAccessException($"Caller '{callerId}' does not have Admin or Owner role to change Room-Safe AI consent.");
+            }
+        }
+
+        const string aiLeafIdentity = "ai-leaf:ino";
+        var groupId = State.MlsGroupId ?? $"space:{Id.Key}";
+        var nextEpoch = State.MlsEpoch;
+
+        if (mls is not null)
+        {
+            if (string.IsNullOrWhiteSpace(State.MlsGroupId))
+            {
+                _ = mls.EnsureGroup(callerId, groupId);
+            }
+
+            if (consented && !State.RoomSafeAiConsented)
+            {
+                var aiKeyPackage = mls.CreateKeyPackage(aiLeafIdentity);
+                var outcome = mls.AddMember(callerId, groupId, aiKeyPackage);
+                nextEpoch = (ulong)Math.Max(1L, outcome.NewEpoch);
+            }
+            else if (!consented && State.RoomSafeAiConsented)
+            {
+                _ = mls.RemoveMember(callerId, groupId, aiLeafIdentity, out var newEpoch);
+                nextEpoch = (ulong)Math.Max(1L, newEpoch);
+            }
+        }
+        else if (consented != State.RoomSafeAiConsented)
+        {
+            nextEpoch = State.MlsEpoch + 1;
+        }
+
+        var next = State with
+        {
+            RoomSafeAiConsented = consented,
+            MlsEpoch = nextEpoch,
+            MlsGroupId = groupId,
+        };
+
+        await Save(next, new SpaceChanged(Id.Key, consented ? "room-safe-ai-enabled" : "room-safe-ai-revoked"));
+        return next.ToSnapshot(Id.Key);
     }
 
     private Caller? ResolveCaller()
