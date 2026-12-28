@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <PackageId>IntoChat.Assistant</PackageId>
     <NoWarn>$(NoWarn);MAAI001;MEAI001</NoWarn>
     <Description>Universal AI Model Fabric, MEAI Turn Pipeline, IOrchestrator, and grain-backed ToolApprovalPolicy.</Description>
@@ -16,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
@@ -32,12 +34,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
     <PackageReference Include="Microsoft.Agents.AI" />
     <PackageReference Include="Microsoft.Agents.AI.Harness" />
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="Microsoft.Orleans.BroadcastChannel" />
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+    <PackageReference Include="Microsoft.Orleans.Reminders" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Orleans.Streaming" />
     <PackageReference Include="OllamaSharp" />
     <PackageReference Include="Polly.Core" />
     <PackageReference Include="System.Numerics.Tensors" />

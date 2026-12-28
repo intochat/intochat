@@ -53,6 +53,14 @@ public static class IntoChatTelemetry
 
     public static readonly Histogram<double> EmbedCpuLatencyMs = Meter.CreateHistogram<double>("intochat.embed.cpu_latency_ms");
 
+    public static readonly Counter<long> ProvisionerDownloadBytes = Meter.CreateCounter<long>("intochat.provisioner.download_bytes");
+
+    public static readonly Counter<long> ProvisionerSha256Verified = Meter.CreateCounter<long>("intochat.provisioner.sha256_verified");
+
+    public static readonly Counter<long> MemoryGovernorEvictions = Meter.CreateCounter<long>("intochat.memory_governor.evictions");
+
+    public static readonly Histogram<double> OnboardingTimeToTier0Ms = Meter.CreateHistogram<double>("intochat.onboarding.time_to_tier0_ms");
+
     public static readonly Counter<long> ChatMessagesSent = Meter.CreateCounter<long>("intochat.chat.messages.sent");
 
     public static readonly Counter<long> ChatCardsRendered = Meter.CreateCounter<long>("intochat.chat.cards.rendered");

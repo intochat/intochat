@@ -24,6 +24,7 @@ internal sealed class ModelCatalogState
     [Id(5)] public string RoutingProfile { get; set; } = "balanced";
     [Id(6)] public Dictionary<ModelRole, string> RoleBindings { get; set; } = [];
     [Id(7)] public RoutingProfile Profile { get; set; } = Sdk.AI.RoutingProfile.Balanced;
+    [Id(8)] public List<ModelManifest> CustomManifests { get; set; } = [];
 }
 
 [GrainType(IModelRegistry.TypeName)]
@@ -86,9 +87,20 @@ internal sealed class ModelRegistry(
 
     public Task<ModelManifest[]> ListManifestsAsync(CancellationToken ct = default)
     {
-        var filtered = OfficialModelCatalog.Filter(EffectivePolicy);
-        var verified = new List<ModelManifest>(filtered.Length);
-        foreach (var manifest in filtered)
+        var policy = EffectivePolicy;
+        var combined = new List<ModelManifest>(OfficialModelCatalog.Filter(policy));
+        var seen = new HashSet<string>(combined.Select(static m => m.Id.Value), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var custom in State.CustomManifests)
+        {
+            if ((!policy.IsActive || policy.IsModelAllowed(custom)) && seen.Add(custom.Id.Value))
+            {
+                combined.Add(custom);
+            }
+        }
+
+        var verified = new List<ModelManifest>(combined.Count);
+        foreach (var manifest in combined)
         {
             if (OfficialModelCatalog.TryVerifyManifest(manifest, out _))
             {
@@ -97,6 +109,19 @@ internal sealed class ModelRegistry(
         }
 
         return Task.FromResult(verified.ToArray());
+    }
+
+    public async Task RegisterManifestAsync(ModelManifest manifest, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        if (!OfficialModelCatalog.TryVerifyManifest(manifest, out var error))
+        {
+            throw new InvalidOperationException(error ?? $"Manifest '{manifest.Id}' failed supply-chain verification.");
+        }
+
+        State.CustomManifests.RemoveAll(m => string.Equals(m.Id.Value, manifest.Id.Value, StringComparison.OrdinalIgnoreCase));
+        State.CustomManifests.Add(manifest);
+        await Save(State, []);
     }
 
     public async Task<ResolvedRoute> ResolveAsync(

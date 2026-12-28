@@ -1,7 +1,16 @@
+using System.Text.Json.Serialization;
 using IntoChat.Contracts;
 using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.AI;
+
+[JsonConverter(typeof(JsonStringEnumConverter<OnboardingPhase>))]
+public enum OnboardingPhase
+{
+    Tier0Instant = 0,
+    HydratingWave1 = 1,
+    Ready = 2,
+}
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IModelProvisioner : INeuron
@@ -21,4 +30,11 @@ public interface IModelProvisioner : INeuron
     Task UninstallAsync(ModelId modelId, CancellationToken ct = default);
 
     Task<DownloadJob> ImportOfflinePackAsync(string packFilePath, CancellationToken ct = default);
+
+    Task<string> ExportOfflinePackAsync(ModelId modelId, string destinationPackPath, CancellationToken ct = default);
+
+    [ReadOnly]
+    Task<TransferSnapshot[]> ListTransfersAsync(CancellationToken ct = default);
+
+    Task<int> ReconcileTransfersAsync(CancellationToken ct = default);
 }

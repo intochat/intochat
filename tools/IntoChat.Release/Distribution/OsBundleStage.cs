@@ -50,6 +50,7 @@ public static class OsBundleStage
         }
 
         StageCompanionRuntimeBinariesIfPresent(options.RepoRoot, rid, layout);
+        _ = MsixDistributionPackager.StageWave0PerceptionManifest(layout);
         await OsBundleLaunchers.EnsureRootLaunchersAndMainExecutableAsync(layout, cancellationToken).ConfigureAwait(false);
         return layout;
     }

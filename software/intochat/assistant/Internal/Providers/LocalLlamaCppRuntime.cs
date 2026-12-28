@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Software.Assistant.Internal.Provisioning;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -20,7 +21,8 @@ internal sealed record DiscoveredGgufModel(string Alias, string FullPath, long S
 internal sealed class LocalLlamaCppRuntime(
     LocalLlamaCppHttpClient probeClient,
     IConfiguration? configuration = null,
-    ILogger<LocalLlamaCppRuntime>? logger = null) : IAsyncDisposable
+    ILogger<LocalLlamaCppRuntime>? logger = null,
+    LocalMemoryGovernor? memoryGovernor = null) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Process? _process;
@@ -110,6 +112,20 @@ internal sealed class LocalLlamaCppRuntime(
                 }
 
                 StopProcessLocked();
+            }
+
+            if (memoryGovernor is not null)
+            {
+                var estimatedVram = new FileInfo(ggufPath).Exists ? new FileInfo(ggufPath).Length : 4L * 1024 * 1024 * 1024;
+                await memoryGovernor.AcquireGpuSlotAsync(
+                    new ModelId(alias),
+                    estimatedVram,
+                    _ =>
+                    {
+                        StopProcessLocked();
+                        return ValueTask.CompletedTask;
+                    },
+                    ct);
             }
 
             var started = await TryLaunchAsync(serverExe, ggufPath, alias, useGpu: true, ct);

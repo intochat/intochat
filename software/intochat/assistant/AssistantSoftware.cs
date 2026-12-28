@@ -4,10 +4,13 @@ using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Software.Assistant.Internal;
 using IntoChat.Software.Assistant.Internal.Approvals;
 using IntoChat.Software.Assistant.Internal.Providers;
+using IntoChat.Software.Assistant.Internal.Provisioning;
 using IntoChat.Software.Assistant.Internal.Tools;
 using IntoChat.Software.Assistant.Internal.Work;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.AI.Agents;
@@ -140,8 +143,18 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
 
         services.AddHttpClient<OllamaHttpClient>();
         services.AddHttpClient<LocalLlamaCppHttpClient>(static c => c.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddHttpClient<ArtifactDownloadHttpClient>(static c => c.Timeout = Timeout.InfiniteTimeSpan);
+        services.TryAddSingleton<HardwareProbeService>();
+        services.TryAddSingleton<ResumableCasDownloader>();
+        services.TryAddSingleton<ModelTransferQueue>();
+        services.TryAddSingleton<LocalMemoryGovernor>();
+        services.AddHostedService(static sp => sp.GetRequiredService<LocalMemoryGovernor>());
+        services.AddHostedService<ModelTransferWorker>();
+        services.TryAddSingleton<AgentTurnWorkQueue>();
+        services.AddHostedService<AgentTurnWorker>();
         services.TryAddSingleton<LocalLlamaCppRuntime>();
         services.TryAddSingleton<ILocalInferenceDiscovery, LocalInferenceDiscovery>();
+        _ = services.AddModuleEndpoints(ProvisionerEndpoints.Map);
 
         services.TryAddSingleton<IProviderChatClientFactory, SmartRoutingChatClientFactory>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeClientFactory, LlamaCppRuntimeClientFactory>());

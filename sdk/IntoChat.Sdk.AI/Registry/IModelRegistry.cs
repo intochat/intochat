@@ -83,6 +83,8 @@ public interface IModelRegistry : INeuron
     [ReadOnly]
     Task<ModelManifest[]> ListManifestsAsync(CancellationToken ct = default);
 
+    Task RegisterManifestAsync(ModelManifest manifest, CancellationToken ct = default);
+
     [ReadOnly]
     Task<ResolvedRoute> ResolveAsync(
         ModelRole role,

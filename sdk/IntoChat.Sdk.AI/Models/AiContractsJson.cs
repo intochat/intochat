@@ -6,6 +6,7 @@ using IntoChat.Sdk.Tools.Work;
 
 namespace IntoChat.Sdk.AI.Models;
 
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(ModelCard))]
 [JsonSerializable(typeof(ModelCard[]))]
 [JsonSerializable(typeof(RoleMap))]
@@ -20,7 +21,12 @@ namespace IntoChat.Sdk.AI.Models;
 [JsonSerializable(typeof(HardwareTier))]
 [JsonSerializable(typeof(AiEnterprisePolicy))]
 [JsonSerializable(typeof(TransferSnapshot))]
+[JsonSerializable(typeof(TransferSnapshot[]))]
 [JsonSerializable(typeof(DownloadJob))]
+[JsonSerializable(typeof(DownloadJob[]))]
+[JsonSerializable(typeof(TransferProgressTick))]
+[JsonSerializable(typeof(ProvisionerInstallRequest))]
+[JsonSerializable(typeof(OnboardingPhase))]
 [JsonSerializable(typeof(HardwareCapabilityProfile))]
 [JsonSerializable(typeof(VramFitReport))]
 [JsonSerializable(typeof(LocalModelReadinessSnapshot))]

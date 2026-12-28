@@ -11,6 +11,7 @@ using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Orleans.Hosting;
 using Orleans.Serialization;
 using Orleans.Storage;
 using Orleans.TestingHost;
@@ -31,6 +32,7 @@ public sealed class SoftwareSiloConfigurator<TSoftware> : ISiloConfigurator
             .AddMemoryGrainStorage("platform")
             .AddMemoryGrainStorage("cluster")
             .UseInMemoryReminderService()
+            .AddBroadcastChannel("ai.transfer-progress")
             .UseDigitalBrainOrleans()
             .ConfigureServices(services =>
             {

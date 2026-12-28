@@ -37,7 +37,9 @@ public sealed record TransferSnapshot(
     [property: Id(4)] string? ETag = null,
     [property: Id(5)] bool PromoteWhenReady = false,
     [property: Id(6)] string? Error = null,
-    [property: Id(7)] DateTimeOffset UpdatedUtc = default);
+    [property: Id(7)] DateTimeOffset UpdatedUtc = default,
+    [property: Id(8)] long SpeedBytesPerSec = 0,
+    [property: Id(9)] int? EtaSeconds = null);
 
 [GenerateSerializer, Immutable, Alias("ai.download-job")]
 public sealed record DownloadJob(
@@ -46,7 +48,26 @@ public sealed record DownloadJob(
     [property: Id(2)] long BytesReceived,
     [property: Id(3)] long TotalBytes,
     [property: Id(4)] bool PromoteRoleWhenReady = false,
-    [property: Id(5)] string? Error = null);
+    [property: Id(5)] string? Error = null,
+    [property: Id(6)] long SpeedBytesPerSec = 0,
+    [property: Id(7)] int? EtaSeconds = null);
+
+[GenerateSerializer, Immutable, Alias("ai.transfer-progress-tick")]
+public sealed record TransferProgressTick(
+    [property: Id(0)] string BrainId,
+    [property: Id(1)] ModelId ModelId,
+    [property: Id(2)] TransferPhase Phase,
+    [property: Id(3)] long BytesReceived,
+    [property: Id(4)] long TotalBytes,
+    [property: Id(5)] long SpeedBytesPerSec,
+    [property: Id(6)] int? EtaSeconds = null,
+    [property: Id(7)] string? Error = null,
+    [property: Id(8)] DateTimeOffset TimestampUtc = default);
+
+[GenerateSerializer, Immutable, Alias("ai.provisioner-install-request")]
+public sealed record ProvisionerInstallRequest(
+    [property: Id(0)] string Model,
+    [property: Id(1)] bool PromoteWhenReady = false);
 
 [GenerateSerializer, Signal("os.ai.download-progress")]
 public sealed record DownloadProgressChanged(
@@ -60,6 +81,7 @@ public sealed record DownloadProgressChanged(
 public interface IModelTransfer : INeuron
 {
     public const string TypeName = "os.ai.model-transfer";
+    public const string BroadcastChannelName = "ai.transfer-progress";
 
     static string Key(string brainId, ModelId model) => $"{brainId}/transfer/{model.Value}";
 
@@ -67,6 +89,8 @@ public interface IModelTransfer : INeuron
     Task<TransferSnapshot> ReadAsync(CancellationToken ct = default);
 
     Task<TransferSnapshot> EnqueueAsync(ModelId modelId, bool promoteWhenReady = false, CancellationToken ct = default);
+
+    Task<TransferSnapshot> EnqueueOfflinePackAsync(ModelId modelId, string packFilePath, bool promoteWhenReady = false, CancellationToken ct = default);
 
     Task PauseAsync(CancellationToken ct = default);
 
@@ -80,5 +104,7 @@ public interface IModelTransfer : INeuron
         string? etag,
         TransferPhase phase,
         string? error,
+        long speedBytesPerSec = 0,
+        int? etaSeconds = null,
         CancellationToken ct = default);
 }
