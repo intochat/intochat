@@ -7,6 +7,7 @@ using IntoChat.Software.Settings.Contracts;
 using IntoChat.Software.Settings.Internal;
 using IntoChat.Software.Settings.Internal.Panes;
 using IntoChat.Software.Settings.Internal.Preferences;
+using IntoChat.Software.Settings.Internal.Storage;
 using IntoChat.Software.Settings.Notifications;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +63,8 @@ public sealed class SettingsPackage : ISoftware
             .BindConfiguration($"{SoftwareConfiguration.Section(PackageId)}:Notifications")
             .Validate(static options => options.MaxItems > 0, "Notifications MaxItems must be positive.")
             .ValidateOnStart();
+        services.AddSingleton<BackupExportQueue>();
+        services.AddHostedService<BackupExportWorker>();
         services.AddNeuronProxies();
         _ = services.AddModuleEndpoints(NotificationsEndpoints.Map);
     }

@@ -34,6 +34,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Orleans.BroadcastChannel" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Npgsql" />
   </ItemGroup>
 
   <ItemGroup>

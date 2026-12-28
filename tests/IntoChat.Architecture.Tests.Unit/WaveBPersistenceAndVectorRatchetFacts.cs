@@ -61,4 +61,42 @@ public sealed class WaveBPersistenceAndVectorRatchetFacts
         Assert.Contains("pgvector/pgvector", source, StringComparison.Ordinal);
         Assert.Contains("pgrust", source, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void RelateGraph_UsesBoundedHeaderStateWithoutUnboundedDictionaries()
+    {
+        var path = Path.Combine(RepoRoot, "software", "relatedb", "relate", "Internal", "RelateGraph.cs");
+        Assert.True(File.Exists(path), $"Expected RelateGraph at {path}");
+
+        var source = File.ReadAllText(path);
+        Assert.Contains("RelateGraphHeaderState", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dictionary<string, GraphNodeDto>", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dictionary<string, GraphEdgeDto>", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RelateSoftware_ProvidesNativeRelateRlAndPostgresCteFallback()
+    {
+        var internalDir = Path.Combine(RepoRoot, "software", "relatedb", "relate", "Internal");
+        var nativePath = Path.Combine(internalDir, "RelateNativeStore.cs");
+        var fallbackPath = Path.Combine(internalDir, "PostgresGraphFallbackStore.cs");
+        var adaptivePath = Path.Combine(internalDir, "AdaptiveGraphStore.cs");
+
+        Assert.True(File.Exists(nativePath));
+        Assert.True(File.Exists(fallbackPath));
+        Assert.True(File.Exists(adaptivePath));
+        Assert.Contains("RelateDbConnection", File.ReadAllText(nativePath), StringComparison.Ordinal);
+        Assert.Contains("WITH RECURSIVE", File.ReadAllText(fallbackPath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SettingsSoftware_ProvidesAes256GcmBackupExportWorker()
+    {
+        var workerPath = Path.Combine(RepoRoot, "software", "intochat", "settings", "Internal", "Storage", "BackupExportWorker.cs");
+        Assert.True(File.Exists(workerPath), $"Expected BackupExportWorker at {workerPath}");
+
+        var source = File.ReadAllText(workerPath);
+        Assert.Contains("AesGcm", source, StringComparison.Ordinal);
+        Assert.Contains("INotificationsInbox", source, StringComparison.Ordinal);
+    }
 }

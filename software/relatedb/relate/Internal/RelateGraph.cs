@@ -1,23 +1,29 @@
-using System.Diagnostics;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Memory;
 using Orleans.Runtime;
+using RelateDb.Software.Relate.Contracts;
 
 namespace RelateDb.Software.Relate.Internal;
 
-[GenerateSerializer]
-internal sealed class RelateGraphState
+/// <summary>
+/// Bounded (&lt;1 KB) Orleans grain header state for <see cref="RelateGraph"/>.
+/// All nodes and relationships live outside Orleans grain state in <see cref="IGraphStore"/>
+/// (<c>Ambystech.Relate</c> <c>.rl</c> or PostgreSQL/<c>pgrust</c> recursive CTE fallback).
+/// </summary>
+[GenerateSerializer, Alias("relate.graph.header-state")]
+internal sealed class RelateGraphHeaderState
 {
     [Id(0)] public long MutationCount { get; set; }
-    [Id(1)] public Dictionary<string, GraphNodeDto> Nodes { get; set; } = new(StringComparer.Ordinal);
-    [Id(2)] public Dictionary<string, GraphEdgeDto> Edges { get; set; } = new(StringComparer.Ordinal);
+    [Id(1)] public string ActiveBackend { get; set; } = RelateOptions.BackendRelateRl;
+    [Id(2)] public DateTimeOffset LastUpdatedUtc { get; set; }
 }
 
 [GrainType(IGraphDatabase.TypeName)]
 internal sealed class RelateGraph(
-    [PersistentState("state", BrainStorage.Store)] IPersistentState<RelateGraphState> state,
-    [PersistentState("synapses", BrainStorage.Store)] IPersistentState<SynapseTable> synapses)
-    : Neuron<RelateGraphState>(state, synapses), IGraphDatabase, IMemoryGraph
+    [PersistentState("state", BrainStorage.Store)] IPersistentState<RelateGraphHeaderState> state,
+    [PersistentState("synapses", BrainStorage.Store)] IPersistentState<SynapseTable> synapses,
+    IGraphStore backingStore)
+    : Neuron<RelateGraphHeaderState>(state, synapses), IGraphDatabase, IMemoryGraph
 {
     public Task<GraphQueryResult> QueryReadAsync(
         string cypher,
@@ -25,14 +31,8 @@ internal sealed class RelateGraph(
         int maxRows = 1000,
         CancellationToken ct = default)
     {
-        var start = Stopwatch.GetTimestamp();
         CypherReadOnlyGuard.EnsureReadOnly(cypher);
-        _ = parameters;
-        var rows = State.Nodes.Values
-            .Take(Math.Clamp(maxRows, 1, 10_000))
-            .Select(n => new Dictionary<string, string?>(n.Properties, StringComparer.Ordinal) { ["id"] = n.Id })
-            .ToArray();
-        return Task.FromResult(new GraphQueryResult(["id"], rows, 0, 0, Stopwatch.GetElapsedTime(start).TotalMilliseconds));
+        return backingStore.QueryReadAsync(Id.Brain, cypher, parameters, maxRows, ct);
     }
 
     public async Task<GraphQueryResult> MutateAsync(
@@ -40,13 +40,9 @@ internal sealed class RelateGraph(
         IReadOnlyDictionary<string, object?>? parameters = null,
         CancellationToken ct = default)
     {
-        var start = Stopwatch.GetTimestamp();
-        ArgumentException.ThrowIfNullOrWhiteSpace(cypher);
-        _ = parameters;
-        State.MutationCount++;
-        await FlushCheckpointAsync(ct);
-        await Emit(new GraphMutated(0, 0), ct);
-        return new GraphQueryResult([], [], 0, 0, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        var result = await backingStore.MutateAsync(Id.Brain, cypher, parameters, ct);
+        await RecordMutationAsync(result.NodesCreated, result.RelationshipsCreated, ct);
+        return result;
     }
 
     public async Task<GraphQueryResult> UpsertNodeAsync(
@@ -56,26 +52,9 @@ internal sealed class RelateGraph(
         IReadOnlyDictionary<string, object?>? properties = null,
         CancellationToken ct = default)
     {
-        var start = Stopwatch.GetTimestamp();
-        var id = $"{label}:{keyValue}";
-        var props = new Dictionary<string, string?>(StringComparer.Ordinal)
-        {
-            [keyProperty] = keyValue?.ToString(),
-        };
-        if (properties is not null)
-        {
-            foreach (var (k, v) in properties)
-            {
-                props[k] = v?.ToString();
-            }
-        }
-
-        var created = !State.Nodes.ContainsKey(id) ? 1L : 0L;
-        State.Nodes[id] = new GraphNodeDto(id, [label], props);
-        State.MutationCount++;
-        await FlushCheckpointAsync(ct);
-        await Emit(new GraphMutated(created, 0), ct);
-        return new GraphQueryResult(["id"], [props], created, 0, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        var result = await backingStore.UpsertNodeAsync(Id.Brain, label, keyProperty, keyValue, properties, ct);
+        await RecordMutationAsync(result.NodesCreated, result.RelationshipsCreated, ct);
+        return result;
     }
 
     public async Task<GraphQueryResult> UpsertRelationshipAsync(
@@ -89,38 +68,32 @@ internal sealed class RelateGraph(
         IReadOnlyDictionary<string, object?>? properties = null,
         CancellationToken ct = default)
     {
-        var start = Stopwatch.GetTimestamp();
-        var fromId = $"{fromLabel}:{fromKeyValue}";
-        var toId = $"{toLabel}:{toKeyValue}";
-        if (!State.Nodes.ContainsKey(fromId))
-        {
-            State.Nodes[fromId] = new GraphNodeDto(fromId, [fromLabel], new Dictionary<string, string?>(StringComparer.Ordinal) { [fromKeyProperty] = fromKeyValue?.ToString() });
-        }
-
-        if (!State.Nodes.ContainsKey(toId))
-        {
-            State.Nodes[toId] = new GraphNodeDto(toId, [toLabel], new Dictionary<string, string?>(StringComparer.Ordinal) { [toKeyProperty] = toKeyValue?.ToString() });
-        }
-
-        var edgeId = $"{fromId}-[{relationshipType}]->{toId}";
-        var created = !State.Edges.ContainsKey(edgeId) ? 1L : 0L;
-        State.Edges[edgeId] = new GraphEdgeDto(edgeId, relationshipType, fromId, toId);
-        State.MutationCount++;
-        await FlushCheckpointAsync(ct);
-        await Emit(new GraphMutated(0, created), ct);
-        return new GraphQueryResult([], [], 0, created, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        var result = await backingStore.UpsertRelationshipAsync(
+            Id.Brain,
+            fromLabel,
+            fromKeyProperty,
+            fromKeyValue,
+            relationshipType,
+            toLabel,
+            toKeyProperty,
+            toKeyValue,
+            properties,
+            ct);
+        await RecordMutationAsync(result.NodesCreated, result.RelationshipsCreated, ct);
+        return result;
     }
 
     public Task<GraphSnapshot> SnapshotAsync(
         int maxNodes = 250,
         int maxRelationships = 500,
         CancellationToken ct = default)
-        => Task.FromResult(new GraphSnapshot(
-            State.Nodes.Values.Take(Math.Clamp(maxNodes, 1, 10_000)).ToArray(),
-            State.Edges.Values.Take(Math.Clamp(maxRelationships, 1, 10_000)).ToArray()));
+        => backingStore.SnapshotAsync(Id.Brain, maxNodes, maxRelationships, ct);
 
-    public Task FlushCheckpointAsync(CancellationToken ct = default)
-        => Store(State);
+    public async Task FlushCheckpointAsync(CancellationToken ct = default)
+    {
+        await backingStore.FlushCheckpointAsync(Id.Brain, ct);
+        await Store(State);
+    }
 
     public async Task UpsertZettelAsync(ZettelNode node, CancellationToken ct = default)
     {
@@ -136,27 +109,14 @@ internal sealed class RelateGraph(
         => UpsertRelationshipAsync("Zettel", "id", newMemoryId, "SUPERSEDES", "Zettel", "id", oldMemoryId, null, ct);
 
     public Task<string[]> ExpandNeighborIdsAsync(string memoryId, int kHops = 2, CancellationToken ct = default)
+        => backingStore.ExpandNeighborIdsAsync(Id.Brain, memoryId, kHops, ct);
+
+    private async Task RecordMutationAsync(long nodesCreated, long relationshipsCreated, CancellationToken ct)
     {
-        var startId = $"Zettel:{memoryId}";
-        var visited = new HashSet<string>(StringComparer.Ordinal) { startId };
-        var frontier = new Queue<(string Id, int Depth)>();
-        frontier.Enqueue((startId, 0));
-        var results = new List<string>();
-
-        while (frontier.Count > 0)
-        {
-            var (current, depth) = frontier.Dequeue();
-            if (depth >= kHops) { continue; }
-            foreach (var edge in State.Edges.Values.Where(e => e.FromId == current))
-            {
-                if (visited.Add(edge.ToId))
-                {
-                    results.Add(edge.ToId.StartsWith("Zettel:", StringComparison.Ordinal) ? edge.ToId["Zettel:".Length..] : edge.ToId);
-                    frontier.Enqueue((edge.ToId, depth + 1));
-                }
-            }
-        }
-
-        return Task.FromResult(results.ToArray());
+        State.MutationCount++;
+        State.ActiveBackend = backingStore.BackendName;
+        State.LastUpdatedUtc = Clock.GetUtcNow();
+        await Store(State);
+        await Emit(new GraphMutated(nodesCreated, relationshipsCreated), ct);
     }
 }
