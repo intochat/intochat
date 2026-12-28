@@ -15,6 +15,8 @@ public static class KnownModels
     public static readonly ModelCard Gemma412B = new(new("gemma4:12b"), AiProvider.Ollama, "Gemma 4", "Gemma 4 12B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Deep, FreePrice, 8_100_000_000L, 131_072);
     public static readonly ModelCard Gemma4 = new(new("gemma4:e2b"), AiProvider.Ollama, "Gemma 4", "Gemma 4 E2B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Fast, FreePrice, 5_200_000_000L);
     public static readonly ModelCard Qwen35 = new(new("qwen3.5:4b"), AiProvider.Ollama, "Qwen 3.5", "Qwen 3.5 4B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Fast, FreePrice, 3_400_000_000L);
+    public static readonly ModelCard Qwen38B = new(new("qwen3:8b"), AiProvider.Ollama, "Qwen 3", "Qwen 3 8B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Balanced, FreePrice, 5_200_000_000L, 32_768);
+    public static readonly ModelCard Qwen314B = new(new("qwen3:14b"), AiProvider.Ollama, "Qwen 3", "Qwen 3 14B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep, FreePrice, 9_000_000_000L, 32_768);
     public static readonly ModelCard Qwen25Coder14B = new(new("qwen2.5-coder:14b"), AiProvider.Ollama, "Qwen 2.5 Coder", "Qwen 2.5 Coder 14B", Where.Device, Abilities.Text | Abilities.Tools, Tier.Deep, FreePrice, 9_000_000_000L, 32_768);
     public static readonly ModelCard Qwen3Abliterated14B = new(new("huihui_ai/qwen3-abliterated:14b"), AiProvider.Ollama, "Qwen 3 Abliterated", "Qwen 3 14B Abliterated (Ollama, Native Tools + Reasoning)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep, FreePrice, 9_001_748_832L, 32_768);
     public static readonly ModelCard TextEmbedding3Small = new(new("text-embedding-3-small"), AiProvider.OpenAI, "Text Embedding 3", "Text Embedding 3 Small", Where.Cloud, Abilities.Embed, Tier.Fast, new(0.02m, 0m, 0.02m, 0m));
@@ -32,6 +34,7 @@ public static class KnownModels
     public static readonly ModelCard Qwen435BA3BUncensored = new(new("qwen4-35b-a3b-uncensored"), AiProvider.LlamaCpp, "Qwen 4 Uncensored", "Qwen 4 35B-A3B Uncensored (AtomicChat GGUF)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision | Abilities.Reasoning, Tier.Deep, FreePrice, 36_329_503_168L, 32_768);
     public static readonly ModelCard Qwen25Coder14BUncensored = new(new("qwen2.5-coder-14b-uncensored"), AiProvider.LlamaCpp, "Qwen 2.5 Coder Uncensored", "Qwen 2.5 Coder 14B Uncensored (Single-File GGUF, 100% 16GB VRAM)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep, FreePrice, 8_988_110_720L, 32_768);
     public static readonly ModelCard MiniCpm515BA25BUncensored = new(new("minicpm5-15b-a2.5b-uncensored"), AiProvider.LlamaCpp, "MiniCPM 5 Uncensored", "MiniCPM 5 15B-A2.5B Uncensored (AtomicChat Single-File GGUF, 200+ tok/s 16GB VRAM)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep, FreePrice, 9_301_334_272L, 32_768);
+    public static readonly ModelCard Lfm317B = new(new("lfm3-1.7b"), AiProvider.LlamaCpp, "LFM 3", "LFM 3 1.7B (LiquidAI GGUF)", Where.Device, Abilities.Text | Abilities.Tools, Tier.Fast, FreePrice, 1_050_000_000L, 32_768);
     public static readonly ModelCard Lfm317BUncensored = new(new("lfm3-1.7b-uncensored"), AiProvider.LlamaCpp, "LFM 3 Uncensored", "LFM 3 1.7B Uncensored (AtomicChat GGUF)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Fast, FreePrice, 1_132_208_000L, 32_768);
     public static readonly ModelCard MuseGlimmer15 = new(new("muse-glimmer-1.5"), AiProvider.LlamaCpp, "Muse Glimmer 1.5", "Muse Glimmer 1.5 30B (1M Context, Multimodal, Apache 2.0)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision | Abilities.Reasoning, Tier.Deep, FreePrice, 17_000_000_000L, 1_048_576);
     public static readonly ModelCard FoundryDeepSeekV41Flash = new(new("foundry/DeepSeek-V4.1-Flash"), AiProvider.AzureFoundry, "DeepSeek V4", "DeepSeek V4.1 Flash (Azure AI Foundry)", Where.Cloud, Abilities.Text | Abilities.Tools, Tier.Balanced);
@@ -64,9 +67,9 @@ public static class KnownModels
 
     public static RoleMap Defaults { get; } = new(
         ImmutableDictionary<ModelRole, ModelId>.Empty
-            .Add(ModelRole.Chat, Qwen3Abliterated14B.Id)
+            .Add(ModelRole.Chat, Qwen38B.Id)
             .Add(ModelRole.Think, Qwen3Abliterated14B.Id)
-            .Add(ModelRole.Fast, Qwen3Abliterated14B.Id)
+            .Add(ModelRole.Fast, Lfm317BUncensored.Id)
             .Add(ModelRole.Hear, WhisperLargeV3Turbo.Id)
             .Add(ModelRole.Speak, Kokoro82M.Id)
             .Add(ModelRole.Embed, EmbeddingGemma.Id),
@@ -117,6 +120,8 @@ public static class KnownModels
         Add(Gemma412B, "IGemma412B", "Gemma412B", "gemma4-12b");
         Add(Gemma4, "IGemma4", "Gemma4", "gemma4");
         Add(Qwen35, "IQwen35", "Qwen35", "qwen35");
+        Add(Qwen38B, "qwen3-8b", "Qwen/Qwen3-8B");
+        Add(Qwen314B, "qwen3-14b", "Qwen/Qwen3-14B");
         Add(Qwen25Coder14B, "qwen2.5-coder");
         Add(Qwen3Abliterated14B, "qwen3-abliterated:14b", "qwen3-abliterated", "huihui_ai/qwen3-abliterated");
         Add(TextEmbedding3Small, "ITextEmbedding3Small", "TextEmbedding3Small");
@@ -134,6 +139,7 @@ public static class KnownModels
         Add(Qwen435BA3BUncensored, "qwen4-uncensored", "qwen4-35b-uncensored", "AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF");
         Add(Qwen25Coder14BUncensored, "qwen-coder-14b-uncensored", "qwen25-coder-14b-uncensored", "roleplaiapp/Qwen2.5-Coder-14B-Instruct-Uncensored-Q4_K_M-GGUF");
         Add(MiniCpm515BA25BUncensored, "minicpm5-uncensored", "AtomicChat/MiniCPM5-15B-A2.5B-Uncensored-GGUF");
+        Add(Lfm317B, "lfm3", "LiquidAI/LFM3-1.7B");
         Add(Lfm317BUncensored, "lfm3-uncensored", "AtomicChat/LFM3-1.7B-Uncensored-GGUF");
         Add(MuseGlimmer15, "meta-models/Muse-Glimmer-1.5-30B", "muse-glimmer-1.5-30b", "MuseGlimmer15");
         Add(FoundryDeepSeekV41Flash, "FoundryDeepSeekV41Flash");

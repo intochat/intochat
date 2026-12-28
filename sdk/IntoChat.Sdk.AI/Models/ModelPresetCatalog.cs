@@ -83,13 +83,13 @@ public sealed partial record ModelPreset(
 
     public static ModelPreset LocalSelfHosted { get; } = new(
         Id: LocalSelfHostedId,
-        DisplayName: "Local Device Stack (Ollama Qwen 3 Abliterated + Sherpa/Whisper)",
+        DisplayName: "Local Device Stack (Tiered LFM3 1.7B + Qwen 3 8B/14B + Sherpa/Whisper)",
         PrimaryProvider: AiProvider.Ollama,
         Roles: new Dictionary<ModelRole, ModelId>
         {
-            [ModelRole.Chat] = KnownModels.Qwen3Abliterated14B.Id,
+            [ModelRole.Chat] = KnownModels.Qwen38B.Id,
             [ModelRole.Think] = KnownModels.Qwen3Abliterated14B.Id,
-            [ModelRole.Fast] = KnownModels.Qwen3Abliterated14B.Id,
+            [ModelRole.Fast] = KnownModels.Lfm317BUncensored.Id,
             [ModelRole.Embed] = KnownModels.EmbeddingGemma.Id,
             [ModelRole.Hear] = KnownModels.WhisperLargeV3Turbo.Id,
             [ModelRole.Speak] = KnownModels.Kokoro82M.Id,
