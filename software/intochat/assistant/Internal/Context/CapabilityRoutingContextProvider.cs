@@ -36,7 +36,7 @@ internal sealed class CapabilityRoutingContextProvider(
     INeuronProxies? neuronProxies = null) : AIContextProvider
 {
     public const int MaxSelectedTools = 12;
-    public const float MinSimilarityThreshold = 0.35f;
+    public const float MinSimilarityThreshold = 0.25f;
     public const int EstimatedTokensPerToolSchema = 165;
 
     private readonly HashSet<string> _sessionDiscoveredToolNames = new(StringComparer.OrdinalIgnoreCase);
