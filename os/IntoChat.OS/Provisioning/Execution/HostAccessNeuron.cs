@@ -24,6 +24,7 @@ internal sealed record HostAccessChanged(string[] Roots) : Signal;
 internal sealed record HostAccessState
 {
     public string[] Roots { get; set; } = [];
+    public bool DownloadsAutoSeeded { get; set; }
 }
 
 [Neuron("host.access")]
@@ -39,7 +40,11 @@ internal sealed class HostAccessNeuron(
     private static StringComparer PathComparer =>
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-    public Task<string[]> Roots() => Task.FromResult(State.Roots);
+    public async Task<string[]> Roots()
+    {
+        await EnsureDefaultDownloadsSeededAsync().ConfigureAwait(true);
+        return State.Roots;
+    }
 
     public async Task AllowRoot(string path)
     {
@@ -56,7 +61,7 @@ internal sealed class HostAccessNeuron(
         }
 
         var nextRoots = (string[])[.. State.Roots, full];
-        await Save(State with { Roots = nextRoots }, [new HostAccessChanged(nextRoots)]).ConfigureAwait(true);
+        await Save(State with { Roots = nextRoots, DownloadsAutoSeeded = true }, [new HostAccessChanged(nextRoots)]).ConfigureAwait(true);
     }
 
     public async Task RevokeRoot(string path)
@@ -66,10 +71,14 @@ internal sealed class HostAccessNeuron(
         var remaining = State.Roots.Where(r => !PathComparer.Equals(r, full)).ToArray();
         if (remaining.Length == State.Roots.Length)
         {
+            if (!State.DownloadsAutoSeeded)
+            {
+                await Save(State with { DownloadsAutoSeeded = true }, []).ConfigureAwait(true);
+            }
             return;
         }
 
-        await Save(State with { Roots = remaining }, [new HostAccessChanged(remaining)]).ConfigureAwait(true);
+        await Save(State with { Roots = remaining, DownloadsAutoSeeded = true }, [new HostAccessChanged(remaining)]).ConfigureAwait(true);
     }
 
     public Task GrantSessionLease(string conversationId, string path, bool singleUseReadOnly)
@@ -109,9 +118,10 @@ internal sealed class HostAccessNeuron(
     public Task<string[]> EffectiveRoots(string? conversationId, bool writeAccess = false)
         => Task.FromResult(GetEffectiveRootsCore(conversationId, writeAccess));
 
-    public Task<string> AuthorizePath(string? conversationId, string path, bool writeAccess)
+    public async Task<string> AuthorizePath(string? conversationId, string path, bool writeAccess)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        await EnsureDefaultDownloadsSeededAsync().ConfigureAwait(true);
         var roots = GetEffectiveRootsCore(conversationId, writeAccess);
         var resolved = ResolveConfined(roots, path, configuration);
         if (writeAccess && !IsWritable(conversationId, resolved))
@@ -124,7 +134,22 @@ internal sealed class HostAccessNeuron(
             ConsumeSingleUseLease(conversationId, resolved);
         }
 
-        return Task.FromResult(resolved);
+        return resolved;
+    }
+
+    private async Task EnsureDefaultDownloadsSeededAsync()
+    {
+        if (State.DownloadsAutoSeeded || State.Roots.Length > 0)
+        {
+            return;
+        }
+
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var downloads = string.IsNullOrWhiteSpace(userProfile) ? null : Path.Combine(userProfile, "Downloads");
+        string[] nextRoots = downloads is { Length: > 0 } && System.IO.Directory.Exists(downloads)
+            ? [PathConfinement.Normalize(downloads)]
+            : [];
+        await Save(State with { Roots = nextRoots, DownloadsAutoSeeded = true }, []).ConfigureAwait(true);
     }
 
     internal static string ResolveConfined(IReadOnlyList<string> roots, string path, IConfiguration? configuration)
@@ -209,5 +234,51 @@ internal sealed class HostAccessRootProvider(IServiceProvider services, MachineI
         var key = $"{brainId}:{thisMachine.Value}";
         var access = SiloNeurons.Get<IHostAccess>(services, new NeuronId(brain, "host.access", key));
         return await access.Roots().ConfigureAwait(false);
+    }
+}
+
+internal sealed class HostAccessFolderLeaseBroker(IServiceProvider services, MachineId thisMachine) : ILocalFolderLeaseBroker
+{
+    private IHostAccess Resolve(BrainId brain)
+        => SiloNeurons.Get<IHostAccess>(services, new NeuronId(brain, "host.access", $"{brain.Value}:{thisMachine.Value}"));
+
+    public async Task<string[]> ListRootsAsync(BrainId brain, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var edge = services.GetService<CallerAuthority>();
+        using var scope = edge?.Enter(edge.Module("provisioning", brain));
+        return await Resolve(brain).Roots().ConfigureAwait(false);
+    }
+
+    public async Task AllowRootAsync(BrainId brain, string folderPath, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var edge = services.GetService<CallerAuthority>();
+        using var scope = edge?.Enter(edge.Module("provisioning", brain));
+        await Resolve(brain).AllowRoot(folderPath).ConfigureAwait(false);
+    }
+
+    public async Task RevokeRootAsync(BrainId brain, string folderPath, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var edge = services.GetService<CallerAuthority>();
+        using var scope = edge?.Enter(edge.Module("provisioning", brain));
+        await Resolve(brain).RevokeRoot(folderPath).ConfigureAwait(false);
+    }
+
+    public async Task GrantSessionLeaseAsync(BrainId brain, string conversationId, string path, bool readOnly = false, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var edge = services.GetService<CallerAuthority>();
+        using var scope = edge?.Enter(edge.Module("provisioning", brain));
+        await Resolve(brain).GrantSessionLease(conversationId, path, readOnly).ConfigureAwait(false);
+    }
+
+    public async Task<string> AuthorizePathAsync(BrainId brain, string? conversationId, string path, bool writeAccess, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var edge = services.GetService<CallerAuthority>();
+        using var scope = edge?.Enter(edge.Module("provisioning", brain));
+        return await Resolve(brain).AuthorizePath(conversationId, path, writeAccess).ConfigureAwait(false);
     }
 }

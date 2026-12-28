@@ -2,6 +2,7 @@ using ArtCraft.Software.Suite.Contracts;
 using ArtCraft.Software.Suite.Internal;
 using ArtCraft.Software.Suite.Internal.Codecs;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools;
@@ -18,7 +19,7 @@ public sealed class ArtCraftOptions
     public const string DefaultWorkspaceMountRoot = "/workspaces";
 
     public bool Host { get; set; } = true;
-    public bool UseContainer { get; set; } = true;
+    public bool UseContainer { get; set; }
     public bool ExplicitStartAll { get; set; }
     public string? BaseUrl { get; set; }
     public string WorkspaceMountRoot { get; set; } = DefaultWorkspaceMountRoot;
@@ -93,7 +94,7 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(ArtCraftSuiteSoftware),
-        NeuronTypes = [typeof(ArtCraftStudio), typeof(ArtCraftHubScreen)],
+        NeuronTypes = [typeof(ArtCraftStudio), typeof(ArtCraftHubScreen), typeof(WebViewBridge)],
         ContractsAssembly = typeof(IArtCraftStudio).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "ArtCraft Suite",
@@ -114,7 +115,10 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
         services.AddOptions<ArtCraftOptions>()
             .Bind(configuration.GetSection("IntoChatOS:Software:artcraft:suite"));
         services.TryAddSingleton<IArtCraftCodecRegistry, ArtCraftCodecRegistry>();
+        services.TryAddSingleton<StudioBridgeHub>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, GridCraftToolContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, ArtCraftLiveToolContributor>());
+        _ = services.AddModuleEndpoints(ArtCraftWebEndpoints.Map);
         RuntimeProtocol.Register(ArtCraftHubJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(ArtCraftHubScreen), static () => ArtCraftHubScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(ArtCraftHubScreen));

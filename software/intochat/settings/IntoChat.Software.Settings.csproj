@@ -25,6 +25,7 @@
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />

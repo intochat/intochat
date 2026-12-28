@@ -174,4 +174,138 @@ void main() {
       await repo.signals.close();
     },
   );
+
+  test(
+    'ChatViewModel keeps polling across PostUserMessage -> BeginReply race until assistant reply arrives',
+    () async {
+      final repo = _RaceChatRepo();
+      final vm = ChatViewModel(repo);
+
+      await vm.selectThread('main');
+      expect(vm.isStreaming, isFalse);
+
+      // PostUserMessage returns while server still has activeRunId == null (BeginReplyAsync hasn't run yet)
+      await vm.sendMessage.execute('Which model are you using?');
+      expect(vm.isStreaming, isTrue);
+      expect(vm.messages.length, 1);
+      expect(vm.messages.first.isUser, isTrue);
+
+      // Simulate server completing the reply 500ms later
+      repo.replyReady = true;
+      await Future<void>.delayed(const Duration(milliseconds: 550));
+
+      expect(vm.isStreaming, isFalse);
+      expect(vm.messages.length, 2);
+      expect(vm.messages.last.text, 'I am running LFM3-1.7B locally.');
+      expect(vm.threads.length, 1);
+      expect(vm.threads.first.title, 'Which model are you using?');
+
+      vm.dispose();
+    },
+  );
+}
+
+final class _RaceChatRepo implements ChatRepository {
+  bool replyReady = false;
+  bool posted = false;
+
+  @override
+  Future<List<ChatThreadSummary>> listHistory({
+    bool includeArchived = false,
+  }) async => posted
+      ? const [ChatThreadSummary(id: 'main', title: 'Which model are you using?')]
+      : const [];
+
+  @override
+  Future<ChatThreadSummary> createThread({String title = 'New chat'}) async =>
+      ChatThreadSummary(id: 't-new', title: title);
+
+  @override
+  Future<void> deleteThread(String threadId) async {}
+
+  @override
+  Future<void> setThreadModel(String threadId, String? modelId) async {}
+
+  @override
+  Uri? talkWebSocketUri(String threadId) => null;
+
+  @override
+  Future<ChatThreadPage> readThread(
+    String threadId, {
+    int sinceRevision = 0,
+  }) async {
+    if (!posted) {
+      return ChatThreadPage(threadId: threadId, title: 'New chat', messages: const []);
+    }
+    if (!replyReady) {
+      return ChatThreadPage(
+        threadId: threadId,
+        title: 'Which model are you using?',
+        messages: const [
+          ChatMessageItem(
+            entryId: 'u1',
+            role: 'user',
+            authorName: 'owner',
+            text: 'Which model are you using?',
+          ),
+        ],
+        activeRunId: null,
+      );
+    }
+    return ChatThreadPage(
+      threadId: threadId,
+      title: 'Which model are you using?',
+      messages: const [
+        ChatMessageItem(
+          entryId: 'u1',
+          role: 'user',
+          authorName: 'owner',
+          text: 'Which model are you using?',
+        ),
+        ChatMessageItem(
+          entryId: 'a1',
+          role: 'assistant',
+          authorName: 'ino',
+          text: 'I am running LFM3-1.7B locally.',
+        ),
+      ],
+      activeRunId: null,
+    );
+  }
+
+  @override
+  Future<void> postMessage(
+    String threadId,
+    String text, {
+    String? clientMessageId,
+    List<String> attachmentPaths = const [],
+  }) async {
+    posted = true;
+  }
+
+  @override
+  Future<({String text, String? error})> transcribeWavBase64(
+    String wavBase64,
+  ) async => (text: '', error: null);
+
+  @override
+  Future<void> stopActiveTurn(String threadId) async {}
+
+  @override
+  Future<void> answerCard(
+    String threadId,
+    String cardId, {
+    required bool approved,
+  }) async {}
+
+  @override
+  Future<ChatProviderRouterSnapshot> readProviderRouter() async =>
+      const ChatProviderRouterSnapshot();
+
+  @override
+  Future<ChatProviderRouterSnapshot> selectRouterModel(String modelId) async =>
+      ChatProviderRouterSnapshot(selectedModelId: modelId);
+
+  @override
+  Stream<NeuronSignal> watchThread(String threadId) => const Stream.empty();
 }

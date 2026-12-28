@@ -31,7 +31,7 @@ internal sealed partial class ArtCraftMcpTools(
     private ArtCraftOptions Options => artCraftOptions.Value;
 
     private string MountRoot => string.IsNullOrWhiteSpace(Options.WorkspaceMountRoot)
-        ? ArtCraftKernelCatalog.DefaultMountRoot
+        ? ArtCraftCatalog.DefaultMountRoot
         : Options.WorkspaceMountRoot.Trim().Replace('\\', '/').TrimEnd('/');
 
     private IMcpToolConnection ToolConnection(BrainId brainId, string studioId)
@@ -62,14 +62,14 @@ internal sealed partial class ArtCraftMcpTools(
             cancellationToken.ThrowIfCancellationRequested();
             var stamped = StampNonGuest(StudiosListName);
             var opts = Options;
-            var containerWorkspaceRoot = ArtCraftKernelCatalog.ToContainerPath(stamped.Brain, string.Empty, MountRoot);
-            var studios = ArtCraftKernelCatalog.All
+            var containerWorkspaceRoot = ArtCraftCatalog.ToContainerPath(stamped.Brain, string.Empty, MountRoot);
+            var studios = ArtCraftCatalog.All
                 .Select(d => new ArtCraftStudioSummary(
                     d.Id,
                     d.Title,
                     d.Subtitle,
                     d.Category,
-                    ArtCraftKernelCatalog.ResolveStudioWebDir(d.Id) is not null,
+                    ArtCraftCatalog.ResolveStudioWebDir(d.Id) is not null,
                     d.HasUpstreamMcp,
                     opts.ResolveMcpUrl(d.Id) is not null,
                     $"/artcraft/{d.Id}/",
@@ -90,9 +90,9 @@ internal sealed partial class ArtCraftMcpTools(
         => ExecuteAsync<ArtCraftMcpTools>(async () =>
         {
             var stamped = StampNonGuest(ToolsListName);
-            var desc = ArtCraftKernelCatalog.Find(studio)
+            var desc = ArtCraftCatalog.Find(studio)
                 ?? throw new KeyNotFoundException($"ArtCraft studio '{studio}' was not found.");
-            var containerWorkspaceRoot = ArtCraftKernelCatalog.ToContainerPath(stamped.Brain, string.Empty, MountRoot);
+            var containerWorkspaceRoot = ArtCraftCatalog.ToContainerPath(stamped.Brain, string.Empty, MountRoot);
 
             ToolDescriptor[] tools;
             if (Options.ResolveMcpUrl(desc.Id) is { } mcpUrl)
@@ -141,7 +141,7 @@ internal sealed partial class ArtCraftMcpTools(
         => ExecuteAsync<ArtCraftMcpTools>(async () =>
         {
             var stamped = StampNonGuest(ToolCallName);
-            var desc = ArtCraftKernelCatalog.Find(studio)
+            var desc = ArtCraftCatalog.Find(studio)
                 ?? throw new KeyNotFoundException($"ArtCraft studio '{studio}' was not found.");
             var argsJson = string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments;
 
@@ -164,7 +164,7 @@ internal sealed partial class ArtCraftMcpTools(
                 var docPath = notifyDocumentPath ?? documentPath;
                 if (!result.IsError && !string.IsNullOrWhiteSpace(docPath))
                 {
-                    var rel = ArtCraftKernelCatalog.NormalizeRelativePath(docPath);
+                    var rel = ArtCraftCatalog.NormalizeRelativePath(docPath);
                     if (!string.IsNullOrEmpty(rel))
                     {
                         await TryNotifyViewportAsync(stamped.Brain, desc.Id, rel, cancellationToken).ConfigureAwait(false);
@@ -176,7 +176,7 @@ internal sealed partial class ArtCraftMcpTools(
                     KernelMcpJsonContext.Default.ArtCraftToolCallResult);
             }
 
-            var fallbackRel = ArtCraftKernelCatalog.NormalizeRelativePath(notifyDocumentPath ?? documentPath ?? $"{desc.Id}{desc.SupportedExtensions[0]}");
+            var fallbackRel = ArtCraftCatalog.NormalizeRelativePath(notifyDocumentPath ?? documentPath ?? $"{desc.Id}{desc.SupportedExtensions[0]}");
             var docRef = new StorageRef(new StorageUri($"storage://{stamped.Brain.Value}/{fallbackRel}"));
             var neuron = brain.Get<IArtCraftStudio>(new NeuronId(stamped.Brain, IArtCraftStudio.TypeName, $"{stamped.Brain.Value}/{desc.Id}"));
             var localResult = await neuron.InvokeToolAsync(tool, docRef, argsJson, cancellationToken).ConfigureAwait(false);
@@ -193,12 +193,12 @@ internal sealed partial class ArtCraftMcpTools(
         => ExecuteAsync<ArtCraftMcpTools>(async () =>
         {
             var stamped = StampNonGuest(WorkspaceListName);
-            var relFolder = ArtCraftKernelCatalog.NormalizeRelativePath(folder);
-            var storedFolder = ArtCraftKernelCatalog.ToStoredPath(relFolder);
-            var containerFolder = ArtCraftKernelCatalog.ToContainerPath(stamped.Brain, relFolder, MountRoot);
+            var relFolder = ArtCraftCatalog.NormalizeRelativePath(folder);
+            var storedFolder = ArtCraftCatalog.ToStoredPath(relFolder);
+            var containerFolder = ArtCraftCatalog.ToContainerPath(stamped.Brain, relFolder, MountRoot);
             var entriesByName = new Dictionary<string, ArtCraftWorkspaceEntry>(StringComparer.OrdinalIgnoreCase);
 
-            var hostDir = ArtCraftKernelCatalog.TryResolveHostMirrorPath(Options.HostWorkspaceRoot, stamped.Brain, relFolder);
+            var hostDir = ArtCraftCatalog.TryResolveHostMirrorPath(Options.HostWorkspaceRoot, stamped.Brain, relFolder);
             if (!string.IsNullOrEmpty(hostDir) && Directory.Exists(hostDir))
             {
                 foreach (var dirPath in Directory.EnumerateDirectories(hostDir))
@@ -208,8 +208,8 @@ internal sealed partial class ArtCraftMcpTools(
                     entriesByName[name] = new ArtCraftWorkspaceEntry(
                         name,
                         "folder",
-                        ArtCraftKernelCatalog.ToStoredPath(rel),
-                        ArtCraftKernelCatalog.ToContainerPath(stamped.Brain, rel, MountRoot),
+                        ArtCraftCatalog.ToStoredPath(rel),
+                        ArtCraftCatalog.ToContainerPath(stamped.Brain, rel, MountRoot),
                         null,
                         Directory.GetLastWriteTimeUtc(dirPath));
                 }
@@ -221,8 +221,8 @@ internal sealed partial class ArtCraftMcpTools(
                     entriesByName[info.Name] = new ArtCraftWorkspaceEntry(
                         info.Name,
                         "file",
-                        ArtCraftKernelCatalog.ToStoredPath(rel),
-                        ArtCraftKernelCatalog.ToContainerPath(stamped.Brain, rel, MountRoot),
+                        ArtCraftCatalog.ToStoredPath(rel),
+                        ArtCraftCatalog.ToContainerPath(stamped.Brain, rel, MountRoot),
                         info.Length,
                         info.LastWriteTimeUtc);
                 }
@@ -247,8 +247,8 @@ internal sealed partial class ArtCraftMcpTools(
                             entriesByName[i.Name] = new ArtCraftWorkspaceEntry(
                                 i.Name,
                                 i.Kind == ItemKind.Folder ? "folder" : "file",
-                                ArtCraftKernelCatalog.ToStoredPath(rel),
-                                ArtCraftKernelCatalog.ToContainerPath(stamped.Brain, rel, MountRoot),
+                                ArtCraftCatalog.ToStoredPath(rel),
+                                ArtCraftCatalog.ToContainerPath(stamped.Brain, rel, MountRoot),
                                 i.Size,
                                 i.Modified);
                         }
@@ -281,14 +281,14 @@ internal sealed partial class ArtCraftMcpTools(
                 ? Convert.FromBase64String(base64Content)
                 : Encoding.UTF8.GetBytes(utf8Text!);
 
-            var rel = ArtCraftKernelCatalog.NormalizeRelativePath(path);
+            var rel = ArtCraftCatalog.NormalizeRelativePath(path);
             if (string.IsNullOrEmpty(rel))
             {
                 throw new ArgumentException("The path names no file.", nameof(path));
             }
 
             var wroteAny = false;
-            var hostPath = ArtCraftKernelCatalog.TryResolveHostMirrorPath(Options.HostWorkspaceRoot, stamped.Brain, rel);
+            var hostPath = ArtCraftCatalog.TryResolveHostMirrorPath(Options.HostWorkspaceRoot, stamped.Brain, rel);
             if (!string.IsNullOrEmpty(hostPath))
             {
                 var parentDir = Path.GetDirectoryName(hostPath);
@@ -320,11 +320,11 @@ internal sealed partial class ArtCraftMcpTools(
                 throw new InvalidOperationException("Workspace storage is not mounted and HostWorkspaceRoot is not configured.");
             }
 
-            var storedPath = ArtCraftKernelCatalog.ToStoredPath(rel);
-            var containerPath = ArtCraftKernelCatalog.ToContainerPath(stamped.Brain, rel, MountRoot);
+            var storedPath = ArtCraftCatalog.ToStoredPath(rel);
+            var containerPath = ArtCraftCatalog.ToContainerPath(stamped.Brain, rel, MountRoot);
             var resolvedStudio = !string.IsNullOrWhiteSpace(studio)
-                ? ArtCraftKernelCatalog.Find(studio)?.Id
-                : ArtCraftKernelCatalog.FindByExtension(rel)?.Id;
+                ? ArtCraftCatalog.Find(studio)?.Id
+                : ArtCraftCatalog.FindByExtension(rel)?.Id;
             if (!string.IsNullOrWhiteSpace(resolvedStudio))
             {
                 await TryNotifyViewportAsync(stamped.Brain, resolvedStudio, rel, cancellationToken).ConfigureAwait(false);
@@ -348,14 +348,14 @@ internal sealed partial class ArtCraftMcpTools(
         => ExecuteAsync<ArtCraftMcpTools>(async () =>
         {
             var stamped = StampNonGuest(WorkspaceReadName);
-            var rel = ArtCraftKernelCatalog.NormalizeRelativePath(path);
+            var rel = ArtCraftCatalog.NormalizeRelativePath(path);
             if (string.IsNullOrEmpty(rel))
             {
                 throw new ArgumentException("The path names no file.", nameof(path));
             }
 
             byte[]? bytes = null;
-            var hostPath = ArtCraftKernelCatalog.TryResolveHostMirrorPath(Options.HostWorkspaceRoot, stamped.Brain, rel);
+            var hostPath = ArtCraftCatalog.TryResolveHostMirrorPath(Options.HostWorkspaceRoot, stamped.Brain, rel);
             if (!string.IsNullOrEmpty(hostPath) && File.Exists(hostPath))
             {
                 var info = new FileInfo(hostPath);
@@ -385,8 +385,8 @@ internal sealed partial class ArtCraftMcpTools(
                 throw new FileNotFoundException($"Workspace file '/work/{rel}' was not found.");
             }
 
-            var storedPath = ArtCraftKernelCatalog.ToStoredPath(rel);
-            var containerPath = ArtCraftKernelCatalog.ToContainerPath(stamped.Brain, rel, MountRoot);
+            var storedPath = ArtCraftCatalog.ToStoredPath(rel);
+            var containerPath = ArtCraftCatalog.ToContainerPath(stamped.Brain, rel, MountRoot);
             return McpToolResults.Json(
                 new ArtCraftWorkspaceReadResult(
                     storedPath,

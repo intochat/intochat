@@ -35,7 +35,7 @@ public static class KernelHost
         var dashboardEnabled = ResolveDashboardEnabled(builder, topology);
         ConfigureKernelServices(builder, topology, catalog, dashboardEnabled, configureServices);
 #if !INTOCHAT_OS_AOT
-        builder.AddDevUIForIno();
+        builder.AddDevUIForAssistant();
 #endif
         return builder;
     }
@@ -48,9 +48,8 @@ public static class KernelHost
         ArgumentNullException.ThrowIfNull(app);
         _ = app.MapIntoChatRuntime(beforeAccountSession);
         app.MapIntoChatOSMcp();
-        app.MapArtCraftWebHost();
 #if !INTOCHAT_OS_AOT
-        app.MapDevUIForIno();
+        app.MapDevUIForAssistant();
 #endif
         configureApp?.Invoke(app);
         return app;

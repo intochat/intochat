@@ -17,6 +17,7 @@ internal enum JsonEntryKind
     ReadOnlyList,
     StringDict,
     ReadOnlyStringDict,
+    CustomConverter,
     Object,
 }
 
@@ -107,6 +108,9 @@ internal static class SignalJsonResolverEmitter
                     break;
                 case JsonEntryKind.ReadOnlyStringDict:
                     sb.Append("AotJsonConverters.ReadOnlyStringDict<").Append(e.ElementDisplay).AppendLine(">(options);");
+                    break;
+                case JsonEntryKind.CustomConverter:
+                    sb.Append("AotJsonConverters.Value(options, new ").Append(e.ElementDisplay).AppendLine("());");
                     break;
                 case JsonEntryKind.Object:
                     sb.Append("AotJsonConverters.Value(options, ").Append(ConverterName(e.TypeDisplay)).AppendLine(".Instance);");

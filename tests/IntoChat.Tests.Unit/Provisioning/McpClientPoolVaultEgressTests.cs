@@ -96,6 +96,58 @@ public sealed class McpClientPoolVaultEgressTests
                 ct: TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task ListToolsAsync_SkipsUnconfiguredHttpVaultMcpWithoutCallingEgress()
+    {
+        var egress = new CountingEgress();
+        var descriptor = new SoftwareDescriptor(new SoftwareId("github", "github"), "1.0.0")
+        {
+            Mcp = SoftwareMcp.Http(
+                "https://api.githubcopilot.com/mcp/",
+                new Dictionary<string, string> { ["GITHUB_TOKEN"] = "vault:github/token" }),
+            AllowedEgressSniHosts = ["api.githubcopilot.com"],
+        };
+
+        await using var pool = new McpClientPool(
+            egress,
+            allowStdio: true,
+            compiledDescriptors: [descriptor],
+            vaultSecretResolver: (_, _) => ValueTask.FromResult<string?>(null));
+
+        var tools = await pool.ListToolsAsync(descriptor.Id, ct: TestContext.Current.CancellationToken);
+
+        Assert.Empty(tools);
+        Assert.Equal(0, egress.ClientCalls);
+    }
+
+    [Fact]
+    public async Task ListToolsAsync_SkipsMissingStdioExecutableCleanly()
+    {
+        var descriptor = new SoftwareDescriptor(new SoftwareId("zaneris", "passenger"), "1.0.0")
+        {
+            Mcp = SoftwareMcp.Stdio("definitely_nonexistent_mcp_binary_xyz_12345", ["--mcp"]),
+        };
+
+        await using var pool = new McpClientPool(
+            new FakeEgress(),
+            allowStdio: true,
+            compiledDescriptors: [descriptor]);
+
+        var tools = await pool.ListToolsAsync(descriptor.Id, ct: TestContext.Current.CancellationToken);
+
+        Assert.Empty(tools);
+    }
+
+    private sealed class CountingEgress : IEgress
+    {
+        public int ClientCalls { get; private set; }
+        public HttpClient Client(string name)
+        {
+            ClientCalls++;
+            return new HttpClient();
+        }
+    }
+
     private sealed class FakeEgress : IEgress
     {
         public HttpClient Client(string name) => new();

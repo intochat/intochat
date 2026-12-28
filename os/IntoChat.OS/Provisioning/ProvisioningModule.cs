@@ -39,6 +39,7 @@ public sealed class ProvisioningModule : ISoftware
 
         services.TryAddSingleton<IHardwareProbe, HostHardwareProbe>();
         services.TryAddSingleton<IConsentedFolderRootProvider, HostAccessRootProvider>();
+        services.TryAddSingleton<IntoChat.Sdk.Storage.Confinement.ILocalFolderLeaseBroker, HostAccessFolderLeaseBroker>();
         services.TryAddSingleton<IntoChat.Host.Execution.IProcessRunner, IntoChat.Host.Execution.SystemProcessRunner>();
 
         if (SoftwareConfiguration.IsEnabled(configuration, "intochat", McpHosting.ManifestName)) { McpHosting.ConfigureServices(services, configuration); }

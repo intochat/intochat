@@ -36,7 +36,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(AssistantSoftware),
-        NeuronTypes = [typeof(Internal.Assistant), typeof(ModelCatalog), typeof(ToolApprovalPolicy), typeof(Orchestrator), typeof(ToolApprovals)],
+        NeuronTypes = [typeof(Internal.Assistant), typeof(ModelCatalog), typeof(LightModel), typeof(MediumModel), typeof(HardModel), typeof(ToolApprovalPolicy), typeof(Orchestrator), typeof(ToolApprovals)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAiAsk).Assembly,
         Provides = [new CapabilityId("assistant", 1)],
@@ -102,6 +102,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.AddHttpClient<OllamaHttpClient>();
         services.AddHttpClient<LocalLlamaCppHttpClient>(static c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.TryAddSingleton<LocalLlamaCppRuntime>();
+        services.TryAddSingleton<ILocalInferenceDiscovery, LocalInferenceDiscovery>();
 
         services.TryAddSingleton<IProviderChatClientFactory, SmartRoutingChatClientFactory>();
         services.TryAddSingleton<IAgentTurnDispatcher, OrleansAgentTurnDispatcher>();

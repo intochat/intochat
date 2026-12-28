@@ -5,6 +5,7 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Software.Chat.Options;
 using Microsoft.Extensions.Options;
@@ -232,7 +233,7 @@ internal sealed class ChatHistory(
             UpdatedAt: now,
             ExplicitModel: model);
 
-        var conv = Get<IConversation>(threadId);
+        var conv = Get<IConversation>(this.PeerId<IConversation>(threadId));
         await conv.InitializeAsync(new InitializeConversationCommand(
             Title: summary.Title,
             Kind: kind,

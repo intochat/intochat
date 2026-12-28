@@ -82,6 +82,8 @@ public interface IArtCraftStudio : INeuron
 
 internal static class ArtCraftCatalog
 {
+    public const string DefaultMountRoot = "/workspaces";
+
     public static readonly IReadOnlyList<ArtCraftStudioDescriptor> All =
     [
         new("artcraft", "ArtCraft", "Unified Creative Suite & Launcher", "Studio", "indigo", "craft-cli", "suite.inspect", [".craft"], HasUpstreamMcp: false),
@@ -105,13 +107,22 @@ internal static class ArtCraftCatalog
     ];
 
     public static bool IsArtCraftStudio(string? studioId)
-        => !string.IsNullOrWhiteSpace(studioId)
-           && All.Any(s => string.Equals(s.Id, studioId.Trim(), StringComparison.OrdinalIgnoreCase));
+        => Find(studioId) is not null;
 
     public static ArtCraftStudioDescriptor? Find(string? studioId)
-        => string.IsNullOrWhiteSpace(studioId)
-            ? null
-            : All.FirstOrDefault(s => string.Equals(s.Id, studioId.Trim(), StringComparison.OrdinalIgnoreCase));
+    {
+        if (string.IsNullOrWhiteSpace(studioId))
+        {
+            return null;
+        }
+
+        var normalized = studioId.Trim().ToLowerInvariant() switch
+        {
+            "videocraft" => "filmcraft",
+            var id => id,
+        };
+        return All.FirstOrDefault(s => string.Equals(s.Id, normalized, StringComparison.OrdinalIgnoreCase));
+    }
 
     public static ArtCraftStudioDescriptor? FindByExtension(string? path)
     {
@@ -127,5 +138,144 @@ internal static class ArtCraftCatalog
         }
 
         return All.FirstOrDefault(s => s.SupportedExtensions.Any(e => string.Equals(e, ext, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    public static string NormalizeRelativePath(string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath))
+        {
+            return string.Empty;
+        }
+
+        if (rawPath.Contains('\0', StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The path is not valid.", nameof(rawPath));
+        }
+
+        var cleaned = rawPath.Trim().Replace('\\', '/');
+        if (cleaned.StartsWith("storage://", StringComparison.OrdinalIgnoreCase))
+        {
+            var rest = cleaned["storage://".Length..];
+            var slash = rest.IndexOf('/');
+            cleaned = slash >= 0 ? rest[(slash + 1)..] : string.Empty;
+        }
+
+        cleaned = cleaned.TrimStart('/');
+        if (cleaned.StartsWith("work/", StringComparison.OrdinalIgnoreCase))
+        {
+            cleaned = cleaned["work/".Length..];
+        }
+        else if (string.Equals(cleaned, "work", StringComparison.OrdinalIgnoreCase))
+        {
+            cleaned = string.Empty;
+        }
+
+        cleaned = cleaned.Trim('/');
+        if (cleaned.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var segments = cleaned.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var seg in segments)
+        {
+            if (seg is "." or ".." || seg.Contains(':', StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"Workspace path '{rawPath}' contains an invalid segment.", nameof(rawPath));
+            }
+        }
+
+        if (segments[0] is "local" or "drive" or "workspaces")
+        {
+            throw new ArgumentException($"'/{segments[0]}' is not a valid workspace path.", nameof(rawPath));
+        }
+
+        return string.Join('/', segments);
+    }
+
+    public static string ToStoredPath(string relative)
+        => string.IsNullOrEmpty(relative) ? "/work" : $"/work/{relative}";
+
+    public static string ToContainerPath(BrainId brain, string relative, string? mountRoot = null)
+    {
+        var root = string.IsNullOrWhiteSpace(mountRoot)
+            ? DefaultMountRoot
+            : mountRoot.Trim().Replace('\\', '/').TrimEnd('/');
+        return string.IsNullOrEmpty(relative)
+            ? $"{root}/brains/{brain.Value}/workspace"
+            : $"{root}/brains/{brain.Value}/workspace/{relative}";
+    }
+
+    public static string? TryResolveHostMirrorPath(string? hostWorkspaceRoot, BrainId brain, string relative)
+    {
+        if (string.IsNullOrWhiteSpace(hostWorkspaceRoot))
+        {
+            return null;
+        }
+
+        var brainRoot = Path.GetFullPath(Path.Combine(hostWorkspaceRoot.Trim(), "brains", brain.Value, "workspace"));
+        var target = string.IsNullOrEmpty(relative)
+            ? brainRoot
+            : Path.GetFullPath(Path.Combine(brainRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+
+        var prefix = brainRoot.EndsWith(Path.DirectorySeparatorChar) ? brainRoot : brainRoot + Path.DirectorySeparatorChar;
+        if (!string.Equals(target, brainRoot, StringComparison.OrdinalIgnoreCase)
+            && !target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"Workspace path '{relative}' escapes the brain workspace root.");
+        }
+
+        return target;
+    }
+
+    public static string? ResolveStudioWebDir(string studioId)
+    {
+        if (string.IsNullOrWhiteSpace(studioId))
+        {
+            return null;
+        }
+
+        var normalized = studioId.Trim().ToLowerInvariant();
+        if (normalized.IndexOfAny(['/', '\\', '.']) >= 0)
+        {
+            return null;
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            var artcraftWeb = Path.Combine(localAppData, "IntoChat.OS", "artcraft-web");
+            if (Directory.Exists(artcraftWeb))
+            {
+                var best = Directory.EnumerateDirectories(artcraftWeb, $"{normalized}-*")
+                    .Where(static d => File.Exists(Path.Combine(d, "index.html")))
+                    .OrderByDescending(static d => d, StringComparer.OrdinalIgnoreCase)
+                    .FirstOrDefault();
+                if (best is not null)
+                {
+                    return Path.GetFullPath(best);
+                }
+            }
+        }
+
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(userProfile))
+        {
+            var studioRoot = Path.Combine(userProfile, ".intochat", "software", "artcraft", normalized);
+            if (Directory.Exists(studioRoot))
+            {
+                var best = Directory.EnumerateDirectories(studioRoot)
+                    .Select(static ver => Path.Combine(ver, "web"))
+                    .Where(static web => File.Exists(Path.Combine(web, "index.html")))
+                    .OrderByDescending(static web => web, StringComparer.OrdinalIgnoreCase)
+                    .FirstOrDefault();
+                if (best is not null)
+                {
+                    return Path.GetFullPath(best);
+                }
+            }
+        }
+
+        return null;
     }
 }

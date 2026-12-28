@@ -8,6 +8,7 @@ using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Software.Assistant.Internal.Providers;
 using IntoChat.Software.Assistant.Internal.Tools;
 using IntoChat.Invocation;
@@ -68,7 +69,8 @@ internal sealed class TurnPipeline(
     TimeProvider clock,
     IEnumerable<ISoftwareToolContributor>? toolContributors = null,
     IGrainSignalSink? signalSink = null,
-    ISoftwareMcpToolProvider? mcpToolProvider = null)
+    ISoftwareMcpToolProvider? mcpToolProvider = null,
+    ILocalFolderLeaseBroker? leaseBroker = null)
 {
     public async Task<AiAskResult> ExecuteTurnAsync(
         BrainId brain,
@@ -127,16 +129,18 @@ internal sealed class TurnPipeline(
             }
 
             // 2. Resolve provider client & build HarnessAgent with BrainMemoryContextProvider
+            ProviderRouterSnapshotDto? routerSnapshot = null;
             var requestedModel = req.ExplicitModel;
-            if (requestedModel is null && getModels is not null)
+            if (getModels is not null)
             {
                 try
                 {
-                    var router = await getModels().ReadRouterAsync(ct);
-                    if (!string.IsNullOrWhiteSpace(router.SelectedModelId)
-                        && !string.Equals(router.SelectedModelId, "auto", StringComparison.OrdinalIgnoreCase))
+                    routerSnapshot = await getModels().ReadRouterAsync(ct);
+                    if (requestedModel is null
+                        && !string.IsNullOrWhiteSpace(routerSnapshot.SelectedModelId)
+                        && !string.Equals(routerSnapshot.SelectedModelId, "auto", StringComparison.OrdinalIgnoreCase))
                     {
-                        requestedModel = new ModelId(router.SelectedModelId);
+                        requestedModel = new ModelId(routerSnapshot.SelectedModelId);
                     }
                 }
                 catch (InvalidOperationException)
@@ -144,13 +148,13 @@ internal sealed class TurnPipeline(
                 }
             }
 
-            var (rawClient, modelId) = await clientFactory.CreateAsync(brain, req.Role, requestedModel, ct);
+            var (rawClient, modelId) = await clientFactory.CreateAsync(brain, req.Role, requestedModel, routerSnapshot, ct);
             IntoChatTelemetry.AiRouterSelectedProvider.Add(1, new KeyValuePair<string, object?>("model", modelId));
             var tools = belt.SelectForTurn(req.Authority, maxLocalSlots: 12);
             var contextProviders = new List<AIContextProvider>
             {
                 new BrainMemoryContextProvider(getMemory, req, options.Value.MaxWokenZettels),
-                new OsCapabilityContextProvider(brain, req.Authority, signalSink, toolContributors ?? [], req.ReplySink, mcpToolProvider),
+                new OsCapabilityContextProvider(brain, req.Authority, signalSink, toolContributors ?? [], req.ReplySink, mcpToolProvider, leaseBroker),
             };
 
             var agent = new HarnessAgent(rawClient, new HarnessAgentOptions
@@ -348,7 +352,7 @@ internal sealed class TurnPipeline(
         var req = new AgentTurnRequested(
             ConversationId: "direct",
             UserEntryId: Guid.NewGuid().ToString("N"),
-            AgentHandle: "ino",
+            AgentHandle: ChatDefaults.DefaultAgentId,
             Prompt: prompt,
             Authority: AgentTurnAuthority.OwnerTrusted(),
             ReplySink: null,

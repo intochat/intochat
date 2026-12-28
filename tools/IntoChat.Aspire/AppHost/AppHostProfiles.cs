@@ -40,5 +40,5 @@ internal static class AppHostProfiles
     }
 
     private static bool IsArtCraftOptedIn(IResourceBuilder<IntoChatOSResource> os)
-        => string.Equals(os.ApplicationBuilder.Configuration["IntoChatOS:Software:artcraft:suite:Enabled"], "true", StringComparison.OrdinalIgnoreCase);
+        => string.Equals(os.ApplicationBuilder.Configuration["IntoChatOS:Software:artcraft:suite:UseContainer"], "true", StringComparison.OrdinalIgnoreCase);
 }

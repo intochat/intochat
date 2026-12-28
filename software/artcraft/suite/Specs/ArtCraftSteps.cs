@@ -120,6 +120,9 @@ internal sealed class TestWebViewBridge : Neuron, IWebViewBridge
     public Task<string> InvokeDomToolAsync(string studioId, string tool, string paramsJson, TimeSpan timeout, CancellationToken ct = default)
         => Task.FromResult("{}");
 
+    public Task<StudioSaveResult> SaveActiveDocumentAsync(string studioId, string? saveAsPath, TimeSpan timeout, CancellationToken ct = default)
+        => Task.FromResult(new StudioSaveResult(false, studioId, saveAsPath ?? string.Empty, 0, null, 0));
+
     public Task NotifyDocumentUpdatedAsync(string studioId, StorageRef documentRef, CancellationToken ct = default)
         => Task.CompletedTask;
 }

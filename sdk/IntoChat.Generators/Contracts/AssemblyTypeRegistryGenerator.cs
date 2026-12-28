@@ -43,6 +43,7 @@ public sealed class AssemblyTypeRegistryGenerator : IIncrementalGenerator
             || symbol.IsRefLikeType
             || !SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, compilation.Assembly)
             || !IsAccessible(symbol)
+            || IsSpecOrTestSymbol(symbol)
             || InheritsFrom(symbol, "System.Exception")
             || InheritsFrom(symbol, "System.Reflection.DispatchProxy")
             || InheritsFrom(symbol, "System.Text.Json.Serialization.JsonConverter")
@@ -140,6 +141,28 @@ public sealed class AssemblyTypeRegistryGenerator : IIncrementalGenerator
         {
             if (cur.ToDisplayString() == baseFullName) { return true; }
         }
+        return false;
+    }
+
+    private static bool IsSpecOrTestSymbol(INamedTypeSymbol symbol)
+    {
+        var ns = symbol.ContainingNamespace?.ToDisplayString() ?? string.Empty;
+        if (ns == "Specs"
+            || ns.EndsWith(".Specs", StringComparison.Ordinal)
+            || ns.Contains(".Specs.", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        foreach (var attr in symbol.GetAttributes())
+        {
+            var attrName = attr.AttributeClass?.ToDisplayString();
+            if (attrName is "Reqnroll.BindingAttribute" or "Xunit.CollectionAttribute")
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 

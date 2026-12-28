@@ -32,7 +32,8 @@ public sealed class SignalJsonResolverGenerator : IIncrementalGenerator
         if (ctx.SemanticModel.GetDeclaredSymbol(ctx.Node, ct) is not INamedTypeSymbol symbol
             || !SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, comp.Assembly)
             || symbol.IsGenericType
-            || !IsAccessible(symbol, comp))
+            || !IsAccessible(symbol, comp)
+            || IsSpecNamespace(symbol))
         {
             return ImmutableArray<ITypeSymbol>.Empty;
         }
@@ -170,9 +171,16 @@ public sealed class SignalJsonResolverGenerator : IIncrementalGenerator
             return new JsonTypeEntry(isStringEnum ? JsonEntryKind.StringEnum : JsonEntryKind.Enum, display, "", [], [], []);
         }
 
-        if (named.IsAbstract || named.IsStatic || named.TypeKind is not (TypeKind.Class or TypeKind.Struct) || HasJsonConverterAttribute(named))
+        if (named.IsAbstract || named.IsStatic || named.TypeKind is not (TypeKind.Class or TypeKind.Struct))
         {
             return null;
+        }
+
+        if (HasJsonConverterAttribute(named))
+        {
+            return TryGetAccessibleJsonConverterType(named, comp) is { } converterDisplay
+                ? new JsonTypeEntry(JsonEntryKind.CustomConverter, display, converterDisplay, [], [], [])
+                : null;
         }
 
         var props = CollectReadableProperties(named, comp);
@@ -351,8 +359,52 @@ public sealed class SignalJsonResolverGenerator : IIncrementalGenerator
             || OsSymbolHelpers.HasAttribute(symbol, "IntoChat.Contracts.EntityContractAttribute")
             || OsSymbolHelpers.HasAttribute(symbol, "IntoChat.CapabilityAttribute");
 
+    private static bool IsSpecNamespace(INamedTypeSymbol symbol)
+    {
+        var ns = symbol.ContainingNamespace?.ToDisplayString() ?? string.Empty;
+        return ns == "Specs"
+            || ns.EndsWith(".Specs", StringComparison.Ordinal)
+            || ns.Contains(".Specs.", StringComparison.Ordinal);
+    }
+
     private static bool HasJsonConverterAttribute(INamedTypeSymbol symbol)
         => OsSymbolHelpers.HasAttribute(symbol, "System.Text.Json.Serialization.JsonConverterAttribute");
+
+    private static string? TryGetAccessibleJsonConverterType(INamedTypeSymbol symbol, Compilation comp)
+    {
+        foreach (var attr in symbol.GetAttributes())
+        {
+            if (OsSymbolHelpers.FullName(attr.AttributeClass) != "System.Text.Json.Serialization.JsonConverterAttribute"
+                || attr.ConstructorArguments.Length == 0
+                || attr.ConstructorArguments[0].Value is not INamedTypeSymbol conv
+                || conv.IsAbstract
+                || conv.IsGenericType
+                || !IsAccessible(conv, comp))
+            {
+                continue;
+            }
+
+            var hasZeroArgCtor = conv.InstanceConstructors.Any(c =>
+                !c.IsStatic
+                && c.Parameters.Length == 0
+                && comp.IsSymbolAccessibleWithin(c, comp.Assembly));
+            if (!hasZeroArgCtor)
+            {
+                continue;
+            }
+
+            var expectedBase = $"System.Text.Json.Serialization.JsonConverter<{symbol.ToDisplayString()}>";
+            for (var cur = conv.BaseType; cur is not null; cur = cur.BaseType)
+            {
+                if (cur.ToDisplayString() == expectedBase)
+                {
+                    return conv.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                }
+            }
+        }
+
+        return null;
+    }
 
     private static bool HasJsonStringEnumConverter(INamedTypeSymbol symbol)
         => symbol.GetAttributes().Any(static a =>

@@ -53,14 +53,45 @@ final class ChatProviderStatus {
 }
 
 @immutable
+final class ChatModelRoleBinding {
+  const ChatModelRoleBinding({
+    required this.tier,
+    required this.configuredModelId,
+    required this.resolvedModelId,
+    required this.resolvedDisplayName,
+    required this.engineLabel,
+    this.isReady = false,
+  });
+
+  final String tier, configuredModelId, resolvedModelId, resolvedDisplayName, engineLabel;
+  final bool isReady;
+
+  factory ChatModelRoleBinding.fromJson(Map<String, dynamic> json) =>
+      ChatModelRoleBinding(
+        tier: (json['tier'] ?? 'Medium').toString(),
+        configuredModelId: (json['configuredModelId'] ?? 'auto').toString(),
+        resolvedModelId: (json['resolvedModelId'] ?? '').toString(),
+        resolvedDisplayName: (json['resolvedDisplayName'] ?? '').toString(),
+        engineLabel: (json['engineLabel'] ?? '').toString(),
+        isReady: json['isReady'] == true,
+      );
+}
+
+@immutable
 final class ChatProviderRouterSnapshot {
   const ChatProviderRouterSnapshot({
     this.selectedModelId = 'auto',
     this.providers = defaultProviders,
+    this.activeRouteSummary = '',
+    this.roleBindings = const [],
+    this.routingProfile = 'balanced',
   });
 
   final String selectedModelId;
   final List<ChatProviderStatus> providers;
+  final String activeRouteSummary;
+  final List<ChatModelRoleBinding> roleBindings;
+  final String routingProfile;
 
   static const List<ChatProviderStatus> defaultProviders = [
     ChatProviderStatus(
@@ -156,9 +187,20 @@ final class ChatProviderRouterSnapshot {
                 ChatProviderStatus.fromJson(Map<String, dynamic>.from(p)),
           ]
         : defaultProviders;
+    final rawRoles = json['roleBindings'];
+    final parsedRoles = rawRoles is List
+        ? [
+            for (final r in rawRoles)
+              if (r is Map)
+                ChatModelRoleBinding.fromJson(Map<String, dynamic>.from(r)),
+          ]
+        : const <ChatModelRoleBinding>[];
     return ChatProviderRouterSnapshot(
       selectedModelId: (json['selectedModelId'] ?? 'auto').toString(),
       providers: parsed.isEmpty ? defaultProviders : parsed,
+      activeRouteSummary: (json['activeRouteSummary'] ?? '').toString(),
+      roleBindings: parsedRoles,
+      routingProfile: (json['routingProfile'] ?? 'balanced').toString(),
     );
   }
 }

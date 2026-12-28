@@ -41,10 +41,38 @@ public sealed record ModelProviderStatusDto(
     [property: Id(4)] bool IsLocal,
     [property: Id(5)] ModelDescriptorDto[] Models);
 
+[GenerateSerializer, Immutable, Alias("ai.model-role-binding")]
+public sealed record ModelRoleBindingDto(
+    [property: Id(0)] ModelTier Tier,
+    [property: Id(1)] string ConfiguredModelId,
+    [property: Id(2)] string ResolvedModelId,
+    [property: Id(3)] string ResolvedDisplayName,
+    [property: Id(4)] string EngineLabel,
+    [property: Id(5)] bool IsReady);
+
+[GenerateSerializer, Immutable, Alias("ai.local-runtime-status")]
+public sealed record LocalRuntimeStatusDto(
+    [property: Id(0)] string RuntimeId,
+    [property: Id(1)] string DisplayName,
+    [property: Id(2)] string EndpointOrPath,
+    [property: Id(3)] bool IsAvailable,
+    [property: Id(4)] ModelDescriptorDto[] Models);
+
+[GenerateSerializer, Immutable, Alias("ai.provider-probe-result")]
+public sealed record ProviderProbeResultDto(
+    [property: Id(0)] bool Ok,
+    [property: Id(1)] string Summary,
+    [property: Id(2)] string? ResolvedModelId = null,
+    [property: Id(3)] int LatencyMs = 0);
+
 [GenerateSerializer, Immutable, Alias("ai.provider-router-snapshot")]
 public sealed record ProviderRouterSnapshotDto(
     [property: Id(0)] string SelectedModelId,
-    [property: Id(1)] ModelProviderStatusDto[] Providers);
+    [property: Id(1)] ModelProviderStatusDto[] Providers,
+    [property: Id(2)] string ActiveRouteSummary = "",
+    [property: Id(3)] ModelRoleBindingDto[]? RoleBindings = null,
+    [property: Id(4)] LocalRuntimeStatusDto[]? LocalRuntimes = null,
+    [property: Id(5)] string RoutingProfile = "balanced");
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IAiModels : INeuron
@@ -62,6 +90,12 @@ public interface IAiModels : INeuron
     Task<ProviderRouterSnapshotDto> ReadRouterAsync(CancellationToken ct = default);
 
     Task<ProviderRouterSnapshotDto> SelectRouterModelAsync(string modelId, CancellationToken ct = default);
+
+    Task<ProviderRouterSnapshotDto> SetRoleModelAsync(ModelTier tier, string? modelId, CancellationToken ct = default);
+
+    Task<ProviderRouterSnapshotDto> SetRoutingProfileAsync(string profile, CancellationToken ct = default);
+
+    Task<ProviderProbeResultDto> ProbeAsync(string? providerId = null, CancellationToken ct = default);
 
     Task SetProviderConfiguredAsync(string providerId, bool configured, CancellationToken ct = default);
 }

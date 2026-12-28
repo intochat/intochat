@@ -156,7 +156,7 @@ internal sealed class CallsScreen(
                         Layout.VStack(
                             Space.Xs,
                             Layout.HStack(Space.Xs, new BrandIcon("brand:calls-ino", "assets/icons/mascots/ino.png", Size: 24), new Badge("Voice Companion", "info")),
-                            new Heading("Ino", Level: 3),
+                            new Heading("Assistant", Level: 3),
                             new Text(s.LiveTranscriptionEnabled ? "Listening & grounding to Brain Memory" : "Standby")),
                     ]),
             ],

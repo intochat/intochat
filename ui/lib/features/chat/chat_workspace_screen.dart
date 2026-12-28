@@ -24,6 +24,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
     this.onOpenConsole,
     this.windowService,
     this.userName = 'Owner',
+    this.assistantName = 'Assistant',
   });
 
   final ChatViewModel viewModel;
@@ -34,6 +35,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
   final VoidCallback? onOpenConsole;
   final DesktopWindowService? windowService;
   final String userName;
+  final String assistantName;
 
   @override
   State<ChatWorkspaceScreen> createState() => _ChatWorkspaceScreenState();
@@ -103,6 +105,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
         widget.viewModel,
         widget.viewModel.loadHistory,
         widget.viewModel.sendMessage,
+        widget.viewModel.createNewChat,
       ]),
       builder: (ctx, _) {
         final vm = widget.viewModel;
@@ -234,45 +237,52 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
         vm.messages.isEmpty || rawTitle.isEmpty || rawTitle == 'New chat'
         ? 'IntoChat'
         : rawTitle;
-    return Container(
-      height: 52,
-      padding: EdgeInsets.symmetric(horizontal: t.space.p20),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.colors.border)),
-      ),
-      child: Row(
-        spacing: t.space.p10,
-        children: [
-          Expanded(
-            child: Text(
-              headerTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: t.type.h3,
-            ),
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final compact = constraints.maxWidth.isFinite && constraints.maxWidth < 460;
+        return Container(
+          height: 52,
+          padding: EdgeInsets.symmetric(horizontal: compact ? t.space.p12 : t.space.p20),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: t.colors.border)),
           ),
-          IcButton(
-            semanticsId: 'chat/btn:trace-inspector',
-            label: 'Trace',
-            icon: 'terminal',
-            tone: _inspectorOpen
-                ? IcButtonTone.primary
-                : IcButtonTone.ghost,
-            size: IcControlSize.sm,
-            onPressed: () => setState(() => _inspectorOpen = !_inspectorOpen),
+          child: Row(
+            spacing: compact ? t.space.p6 : t.space.p10,
+            children: [
+              Expanded(
+                child: Text(
+                  headerTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.type.h3,
+                ),
+              ),
+              IcButton(
+                semanticsId: 'chat/btn:trace-inspector',
+                label: 'Trace',
+                icon: 'terminal',
+                tone: _inspectorOpen
+                    ? IcButtonTone.primary
+                    : IcButtonTone.ghost,
+                size: IcControlSize.sm,
+                onPressed: () => setState(() => _inspectorOpen = !_inspectorOpen),
+              ),
+              IcButton(
+                semanticsId: 'chat/btn:call-assistant',
+                label: _voiceCallOpen
+                    ? (compact ? 'In Call' : 'In Voice Call')
+                    : (compact ? 'Call' : 'Call ${widget.assistantName}'),
+                icon: _voiceCallOpen ? 'phone-off' : 'phone',
+                tone: _voiceCallOpen
+                    ? IcButtonTone.primary
+                    : IcButtonTone.secondary,
+                size: IcControlSize.sm,
+                onPressed: () => setState(() => _voiceCallOpen = !_voiceCallOpen),
+              ),
+            ],
           ),
-          IcButton(
-            semanticsId: 'chat/btn:call-ino',
-            label: _voiceCallOpen ? 'In Voice Call' : 'Call Ino',
-            icon: _voiceCallOpen ? 'phone-off' : 'phone',
-            tone: _voiceCallOpen
-                ? IcButtonTone.primary
-                : IcButtonTone.secondary,
-            size: IcControlSize.sm,
-            onPressed: () => setState(() => _voiceCallOpen = !_voiceCallOpen),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -337,7 +347,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
               ),
               Text('What do you need?', style: t.type.display),
               Text(
-                'Powered by IntoChat Inference â€” ask anything, attach files, or call Ino.',
+                'Powered by IntoChat Inference — ask anything, attach files, or start a voice call.',
                 textAlign: TextAlign.center,
                 style: t.type.bodyMuted,
               ),

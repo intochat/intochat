@@ -244,7 +244,8 @@ public static class ChatDefaults
     public const string ThreadKeyPrefix = "conversations/";
     public const string MainThreadId = "main";
     public const string AppName = "ino";
-    public const string DefaultAgentId = "ino";
+    public const string DefaultAgentId = "assistant";
+    public const string DefaultAssistantDisplayName = "Ino";
 
     public static NeuronId HistoryId(BrainId brain) => new(brain, HistoryNeuronType, HistoryDefaultKey);
     public static NeuronId HistoryId(string brain) => new(new BrainId(brain), HistoryNeuronType, HistoryDefaultKey);

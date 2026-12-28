@@ -1,4 +1,6 @@
+using System.Reflection;
 using IntoChat;
+using IntoChat.Contracts;
 using IntoChat.Sdk.Identity;
 using System.Runtime.CompilerServices;
 using IntoChat.Access;
@@ -67,5 +69,13 @@ public static class NeuronAuthorityExtensions
 
         public bool Implements<TContract>(NeuronId id) where TContract : class
             => id.Brain == neuron.Id.Brain && ContractGrainBridge.IsRegistered<TContract>(id.Type);
+
+        public NeuronId PeerId<T>(string key = "default") where T : class
+            => new(
+                neuron.Id.Brain,
+                PlainNeuronContracts.TypeOf(typeof(T))
+                    ?? typeof(T).GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias
+                    ?? typeof(T).Name,
+                key);
     }
 }

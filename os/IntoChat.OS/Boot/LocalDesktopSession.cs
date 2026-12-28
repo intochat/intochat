@@ -130,7 +130,7 @@ internal static class LocalDesktopSession
             await SyncLocalDotnetToolsAsync(repoRoot);
         }
 
-        return await RunProjectAsync(appHostProject, args, stopStale: true);
+        return await RunProjectAsync(appHostProject, args, stopStale: true, productionOnly: true);
     }
 
     public static async Task<int> RunAspirePipelineStepAsync(string repoRoot, string appHostProject, string stepName, IReadOnlyList<string> extraArgs)

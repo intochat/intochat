@@ -9,6 +9,7 @@ using IntoChat.Telemetry;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +34,8 @@ internal sealed class ArtCraftStudio(
     ISoftwareMcpToolProvider mcpTools,
     IArtCraftCodecRegistry codecs,
     IFastCdcInformationStore casStore,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILocalFolderLeaseBroker? leaseBroker = null)
     : Neuron<ArtCraftStudioState>(state), IArtCraftStudio
 {
     public async Task<StudioSnapshot> OpenDocumentAsync(StorageRef documentRef, CancellationToken ct = default)
@@ -76,6 +78,11 @@ internal sealed class ArtCraftStudio(
 
         var studioId = ExtractStudioId(Id.Key);
         var brainId = ExtractBrainId(Id.Key);
+        if (leaseBroker is not null)
+        {
+            fullPath = await leaseBroker.AuthorizePathAsync(brainId, null, fullPath, writeAccess: true, ct);
+        }
+
         string? rollbackCid = null;
         if (File.Exists(fullPath))
         {
@@ -107,7 +114,7 @@ internal sealed class ArtCraftStudio(
         IntoChatTelemetry.StorageIoBytes.Add(bytes.Length, new KeyValuePair<string, object?>("source", "artcraft"));
         IntoChatTelemetry.ArtCraftSaveLatencyMs.Record(elapsedMs, new KeyValuePair<string, object?>("studio", studioId));
 
-        await GrainFactory.GetGrain<IWebViewBridge>(IWebViewBridge.DefaultKey).NotifyDocumentUpdatedAsync(studioId, docRef, ct);
+        await Get<IWebViewBridge>(this.PeerId<IWebViewBridge>(IWebViewBridge.DefaultKey)).NotifyDocumentUpdatedAsync(studioId, docRef, ct);
         var signal = new StudioDocumentUpdated(studioId, docRef, docRef, State.Revision);
         await Emit(signal, ct);
         if (Services.GetService<IGrainSignalSink>() is { } sink)
@@ -152,7 +159,7 @@ internal sealed class ArtCraftStudio(
             1,
             new KeyValuePair<string, object?>("studio", studioId),
             new KeyValuePair<string, object?>("tool", tool));
-        var bridge = GrainFactory.GetGrain<IWebViewBridge>(IWebViewBridge.DefaultKey);
+        var bridge = Get<IWebViewBridge>(this.PeerId<IWebViewBridge>(IWebViewBridge.DefaultKey));
         var workspace = await storageMounts.TryGetWorkspaceAsync(brainId, ct);
 
         // Pre-edit FastCDC rollback snapshot if existing file is present
@@ -243,7 +250,7 @@ internal sealed class ArtCraftStudio(
         State.ActiveDocument = outputRef;
         State.UpdatedAtUtc = clock.GetUtcNow();
         await Store(State);
-        await GrainFactory.GetGrain<IWebViewBridge>(IWebViewBridge.DefaultKey).NotifyDocumentUpdatedAsync(studioId, outputRef, ct);
+        await Get<IWebViewBridge>(this.PeerId<IWebViewBridge>(IWebViewBridge.DefaultKey)).NotifyDocumentUpdatedAsync(studioId, outputRef, ct);
         var signal = new StudioDocumentUpdated(studioId, inputRef, outputRef, State.Revision);
         await Emit(signal, ct);
         if (Services.GetService<IGrainSignalSink>() is { } sink)
@@ -263,10 +270,15 @@ internal sealed class ArtCraftStudio(
         return slash >= 0 && slash + 1 < key.Length ? key[(slash + 1)..] : key;
     }
 
-    private static BrainId ExtractBrainId(string key)
+    private BrainId ExtractBrainId(string key)
     {
+        if (!Id.Brain.IsEmpty)
+        {
+            return Id.Brain;
+        }
+
         var slash = key.IndexOf('/');
-        var brain = slash > 0 ? key[..slash] : "default";
+        var brain = slash > 0 ? key[..slash] : "owner";
         return new BrainId(brain);
     }
 
