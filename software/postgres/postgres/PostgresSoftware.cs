@@ -50,6 +50,8 @@ public sealed class PostgresSoftware : ISoftware<PostgresModuleOptions, Postgres
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        services.AddSingleton<LocalPostgresHost>();
+        services.AddHostedService(sp => sp.GetRequiredService<LocalPostgresHost>());
         services.AddSingleton<IOrleansStorageProvider>(new PostgresOrleansStorageProvider());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceContributor, PostgresDataSourceContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, PostgresSettingsContributor>());

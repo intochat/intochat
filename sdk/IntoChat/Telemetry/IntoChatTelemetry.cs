@@ -118,4 +118,10 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> DevToolsHealthChecks = Meter.CreateCounter<long>("intochat.devtools.health_checks");
 
     public static readonly Histogram<double> MeshGpuTokPerSec = Meter.CreateHistogram<double>("intochat.mesh.gpu_tok_per_sec");
+
+    public static readonly Histogram<double> StoragePgQueryMs = Meter.CreateHistogram<double>("intochat.storage.pg.query_ms");
+
+    public static readonly Histogram<double> MemoryPgVectorSearchMs = Meter.CreateHistogram<double>("intochat.memory.pgvector.search_ms");
+
+    public static readonly Counter<long> MemoryVectorsPersisted = Meter.CreateCounter<long>("intochat.memory.vectors.persisted");
 }

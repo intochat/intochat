@@ -2,10 +2,10 @@ Feature: Scoped AI Cognitive Memory Referencing IntoChat.Sdk.Storage (intochat/m
   Background:
     Given "alice" boots MemorySoftware with Storage mount "storage://gdrive/" and CAS enabled
 
-  Scenario: Indexing a Google Drive document stores only a StorageRef and 384-D vector pointer (zero raw file duplication)
+  Scenario: Indexing a Google Drive document stores only a StorageRef and 256-D vector pointer (zero raw file duplication)
     Given file "storage://gdrive/Board/Q4-Strategy.md" contains "Decision: Ship single-csproj software packages in Q1."
     When "alice" captures an episode grounded in "storage://gdrive/Board/Q4-Strategy.md"
-    Then IVectorIndex stores only (MemoryId, float[384], Scope="owner") with zero raw document text
+    Then IVectorIndex stores only (MemoryId, float[256], Scope="owner") with zero raw document text
     And IMemoryGraph links (:ZettelKnot)-[:GROUNDED_IN]->(:StorageRef {uri: "storage://gdrive/Board/Q4-Strategy.md"})
     And ReadGroundedSourceAsync resolves the verbatim text live from "storage://gdrive/Board/Q4-Strategy.md"
 

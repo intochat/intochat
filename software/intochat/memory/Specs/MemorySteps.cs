@@ -23,7 +23,7 @@ public sealed class MemorySteps : IAsyncDisposable
 {
     private SoftwareTestHarness<MemorySoftware>? _harness;
     private FakeStorageMount? _mount;
-    private SqliteVectorIndex? _vectors;
+    private PgVectorHybridStore? _vectors;
     private InMemoryZettelGraph? _graph;
     private string? _lastMemoryId;
     private MemoryHit[]? _lastHits;
@@ -39,7 +39,7 @@ public sealed class MemorySteps : IAsyncDisposable
     public async Task GivenBootsMemory(string user, string _)
     {
         _mount = new FakeStorageMount();
-        _vectors = new SqliteVectorIndex();
+        _vectors = new PgVectorHybridStore();
         _graph = new InMemoryZettelGraph();
 
         _harness = await SoftwareTestHarness<MemorySoftware>.StartAsync(
@@ -72,12 +72,12 @@ public sealed class MemorySteps : IAsyncDisposable
             [storageRef]));
     }
 
-    [Then(@"^IVectorIndex stores only \(MemoryId, float\[384\], Scope=""(.*)""\) with zero raw document text$")]
+    [Then(@"^IVectorIndex stores only \(MemoryId, float\[256\], Scope=""(.*)""\) with zero raw document text$")]
     public void ThenVectorIndexStoresPointerOnly(string expectedScope)
     {
         Assert.NotNull(_lastMemoryId);
         Assert.True(_vectors!.Snapshot.TryGetValue(_lastMemoryId!, out var entry));
-        Assert.Equal(SqliteVectorIndex.Dimensions, entry.Vector384.Length);
+        Assert.Equal(PgVectorHybridStore.Dimensions, entry.Vector256.Length);
         Assert.Equal(expectedScope, entry.ScopeKey);
     }
 
