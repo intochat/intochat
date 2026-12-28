@@ -1,5 +1,4 @@
 using IntoChat.Software.Assistant.Contracts;
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -15,7 +14,6 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Tools;
 using Microsoft.Agents.AI;
@@ -80,7 +78,7 @@ internal sealed class TurnPipeline(
         ChatTurnMessage[] history,
         IAgentTurnSink? sink,
         Action<string>? onReplyStarted = null,
-        Func<IAiModels>? getModels = null,
+        Func<IModelRegistry>? getModels = null,
         CancellationToken ct = default)
     {
         var startTs = Stopwatch.GetTimestamp();
@@ -377,7 +375,7 @@ internal sealed class TurnPipeline(
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
-            var (client, _) = await clientFactory.CreateAsync(brain, ModelRole.Fast, explicitModel: null, timeoutCts.Token);
+            var (client, _) = await clientFactory.CreateAsync(brain, ModelRole.Light, explicitModel: null, timeoutCts.Token);
             var snippet = assistantReply.Length > 240 ? assistantReply[..240] : assistantReply;
             var msgs = new List<ChatMessage>
             {

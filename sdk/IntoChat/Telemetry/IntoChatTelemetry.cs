@@ -37,6 +37,10 @@ public static class IntoChatTelemetry
 
     public static readonly Counter<long> AiReasoningTagsStripped = Meter.CreateCounter<long>("intochat.ai.reasoning_tags_stripped");
 
+    public static readonly Counter<long> AiRouteResolved = Meter.CreateCounter<long>("intochat.ai.route_resolved");
+
+    public static readonly Counter<long> AiEngineFallback = Meter.CreateCounter<long>("intochat.ai.engine_fallback");
+
     public static readonly Counter<long> ChatMessagesSent = Meter.CreateCounter<long>("intochat.chat.messages.sent");
 
     public static readonly Counter<long> ChatCardsRendered = Meter.CreateCounter<long>("intochat.chat.cards.rendered");

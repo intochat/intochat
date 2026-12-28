@@ -246,7 +246,7 @@ internal sealed class SecureVaultWindowScreen(
         if (!IsAttached) { return; }
         try
         {
-            await ResolveContract<IAiModels>(new NeuronId(Id.Brain, "ai.models", IAiModels.DefaultKey))
+            await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
                 .SetProviderConfiguredAsync(providerId, configured);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

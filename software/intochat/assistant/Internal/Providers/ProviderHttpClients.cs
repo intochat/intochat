@@ -1,5 +1,4 @@
 using IntoChat.Software.Assistant.Contracts;
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
@@ -9,7 +8,6 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.AI;
@@ -157,22 +155,22 @@ internal sealed class SmartRoutingChatClientFactory(
         ProviderRouterSnapshotDto? routerSnapshot,
         CancellationToken ct = default)
     {
-        var tier = ModelTierExtensions.FromModelRole(role);
+        var effectiveRole = role;
         if (explicitModel is { Value.Length: > 0 } explicitId
             && !string.Equals(explicitId.Value, "auto", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(explicitId.Value, "intochat/auto", StringComparison.OrdinalIgnoreCase))
         {
-            var mappedTier = explicitId.Value.Trim().ToLowerInvariant() switch
+            var mappedRole = explicitId.Value.Trim().ToLowerInvariant() switch
             {
-                "intochat/spark" or "intochat/light" => (ModelTier?)ModelTier.Light,
-                "intochat/medium" => ModelTier.Medium,
-                "intochat/deep" or "intochat/hard" => ModelTier.Hard,
+                "intochat/spark" or "intochat/light" => (ModelRole?)ModelRole.Light,
+                "intochat/medium" => ModelRole.Medium,
+                "intochat/deep" or "intochat/hard" => ModelRole.Hard,
                 _ => null,
             };
 
-            if (mappedTier is { } t)
+            if (mappedRole is { } mapped)
             {
-                tier = t;
+                effectiveRole = mapped;
             }
             else
             {
@@ -180,8 +178,8 @@ internal sealed class SmartRoutingChatClientFactory(
             }
         }
 
-        // 1. Honor explicit or auto-resolved role binding from ModelCatalog when available
-        var bound = routerSnapshot?.RoleBindings?.FirstOrDefault(b => b.Tier == tier);
+        // 1. Honor explicit or auto-resolved role binding from ModelRegistry when available
+        var bound = routerSnapshot?.RoleBindings?.FirstOrDefault(b => b.Role == effectiveRole);
         if (bound is { IsReady: true, ResolvedModelId.Length: > 0 })
         {
             return BuildExplicit(bound.ResolvedModelId);
@@ -191,17 +189,18 @@ internal sealed class SmartRoutingChatClientFactory(
             ? await discovery.DiscoverAsync(ct: ct).ConfigureAwait(false)
             : null;
         var candidates = new List<(IChatClient Client, string ModelId)>();
-        var preferLocal = string.Equals(routerSnapshot?.RoutingProfile, "local-first", StringComparison.OrdinalIgnoreCase);
+        var preferLocal = string.Equals(routerSnapshot?.RoutingProfile, "local-first", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(routerSnapshot?.RoutingProfile, "local-only", StringComparison.OrdinalIgnoreCase);
 
         if (preferLocal)
         {
-            AddLocalCandidates(candidates, local, tier);
-            await AddCloudCandidatesAsync(candidates, brain, role, ct).ConfigureAwait(false);
+            AddLocalCandidates(candidates, local, effectiveRole);
+            await AddCloudCandidatesAsync(candidates, brain, effectiveRole, ct).ConfigureAwait(false);
         }
         else
         {
-            await AddCloudCandidatesAsync(candidates, brain, role, ct).ConfigureAwait(false);
-            AddLocalCandidates(candidates, local, tier);
+            await AddCloudCandidatesAsync(candidates, brain, effectiveRole, ct).ConfigureAwait(false);
+            AddLocalCandidates(candidates, local, effectiveRole);
         }
 
         if (candidates.Count == 0)
@@ -233,9 +232,8 @@ internal sealed class SmartRoutingChatClientFactory(
         {
             var model = role switch
             {
-                ModelRole.Fast => "openrouter/auto",
-                ModelRole.Code => "anthropic/claude-sonnet-4.5",
-                ModelRole.Deep => "anthropic/claude-opus-4.5",
+                ModelRole.Light => "openrouter/auto",
+                ModelRole.Hard => "anthropic/claude-opus-4.5",
                 _ => "openrouter/auto",
             };
             candidates.Add((CreateOpenAiCompatible(openRouter.Http, model), model));
@@ -243,19 +241,19 @@ internal sealed class SmartRoutingChatClientFactory(
 
         if (await HasSecretAsync(brain, "provider.anthropic.api_key", ct).ConfigureAwait(false))
         {
-            var model = role == ModelRole.Deep ? "claude-opus-4-6" : "claude-sonnet-4-6";
+            var model = role == ModelRole.Hard ? "claude-opus-4-6" : "claude-sonnet-4-6";
             candidates.Add((BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, model), _resiliencePipeline, applyOllamaContextFloor: false), model));
         }
 
         if (await HasSecretAsync(brain, "provider.openai.api_key", ct).ConfigureAwait(false))
         {
-            var model = role == ModelRole.Fast ? "gpt-4.1-mini" : "gpt-4.1";
+            var model = role == ModelRole.Light ? "gpt-4.1-mini" : "gpt-4.1";
             candidates.Add((CreateOpenAiCompatible(openAi.Http, model), model));
         }
 
         if (await HasSecretAsync(brain, "provider.google.api_key", ct).ConfigureAwait(false))
         {
-            var model = role == ModelRole.Deep ? "gemini-2.5-pro" : "gemini-2.5-flash";
+            var model = role == ModelRole.Hard ? "gemini-2.5-pro" : "gemini-2.5-flash";
             candidates.Add((CreateOpenAiCompatible(google.Http, model), model));
         }
 
@@ -268,11 +266,11 @@ internal sealed class SmartRoutingChatClientFactory(
     private void AddLocalCandidates(
         List<(IChatClient Client, string ModelId)> candidates,
         LocalDiscoverySnapshot? local,
-        ModelTier tier)
+        ModelRole role)
     {
         if (local is { Ollama.IsAvailable: true, Ollama.Models.Length: > 0 })
         {
-            var chosen = tier == ModelTier.Light ? local.Ollama.Models[^1] : local.Ollama.Models[0];
+            var chosen = role == ModelRole.Light ? local.Ollama.Models[^1] : local.Ollama.Models[0];
             var tag = chosen.ModelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase)
                 ? chosen.ModelId["ollama/".Length..]
                 : chosen.ModelId;
@@ -288,9 +286,9 @@ internal sealed class SmartRoutingChatClientFactory(
         {
             var ggufs = localLlama.DiscoverModels();
             var chosen = ggufs.Count > 0
-                ? (tier == ModelTier.Light ? ggufs[^1].Alias : ggufs[0].Alias)
+                ? (role == ModelRole.Light ? ggufs[^1].Alias : ggufs[0].Alias)
                 : "local";
-            candidates.Add((BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, chosen, preferSmallest: tier == ModelTier.Light), _resiliencePipeline, applyOllamaContextFloor: false), $"llamacpp/{chosen}"));
+            candidates.Add((BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, chosen, preferSmallest: role == ModelRole.Light), _resiliencePipeline, applyOllamaContextFloor: false), $"llamacpp/{chosen}"));
         }
     }
 
@@ -299,8 +297,8 @@ internal sealed class SmartRoutingChatClientFactory(
         if (modelId.StartsWith("intochat/", StringComparison.OrdinalIgnoreCase))
         {
             var role = string.Equals(modelId, "intochat/deep", StringComparison.OrdinalIgnoreCase)
-                ? ModelRole.Deep
-                : ModelRole.Chat;
+                ? ModelRole.Hard
+                : ModelRole.Medium;
             return (CreateIntoChatClient(ResolveIntoChatUpstreamModel(role)), modelId);
         }
 
@@ -364,7 +362,7 @@ internal sealed class SmartRoutingChatClientFactory(
         var deep = string.IsNullOrWhiteSpace(options?.Value.IntoChatDeepModel)
             ? "gemini-2.5-pro"
             : options.Value.IntoChatDeepModel.Trim();
-        return role is ModelRole.Deep or ModelRole.Code ? deep : fast;
+        return role == ModelRole.Hard ? deep : fast;
     }
 
     private IChatClient CreateIntoChatClient(string upstreamModel)

@@ -1,4 +1,3 @@
-using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using System.Globalization;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Sdk.AI;
@@ -23,9 +22,9 @@ public sealed class DigitalBrainAspireCockpit(
     public ModelCard? ReasoningModel { get; private set; }
     public ModelCard? CompassModel { get; private set; }
 
-    public DigitalBrainAspireCockpit WithFast(ModelCard model) => SetModel(model, ModelRole.Fast, m => FastModel = m);
-    public DigitalBrainAspireCockpit WithBalanced(ModelCard model) => SetModel(model, ModelRole.Chat, m => BalancedModel = m);
-    public DigitalBrainAspireCockpit WithReasoning(ModelCard model) => SetModel(model, ModelRole.Think, m => ReasoningModel = m);
+    public DigitalBrainAspireCockpit WithFast(ModelCard model) => SetModel(model, ModelRole.Light, m => FastModel = m);
+    public DigitalBrainAspireCockpit WithBalanced(ModelCard model) => SetModel(model, ModelRole.Medium, m => BalancedModel = m);
+    public DigitalBrainAspireCockpit WithReasoning(ModelCard model) => SetModel(model, ModelRole.Hard, m => ReasoningModel = m);
     public DigitalBrainAspireCockpit WithCompass(ModelCard embeddingModel) => SetModel(embeddingModel, ModelRole.Embed, m => CompassModel = m);
 
     private DigitalBrainAspireCockpit SetModel(ModelCard model, ModelRole role, Action<ModelCard> assign)

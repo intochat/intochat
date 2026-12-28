@@ -1,5 +1,4 @@
 using IntoChat.Software.Assistant.Contracts;
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Runtime.CompilerServices;
 using IntoChat.Sdk.Tools.Agents;
 using IntoChat.Sdk.Tools.Agents.Tools;
@@ -9,7 +8,6 @@ using IntoChat.Software.Assistant.Internal;
 using IntoChat.Software.Assistant.Internal.Providers;
 using IntoChat.Sdk.Tools.Work;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
 using IntoChat.Testing;
@@ -119,7 +117,7 @@ public sealed class AssistantWorld : IAsyncDisposable
 
     public IOrchestrator Orchestrator => _host!.Brain.Get<IOrchestrator>("index");
 
-    public IAiModels Models => _host!.Brain.Get<IAiModels>(new NeuronId(new BrainId("owner"), IAiModels.TypeName, IAiModels.DefaultKey));
+    public IModelRegistry Models => _host!.Brain.Get<IModelRegistry>(new NeuronId(new BrainId("owner"), IModelRegistry.TypeName, IModelRegistry.DefaultKey));
 
     public ValueTask DisposeAsync() => _host?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

@@ -3,7 +3,6 @@ using IntoChat.Sdk.Cloud.Link;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 

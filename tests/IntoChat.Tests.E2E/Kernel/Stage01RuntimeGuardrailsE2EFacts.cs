@@ -41,7 +41,7 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
         {
             await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
 
-            // Step 4: Live /mcp screen & AI neuron interaction
+            // Step 4: Live /mcp screen & unified IModelRegistry interaction
             using (var settingsSnap = await CallToolJsonAsync(mcp1, "screen_read", new Dictionary<string, object?> { ["appId"] = "settings" }, ct))
             {
                 Assert.Equal("settings", settingsSnap.RootElement.GetProperty("appId").GetString());
@@ -49,10 +49,10 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
 
             using (var profileRes = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
             {
-                ["contract"] = typeof(IAiModels).FullName,
-                ["key"] = $"{kernel1.Scope}/{IAiModels.DefaultKey}",
-                ["method"] = nameof(IAiModels.SetRoutingProfileAsync),
-                ["arguments"] = JsonSerializer.Serialize(new { profile = "local-first" }, Json),
+                ["contract"] = typeof(IModelRegistry).FullName,
+                ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
+                ["method"] = nameof(IModelRegistry.SetProfileAsync),
+                ["arguments"] = JsonSerializer.Serialize(new { profile = "LocalFirst" }, Json),
             }, ct))
             {
                 Assert.Equal("local-first", profileRes.RootElement.GetProperty("routingProfile").GetString());
@@ -60,13 +60,26 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
 
             using (var roleRes = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
             {
-                ["contract"] = typeof(IAiModels).FullName,
-                ["key"] = $"{kernel1.Scope}/{IAiModels.DefaultKey}",
-                ["method"] = nameof(IAiModels.SetRoleModelAsync),
-                ["arguments"] = JsonSerializer.Serialize(new { tier = "Light", modelId = "ollama/lfm3-1.7b-uncensored" }, Json),
+                ["contract"] = typeof(IModelRegistry).FullName,
+                ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
+                ["method"] = nameof(IModelRegistry.BindRoleAsync),
+                ["arguments"] = JsonSerializer.Serialize(new { role = "Light", modelId = "ollama/lfm3-1.7b-uncensored" }, Json),
             }, ct))
             {
                 Assert.Contains("ollama/lfm3-1.7b-uncensored", roleRes.RootElement.GetRawText(), StringComparison.Ordinal);
+            }
+
+            // Resolve all 8 ModelRoles through IModelRegistry
+            foreach (var role in Enum.GetNames<ModelRole>())
+            {
+                using var resolved = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+                {
+                    ["contract"] = typeof(IModelRegistry).FullName,
+                    ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
+                    ["method"] = nameof(IModelRegistry.ResolveAsync),
+                    ["arguments"] = JsonSerializer.Serialize(new { role, required = "None", minContextTokens = 16_384 }, Json),
+                }, ct);
+                Assert.False(string.IsNullOrWhiteSpace(resolved.RootElement.GetProperty("modelId").GetString()));
             }
 
             var askResult = await mcp1.CallToolAsync("neurons_call", new Dictionary<string, object?>
@@ -74,7 +87,7 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
                 ["contract"] = typeof(ILightModel).FullName,
                 ["key"] = $"{kernel1.Scope}/{ILightModel.DefaultKey}",
                 ["method"] = nameof(ILightModel.AskAsync),
-                ["arguments"] = JsonSerializer.Serialize(new { prompt = "Say hello cleanly.", systemPrompt = (string?)null }, Json),
+                ["arguments"] = JsonSerializer.Serialize(new { request = new { prompt = "Say hello cleanly.", systemPrompt = (string?)null } }, Json),
             }, cancellationToken: ct);
             var askText = string.Join('\n', askResult.Content.OfType<TextContentBlock>().Select(static b => b.Text));
             Assert.False(askResult.IsError == true, $"ILightModel.AskAsync failed: {askText} | ScriptedOllama paths=[{string.Join(", ", ollama.RequestedPaths)}]");
@@ -113,9 +126,9 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
 
             using var routerAfter = await CallToolJsonAsync(mcp2, "neurons_call", new Dictionary<string, object?>
             {
-                ["contract"] = typeof(IAiModels).FullName,
-                ["key"] = $"{kernel2.Scope}/{IAiModels.DefaultKey}",
-                ["method"] = nameof(IAiModels.ReadRouterAsync),
+                ["contract"] = typeof(IModelRegistry).FullName,
+                ["key"] = $"{kernel2.Scope}/{IModelRegistry.DefaultKey}",
+                ["method"] = nameof(IModelRegistry.ReadRouterAsync),
                 ["arguments"] = "{}",
             }, ct);
 

@@ -1,13 +1,11 @@
 using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Notes.Contracts;
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Text;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.Options;
@@ -50,7 +48,7 @@ internal sealed class NotesRecorder(
     IStorageMounts mounts,
     IOptions<NotesOptions> options,
     TimeProvider? timeProvider = null,
-    IAiAudio? aiAudio = null,
+    IHearModel? hearModel = null,
     IAiAsk? aiAsk = null) : Neuron<NotesRecorderState>(state), INotesRecorder
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
@@ -99,8 +97,8 @@ internal sealed class NotesRecorder(
         var duration = stoppedAt - clip.StartedAtUtc;
         var audioBytes = CombineChunks(clip.Chunks);
 
-        var audio = aiAudio ?? Get<IAiAudio>(this.PeerId<IAiAudio>("default"));
-        var transcript = await audio.TranscribeAsync(audioBytes, clip.ContentType, ct: ct);
+        var hear = hearModel ?? Get<IHearModel>(this.PeerId<IHearModel>(IHearModel.DefaultKey));
+        var transcript = await hear.TranscribeAsync(new AudioClip(audioBytes, clip.ContentType), ct: ct);
 
         if (duration < TimeSpan.FromSeconds(options.Value.AutoMemoryThresholdSeconds))
         {
@@ -112,7 +110,7 @@ internal sealed class NotesRecorder(
         var structured = await ask.AskAsync(
             "Extract concise title, bullet notes, decisions, and action items.",
             transcript.Text,
-            ModelRole.Fast,
+            ModelRole.Light,
             ct: ct);
 
         var title = ExtractTitle(structured.Text, clip.TitleHint, recordingId);

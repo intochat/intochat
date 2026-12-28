@@ -471,7 +471,6 @@ using CallTranscriptLine = IntoChat.Software.Calls.Contracts.CallTranscriptLine;
 using IntoChat.Software.Calls.Contracts;
 using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Software.Calls.Application;

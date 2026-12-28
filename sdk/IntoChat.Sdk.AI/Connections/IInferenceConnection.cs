@@ -6,7 +6,6 @@ using IntoChat.Sdk.Orleans;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 
@@ -32,8 +31,8 @@ public enum NodeCapabilities
 
 [GenerateSerializer, Alias("ai.inference-node-model")]
 public sealed record DiscoveredNodeModel(
-    [property: Id(0)] string Id, [property: Id(1)] string Name, [property: Id(2)] Abilities Can,
-    [property: Id(3)] Tier Tier = Tier.Balanced, [property: Id(4)] int? ContextWindowTokens = null);
+    [property: Id(0)] string Id, [property: Id(1)] string Name, [property: Id(2)] ModelAbilities Can,
+    [property: Id(3)] ModelRole DefaultRole = ModelRole.Medium, [property: Id(4)] int? ContextWindowTokens = null);
 
 [GenerateSerializer, Alias("ai.inference-node-config")]
 public sealed record InferenceNodeConfig(

@@ -5,7 +5,6 @@ using IntoChat.Neurons;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents.Context;
 using IntoChat.Sdk.AI.Models;
-using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Orleans;
@@ -138,9 +137,9 @@ internal sealed partial class UserSettings(
         if (index >= 0) { roles[index] = new RoleChoice(role, normalized); }
         else { roles.Add(new RoleChoice(role, normalized)); }
 
-        var next = State with { DefaultModel = role == ModelRole.Chat ? normalized.Value : State.DefaultModel, Roles = [.. roles] };
+        var next = State with { DefaultModel = role == ModelRole.Medium ? normalized.Value : State.DefaultModel, Roles = [.. roles] };
         await Save(next, UserSettingsPatchApplier.Changed(next));
-        if (role == ModelRole.Chat) { await ClearStaleInferenceModelAsync(); }
+        if (role == ModelRole.Medium) { await ClearStaleInferenceModelAsync(); }
         return next;
     }
 

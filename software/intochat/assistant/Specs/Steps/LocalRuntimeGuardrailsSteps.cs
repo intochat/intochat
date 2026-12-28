@@ -226,10 +226,10 @@ public sealed class LocalRuntimeGuardrailsSteps
         Assert.False(StructuredJsonClassifier.TryDeserialize<SampleClassification>("""{"Category":"billing","Priority":1}""", emptyOpts, out _));
 
         var local = ModelPreset.LocalSelfHosted.Roles;
-        Assert.NotEqual(local[IntoChat.Sdk.AI.Models.ModelRole.Fast], local[IntoChat.Sdk.AI.Models.ModelRole.Chat]);
-        Assert.NotEqual(local[IntoChat.Sdk.AI.Models.ModelRole.Fast], local[IntoChat.Sdk.AI.Models.ModelRole.Think]);
-        Assert.Equal(KnownModels.Lfm317BUncensored.Id, local[IntoChat.Sdk.AI.Models.ModelRole.Fast]);
-        Assert.Equal(KnownModels.Qwen3Abliterated14B.Id, local[IntoChat.Sdk.AI.Models.ModelRole.Think]);
+        Assert.NotEqual(local[ModelRole.Light], local[ModelRole.Medium]);
+        Assert.NotEqual(local[ModelRole.Light], local[ModelRole.Hard]);
+        Assert.Equal(KnownModels.Lfm317BUncensored.Id, local[ModelRole.Light]);
+        Assert.Equal(KnownModels.Qwen3Abliterated14B.Id, local[ModelRole.Hard]);
     }
 
     private sealed class CapturingChatClient : IChatClient

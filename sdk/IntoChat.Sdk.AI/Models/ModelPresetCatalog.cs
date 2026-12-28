@@ -1,5 +1,4 @@
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 namespace IntoChat.Sdk.AI.Models;
 
@@ -30,14 +29,14 @@ public sealed partial record ModelPreset(
         PrimaryProvider: AiProvider.AzureFoundry,
         Roles: new Dictionary<ModelRole, ModelId>
         {
-            [ModelRole.Chat] = KnownModels.FoundryDeepSeekV41Flash.Id,
-            [ModelRole.Think] = KnownModels.FoundryKimiK31Pro.Id,
-            [ModelRole.Fast] = KnownModels.FoundryDeepSeekV32.Id,
+            [ModelRole.Medium] = KnownModels.FoundryDeepSeekV41Flash.Id,
+            [ModelRole.Hard] = KnownModels.FoundryKimiK31Pro.Id,
+            [ModelRole.Light] = KnownModels.FoundryDeepSeekV32.Id,
             [ModelRole.Hear] = KnownModels.FoundryGpt4oMiniTranscribe.Id,
             [ModelRole.Speak] = KnownModels.FoundryGpt4oMiniTts.Id,
             [ModelRole.Talk] = KnownModels.FoundryGptRealtime.Id,
             [ModelRole.Embed] = KnownModels.FoundryTextEmbedding3Small.Id,
-            [ModelRole.Image] = KnownModels.FoundryGptImage1.Id,
+            [ModelRole.Vision] = KnownModels.FoundryGptImage1.Id,
         },
         RequiredFoundryDeployments:
         [
@@ -61,9 +60,9 @@ public sealed partial record ModelPreset(
         DisplayName = "Dev Dual Stack",
         Roles = new Dictionary<ModelRole, ModelId>(ChineseHybridDefault.Roles)
         {
-            [ModelRole.Chat] = KnownModels.FoundryDeepSeekV41Flash.Id,
-            [ModelRole.Think] = KnownModels.FoundryKimiK31Pro.Id,
-            [ModelRole.Fast] = KnownModels.FoundryGpt54Mini.Id,
+            [ModelRole.Medium] = KnownModels.FoundryDeepSeekV41Flash.Id,
+            [ModelRole.Hard] = KnownModels.FoundryKimiK31Pro.Id,
+            [ModelRole.Light] = KnownModels.FoundryGpt54Mini.Id,
         },
     };
 
@@ -73,9 +72,9 @@ public sealed partial record ModelPreset(
         DisplayName = "OpenAI Cost-Effective",
         Roles = new Dictionary<ModelRole, ModelId>(ChineseHybridDefault.Roles)
         {
-            [ModelRole.Chat] = KnownModels.FoundryGpt54Mini.Id,
-            [ModelRole.Think] = KnownModels.FoundryKimiK31Pro.Id,
-            [ModelRole.Fast] = KnownModels.FoundryGpt54Mini.Id,
+            [ModelRole.Medium] = KnownModels.FoundryGpt54Mini.Id,
+            [ModelRole.Hard] = KnownModels.FoundryKimiK31Pro.Id,
+            [ModelRole.Light] = KnownModels.FoundryGpt54Mini.Id,
         },
     };
 
@@ -87,12 +86,14 @@ public sealed partial record ModelPreset(
         PrimaryProvider: AiProvider.Ollama,
         Roles: new Dictionary<ModelRole, ModelId>
         {
-            [ModelRole.Chat] = KnownModels.Qwen38B.Id,
-            [ModelRole.Think] = KnownModels.Qwen3Abliterated14B.Id,
-            [ModelRole.Fast] = KnownModels.Lfm317BUncensored.Id,
+            [ModelRole.Medium] = KnownModels.Qwen38B.Id,
+            [ModelRole.Hard] = KnownModels.Qwen3Abliterated14B.Id,
+            [ModelRole.Light] = KnownModels.Lfm317BUncensored.Id,
+            [ModelRole.Vision] = KnownModels.Gemma412B.Id,
             [ModelRole.Embed] = KnownModels.EmbeddingGemma.Id,
             [ModelRole.Hear] = KnownModels.WhisperLargeV3Turbo.Id,
             [ModelRole.Speak] = KnownModels.Kokoro82M.Id,
+            [ModelRole.Talk] = KnownModels.Lfm317BUncensored.Id,
         },
         RequiredFoundryDeployments: []);
 

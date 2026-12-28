@@ -1,4 +1,3 @@
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using System.Text.Json;
@@ -81,7 +80,7 @@ public interface IAiAsk : INeuron
     Task<AiAskResult> AskAsync(
         string systemPrompt,
         string userPrompt,
-        ModelRole role = ModelRole.Chat,
+        ModelRole role = ModelRole.Medium,
         ModelId? explicitModel = null,
         string[]? toolSources = null,
         CancellationToken ct = default);
@@ -139,7 +138,7 @@ public sealed record AgentTurnRequested(
     [property: Id(3)] string Prompt,
     [property: Id(4)] AgentTurnAuthority Authority,
     [property: Id(5)] NeuronId? ReplySink = null,
-    [property: Id(6)] ModelRole Role = ModelRole.Chat,
+    [property: Id(6)] ModelRole Role = ModelRole.Medium,
     [property: Id(7)] ModelId? ExplicitModel = null,
     [property: Id(8)] string[]? AttachmentPaths = null) : Signal;
 

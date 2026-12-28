@@ -1,7 +1,6 @@
 using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
 using Orleans.Concurrency;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Models;
 using System.ComponentModel;
 using IntoChat.Sdk.AI.Resonance;
