@@ -158,6 +158,37 @@ public sealed partial class AiSupplyChainAndLicenseRatchetFacts
         Assert.Equal(1_843L * MiB, verdict14B.OsAndVoiceReserveBytes);
     }
 
+    [Fact]
+    public void PlatformAcceleratorsAndZoneCGplIsolationObeyZeroPeerReferenceAndZeroGplLaws()
+    {
+        string[] acceleratorAssemblies = ["Microsoft.Software.FoundryLocal", "Apple.Software.Mlx"];
+        foreach (var asmName in acceleratorAssemblies)
+        {
+            var asm = ProductionArchitecture.Assemblies.FirstOrDefault(a =>
+                string.Equals(a.GetName().Name, asmName, StringComparison.OrdinalIgnoreCase));
+            Assert.NotNull(asm);
+
+            var refs = asm!.GetReferencedAssemblies().Select(static r => r.Name ?? string.Empty).ToArray();
+            Assert.DoesNotContain(refs, static r => r.Contains(".Software.", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(refs, static r => string.Equals(r, "IntoChat.OS", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(refs, static r => r.Contains("TinyASR", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(refs, static r => r.Contains("espeak", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Zone C GPL isolation: Kernel, OS, Sandbox, SDK, and first-party software must never reference TinyASR/espeak/GPL assemblies.
+        foreach (var asm in ProductionArchitecture.Assemblies)
+        {
+            var refs = asm.GetReferencedAssemblies().Select(static r => r.Name ?? string.Empty).ToArray();
+            Assert.DoesNotContain(refs, static r => r.Contains("TinyASR", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(refs, static r => r.Contains("espeak", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Zero Python scripts inside Apple.Software.Mlx or Microsoft.Software.FoundryLocal.
+        var root = ArchitectureSourceScanner.FindRepoRoot();
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(root, "software", "apple", "mlx"), "*.py", SearchOption.AllDirectories));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(root, "software", "microsoft", "foundry-local"), "*.py", SearchOption.AllDirectories));
+    }
+
     private static void AssertPinnedAsset(string owner, LlamaCppAssetFile asset)
     {
         Assert.DoesNotContain("/resolve/main/", asset.Url.AbsoluteUri, StringComparison.OrdinalIgnoreCase);

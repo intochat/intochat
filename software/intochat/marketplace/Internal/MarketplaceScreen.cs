@@ -275,7 +275,9 @@ internal sealed class MarketplaceScreen(
                     Space.Sm,
                     isInstalled
                         ? new StatusPill(StatusKind.Done, card.IsBuiltIn ? "Built-in" : "Installed")
-                        : new Badge("SignedOfficial", Tone: "accent", Icon: "shield-check"),
+                        : card.IsZoneCIsolated
+                            ? new Badge($"Zone C · {card.LicenseSpdx ?? "GPL-3.0"}", Tone: "warning", Icon: Icons.TriangleAlert)
+                            : new Badge("SignedOfficial", Tone: "accent", Icon: "shield-check"),
                     isInstalled
                         ? new Button($"btn:open:{card.Id}", "Open", Intent: new Intent(IntentKind.OpenWindow, card.OpenTarget), Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm)
                         : new Button($"btn:install:{card.Id}", "Install", Variant: ButtonVariant.Primary).Sends(new MarketplaceRequestInstall(card.Id)).WithSize(ControlSize.Sm),
@@ -287,13 +289,29 @@ internal sealed class MarketplaceScreen(
 
     private static Node RenderConsentSheet(MarketplaceStoreCard consent)
     {
+        var trustBadge = consent.IsZoneCIsolated
+            ? $"Zone C Community · {consent.LicenseSpdx ?? "GPL-3.0-only"} · Out-of-Process IPC"
+            : "SignedOfficial";
         var nodes = new List<Node>
         {
             Layout.HStack(
                 Space.Sm,
                 new BrandIcon($"consent-brand:{consent.Id}", consent.BrandAsset, Size: 32, IsAppTile: consent.IsAppTile),
-                new Text($"{consent.PublisherLabel} · v{consent.Version} · SignedOfficial") { Tone = "muted" }),
+                new Text($"{consent.PublisherLabel} · v{consent.Version} · {trustBadge}") { Tone = "muted" }),
         };
+
+        if (consent.IsZoneCIsolated)
+        {
+            nodes.Add(Layout.Panel(
+                key: "panel:zone-c-license-disclosure",
+                surface: SurfaceKind.Recessed,
+                padding: 12,
+                children:
+                [
+                    new Badge($"Zone C License Disclosure · {consent.LicenseSpdx ?? "GPL-3.0-only"}", Tone: "warning", Icon: Icons.TriangleAlert),
+                    new Text("This community plugin is distributed under GPL-3.0-only and runs strictly as a separate OS process over loopback HTTP / stdio NDJSON IPC. It is never linked into IntoChat.Kernel, SDK, or the MSIX installer."),
+                ]));
+        }
 
         for (var i = 0; i < consent.Permissions.Length; i++)
         {
