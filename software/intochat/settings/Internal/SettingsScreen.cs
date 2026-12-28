@@ -385,6 +385,11 @@ internal sealed class SettingsScreen(
             "keyboard.settings" => State with { HotkeySettings = msg.Enabled },
             _ => State,
         };
+        if (string.Equals(msg.Flag, "voice.caramel2-mlx", StringComparison.OrdinalIgnoreCase))
+        {
+            await TryBindVoiceRoleAsync(ModelRole.Speak, msg.Enabled ? "caramel-2" : "kokoro-82m");
+        }
+
         await Show(next with { LastActionOk = true, StatusMessage = $"Updated {msg.Flag}." });
     }
 

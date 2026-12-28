@@ -117,6 +117,12 @@
   <Folder Name="/software/aspire/">
     <Project Path="software/microsoft/aspire/Microsoft.Software.Aspire.csproj" />
   </Folder>
+  <Folder Name="/software/foundry-local/">
+    <Project Path="software/microsoft/foundry-local/Microsoft.Software.FoundryLocal.csproj" />
+  </Folder>
+  <Folder Name="/software/mlx/">
+    <Project Path="software/apple/mlx/Apple.Software.Mlx.csproj" />
+  </Folder>
   <Folder Name="/software/orleans/">
     <Project Path="software/microsoft/orleans/Microsoft.Software.Orleans.csproj" />
   </Folder>

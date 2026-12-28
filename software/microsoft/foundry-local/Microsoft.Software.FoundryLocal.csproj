@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IntoChatOSSoftware>true</IntoChatOSSoftware>
+    <PackageId>Microsoft.Software.FoundryLocal</PackageId>
+    <NoWarn>$(NoWarn);MEAI001</NoWarn>
+    <Description>Pluggable Windows Copilot+ NPU accelerator (Microsoft.AI.Foundry.Local 2.5.0) exposing MEAI IChatClient for Phi-4-mini without waking the dGPU.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="IntoChat.Contracts" />
+    <Using Include="IntoChat.Neurons" />
+    <Using Include="IntoChat.Software" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AI.Foundry.Local" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Polly.Core" />
+  </ItemGroup>
+</Project>

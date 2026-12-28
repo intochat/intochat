@@ -3,17 +3,12 @@ using IntoChat.Sdk.AI.Devices;
 using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 using Polly;
 
 namespace IntoChat.Software.Assistant.Internal.Providers;
-
-internal readonly record struct RuntimeHealth(bool IsHealthy, string Summary)
-{
-    public static RuntimeHealth Ready(string summary) => new(true, summary);
-    public static RuntimeHealth Unavailable(string summary) => new(false, summary);
-}
 
 internal interface IRuntimeClientFactory
 {
@@ -107,9 +102,52 @@ internal sealed class OllamaRuntimeClientFactory(
     }
 }
 
-internal sealed class AiModelRouter(IEnumerable<IRuntimeClientFactory> factories)
+internal sealed class AcceleratorRuntimeClientFactoryAdapter(
+    IRuntimeAccelerator accelerator,
+    Func<ModelId, IChatClient> clientFactory,
+    HardwareCapabilityProfile? hardware = null) : IRuntimeClientFactory
 {
-    private readonly IRuntimeClientFactory[] _ordered = [.. factories.OrderByDescending(static f => f.Priority)];
+    private readonly HardwareCapabilityProfile _hardware = hardware ?? new HardwareCapabilityProfile(16L * 1024 * 1024 * 1024, 0, 128L * 1024 * 1024 * 1024, [Accelerator.Cpu]);
+
+    public RuntimeId RuntimeId => accelerator.RuntimeId;
+
+    public int Priority => accelerator.GetEffectivePriority(_hardware);
+
+    public ValueTask<RuntimeHealth> ProbeAsync(CancellationToken ct = default)
+        => accelerator.ProbeAsync(ct);
+
+    public bool Supports(ModelId modelId, ModelAbilities required)
+        => accelerator.Supports(modelId, required);
+
+    public IChatClient CreateChatClient(ModelId modelId)
+        => clientFactory(modelId);
+}
+
+internal sealed class AiModelRouter
+{
+    private readonly IRuntimeClientFactory[] _ordered;
+
+    public AiModelRouter(
+        IEnumerable<IRuntimeClientFactory> factories,
+        IEnumerable<IRuntimeAccelerator>? accelerators = null,
+        IEnumerable<Tuple<RuntimeId, Func<ModelId, IChatClient>>>? acceleratorClients = null,
+        HardwareCapabilityProfile? hardware = null)
+    {
+        var merged = new List<IRuntimeClientFactory>(factories);
+        if (accelerators is not null && acceleratorClients is not null)
+        {
+            var clientMap = acceleratorClients.ToDictionary(static t => t.Item1, static t => t.Item2);
+            foreach (var accelerator in accelerators)
+            {
+                if (clientMap.TryGetValue(accelerator.RuntimeId, out var clientFactory))
+                {
+                    merged.Add(new AcceleratorRuntimeClientFactoryAdapter(accelerator, clientFactory, hardware));
+                }
+            }
+        }
+
+        _ordered = [.. merged.OrderByDescending(static f => f.Priority)];
+    }
 
     public async Task<(IChatClient Client, RuntimeId RuntimeId)> SelectClientAsync(
         ModelRole role,

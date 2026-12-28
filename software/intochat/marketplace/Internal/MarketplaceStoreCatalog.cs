@@ -27,7 +27,9 @@ internal sealed record MarketplaceStoreCard(
     bool IsBuiltIn,
     string OpenTarget,
     string[] Permissions,
-    bool IsFeatured = false);
+    bool IsFeatured = false,
+    string? LicenseSpdx = null,
+    bool IsZoneCIsolated = false);
 
 internal static class MarketplaceStoreCatalog
 {
@@ -89,6 +91,26 @@ internal static class MarketplaceStoreCatalog
                 "Store OAuth token in PIN-Vault (never visible to chat messages)",
             ],
             IsFeatured: true),
+        new(
+            Id: "community-tinyasr",
+            Title: "TinyASR (Out-of-Process STT)",
+            PublisherLabel: "Zone C Community · GPL-3.0-only",
+            Version: "1.0.0",
+            CategoryTab: "connectors",
+            Summary: "Optional GPL-3.0 community speech recognizer running strictly as a separate OS process over loopback IPC.",
+            BrandAsset: "assets/icons/svg/intochat.svg",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "settings",
+            Permissions:
+            [
+                "License Disclosure: GPL-3.0-only (Zone C Community Plugin — not bundled in IntoChat OS or MSIX)",
+                "Process Isolation: Executes strictly out-of-process over loopback HTTP / stdio NDJSON IPC",
+                "Zero In-Process Linking: Never loaded into IntoChat.Kernel, SDK, or first-party software assemblies",
+            ],
+            IsFeatured: false,
+            LicenseSpdx: "GPL-3.0-only",
+            IsZoneCIsolated: true),
         new(
             Id: "linear",
             Title: "Linear",
