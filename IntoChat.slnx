@@ -93,6 +93,9 @@
   <Folder Name="/software/assistant/">
     <Project Path="software/intochat/assistant/IntoChat.Software.Assistant.csproj" />
   </Folder>
+  <Folder Name="/software/perception/">
+    <Project Path="software/intochat/perception/IntoChat.Software.Perception.csproj" />
+  </Folder>
   <Folder Name="/software/knowledge/">
     <Project Path="software/intochat/knowledge/IntoChat.Software.Knowledge.csproj" />
   </Folder>

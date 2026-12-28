@@ -46,10 +46,6 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             typeof(MediumModel),
             typeof(HardModel),
             typeof(VisionModel),
-            typeof(HearModel),
-            typeof(SpeakModel),
-            typeof(TalkModel),
-            typeof(EmbedModel),
             typeof(ToolApprovalPolicy),
             typeof(Orchestrator),
             typeof(ToolApprovals),
@@ -152,7 +148,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeClientFactory, OllamaRuntimeClientFactory>());
         services.TryAddSingleton<AiModelRouter>();
         services.TryAddSingleton<IAgentTurnDispatcher, OrleansAgentTurnDispatcher>();
-        services.TryAddSingleton<CapabilityBelt>();
+        services.TryAddSingleton<ToolEmbeddingCache>();
         services.TryAddSingleton<TurnPipeline>();
         services.TryAddSingleton<IToolExecutionGate>(sp => new ToolExecutionGate(
             (brainId, convKey) => sp.GetRequiredService<IGrainFactory>().GetGrain<IToolApprovalPolicy>($"{brainId}/{IToolApprovalPolicy.Key(convKey)}"),

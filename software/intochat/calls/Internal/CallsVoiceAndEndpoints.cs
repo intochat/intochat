@@ -632,12 +632,12 @@ internal sealed class SdkVoiceClients(
 {
     public Task<Voice<ISpeechToTextClient>> Hear(string brain, CancellationToken ct)
         => Task.FromResult(stt is not null
-            ? new Voice<ISpeechToTextClient>(stt, new ModelId("sdk"), null)
+            ? new Voice<ISpeechToTextClient>(stt, new ModelId("moonshine-tiny"), null)
             : new Voice<ISpeechToTextClient>(null, null, "No speech-to-text provider is configured for this brain."));
 
     public Task<Voice<ITextToSpeechClient>> Speak(string brain, CancellationToken ct)
         => Task.FromResult(tts is not null
-            ? new Voice<ITextToSpeechClient>(tts, new ModelId("sdk"), null)
+            ? new Voice<ITextToSpeechClient>(tts, new ModelId("kokoro-82m"), null)
             : new Voice<ITextToSpeechClient>(null, null, "No text-to-speech provider is configured for this brain."));
 
     public Task<TalkVoice> Talk(string brain, ConversationId conversation, CancellationToken ct)

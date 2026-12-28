@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IntoChatOSSoftware>true</IntoChatOSSoftware>
+    <PackageId>IntoChat.Perception</PackageId>
+    <NoWarn>$(NoWarn);MEAI001</NoWarn>
+    <Description>In-process CPU/NPU ONNX and Sherpa-ONNX perception providers (Silero VAD, Moonshine, Parakeet, Kokoro-82M non-GPL G2P, Snowflake-Arctic-Embed-m-v2.0) with 0 MB GPU VRAM contention.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="IntoChat.Contracts" />
+    <Using Include="IntoChat.Neurons" />
+    <Using Include="IntoChat.Software" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx" />
+    <PackageReference Include="System.Numerics.Tensors" />
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

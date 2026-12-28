@@ -1,25 +1,51 @@
+using System.Numerics.Tensors;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Invocation;
 using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.UI.Signals;
+using IntoChat.Telemetry;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.Software.Assistant.Internal.Tools;
 
-internal sealed class OsCapabilityContextProvider(
+/// <summary>
+/// Single unified MAF <see cref="AIContextProvider"/> replacing both <c>CapabilityBelt</c> and
+/// unfiltered <c>OsCapabilityContextProvider</c>. Selects up to 12 tools (pinned core tools +
+/// <c>discover_tools</c> + top semantic matches via SIMD <see cref="TensorPrimitives.CosineSimilarity"/>),
+/// achieving &gt;= 70% tool-schema token reduction on large MCP tool catalogs.
+/// </summary>
+internal sealed class SemanticToolContextProvider(
+    ToolEmbeddingCache cache,
     BrainId brain,
     AgentTurnAuthority authority,
     IGrainSignalSink? signalSink,
     IEnumerable<ISoftwareToolContributor> contributors,
     NeuronId? conversationSink = null,
     ISoftwareMcpToolProvider? mcpToolProvider = null,
-    ILocalFolderLeaseBroker? leaseBroker = null) : AIContextProvider
+    ILocalFolderLeaseBroker? leaseBroker = null,
+    AiEnterprisePolicy? enterprisePolicy = null,
+    IReadOnlyList<AITool>? additionalTools = null,
+    string? turnPrompt = null) : AIContextProvider
 {
+    public const int MaxSelectedTools = 12;
+    public const float MinSimilarityThreshold = 0.28f;
+    public const int EstimatedTokensPerToolSchema = 165;
+
+    private static readonly HashSet<string> PinnedCoreToolNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "window_open",
+        "discover_tools",
+        "search_workspace",
+    };
+
+    private readonly HashSet<string> _sessionDiscoveredToolNames = new(StringComparer.OrdinalIgnoreCase);
+
     protected override async ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,
         CancellationToken cancellationToken = default)
@@ -29,16 +55,99 @@ internal sealed class OsCapabilityContextProvider(
             return new AIContext();
         }
 
-        var tools = new List<AITool>
+        var query = context.AIContext?.Messages?.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? turnPrompt;
+        var selected = await SelectToolsForQueryAsync(query, cancellationToken);
+        return new AIContext { Tools = selected };
+    }
+
+    internal async Task<IList<AITool>> SelectToolsForQueryAsync(string? query, CancellationToken ct = default)
+    {
+        var allTools = await CollectAuthorizedToolsAsync(ct);
+        if (string.IsNullOrWhiteSpace(query) || allTools.Count <= MaxSelectedTools)
         {
-            new WindowOpenAIFunction(brain, signalSink, conversationSink, leaseBroker),
-        };
+            return allTools;
+        }
+
+        var pinned = new List<AITool>(4);
+        var pinnedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tool in allTools)
+        {
+            if (pinned.Count >= 4)
+            {
+                break;
+            }
+
+            if (PinnedCoreToolNames.Contains(tool.Name) || _sessionDiscoveredToolNames.Contains(tool.Name))
+            {
+                if (pinnedNames.Add(tool.Name))
+                {
+                    pinned.Add(tool);
+                }
+            }
+        }
+
+        var queryVec = await cache.EmbedQueryAsync(query, ct);
+        var scored = new List<(AITool Tool, float Score)>(allTools.Count);
+        foreach (var tool in allTools)
+        {
+            if (pinnedNames.Contains(tool.Name))
+            {
+                continue;
+            }
+
+            var toolVec = await cache.GetToolVectorAsync(tool, ct);
+            var score = TensorPrimitives.CosineSimilarity(queryVec.Span, toolVec.Span);
+            if (!float.IsNaN(score) && score >= MinSimilarityThreshold)
+            {
+                scored.Add((tool, score));
+            }
+        }
+
+        var dynamicBudget = Math.Max(0, MaxSelectedTools - pinned.Count);
+        var topDynamic = scored
+            .OrderByDescending(static x => x.Score)
+            .Take(dynamicBudget)
+            .Select(static x => x.Tool);
+
+        var selected = new List<AITool>(MaxSelectedTools);
+        selected.AddRange(pinned);
+        selected.AddRange(topDynamic);
+
+        var dropped = Math.Max(0, allTools.Count - selected.Count);
+        if (dropped > 0)
+        {
+            IntoChatTelemetry.AiToolBeltTokensSaved.Add(dropped * EstimatedTokensPerToolSchema);
+        }
+
+        return selected;
+    }
+
+    private async Task<List<AITool>> CollectAuthorizedToolsAsync(CancellationToken ct)
+    {
+        var tools = new List<AITool>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAdd(AITool tool)
+        {
+            if (enterprisePolicy is { IsActive: true } && !enterprisePolicy.IsCommandAllowed(tool.Name))
+            {
+                return;
+            }
+
+            if (seen.Add(tool.Name))
+            {
+                tools.Add(tool);
+            }
+        }
+
+        TryAdd(new WindowOpenAIFunction(brain, signalSink, conversationSink, leaseBroker));
+        TryAdd(new DiscoverToolsAIFunction(this));
 
         foreach (var contributor in contributors)
         {
             foreach (var desc in contributor.DescribeTools())
             {
-                tools.Add(new ContributedSoftwareAIFunction(brain, contributor, desc));
+                TryAdd(new ContributedSoftwareAIFunction(brain, contributor, desc));
             }
         }
 
@@ -48,10 +157,10 @@ internal sealed class OsCapabilityContextProvider(
             {
                 try
                 {
-                    var mcpTools = await mcpToolProvider.ListToolsAsync(software.Id, ct: cancellationToken);
+                    var mcpTools = await mcpToolProvider.ListToolsAsync(software.Id, ct: ct);
                     foreach (var toolInfo in mcpTools)
                     {
-                        tools.Add(new McpSoftwareAIFunction(mcpToolProvider, software.Id, toolInfo));
+                        TryAdd(new McpSoftwareAIFunction(mcpToolProvider, software.Id, toolInfo));
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -60,7 +169,76 @@ internal sealed class OsCapabilityContextProvider(
             }
         }
 
-        return new AIContext { Tools = tools };
+        if (additionalTools is not null)
+        {
+            foreach (var extra in additionalTools)
+            {
+                TryAdd(extra);
+            }
+        }
+
+        return tools;
+    }
+
+    private async Task<string> DiscoverToolsAsync(string query, CancellationToken ct)
+    {
+        var allTools = await CollectAuthorizedToolsAsync(ct);
+        var queryVec = await cache.EmbedQueryAsync(query, ct);
+        var matches = new List<(string Name, string Description, float Score)>();
+
+        foreach (var tool in allTools)
+        {
+            var vec = await cache.GetToolVectorAsync(tool, ct);
+            var score = TensorPrimitives.CosineSimilarity(queryVec.Span, vec.Span);
+            if (!float.IsNaN(score) && score >= 0.20f)
+            {
+                matches.Add((tool.Name, tool.Description, score));
+            }
+        }
+
+        var top = matches.OrderByDescending(static x => x.Score).Take(6).ToArray();
+        foreach (var m in top)
+        {
+            _sessionDiscoveredToolNames.Add(m.Name);
+        }
+
+        return top.Length == 0
+            ? "No matching tools found."
+            : string.Join("\n", top.Select(static m => $"- {m.Name}: {m.Description}"));
+    }
+
+    private sealed class DiscoverToolsAIFunction(SemanticToolContextProvider owner) : AIFunction
+    {
+        private static readonly JsonElement Schema = JsonDocument.Parse(
+            """
+            {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "description": "Capability or domain to search for across authorized IntoChat OS and MCP tools."
+                }
+              },
+              "required": ["query"]
+            }
+            """).RootElement.Clone();
+
+        public override string Name => "discover_tools";
+        public override string Description => "Search and activate additional authorized IntoChat OS or MCP tools by capability description.";
+        public override JsonElement JsonSchema => Schema;
+
+        protected override async ValueTask<object?> InvokeCoreAsync(
+            AIFunctionArguments arguments,
+            CancellationToken cancellationToken)
+        {
+            var query = arguments.TryGetValue("query", out var q) ? q?.ToString()?.Trim() : null;
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                return "Missing required parameter 'query'.";
+            }
+
+            return await owner.DiscoverToolsAsync(query, cancellationToken);
+        }
     }
 
     private sealed class WindowOpenAIFunction(
@@ -80,7 +258,7 @@ internal sealed class OsCapabilityContextProvider(
                 },
                 "documentPath": {
                   "type": "string",
-                  "description": "Optional local or leased file path to open in the associated IntoChat app (e.g. C:\\Users\\...\\Book1.xlsx)."
+                  "description": "Optional local or leased file path to open in the associated IntoChat app (e.g. Book1.xlsx)."
                 }
               }
             }

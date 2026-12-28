@@ -28,5 +28,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="System.Numerics.Tensors" />
   </ItemGroup>
 </Project>

@@ -47,6 +47,12 @@ public static class IntoChatTelemetry
 
     public static readonly Counter<long> AiVramFitEvaluated = Meter.CreateCounter<long>("intochat.ai.vram_fit_evaluated");
 
+    public static readonly Histogram<double> VoiceEosToFirstAudioMs = Meter.CreateHistogram<double>("intochat.voice.eos_to_first_audio_ms");
+
+    public static readonly Counter<long> AiToolBeltTokensSaved = Meter.CreateCounter<long>("intochat.ai.tool_belt_tokens_saved");
+
+    public static readonly Histogram<double> EmbedCpuLatencyMs = Meter.CreateHistogram<double>("intochat.embed.cpu_latency_ms");
+
     public static readonly Counter<long> ChatMessagesSent = Meter.CreateCounter<long>("intochat.chat.messages.sent");
 
     public static readonly Counter<long> ChatCardsRendered = Meter.CreateCounter<long>("intochat.chat.cards.rendered");
