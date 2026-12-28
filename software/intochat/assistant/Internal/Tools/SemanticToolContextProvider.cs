@@ -31,7 +31,9 @@ internal sealed class SemanticToolContextProvider(
     ILocalFolderLeaseBroker? leaseBroker = null,
     AiEnterprisePolicy? enterprisePolicy = null,
     IReadOnlyList<AITool>? additionalTools = null,
-    string? turnPrompt = null) : AIContextProvider
+    string? turnPrompt = null,
+    ISoftwareContractDispatcher? contractDispatcher = null,
+    INeuronProxies? neuronProxies = null) : AIContextProvider
 {
     public const int MaxSelectedTools = 12;
     public const float MinSimilarityThreshold = 0.28f;
@@ -41,10 +43,15 @@ internal sealed class SemanticToolContextProvider(
     {
         "window_open",
         "discover_tools",
-        "search_workspace",
+        "brain_neurons_search",
+        "brain_neuron_call",
+        "orchestration_active",
     };
 
     private readonly HashSet<string> _sessionDiscoveredToolNames = new(StringComparer.OrdinalIgnoreCase);
+    private List<AITool>? _cachedAllTools;
+    private IList<AITool>? _cachedSelection;
+    private string? _cachedSelectionQuery;
 
     protected override async ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,
@@ -62,17 +69,24 @@ internal sealed class SemanticToolContextProvider(
 
     internal async Task<IList<AITool>> SelectToolsForQueryAsync(string? query, CancellationToken ct = default)
     {
+        if (_cachedSelection is not null && string.Equals(_cachedSelectionQuery, query, StringComparison.Ordinal))
+        {
+            return _cachedSelection;
+        }
+
         var allTools = await CollectAuthorizedToolsAsync(ct);
         if (string.IsNullOrWhiteSpace(query) || allTools.Count <= MaxSelectedTools)
         {
+            _cachedSelection = allTools;
+            _cachedSelectionQuery = query;
             return allTools;
         }
 
-        var pinned = new List<AITool>(4);
+        var pinned = new List<AITool>(5);
         var pinnedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var tool in allTools)
         {
-            if (pinned.Count >= 4)
+            if (pinned.Count >= 5)
             {
                 break;
             }
@@ -119,11 +133,18 @@ internal sealed class SemanticToolContextProvider(
             IntoChatTelemetry.AiToolBeltTokensSaved.Add(dropped * EstimatedTokensPerToolSchema);
         }
 
+        _cachedSelection = selected;
+        _cachedSelectionQuery = query;
         return selected;
     }
 
     private async Task<List<AITool>> CollectAuthorizedToolsAsync(CancellationToken ct)
     {
+        if (_cachedAllTools is not null)
+        {
+            return _cachedAllTools;
+        }
+
         var tools = new List<AITool>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -143,6 +164,21 @@ internal sealed class SemanticToolContextProvider(
         TryAdd(new WindowOpenAIFunction(brain, signalSink, conversationSink, leaseBroker));
         TryAdd(new DiscoverToolsAIFunction(this));
 
+        if (contractDispatcher is not null)
+        {
+            TryAdd(DigitalBrainToolFunctions.CreateNeuronsSearch(contractDispatcher));
+            TryAdd(DigitalBrainToolFunctions.CreateNeuronCall(contractDispatcher, brain));
+        }
+
+        if (neuronProxies is not null)
+        {
+            TryAdd(DigitalBrainToolFunctions.CreateOrchestrationActive(neuronProxies, brain));
+            TryAdd(DigitalBrainToolFunctions.CreateOrchestrationSteer(neuronProxies, brain));
+            TryAdd(DigitalBrainToolFunctions.CreateModelTransfersList(neuronProxies, brain));
+            TryAdd(DigitalBrainToolFunctions.CreateModelTransferControl(neuronProxies, brain));
+            TryAdd(DigitalBrainToolFunctions.CreateNotificationsList(neuronProxies, brain));
+        }
+
         foreach (var contributor in contributors)
         {
             foreach (var desc in contributor.DescribeTools())
@@ -160,7 +196,8 @@ internal sealed class SemanticToolContextProvider(
                     var mcpTools = await mcpToolProvider.ListToolsAsync(software.Id, ct: ct);
                     foreach (var toolInfo in mcpTools)
                     {
-                        TryAdd(new McpSoftwareAIFunction(mcpToolProvider, software.Id, toolInfo));
+                        var fn = new RedactingTelemetryAIFunction(new McpSoftwareAIFunction(mcpToolProvider, software.Id, toolInfo), brain);
+                        TryAdd(fn);
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -177,6 +214,7 @@ internal sealed class SemanticToolContextProvider(
             }
         }
 
+        _cachedAllTools = tools;
         return tools;
     }
 
@@ -197,9 +235,15 @@ internal sealed class SemanticToolContextProvider(
         }
 
         var top = matches.OrderByDescending(static x => x.Score).Take(6).ToArray();
+        var added = false;
         foreach (var m in top)
         {
-            _sessionDiscoveredToolNames.Add(m.Name);
+            added |= _sessionDiscoveredToolNames.Add(m.Name);
+        }
+
+        if (added)
+        {
+            _cachedSelection = null;
         }
 
         return top.Length == 0

@@ -343,6 +343,94 @@ abstract final class IcV8ViewHost {
     ),
   };
 
+  static Widget buildV18({
+    required UiV18Node node,
+    required void Function(UiCommand command) onDispatch,
+  }) => switch (node) {
+    ProviderModelPickerUiNode n => IcProviderModelPicker(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      providers: [
+        for (final p in n.providers)
+          IcProviderPickerGroup(
+            providerId: '${p['id'] ?? p['providerId'] ?? ''}',
+            displayName: '${p['name'] ?? p['displayName'] ?? ''}',
+            brandAsset: '${p['brandAsset'] ?? 'intochat'}',
+            authMode: p['authMode']?.toString(),
+            statusDetail: p['statusDetail']?.toString(),
+            isConfigured: p['isReady'] == true || p['isConfigured'] == true,
+            models: [
+              for (final m in n.models)
+                if ('${m['providerId'] ?? ''}' ==
+                    '${p['id'] ?? p['providerId'] ?? ''}')
+                  IcProviderModelItem(
+                    modelId: '${m['modelId'] ?? ''}',
+                    displayName: '${m['displayName'] ?? ''}',
+                    subtitle: '${m['subtitle'] ?? ''}',
+                    isLocal: m['isLocal'] == true,
+                    tags: m['tags'] is List
+                        ? <String>[for (final t in m['tags'] as List) '$t']
+                        : const <String>[],
+                    selected:
+                        '${m['modelId'] ?? ''}' == (n.activeModelId ?? ''),
+                  ),
+            ],
+          ),
+      ],
+      selectedProviderId: n.selectedProviderId,
+      selectedModelId: n.activeModelId ?? 'auto',
+      onSelectModel: (id) {
+        if (n.onSelectModel != null) {
+          onDispatch(n.onSelectModel!.withValue(id));
+        }
+      },
+      onManageProviders: n.onManageProviders != null
+          ? () => onDispatch(n.onManageProviders!)
+          : null,
+    ),
+    TurnActivityUiNode n => IcTurnActivity(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      thinkingText: n.thinkingText,
+      thinkingDurationMs: n.thinkingDurationMs,
+      isStreaming: n.streaming,
+      steps: [
+        for (final s in n.steps)
+          IcTurnActivityStep(
+            label: '${s['label'] ?? s['name'] ?? ''}',
+            status: '${s['status'] ?? 'completed'}',
+            argumentsJson: s['argumentsJson']?.toString(),
+            outputPreview: (s['outputPreview'] ?? s['summary'])?.toString(),
+          ),
+      ],
+    ),
+    ImageGalleryCardUiNode n => IcImageGalleryCard(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      title: n.caption,
+      images: [
+        for (final img in n.images)
+          IcImageGalleryItem(
+            uri: '${img['uri'] ?? img['url'] ?? ''}',
+            caption: (img['caption'] ?? img['alt'])?.toString(),
+            mediaType: img['mediaType']?.toString(),
+          ),
+      ],
+    ),
+    VideoCardUiNode n => IcVideoCard(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      src: n.url ?? '',
+      title: n.title,
+      durationLabel: n.durationLabel,
+      posterUri: n.posterUrl,
+    ),
+    EmbeddedAppCardUiNode n => IcInlineAppCard(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      appId: n.appId,
+      title: n.title,
+      documentPath: n.resourceUri,
+      height: n.maxHeight,
+      onPopOut: n.onOpenFull != null ? () => onDispatch(n.onOpenFull!) : null,
+    ),
+  };
+
   static List<IcMenuItem> _toMenuItems(
     List<MenuItemUiModel> items,
     UiCommand? fallback,

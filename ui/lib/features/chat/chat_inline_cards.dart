@@ -9,11 +9,13 @@ final class ChatInlineCardsList extends StatelessWidget {
     super.key,
     required this.cards,
     required this.hyperlinks,
+    this.blocks = const [],
     this.onOpenApp,
   });
 
   final List<ChatCardItem> cards;
   final List<ChatHyperlinkItem> hyperlinks;
+  final List<ChatContentBlock> blocks;
   final ValueChanged<String>? onOpenApp;
 
   @override
@@ -43,8 +45,53 @@ final class ChatInlineCardsList extends StatelessWidget {
           ),
         for (final card in cards)
           if (card.kind.toLowerCase() != 'hyperlink') _buildCard(card),
+        for (final block in blocks) _buildBlock(block),
       ],
     );
+  }
+
+  Widget _buildBlock(ChatContentBlock block) {
+    final kind = block.kind.toLowerCase();
+    if (kind == 'image' || kind == 'image_gallery') {
+      return IcImageGalleryCard(
+        title: block.title,
+        images: [
+          if (block.uri != null && block.uri!.isNotEmpty)
+            IcImageGalleryItem(
+              uri: block.uri!,
+              caption: block.title,
+              mediaType: block.mediaType,
+            ),
+        ],
+      );
+    }
+    if (kind == 'audio') {
+      return IcVoiceClipCard(
+        durationLabel: block.durationLabel ?? '0:00',
+        transcriptExcerpt: block.title,
+      );
+    }
+    if (kind == 'video') {
+      return IcVideoCard(
+        src: block.uri ?? '',
+        title: block.title,
+        durationLabel: block.durationLabel,
+      );
+    }
+    if (kind == 'embedded_app') {
+      final appId = block.appId ?? 'files';
+      final target =
+          block.documentPath != null && block.documentPath!.isNotEmpty
+          ? '$appId?doc=${Uri.encodeComponent(block.documentPath!)}'
+          : appId;
+      return IcInlineAppCard(
+        appId: appId,
+        title: block.title ?? appId,
+        documentPath: block.documentPath,
+        onPopOut: onOpenApp != null ? () => onOpenApp!(target) : null,
+      );
+    }
+    return const SizedBox.shrink();
   }
 
   String _resolveStudioTarget(ChatHyperlinkItem link) {

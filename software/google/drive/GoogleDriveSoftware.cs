@@ -42,10 +42,13 @@ public sealed class GoogleDriveSoftware : ISoftware<GoogleDriveOptions, GoogleDr
         services.AddSoftwareHttpClient<Internal.GoogleDriveApiClient>(
             PackageId,
             EgressPolicy.Public,
-            auth: SecretHeaderBinding.Bearer("oauth_token"),
-            resilience: HttpResilienceProfile.Standard);
+            auth: SecretHeaderBinding.Connection("google", ["https://www.googleapis.com/auth/drive.readonly"]),
+            resilience: HttpResilienceProfile.Standard,
+            allowedSniHosts: Descriptor.AllowedEgressSniHosts);
+        services.AddSingleton(Internal.GoogleConnection.Definition);
         services.AddSingleton<Internal.GoogleDriveSettingsContributor>();
         services.AddSingleton<IntoChat.Sdk.Settings.ISettingsContributor>(static sp => sp.GetRequiredService<Internal.GoogleDriveSettingsContributor>());
         services.AddSingleton<IntoChat.Sdk.Connectors.IConnectorDescriptor>(static sp => sp.GetRequiredService<Internal.GoogleDriveSettingsContributor>());
+        services.AddSingleton<IntoChat.Sdk.Tools.ISoftwareToolContributor, Internal.GoogleDriveToolContributor>();
     }
 }

@@ -81,4 +81,9 @@ namespace IntoChat.Sdk.UI;
 [JsonDerivedType(typeof(ChatComposer), "chatComposer")]
 [JsonDerivedType(typeof(MemoryMeter), "memoryMeter")]
 [JsonDerivedType(typeof(DownloadProgressRow), "downloadProgressRow")]
+[JsonDerivedType(typeof(ProviderModelPicker), "providerModelPicker")]
+[JsonDerivedType(typeof(TurnActivity), "turnActivity")]
+[JsonDerivedType(typeof(ImageGalleryCard), "imageGalleryCard")]
+[JsonDerivedType(typeof(VideoCard), "videoCard")]
+[JsonDerivedType(typeof(EmbeddedAppCard), "embeddedAppCard")]
 public abstract record Node;

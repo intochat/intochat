@@ -28,7 +28,8 @@ public sealed record NavigationView(
     string? SearchValue = null,
     string? SearchPlaceholder = "Search...",
     Command? OnSearch = null,
-    Command? OnSelect = null) : Node
+    Command? OnSelect = null,
+    bool ContentFullViewport = false) : Node
 {
     public bool Equals(NavigationView? other) =>
         other is not null

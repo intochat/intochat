@@ -9,7 +9,10 @@ public sealed record ModelDescriptorDto(
     [property: Id(0)] string ModelId,
     [property: Id(1)] string DisplayName,
     [property: Id(2)] string Subtitle,
-    [property: Id(3)] bool IsLocal = false);
+    [property: Id(3)] bool IsLocal = false)
+{
+    [Id(4)] public string[]? Tags { get; init; }
+}
 
 [GenerateSerializer, Immutable, Alias("ai.provider-status")]
 public sealed record ModelProviderStatusDto(
@@ -18,7 +21,11 @@ public sealed record ModelProviderStatusDto(
     [property: Id(2)] string BrandAsset,
     [property: Id(3)] bool IsConfigured,
     [property: Id(4)] bool IsLocal,
-    [property: Id(5)] ModelDescriptorDto[] Models);
+    [property: Id(5)] ModelDescriptorDto[] Models)
+{
+    [Id(6)] public string? AuthMode { get; init; }
+    [Id(7)] public string? StatusDetail { get; init; }
+}
 
 [GenerateSerializer, Immutable, Alias("ai.model-role-binding")]
 public sealed record ModelRoleBindingDto(

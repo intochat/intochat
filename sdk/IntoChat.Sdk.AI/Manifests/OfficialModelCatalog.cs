@@ -702,6 +702,15 @@ public static partial class OfficialModelCatalog
         Qwen3Abliterated14B,
     ];
 
+    public static readonly IReadOnlyList<ModelManifest> CuratedDownloads =
+    [
+        Lfm317BUncensored,
+        Qwen38B,
+        Qwen314B,
+        ParakeetTdt06Bv3,
+        Kokoro82M,
+    ];
+
     public static readonly FrozenDictionary<string, ModelManifest> ById =
         All.ToFrozenDictionary(static m => m.Id.Value, StringComparer.OrdinalIgnoreCase);
 

@@ -23,3 +23,30 @@ public sealed record Popover(
     Node Content,
     bool Open = false,
     Command? OnDismiss = null) : Node;
+
+
+public sealed record ProviderModelItem(
+    string ModelId,
+    string DisplayName,
+    string Subtitle,
+    bool Selected = false,
+    bool IsLocal = false,
+    IReadOnlyList<string>? Tags = null);
+
+public sealed record ProviderPickerGroup(
+    string ProviderId,
+    string DisplayName,
+    string BrandAsset,
+    bool IsConfigured,
+    string? AuthMode = null,
+    string? StatusDetail = null,
+    IReadOnlyList<ProviderModelItem>? Models = null);
+
+public sealed record ProviderModelPicker(
+    string Key,
+    IReadOnlyList<ProviderPickerGroup> Providers,
+    string SelectedModelId,
+    string? SelectedProviderId = null,
+    string? SearchQuery = null,
+    Command? OnSelectModel = null,
+    Command? OnManageProviders = null) : Node;

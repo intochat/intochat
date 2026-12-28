@@ -111,8 +111,10 @@ void main() {
       );
 
       final rect = tester.getRect(find.byKey(const Key('settings-body')));
-      // Centered inside the right pane (~248px sidebar + 1320px canvas -> center ~924px)
-      expect(rect.center.dx, greaterThan(700));
+      // Left-aligned inside the right pane (~248px sidebar + padding, maxWidth 920)
+      expect(rect.left, greaterThanOrEqualTo(248));
+      expect(rect.left, lessThan(450));
+      expect(rect.width, lessThanOrEqualTo(920));
       expect(tester.takeException(), isNull);
     });
   });

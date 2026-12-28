@@ -1,4 +1,7 @@
+using System.Net.ServerSentEvents;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading.Channels;
 using IntoChat.Invocation;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
@@ -9,6 +12,7 @@ using IntoChat.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Orleans;
 
 namespace IntoChat.Software.Assistant.Internal.Provisioning;
 
@@ -18,12 +22,74 @@ internal static class ProvisionerEndpoints
     {
         var group = BrainRouteGroups.Brain(endpoints, "/ai/provisioner").AddEndpointFilter(ModuleRouteGuard.Guard);
         group.MapGet("/transfers", HandleListTransfersAsync);
+        group.MapGet("/events", HandleEventsAsync);
         group.MapPost("/install", HandleInstallAsync);
         group.MapPost("/pause", HandlePauseAsync);
         group.MapPost("/resume", HandleResumeAsync);
         group.MapPost("/cancel", HandleCancelAsync);
         group.MapPost("/bridge-opt-in", HandleBridgeOptInAsync);
         group.MapPost("/thinking-toggled", HandleThinkingToggled);
+    }
+
+    private static IResult HandleEventsAsync(HttpContext http, INeuronProxies brain, IGrainFactory grains, CancellationToken ct)
+    {
+        var lastEventId = http.Request.Headers["Last-Event-ID"].ToString();
+        return TypedResults.ServerSentEvents(StreamTransferTicksAsync(brain, grains, lastEventId, ct), eventType: "transfer");
+    }
+
+    private static async IAsyncEnumerable<SseItem<TransferProgressTick>> StreamTransferTicksAsync(
+        INeuronProxies brain,
+        IGrainFactory grains,
+        string? lastEventId,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        _ = lastEventId;
+        var brainId = OrleansCallerAmbient.CurrentBrainId();
+        var provisioner = GetProvisioner(brain);
+        long seq = 0;
+
+        var initial = await provisioner.ListTransfersAsync(ct);
+        foreach (var snap in initial)
+        {
+            yield return new SseItem<TransferProgressTick>(
+                new TransferProgressTick(brainId, snap.ModelId, snap.Phase, snap.BytesReceived, snap.TotalBytes, snap.SpeedBytesPerSec, snap.EtaSeconds, snap.Error, snap.UpdatedUtc),
+                eventType: "transfer")
+            {
+                EventId = (++seq).ToString(),
+            };
+        }
+
+        var channel = Channel.CreateBounded<TransferProgressTick>(new BoundedChannelOptions(64)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false,
+        });
+
+        var observer = new ChannelTransferProgressObserver(channel.Writer);
+        var observerRef = grains.CreateObjectReference<ITransferProgressObserver>(observer);
+        await provisioner.SubscribeProgressAsync(observerRef);
+        try
+        {
+            await foreach (var tick in channel.Reader.ReadAllAsync(ct))
+            {
+                yield return new SseItem<TransferProgressTick>(tick, eventType: "transfer")
+                {
+                    EventId = (++seq).ToString(),
+                };
+            }
+        }
+        finally
+        {
+            try { await provisioner.UnsubscribeProgressAsync(observerRef); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { _ = ex; }
+            grains.DeleteObjectReference<ITransferProgressObserver>(observerRef);
+        }
+    }
+
+    private sealed class ChannelTransferProgressObserver(ChannelWriter<TransferProgressTick> writer) : ITransferProgressObserver
+    {
+        public void OnProgress(TransferProgressTick tick) => _ = writer.TryWrite(tick);
     }
 
     private static async Task<IResult> HandleListTransfersAsync(INeuronProxies brain, CancellationToken ct)

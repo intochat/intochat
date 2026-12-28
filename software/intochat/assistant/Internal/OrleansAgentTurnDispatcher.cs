@@ -1,3 +1,4 @@
+using IntoChat.Invocation;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Software.Assistant.Internal.Work;
@@ -7,7 +8,8 @@ namespace IntoChat.Software.Assistant.Internal;
 
 internal sealed class OrleansAgentTurnDispatcher(
     AgentTurnWorkQueue workQueue,
-    IGrainFactory grains) : IAgentTurnDispatcher
+    IGrainFactory grains,
+    INeuronProxies? neuronProxies = null) : IAgentTurnDispatcher
 {
     public async Task DispatchAsync(
         BrainId brain,
@@ -23,8 +25,8 @@ internal sealed class OrleansAgentTurnDispatcher(
     {
         ArgumentNullException.ThrowIfNull(cancel);
         _ = workQueue.TryCancel(brain, cancel.ConversationId, cancel.RunId);
-        var key = $"{brain.Value}:{Assistant.KeyFor(ChatDefaults.DefaultAgentId, cancel.ConversationId)}";
-        var assistant = grains.GetGrain<IAiAsk>(key);
+        var id = new NeuronId(brain, IAiAsk.TypeName, Assistant.KeyFor(ChatDefaults.DefaultAgentId, cancel.ConversationId));
+        var assistant = neuronProxies is not null ? neuronProxies.Get<IAiAsk>(id) : grains.GetGrain<IAiAsk>(id.ToString());
         await assistant.CancelTurnAsync(cancel.RunId, ct);
     }
 }

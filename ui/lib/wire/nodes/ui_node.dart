@@ -11,6 +11,7 @@ export 'package:intochat_os_flutter_shell/wire/ui_command.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/data_nodes.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/layout_nodes.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/control_nodes.dart';
+export 'package:intochat_os_flutter_shell/wire/nodes/v18_nodes.dart';
 
 abstract class UiNode {
   const UiNode();

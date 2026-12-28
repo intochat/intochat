@@ -14,7 +14,7 @@ import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_repository.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_view_model.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_workspace_screen.dart';
-import 'package:intochat_os_flutter_shell/features/chat/transfer_activity_controller.dart';
+import 'package:intochat_os_flutter_shell/features/activity/activity_and_notifications_controller.dart';
 import 'package:intochat_os_flutter_shell/shell/floating_companion_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/standalone_console_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/surface_host.dart';
@@ -52,7 +52,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   late final IcThemeController _themeController;
   late final KernelScreenRepository _screenRepo;
   late final ChatViewModel _chatVm;
-  late final TransferActivityController _transfers;
+  late final ActivityAndNotificationsController _activity;
   final ScreenWindowCatalog _windowCatalog = ScreenWindowCatalog();
   DockedSurface? _dockedSurface;
   DockedSurface? _sheetSurface;
@@ -82,13 +82,13 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _themeController = widget.themeController ?? IcThemeController();
     _screenRepo = KernelScreenRepository(_client);
     _chatVm = ChatViewModel(BrainChatRepository(_client));
-    _transfers = TransferActivityController(_client);
+    _activity = ActivityAndNotificationsController(_client);
     _chatVm.addListener(_syncCompanionMood);
 
     _windows.listenHostCommands(_handleHostCommand);
     if (!_isOrb) {
       unawaited(_bootstrapSession());
-      _transfers.start();
+      _activity.start();
     }
   }
 
@@ -164,7 +164,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   void dispose() {
     _chatVm.removeListener(_syncCompanionMood);
     _chatVm.dispose();
-    _transfers.dispose();
+    _activity.dispose();
     if (widget.kernelClient == null) unawaited(_client.dispose());
     if (widget.themeController == null) _themeController.dispose();
     super.dispose();
@@ -404,7 +404,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       home = SurfaceHost(
         primary: ChatWorkspaceScreen(
           viewModel: _chatVm,
-          transferController: _transfers,
+          activityController: _activity,
           userName: _client.displayName ?? 'Owner',
           onOpenSettings: (pane) => unawaited(_openSettings(pane)),
           onOpenApp: (app) => unawaited(_openApp(app)),

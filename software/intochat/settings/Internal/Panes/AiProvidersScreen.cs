@@ -9,7 +9,6 @@ using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
 using IntoChat.Telemetry;
 using Orleans;
-using Orleans.BroadcastChannel;
 using Orleans.Runtime;
 
 namespace IntoChat.Software.Settings.Internal.Panes;
@@ -62,7 +61,8 @@ internal sealed record AiProvidersState(
     [property: Id(43)] string TalkResolvedLabel = "Cascaded Local",
     [property: Id(44)] string EmbedResolvedLabel = "CPU ONNX · Arctic-Embed-m-v2.0 (256-D)",
     [property: Id(45)] string ModelCachePath = "~/.intochat/models/cache",
-    [property: Id(46)] string OfflinePackPath = "")
+    [property: Id(46)] string OfflinePackPath = "",
+    [property: Id(47)] string SelectedProviderId = "intochat")
 {
     public AiProvidersState()
         : this(true, "balanced", false, false, false, false, true, null, false, false, false, true, true, false, "intochat/auto", "", "http://127.0.0.1:11434") { }
@@ -119,13 +119,18 @@ public sealed record UninstallLocalModel(string ModelId) : Signal;
 [Signal("settings.ai.import-pack")]
 public sealed record ImportOfflinePackSignal(string Value = "") : Signal;
 
+[Signal("settings.ai.select-provider")]
+public sealed record SelectAiProvider(string ProviderId = "intochat") : Signal;
+
+[Signal("settings.ai.search-providers")]
+public sealed record SearchAiProviders(string Value = "") : Signal;
+
 [GrainType("settings.ai")]
-[ImplicitChannelSubscription(IModelTransfer.BroadcastChannelName)]
 internal sealed class AiProvidersScreen(
     [PersistentState("settings-ai", "brain-state")] IPersistentState<AiProvidersState> state,
     ISecretVaultPort? vault = null,
     ISecretStatus? secretStatus = null)
-    : Screen<AiProvidersState>(state), IAiProvidersScreen, IOnBroadcastChannelSubscribed
+    : Screen<AiProvidersState>(state), IAiProvidersScreen
 {
     private static readonly ComboBoxOption[] Profiles =
     [
@@ -136,39 +141,31 @@ internal sealed class AiProvidersScreen(
     ];
 
     private static readonly (string Id, string Name, string License, long Bytes)[] CuratedDownloads =
-    [
-        ("lfm3-1.7b", "LFM3-1.7B (Q4_K_M · Light)", "LFM-1.0", 1_073_741_824L),
-        ("qwen3-8b", "Qwen3-8B (Q4_K_M · Medium)", "Apache-2.0", 5_153_960_755L),
-        ("qwen3-14b", "Qwen3-14B (Q4_K_M · Hard)", "Apache-2.0", 9_234_179_686L),
-        ("parakeet-tdt-0.6b-v3", "Parakeet-TDT-0.6B-v3 (CPU STT)", "CC-BY-4.0", 671_088_640L),
-        ("kokoro-82m", "Kokoro-82M (CPU TTS)", "Apache-2.0", 96_468_992L),
-    ];
+        OfficialModelCatalog.CuratedDownloads
+            .Select(static m => (
+                m.Id.Value,
+                m.DisplayName,
+                m.LicenseSpdx,
+                m.Artifacts.Sum(static a => Math.Max(0L, a.Bytes))))
+            .ToArray();
 
-    public Task OnSubscribed(IBroadcastChannelSubscription streamSubscription)
-        => streamSubscription.Attach<TransferProgressTick>(OnTransferTickAsync, OnTransferErrorAsync);
+    private string _providerSearchQuery = string.Empty;
 
-    private Task OnTransferTickAsync(TransferProgressTick tick)
+    internal string ProviderSearchQuery => _providerSearchQuery;
+
+    [On]
+    public Task On(SelectAiProvider msg)
     {
-        if (!string.Equals(tick.BrainId, Id.Brain.Value, StringComparison.OrdinalIgnoreCase))
-        {
-            return Task.CompletedTask;
-        }
-
-        var snap = new TransferSnapshot(
-            tick.ModelId,
-            tick.Phase,
-            tick.BytesReceived,
-            tick.TotalBytes,
-            null,
-            false,
-            tick.Error,
-            tick.TimestampUtc,
-            tick.SpeedBytesPerSec,
-            tick.EtaSeconds);
-        return Show(UpsertTransfer(State, snap));
+        var next = string.IsNullOrWhiteSpace(msg.ProviderId) ? "intochat" : msg.ProviderId.Trim().ToLowerInvariant();
+        return Show(State with { SelectedProviderId = next });
     }
 
-    private static Task OnTransferErrorAsync(Exception _) => Task.CompletedTask;
+    [On]
+    public Task On(SearchAiProviders msg)
+    {
+        _providerSearchQuery = msg.Value ?? string.Empty;
+        return ShowEphemeral(State);
+    }
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
@@ -194,10 +191,117 @@ internal sealed class AiProvidersScreen(
             ? (byokCount > 0 && localCount > 0 ? "Ready · Cloud + Local" : localCount > 0 ? "Ready · Local AI" : "Ready · Cloud")
             : "Setup Needed";
 
-        return new("AI & Providers",
-            Layout.VStack(
+        var selectedId = string.IsNullOrWhiteSpace(s.SelectedProviderId)
+            ? "intochat"
+            : s.SelectedProviderId.Trim().ToLowerInvariant();
+        var query = _providerSearchQuery.Trim();
+
+        (string Id, string Label, string Badge, bool Ready)[] providerRail =
+        [
+            ("intochat", "IntoChat", s.AnyEngineReady ? "Ready" : "Setup", s.AnyEngineReady),
+            ("ollama", "Ollama", ollamaModels.Length > 0 ? $"{ollamaModels.Length} local" : "Local", ollamaModels.Length > 0),
+            ("openai", "OpenAI", s.HasOpenAiKey ? "API Key" : "Connect", s.HasOpenAiKey),
+            ("google", "Google", s.HasGoogleKey ? "Connected" : "Antigravity CLI", s.HasGoogleKey),
+            ("anthropic", "Anthropic", s.HasAnthropicKey ? "API Key" : "Connect", s.HasAnthropicKey),
+            ("openrouter", "OpenRouter", s.HasOpenRouterKey ? "API Key" : "Connect", s.HasOpenRouterKey),
+        ];
+
+        var visibleProviders = string.IsNullOrEmpty(query)
+            ? providerRail
+            : providerRail.Where(p =>
+                p.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || p.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || p.Badge.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        var railNodes = new List<Node>(visibleProviders.Length + 1)
+        {
+            new TextBox(
+                Key: "textbox:ai-provider-search",
+                Label: "Search",
+                Value: _providerSearchQuery,
+                Placeholder: "Search providers or models...",
+                OnSubmit: Sends(new SearchAiProviders())),
+        };
+        foreach (var p in visibleProviders)
+        {
+            var isSelected = string.Equals(selectedId, p.Id, StringComparison.OrdinalIgnoreCase);
+            railNodes.Add(new Button(
+                $"btn:select-provider:{p.Id}",
+                $"{p.Label} · {p.Badge}",
+                Variant: isSelected ? ButtonVariant.Primary : ButtonVariant.Ghost)
+                .Sends(new SelectAiProvider(p.Id)));
+        }
+
+        Node detailContent = selectedId switch
+        {
+            "ollama" => Layout.VStack(
                 Space.Lg,
-                new Heading("AI & Providers", 2, "Hardware-tiered local AI, 8 cognitive roles, live model downloads, and optional cloud providers."),
+                new Heading("Ollama & Local Runtimes", 2, "Connect Ollama, LM Studio, or built-in llama.cpp GGUF models."),
+                Layout.Panel(
+                    key: "panel:local-engines",
+                    title: "Runtime Engines & Accelerators",
+                    subtitle: localCount > 0 ? $"{localCount} local engine(s) detected on this machine." : "Built-in llama.cpp + Ollama / NPU / MLX.",
+                    child: Layout.VStack(
+                        Space.Md,
+                        new SettingRow(
+                            Key: "row:provider:ollama",
+                            Title: "Ollama / LM Studio / DGX Spark",
+                            Description: ollamaModels.Length > 0
+                                ? $"Running · {ollamaModels.Length} model(s) · num_ctx >= 16K enforced"
+                                : "Optional external GPU server on localhost:11434 (num_ctx >= 16K enforced)",
+                            Control: new TextBox(
+                                Key: "textbox:ollama-endpoint",
+                                Label: "Ollama URL",
+                                Value: s.OllamaEndpointUrl,
+                                Placeholder: "http://127.0.0.1:11434",
+                                OnSubmit: Sends(new SetOllamaEndpoint()))),
+                        new SettingRow(
+                            Key: "row:provider:llamacpp",
+                            Title: "Built-in Local (llama.cpp)",
+                            Description: ggufModels.Length > 0
+                                ? $"Ready · {ggufModels.Length} GGUF model(s): {string.Join(", ", ggufModels.Take(3))}"
+                                : "Managed on-demand via LocalMemoryGovernor",
+                            Control: new Badge(ggufModels.Length > 0 ? $"{ggufModels.Length} ready" : "On-Demand", ggufModels.Length > 0 ? "done" : "neutral")),
+                        new Button("btn:refresh-ai", "Refresh Discovery", Variant: ButtonVariant.Secondary, Icon: "refresh-cw").Sends(new RefreshAiDiscovery()).WithSize(ControlSize.Sm)))),
+            "google" => Layout.VStack(
+                Space.Lg,
+                new Heading("Google AI", 2, "Auto-detects Google Antigravity CLI (agy) user auth, or connect a Gemini API key in PIN-Vault."),
+                Layout.Panel(
+                    key: "panel:google-antigravity",
+                    title: "Google Antigravity CLI (Auto-Detect)",
+                    subtitle: "Uses your local `agy` sign-in automatically for Gemini models with zero API key.",
+                    child: Layout.HStack(
+                        Space.Sm,
+                        new StatusPill(s.HasGoogleKey ? StatusKind.Done : StatusKind.Idle, s.HasGoogleKey ? "Connected" : "Auto-Detecting agy"),
+                        new Button("btn:refresh-ai", "Re-scan CLI", Variant: ButtonVariant.Secondary, Icon: "refresh-cw").Sends(new RefreshAiDiscovery()).WithSize(ControlSize.Sm))),
+                Layout.Panel(
+                    key: "panel:google-byok",
+                    title: "Google Gemini API Key (Optional)",
+                    child: BuildProviderRow("google", "Google Gemini", "Gemini 2.5 Pro & Flash", "assets/icons/svg/google.svg", s.HasGoogleKey))),
+            "openai" => Layout.VStack(
+                Space.Lg,
+                new Heading("OpenAI", 2, "GPT-4.1 & GPT-4.1 Mini via sealed PIN-Vault API key."),
+                Layout.Panel(
+                    key: "panel:openai-byok",
+                    title: "OpenAI Connection",
+                    child: BuildProviderRow("openai", "OpenAI", "GPT-4.1 & GPT-4.1 Mini", "assets/icons/svg/openai.svg", s.HasOpenAiKey))),
+            "anthropic" => Layout.VStack(
+                Space.Lg,
+                new Heading("Anthropic", 2, "Claude Sonnet 4.6 & Opus 4.6 with extended thinking signature preservation."),
+                Layout.Panel(
+                    key: "panel:anthropic-byok",
+                    title: "Anthropic Connection",
+                    child: BuildProviderRow("anthropic", "Anthropic", "Claude Sonnet 4.6 & Opus 4.6", "assets/icons/svg/anthropic.svg", s.HasAnthropicKey))),
+            "openrouter" => Layout.VStack(
+                Space.Lg,
+                new Heading("OpenRouter", 2, "Multi-provider smart failover via a single API key."),
+                Layout.Panel(
+                    key: "panel:openrouter-byok",
+                    title: "OpenRouter Connection",
+                    child: BuildProviderRow("openrouter", "OpenRouter", "Multi-provider smart failover", "assets/icons/svg/openrouter.svg", s.HasOpenRouterKey))),
+            _ => Layout.VStack(
+                Space.Lg,
+                new Heading("IntoChat AI & Local Models", 2, "Hardware-tiered local AI, 8 cognitive roles, and non-blocking live model downloads."),
                 Layout.Panel(
                     key: "panel:hardware-residency",
                     title: $"On-Device Hardware · {s.HardwareTier}",
@@ -253,40 +357,7 @@ internal sealed class AiProvidersScreen(
                             Key: "row:role:hard",
                             Title: "Hard (IHardModel)",
                             Description: $"Deep reasoning, coding & architecture · Currently: {s.HardResolvedLabel}",
-                            Control: new Select("select:role-hard", "Hard Model", s.HardRoleModel, roleOptions, Sends(new SetRoleModel("hard")))),
-                        new Expander(
-                            Key: "expander:multimodal-roles",
-                            Title: "Perception, Voice & Embedding Roles (0 MB GPU VRAM)",
-                            Subtitle: "Vision, Hear (STT), Speak (TTS), Talk, and Embed (256-D MRL).",
-                            Icon: "cpu",
-                            Expanded: false,
-                            Content: Layout.VStack(
-                                Space.Sm,
-                                new SettingRow(
-                                    Key: "row:role:vision",
-                                    Title: "Vision (IVisionModel)",
-                                    Description: $"OCR, screenshots & bounding boxes · Currently: {s.VisionResolvedLabel}",
-                                    Control: new Select("select:role-vision", "Vision Model", s.VisionRoleModel, roleOptions, Sends(new SetRoleModel("vision")))),
-                                new SettingRow(
-                                    Key: "row:role:hear",
-                                    Title: "Hear (IHearModel)",
-                                    Description: $"Local CPU ONNX STT · Currently: {s.HearResolvedLabel}",
-                                    Control: new Select("select:role-hear", "Hear Model", s.HearRoleModel, roleOptions, Sends(new SetRoleModel("hear")))),
-                                new SettingRow(
-                                    Key: "row:role:speak",
-                                    Title: "Speak (ISpeakModel)",
-                                    Description: $"Local CPU ONNX TTS · Currently: {s.SpeakResolvedLabel}",
-                                    Control: new Select("select:role-speak", "Speak Model", s.SpeakRoleModel, roleOptions, Sends(new SetRoleModel("speak")))),
-                                new SettingRow(
-                                    Key: "row:role:talk",
-                                    Title: "Talk (ITalkModel)",
-                                    Description: $"Cascaded voice pipeline · Currently: {s.TalkResolvedLabel}",
-                                    Control: new Select("select:role-talk", "Talk Model", s.TalkRoleModel, roleOptions, Sends(new SetRoleModel("talk")))),
-                                new SettingRow(
-                                    Key: "row:role:embed",
-                                    Title: "Embed (IEmbedModel)",
-                                    Description: $"256-D MRL CPU vectors · Currently: {s.EmbedResolvedLabel}",
-                                    Control: new Select("select:role-embed", "Embed Model", s.EmbedRoleModel, roleOptions, Sends(new SetRoleModel("embed")))))))),
+                            Control: new Select("select:role-hard", "Hard Model", s.HardRoleModel, roleOptions, Sends(new SetRoleModel("hard")))))),
                 Layout.Panel(
                     key: "panel:model-downloads",
                     title: "On-Device Models & Downloads",
@@ -302,71 +373,18 @@ internal sealed class AiProvidersScreen(
                                 Placeholder: "Paste path to .intochat-pack & press Enter",
                                 OnSubmit: Sends(new ImportOfflinePackSignal())),
                         ])),
-                Layout.Panel(
-                    key: "panel:local-engines",
-                    title: "Runtime Engines & Accelerators",
-                    subtitle: localCount > 0 ? $"{localCount} local engine(s) detected on this machine." : "In-Process ONNX perception + Built-in llama.cpp + Ollama / NPU / MLX.",
-                    child: Layout.VStack(
-                        Space.Md,
-                        new SettingRow(
-                            Key: "row:engine:onnx",
-                            Title: "In-Process ONNX / Sherpa-ONNX (CPU)",
-                            Description: "Silero VAD v5, Moonshine/Parakeet STT, Kokoro TTS & Arctic-Embed (0 MB GPU VRAM).",
-                            Control: new Badge("Active · 0 MB VRAM", "done")),
-                        new SettingRow(
-                            Key: "row:provider:llamacpp",
-                            Title: "Built-in Local (llama.cpp)",
-                            Description: ggufModels.Length > 0
-                                ? $"Ready · {ggufModels.Length} GGUF model(s): {string.Join(", ", ggufModels.Take(3))}"
-                                : "Managed on-demand via LocalMemoryGovernor",
-                            Control: new Badge(ggufModels.Length > 0 ? $"{ggufModels.Length} ready" : "On-Demand", ggufModels.Length > 0 ? "done" : "neutral")),
-                        new SettingRow(
-                            Key: "row:engine:accelerator",
-                            Title: "Platform Accelerator (Foundry Local NPU / Apple MLX)",
-                            Description: "Zero-Python hardware acceleration when available on Windows Copilot+ or Apple Silicon.",
-                            Control: new Badge("Auto-Detect", "neutral")),
-                        new SettingRow(
-                            Key: "row:provider:ollama",
-                            Title: "Ollama / LM Studio / DGX Spark",
-                            Description: ollamaModels.Length > 0
-                                ? $"Running · {ollamaModels.Length} model(s) · num_ctx >= 16K enforced"
-                                : "Optional external GPU server on localhost:11434 (num_ctx >= 16K enforced)",
-                            Control: new TextBox(
-                                Key: "textbox:ollama-endpoint",
-                                Label: "Ollama URL",
-                                Value: s.OllamaEndpointUrl,
-                                Placeholder: "http://127.0.0.1:11434",
-                                OnSubmit: Sends(new SetOllamaEndpoint()))))),
-                new Expander(
-                    Key: "expander:byok-providers",
-                    Title: "Cloud & BYOK Providers (Optional)",
-                    Subtitle: "Connect IntoChat Cloud, OpenAI, Anthropic, Google Gemini, or OpenRouter.",
-                    Icon: "sliders-horizontal",
-                    Expanded: false,
-                    Content: Layout.VStack(
-                        Space.Sm,
-                        new Badge(byokCount > 0 ? $"{byokCount} cloud connected" : "Optional · Sealed in PIN-Vault", byokCount > 0 ? "done" : "neutral"),
-                        BuildProviderRow("intochat", "IntoChat Cloud / DGX Spark", "Managed Auto, Spark & Deep", "assets/icons/svg/intochat.svg", s.HasIntoChatKey),
-                        new TextBox(
-                            Key: "textbox:intochat-endpoint",
-                            Label: "Self-Hosted / DGX Spark Endpoint URL",
-                            Value: s.IntoChatEndpointUrl,
-                            Placeholder: "https://spark.intochat.ai/v1/ (leave blank for managed default)",
-                            OnSubmit: Sends(new SetIntoChatEndpoint())),
-                        BuildProviderRow("openai", "OpenAI", "GPT-4.1 & GPT-4.1 Mini", "assets/icons/svg/openai.svg", s.HasOpenAiKey),
-                        BuildProviderRow("anthropic", "Anthropic", "Claude Sonnet 4.6 & Opus 4.6", "assets/icons/svg/anthropic.svg", s.HasAnthropicKey),
-                        BuildProviderRow("google", "Google Gemini", "Gemini 2.5 Pro & Flash", "assets/icons/svg/google.svg", s.HasGoogleKey),
-                        BuildProviderRow("openrouter", "OpenRouter", "Multi-provider smart failover", "assets/icons/svg/openrouter.svg", s.HasOpenRouterKey),
-                        new Button(
-                            "btn:open-vault-from-ai",
-                            "All API keys are sealed in API Keys & Vault",
-                            Intent: new Intent(IntentKind.OpenWindow, "vault-prompt"),
-                            Variant: ButtonVariant.Link,
-                            Icon: "shield-check")
-                            .WithSize(ControlSize.Sm))),
                 s.LastProbeText is { Length: > 0 } text
                     ? new StatusPill(s.LastProbeOk ? StatusKind.Done : StatusKind.Error, text)
-                    : null));
+                    : null),
+        };
+
+        return new("AI & Providers",
+            new SplitPane(
+                Leading: new ScrollViewer("scroll:ai-providers-rail", Layout.VStack(Space.Xs, [.. railNodes]), Padding: 12),
+                Trailing: new ScrollViewer("scroll:ai-providers-detail", detailContent, MaxContentWidth: 920, Padding: 24),
+                Ratio: 0.28,
+                LeadingExtent: 260,
+                Gap: Space.Md));
     }
 
     private static Node[] BuildDownloadRows(AiProvidersState s)

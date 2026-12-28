@@ -25,6 +25,7 @@ abstract final class UiV5NodeParser {
           searchPlaceholder: _strOrNull(json['searchPlaceholder']),
           onSearch: UiCommand.fromJson(json['onSearch']),
           onSelect: UiCommand.fromJson(json['onSelect']),
+          contentFullViewport: json['contentFullViewport'] == true,
         ),
         'dockPanel' => DockPanelUiNode(
           key: _str(json['key']),

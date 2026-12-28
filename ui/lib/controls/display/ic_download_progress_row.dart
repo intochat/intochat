@@ -46,6 +46,7 @@ final class IcDownloadProgressRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     final norm = phase.trim().toLowerCase();
+    final isQueued = norm == 'queued';
     final isDownloading = norm == 'downloading';
     final isVerifying = norm == 'verifying';
     final isPaused = norm == 'paused';
@@ -59,6 +60,7 @@ final class IcDownloadProgressRow extends StatelessWidget {
 
     final statusLabel = switch (norm) {
       'ready' => sha256Verified ? 'Ready · SHA-256 Verified' : 'Ready',
+      'queued' => 'Starting…',
       'downloading' => _formatActiveStatus(pct),
       'verifying' => 'Verifying SHA-256…',
       'paused' => 'Paused · $pct%',
@@ -69,7 +71,7 @@ final class IcDownloadProgressRow extends StatelessWidget {
     };
     final statusTone = switch (norm) {
       'ready' => IcStatusTone.done,
-      'downloading' || 'verifying' => IcStatusTone.thinking,
+      'queued' || 'downloading' || 'verifying' => IcStatusTone.thinking,
       'failed' => IcStatusTone.fault,
       _ => IcStatusTone.neutral,
     };
@@ -133,7 +135,8 @@ final class IcDownloadProgressRow extends StatelessWidget {
                       tone: IcButtonTone.primary,
                       onPressed: onResume,
                     ),
-                  if (!isDownloading &&
+                  if (!isQueued &&
+                      !isDownloading &&
                       !isVerifying &&
                       !isPaused &&
                       !isReady &&
@@ -147,7 +150,7 @@ final class IcDownloadProgressRow extends StatelessWidget {
                       tone: IcButtonTone.secondary,
                       onPressed: onInstall,
                     ),
-                  if ((isDownloading || isPaused || isReady) &&
+                  if ((isQueued || isDownloading || isPaused || isReady) &&
                       onCancel != null)
                     IcButton(
                       semanticsId: 'btn:cancel:$modelId',
@@ -161,8 +164,8 @@ final class IcDownloadProgressRow extends StatelessWidget {
               ),
             ],
           ),
-          if (isDownloading || isVerifying || isPaused)
-            IcProgressBar(value: isVerifying ? null : ratio),
+          if (isQueued || isDownloading || isVerifying || isPaused)
+            IcProgressBar(value: (isQueued || isVerifying) ? null : ratio),
         ],
       ),
     );

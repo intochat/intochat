@@ -152,6 +152,9 @@ final class IcViewHost extends StatelessWidget {
     if (current is UiV8ControlNode) {
       return IcV8ViewHost.build(node: current, onDispatch: onDispatch);
     }
+    if (current is UiV18Node) {
+      return IcV8ViewHost.buildV18(node: current, onDispatch: onDispatch);
+    }
     final t = IcTheme.of(context);
     return switch (current as UiCoreNode) {
       PanelUiNode n => IcPanel(

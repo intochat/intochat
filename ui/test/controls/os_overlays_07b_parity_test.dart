@@ -20,47 +20,67 @@ void main() {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 14,
           children: [
-            IcProviderTilePopover(
+            IcProviderModelPicker(
+              selectedModelId: 'auto',
               providers: const [
-                IcProviderTileItem(
-                  id: 'intochat',
-                  name: 'IntoChat',
-                  subtitle: 'Auto · Active',
-                  isIntoChat: true,
-                  selected: true,
+                IcProviderPickerGroup(
+                  providerId: 'intochat',
+                  displayName: 'IntoChat',
+                  brandAsset: 'assets/icons/svg/intochat.svg',
+                  isConfigured: true,
+                  models: [
+                    IcProviderModelItem(
+                      modelId: 'auto',
+                      displayName: 'IntoChat Auto',
+                      subtitle: 'Auto · Active',
+                      selected: true,
+                    ),
+                  ],
                 ),
-                IcProviderTileItem(
-                  id: 'claude',
-                  name: 'Claude',
-                  subtitle: 'Sonnet 4.6',
-                  icon: 'sparkles',
+                IcProviderPickerGroup(
+                  providerId: 'openai',
+                  displayName: 'OpenAI',
+                  brandAsset: 'assets/icons/brands/openai.png',
+                  isConfigured: true,
+                  models: [
+                    IcProviderModelItem(
+                      modelId: 'gpt-4.1',
+                      displayName: 'GPT-4.1',
+                      subtitle: 'Flagship',
+                    ),
+                  ],
                 ),
-                IcProviderTileItem(
-                  id: 'openai',
-                  name: 'OpenAI',
-                  subtitle: 'GPT-5',
-                  icon: 'cpu',
+                IcProviderPickerGroup(
+                  providerId: 'google',
+                  displayName: 'Google',
+                  brandAsset: 'assets/icons/brands/google.png',
+                  isConfigured: true,
+                  authMode: 'antigravity-cli',
+                  statusDetail: 'Antigravity CLI · Signed in',
+                  models: [
+                    IcProviderModelItem(
+                      modelId: 'antigravity/gemini-2.5-pro',
+                      displayName: 'Gemini 2.5 Pro',
+                      subtitle: 'Antigravity CLI',
+                    ),
+                  ],
                 ),
-                IcProviderTileItem(
-                  id: 'gemini',
-                  name: 'Gemini',
-                  subtitle: '2.5 Pro',
-                  icon: 'sparkles',
-                ),
-                IcProviderTileItem(
-                  id: 'qwen',
-                  name: 'Qwen',
-                  subtitle: 'Max 2.5',
-                  icon: 'cpu',
-                ),
-                IcProviderTileItem(
-                  id: 'ollama',
-                  name: 'Ollama',
-                  subtitle: 'Local GPU',
-                  icon: 'terminal',
+                IcProviderPickerGroup(
+                  providerId: 'ollama',
+                  displayName: 'Ollama',
+                  brandAsset: 'assets/icons/brands/ollama.png',
+                  isConfigured: true,
+                  models: [
+                    IcProviderModelItem(
+                      modelId: 'ollama/qwen3:14b',
+                      displayName: 'qwen3:14b',
+                      subtitle: 'Local GPU',
+                      isLocal: true,
+                    ),
+                  ],
                 ),
               ],
-              onSelect: onSelectProvider ?? (_) {},
+              onSelectModel: onSelectProvider ?? (_) {},
             ),
             Wrap(
               spacing: 12,
@@ -179,8 +199,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Claude'));
-    expect(provider, 'claude');
+    await tester.tap(find.text('OpenAI'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GPT-4.1'));
+    expect(provider, 'gpt-4.1');
 
     await tester.ensureVisible(find.text('Command'));
     await tester.tap(find.text('Command'));

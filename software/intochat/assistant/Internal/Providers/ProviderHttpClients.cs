@@ -1,4 +1,5 @@
 using IntoChat.Software.Assistant.Contracts;
+using System.Collections.Concurrent;
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
@@ -91,7 +92,14 @@ internal sealed class SmartRoutingChatClientFactory(
     ILocalInferenceDiscovery? discovery = null,
     TimeProvider? clock = null) : IProviderChatClientFactory
 {
-    private readonly ResiliencePipeline _resiliencePipeline = CreateDefaultResiliencePipeline(clock ?? TimeProvider.System);
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ConcurrentDictionary<string, ResiliencePipeline> _pipelinesByProvider = new(StringComparer.OrdinalIgnoreCase);
+    private ResiliencePipeline DefaultPipeline => GetPipeline("default");
+
+    internal ResiliencePipeline GetPipeline(string providerId)
+        => _pipelinesByProvider.GetOrAdd(
+            string.IsNullOrWhiteSpace(providerId) ? "default" : providerId.Trim(),
+            _ => CreateDefaultResiliencePipeline(_clock));
 
     internal static ResiliencePipeline CreateDefaultResiliencePipeline(TimeProvider timeProvider) =>
         new ResiliencePipelineBuilder { TimeProvider = timeProvider }
@@ -242,7 +250,7 @@ internal sealed class SmartRoutingChatClientFactory(
         if (await HasSecretAsync(brain, "provider.anthropic.api_key", ct).ConfigureAwait(false))
         {
             var model = role == ModelRole.Hard ? "claude-opus-4-6" : "claude-sonnet-4-6";
-            candidates.Add((BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, model), _resiliencePipeline, applyOllamaContextFloor: false), model));
+            candidates.Add((BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, model), GetPipeline("anthropic"), applyOllamaContextFloor: false), model));
         }
 
         if (await HasSecretAsync(brain, "provider.openai.api_key", ct).ConfigureAwait(false))
@@ -274,12 +282,12 @@ internal sealed class SmartRoutingChatClientFactory(
             var tag = chosen.ModelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase)
                 ? chosen.ModelId["ollama/".Length..]
                 : chosen.ModelId;
-            candidates.Add((BuildGuardedChatClient(new OllamaApiClient(local.OllamaUri, tag), _resiliencePipeline, applyOllamaContextFloor: true), $"ollama/{tag}"));
+            candidates.Add((BuildGuardedChatClient(new OllamaApiClient(local.OllamaUri, tag), DefaultPipeline, applyOllamaContextFloor: true), $"ollama/{tag}"));
         }
         else if (options?.Value.OllamaEndpoint is { } explicitOllamaUri)
         {
             const string fallbackTag = "llama3.2";
-            candidates.Add((BuildGuardedChatClient(new OllamaApiClient(explicitOllamaUri, fallbackTag), _resiliencePipeline, applyOllamaContextFloor: true), $"ollama/{fallbackTag}"));
+            candidates.Add((BuildGuardedChatClient(new OllamaApiClient(explicitOllamaUri, fallbackTag), DefaultPipeline, applyOllamaContextFloor: true), $"ollama/{fallbackTag}"));
         }
 
         if (localLlama is { HasLocalAssets: true } && localLlamaHttp is not null)
@@ -288,7 +296,7 @@ internal sealed class SmartRoutingChatClientFactory(
             var chosen = ggufs.Count > 0
                 ? (role == ModelRole.Light ? ggufs[^1].Alias : ggufs[0].Alias)
                 : "local";
-            candidates.Add((BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, chosen, preferSmallest: role == ModelRole.Light), _resiliencePipeline, applyOllamaContextFloor: false), $"llamacpp/{chosen}"));
+            candidates.Add((BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, chosen, preferSmallest: role == ModelRole.Light), DefaultPipeline, applyOllamaContextFloor: false), $"llamacpp/{chosen}"));
         }
     }
 
@@ -307,14 +315,20 @@ internal sealed class SmartRoutingChatClientFactory(
             && localLlamaHttp is not null)
         {
             var alias = modelId["llamacpp/".Length..];
-            return (BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, alias), _resiliencePipeline, applyOllamaContextFloor: false), modelId);
+            return (BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, alias), DefaultPipeline, applyOllamaContextFloor: false), modelId);
+        }
+
+        if (modelId.StartsWith("antigravity/", StringComparison.OrdinalIgnoreCase))
+        {
+            var trimmed = modelId["antigravity/".Length..];
+            return (BuildGuardedChatClient(new AntigravityCliChatClient(trimmed), GetPipeline("google"), applyOllamaContextFloor: false), modelId);
         }
 
         if (modelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase))
         {
             var tag = modelId["ollama/".Length..];
             var uri = options?.Value.OllamaEndpoint ?? ollama.Http.BaseAddress ?? new Uri("http://localhost:11434/");
-            return (BuildGuardedChatClient(new OllamaApiClient(uri, tag), _resiliencePipeline, applyOllamaContextFloor: true), modelId);
+            return (BuildGuardedChatClient(new OllamaApiClient(uri, tag), DefaultPipeline, applyOllamaContextFloor: true), modelId);
         }
 
         if (modelId.Contains('/', StringComparison.Ordinal))
@@ -324,7 +338,7 @@ internal sealed class SmartRoutingChatClientFactory(
 
         if (modelId.StartsWith("claude", StringComparison.OrdinalIgnoreCase))
         {
-            return (BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, modelId), _resiliencePipeline, applyOllamaContextFloor: false), modelId);
+            return (BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, modelId), DefaultPipeline, applyOllamaContextFloor: false), modelId);
         }
 
         if (modelId.StartsWith("gpt", StringComparison.OrdinalIgnoreCase)
@@ -377,7 +391,7 @@ internal sealed class SmartRoutingChatClientFactory(
             Transport = new HttpClientPipelineTransport(http),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-        return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), _resiliencePipeline, applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), DefaultPipeline, applyOllamaContextFloor: false);
     }
 
     private async Task<bool> HasSecretAsync(BrainId brain, string key, CancellationToken ct)
@@ -405,7 +419,7 @@ internal sealed class SmartRoutingChatClientFactory(
             Transport = new HttpClientPipelineTransport(http),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-        return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), _resiliencePipeline, applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), DefaultPipeline, applyOllamaContextFloor: false);
     }
 }
 
@@ -678,6 +692,10 @@ internal sealed class AnthropicMessagesSseChatClient(HttpClient http, string mod
             if (kind == "thinking_delta" && delta.TryGetProperty("thinking", out var thinking) && thinking.GetString() is { Length: > 0 } thought)
             {
                 yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(thought)]) { ModelId = modelId };
+            }
+            else if (kind == "signature_delta" && delta.TryGetProperty("signature", out var sig) && sig.GetString() is { Length: > 0 } signature)
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(string.Empty) { ProtectedData = signature }]) { ModelId = modelId };
             }
             else if (kind == "text_delta" && delta.TryGetProperty("text", out var text) && text.GetString() is { Length: > 0 } chunk)
             {

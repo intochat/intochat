@@ -19,12 +19,79 @@ public enum HttpResilienceProfile
     Streaming = 1,
 }
 
-public sealed record SecretHeaderBinding(string HeaderName, string SecretKey, string? Scheme = null)
+public interface IConnectionTokenProvider
 {
+    ValueTask<string?> ResolveAccessTokenAsync(
+        BrainId brain,
+        string connectorId,
+        string[]? requiredScopes,
+        bool forceRefresh,
+        CancellationToken ct = default);
+}
+
+public sealed record SecretHeaderBinding(
+    string HeaderName,
+    string SecretKey,
+    string? Scheme = null,
+    string? ConnectorId = null,
+    string[]? RequiredScopes = null)
+{
+    public bool IsConnection => !string.IsNullOrWhiteSpace(ConnectorId);
+
     public static SecretHeaderBinding Bearer(string secretKey) => new("Authorization", secretKey, "Bearer");
     public static SecretHeaderBinding Header(string headerName, string secretKey) => new(headerName, secretKey);
     public static SecretHeaderBinding Slot(string secretKey) => new("X-IntoChat-Secret-Slot", secretKey);
     public static SecretHeaderBinding DeviceLink(string slotName) => new("X-IntoChat-Device-Token", slotName);
+    public static SecretHeaderBinding Connection(string connectorId, string[]? requiredScopes = null)
+        => new("Authorization", $"connection:{connectorId}", "Bearer", connectorId, requiredScopes);
+}
+
+internal sealed class AllowedEgressSniHandler(IReadOnlyList<string> allowedSniHosts) : DelegatingHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        request.Options.Set(SoftwareHttpClientExtensions.AllowedEgressSniHostsOptionKey, allowedSniHosts);
+        return base.SendAsync(request, cancellationToken);
+    }
+}
+
+internal sealed class ConnectionOAuthDelegatingHandler(
+    SecretHeaderBinding binding,
+    IConnectionTokenProvider? tokenProvider = null,
+    ICallerAmbient? callerAmbient = null) : DelegatingHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var brainId = callerAmbient?.Current?.Brain ?? new BrainId("owner");
+        if (tokenProvider is not null && !string.IsNullOrWhiteSpace(binding.ConnectorId))
+        {
+            var token = await tokenProvider
+                .ResolveAccessTokenAsync(brainId, binding.ConnectorId, binding.RequiredScopes, forceRefresh: false, cancellationToken)
+                .ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+
+            var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                var refreshed = await tokenProvider
+                    .ResolveAccessTokenAsync(brainId, binding.ConnectorId, binding.RequiredScopes, forceRefresh: true, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(refreshed))
+                {
+                    response.Dispose();
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", refreshed);
+                    return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            return response;
+        }
+
+        return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
 }
 
 internal sealed class SecretSlotAuthHandler(SecretHeaderBinding binding, ICallerAmbient? callerAmbient = null) : DelegatingHandler
@@ -105,13 +172,17 @@ internal sealed class PollyHttpResilienceHandler : DelegatingHandler
 
 public static class SoftwareHttpClientExtensions
 {
+    public static readonly HttpRequestOptionsKey<IReadOnlyList<string>> AllowedEgressSniHostsOptionKey =
+        new("IntoChat.AllowedEgressSniHosts");
+
     public static IHttpClientBuilder AddSoftwareHttpClient(
         this IServiceCollection services,
         string name,
         EgressPolicy policy,
         SecretHeaderBinding? auth = null,
         HttpResilienceProfile resilience = HttpResilienceProfile.Standard,
-        Action<HttpClient>? configure = null)
+        Action<HttpClient>? configure = null,
+        IReadOnlyList<string>? allowedSniHosts = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -126,7 +197,7 @@ public static class SoftwareHttpClientExtensions
                 configure?.Invoke(client);
             });
 
-        return AttachPipeline(builder, auth, resilience);
+        return AttachPipeline(builder, auth, resilience, allowedSniHosts);
     }
 
     public static IHttpClientBuilder AddSoftwareHttpClient<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TClient>(
@@ -135,7 +206,8 @@ public static class SoftwareHttpClientExtensions
         EgressPolicy policy,
         SecretHeaderBinding? auth = null,
         HttpResilienceProfile resilience = HttpResilienceProfile.Standard,
-        Action<HttpClient>? configure = null)
+        Action<HttpClient>? configure = null,
+        IReadOnlyList<string>? allowedSniHosts = null)
         where TClient : class
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -150,7 +222,7 @@ public static class SoftwareHttpClientExtensions
             })
             .WithEgress(policy);
 
-        return AttachPipeline(builder, auth, resilience);
+        return AttachPipeline(builder, auth, resilience, allowedSniHosts);
     }
 
     public static IHttpClientBuilder AddSoftwareHttpClient<TClient, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(
@@ -159,7 +231,8 @@ public static class SoftwareHttpClientExtensions
         EgressPolicy policy,
         SecretHeaderBinding? auth = null,
         HttpResilienceProfile resilience = HttpResilienceProfile.Standard,
-        Action<HttpClient>? configure = null)
+        Action<HttpClient>? configure = null,
+        IReadOnlyList<string>? allowedSniHosts = null)
         where TClient : class
         where TImplementation : class, TClient
     {
@@ -175,17 +248,34 @@ public static class SoftwareHttpClientExtensions
             })
             .WithEgress(policy);
 
-        return AttachPipeline(builder, auth, resilience);
+        return AttachPipeline(builder, auth, resilience, allowedSniHosts);
     }
 
     private static IHttpClientBuilder AttachPipeline(
         IHttpClientBuilder builder,
         SecretHeaderBinding? auth,
-        HttpResilienceProfile resilience)
+        HttpResilienceProfile resilience,
+        IReadOnlyList<string>? allowedSniHosts)
     {
+        if (allowedSniHosts is { Count: > 0 })
+        {
+            builder.AddHttpMessageHandler(() => new AllowedEgressSniHandler(allowedSniHosts));
+        }
+
         if (auth is not null)
         {
-            builder.AddHttpMessageHandler(sp => new SecretSlotAuthHandler(auth, sp.GetService<ICallerAmbient>()));
+            builder.ConfigurePrimaryHttpMessageHandler(static () => new SocketsHttpHandler { AllowAutoRedirect = false });
+            if (auth.IsConnection)
+            {
+                builder.AddHttpMessageHandler(sp => new ConnectionOAuthDelegatingHandler(
+                    auth,
+                    sp.GetService<IConnectionTokenProvider>(),
+                    sp.GetService<ICallerAmbient>()));
+            }
+            else
+            {
+                builder.AddHttpMessageHandler(sp => new SecretSlotAuthHandler(auth, sp.GetService<ICallerAmbient>()));
+            }
         }
 
         builder.AddHttpMessageHandler(() => new PollyHttpResilienceHandler(resilience));

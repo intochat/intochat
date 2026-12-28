@@ -46,6 +46,30 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         return Save(next, [new StateChanged(Id.ToString(), _cause), .. facts]);
     }
 
+    protected async Task ShowEphemeral(TState next, params Signal[] facts)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        ArgumentNullException.ThrowIfNull(facts);
+        var wire = RenderValidated(next, out var children);
+        var shown = _view is { } current && current.View.GetRawText() == wire.GetRawText()
+            ? current
+            : new PublishedView(Alias, (_view?.Generation ?? 0) + 1, wire);
+        var changed = !ReferenceEquals(shown, _view);
+        PersistentState.State = next;
+        _view = shown;
+        _children = children;
+        _cause = "reaction";
+        if (changed)
+        {
+            await Emit(new ViewChanged(Alias, shown.Generation));
+        }
+
+        for (var i = 0; i < facts.Length; i++)
+        {
+            await Emit(facts[i]);
+        }
+    }
+
     protected static Command Sends<TSignal>(TSignal signal) where TSignal : Signal => ScreenCommands.Sends(signal);
 
     protected new T Get<T>(string key) where T : class => ResolveContract<T>(IdOf(typeof(T), key));

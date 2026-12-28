@@ -27,13 +27,20 @@ internal sealed class BrainMemoryContextProvider(
     AgentTurnRequested req,
     int maxWokenZettels) : AIContextProvider
 {
+    private AIContext? _cached;
+
     protected override async ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,
         CancellationToken cancellationToken = default)
     {
+        if (_cached is not null)
+        {
+            return _cached;
+        }
+
         if (!req.Authority.AllowsOwnerMemory)
         {
-            return new AIContext();
+            return _cached = new AIContext();
         }
 
         IReadOnlyList<MemoryHit> recalled;
@@ -46,7 +53,7 @@ internal sealed class BrainMemoryContextProvider(
         }
         catch (ArgumentException)
         {
-            return new AIContext();
+            return _cached = new AIContext();
         }
 
         var snippets = recalled
@@ -54,7 +61,7 @@ internal sealed class BrainMemoryContextProvider(
             .Where(static s => !string.IsNullOrWhiteSpace(s))
             .ToArray();
 
-        return snippets.Length > 0
+        return _cached = snippets.Length > 0
             ? new AIContext { Instructions = string.Join("\n", snippets) }
             : new AIContext();
     }
@@ -68,7 +75,9 @@ internal sealed class TurnPipeline(
     IEnumerable<ISoftwareToolContributor>? toolContributors = null,
     IGrainSignalSink? signalSink = null,
     ISoftwareMcpToolProvider? mcpToolProvider = null,
-    ILocalFolderLeaseBroker? leaseBroker = null)
+    ILocalFolderLeaseBroker? leaseBroker = null,
+    ISoftwareContractDispatcher? contractDispatcher = null,
+    INeuronProxies? neuronProxies = null)
 {
     public async Task<AiAskResult> ExecuteTurnAsync(
         BrainId brain,
@@ -161,21 +170,23 @@ internal sealed class TurnPipeline(
                     mcpToolProvider,
                     leaseBroker,
                     options.Value.GetEffectiveEnterprisePolicy(),
-                    turnPrompt: req.Prompt),
+                    turnPrompt: req.Prompt,
+                    contractDispatcher: contractDispatcher,
+                    neuronProxies: neuronProxies),
             };
 
-            var agent = new HarnessAgent(rawClient, new HarnessAgentOptions
+            var agent = new ChatClientAgent(rawClient, new ChatClientAgentOptions
             {
                 Name = req.AgentHandle,
-                MaxOutputTokens = options.Value.MaxOutputTokens,
-                MaximumIterationsPerRequest = 12,
+                ChatOptions = new ChatOptions
+                {
+                    Instructions = $"You live inside DigitalBrain (brain='{brain.Value}', conversation='{req.ConversationId}'). " +
+                                   "Use DigitalBrain neuron and screen tools to inspect live models, transfers, orchestrations, tasks, notifications, or conversation state whenever asked.",
+                    MaxOutputTokens = options.Value.MaxOutputTokens,
+                },
                 AIContextProviders = contextProviders,
-                DisableFileMemory = true,
-                DisableWebSearch = true,
-                DisableAgentSkillsProvider = true,
-                DisableTodoProvider = !req.Authority.IsOwnerTrusted,
-                DisableAgentModeProvider = !req.Authority.IsOwnerTrusted,
             });
+            var session = await agent.CreateSessionAsync(ct);
 
             var messages = new List<ChatMessage>();
             foreach (var h in history)
@@ -207,7 +218,7 @@ internal sealed class TurnPipeline(
             var progressSteps = new List<AgentTaskProgressStepDto>();
             var callNames = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            await foreach (var update in agent.RunStreamingAsync(messages, cancellationToken: ct))
+            await foreach (var update in agent.RunStreamingAsync(messages, session, cancellationToken: ct))
             {
                 foreach (var content in update.Contents)
                 {
@@ -218,6 +229,27 @@ internal sealed class TurnPipeline(
                             {
                                 await sink.StreamEventAsync(
                                     new AgentTurnStreamEvent(replyId, AgentTurnEventKind.ThinkingDelta, reasoning.Text, ModelId: modelId),
+                                    ct);
+                            }
+
+                            break;
+
+                        case ToolApprovalRequestContent approvalReq:
+                            if (sink is not null && replyId is not null)
+                            {
+                                var fnCall = approvalReq.ToolCall as FunctionCallContent;
+                                var argsJson = fnCall?.Arguments is { Count: > 0 }
+                                    ? SerializeArgs(fnCall.Arguments)
+                                    : "{}";
+                                await sink.StreamEventAsync(
+                                    new AgentTurnStreamEvent(
+                                        replyId,
+                                        AgentTurnEventKind.ToolApprovalRequested,
+                                        Text: approvalReq.RequestId,
+                                        CallId: fnCall?.CallId ?? approvalReq.RequestId,
+                                        ToolName: fnCall?.Name ?? "tool",
+                                        ArgumentsJson: argsJson,
+                                        ModelId: modelId),
                                     ct);
                             }
 
@@ -240,13 +272,16 @@ internal sealed class TurnPipeline(
                                         ArgumentsJson: argsJson,
                                         ModelId: modelId),
                                     ct);
-                                await sink.StreamEventAsync(
-                                    new AgentTurnStreamEvent(
-                                        replyId,
-                                        AgentTurnEventKind.TaskProgressUpdated,
-                                        ModelId: modelId,
-                                        Progress: new AgentTaskProgressDto($"Live Task Progress · Step {progressSteps.Count}", [.. progressSteps])),
-                                    ct);
+                                if (progressSteps.Count >= 2)
+                                {
+                                    await sink.StreamEventAsync(
+                                        new AgentTurnStreamEvent(
+                                            replyId,
+                                            AgentTurnEventKind.TaskProgressUpdated,
+                                            ModelId: modelId,
+                                            Progress: new AgentTaskProgressDto($"Live Task Progress · Step {progressSteps.Count}", [.. progressSteps])),
+                                        ct);
+                                }
                             }
 
                             break;
@@ -281,13 +316,16 @@ internal sealed class TurnPipeline(
                                         Succeeded: result.Exception is null,
                                         ModelId: modelId),
                                     ct);
-                                await sink.StreamEventAsync(
-                                    new AgentTurnStreamEvent(
-                                        replyId,
-                                        AgentTurnEventKind.TaskProgressUpdated,
-                                        ModelId: modelId,
-                                        Progress: new AgentTaskProgressDto($"Live Task Progress · Step {progressSteps.Count}", [.. progressSteps])),
-                                    ct);
+                                if (progressSteps.Count >= 2)
+                                {
+                                    await sink.StreamEventAsync(
+                                        new AgentTurnStreamEvent(
+                                            replyId,
+                                            AgentTurnEventKind.TaskProgressUpdated,
+                                            ModelId: modelId,
+                                            Progress: new AgentTaskProgressDto($"Live Task Progress · Step {progressSteps.Count}", [.. progressSteps])),
+                                        ct);
+                                }
                             }
 
                             break;

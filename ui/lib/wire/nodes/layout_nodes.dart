@@ -17,6 +17,7 @@ final class NavigationViewUiNode extends UiV5LayoutNode {
     this.searchPlaceholder,
     this.onSearch,
     this.onSelect,
+    this.contentFullViewport = false,
   });
 
   final String key;
@@ -25,6 +26,7 @@ final class NavigationViewUiNode extends UiV5LayoutNode {
   final double sidebarWidth;
   final String? searchKey, searchValue, searchPlaceholder;
   final UiCommand? onSearch, onSelect;
+  final bool contentFullViewport;
 }
 
 final class DockPanelUiNode extends UiV5LayoutNode {

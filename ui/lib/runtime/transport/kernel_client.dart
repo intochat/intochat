@@ -356,6 +356,45 @@ final class KernelClient {
     }
   }
 
+  Future<Map<String, dynamic>?> fetchActivitySnapshot() async {
+    try {
+      await ensureAuthenticated();
+      final encodedBrain = Uri.encodeComponent(brainId);
+      final res = await _http
+          .get(
+            baseUri.resolve('/brains/$encodedBrain/activity/snapshot'),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
+        return null;
+      }
+      final decoded = jsonDecode(res.body);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> postOrchestrationCancel(String runId) =>
+      _postBrainJson('/orchestrations/${Uri.encodeComponent(runId)}/cancel');
+
+  Future<void> markAllNotificationsRead() =>
+      _postBrainJson('/notifications/read-all');
+
+  Future<void> _postBrainJson(String suffix) async {
+    try {
+      await ensureAuthenticated();
+      await _http
+          .post(
+            baseUri.resolve('/brains/${Uri.encodeComponent(brainId)}$suffix'),
+            headers: {'content-type': 'application/json', ..._authHeaders()},
+            body: '{}',
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {}
+  }
+
   Future<List<Map<String, dynamic>>> listModelTransfers() async {
     try {
       await ensureAuthenticated();

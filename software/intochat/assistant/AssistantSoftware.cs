@@ -2,6 +2,7 @@ using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Sdk.Tools.Agents;
 using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Software.Assistant.Internal;
+using IntoChat.Software.Assistant.Internal.Activity;
 using IntoChat.Software.Assistant.Internal.Approvals;
 using IntoChat.Software.Assistant.Internal.Providers;
 using IntoChat.Software.Assistant.Internal.Provisioning;
@@ -154,7 +155,9 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.AddHostedService<AgentTurnWorker>();
         services.TryAddSingleton<LocalLlamaCppRuntime>();
         services.TryAddSingleton<ILocalInferenceDiscovery, LocalInferenceDiscovery>();
+        services.TryAddSingleton<AntigravityCliDiscovery>();
         _ = services.AddModuleEndpoints(ProvisionerEndpoints.Map);
+        _ = services.AddModuleEndpoints(BrainActivityEndpoints.Map);
 
         services.TryAddSingleton<IProviderChatClientFactory, SmartRoutingChatClientFactory>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeClientFactory, LlamaCppRuntimeClientFactory>());

@@ -54,3 +54,17 @@ public sealed record TaskProgressCard(
 
     public override int GetHashCode() => HashCode.Combine(Key, Title, Collapsible, SequenceHash.Of(Steps));
 }
+
+
+public sealed record TurnActivityStep(
+    string Label,
+    string Status,
+    string? ArgumentsJson = null,
+    string? OutputPreview = null);
+
+public sealed record TurnActivity(
+    string Key,
+    string? ThinkingText = null,
+    int? ThinkingDurationMs = null,
+    IReadOnlyList<TurnActivityStep>? Steps = null,
+    bool IsStreaming = false) : Node;

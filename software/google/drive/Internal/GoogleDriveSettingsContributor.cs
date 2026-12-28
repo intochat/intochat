@@ -1,10 +1,14 @@
+using IntoChat.Access;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
 
 namespace Google.Software.Drive.Internal;
 
-internal sealed class GoogleDriveSettingsContributor(ISecretStatus? secretStatus = null)
+internal sealed class GoogleDriveSettingsContributor(
+    ISecretStatus? secretStatus = null,
+    ICallerAmbient? callerAmbient = null)
     : ISettingsContributor, IConnectorDescriptor
 {
     public SettingsSchema DescribeSettings() => new(
@@ -42,7 +46,8 @@ internal sealed class GoogleDriveSettingsContributor(ISecretStatus? secretStatus
         {
             try
             {
-                configured = await secretStatus.IsConfiguredAsync(new BrainId("local"), "oauth_token", ct);
+                var brainId = callerAmbient?.Current?.Brain ?? new BrainId("owner");
+                configured = await secretStatus.IsConfiguredAsync(brainId, "oauth_token", ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

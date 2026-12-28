@@ -83,7 +83,12 @@ final class ScreenViewModel extends ChangeNotifier {
     required this.appId,
     required this.repository,
     this.childPath,
-  });
+    Stream<void>? viewChangedStream,
+  }) {
+    if (viewChangedStream != null) {
+      _viewChangedSub = viewChangedStream.listen((_) => _scheduleReload());
+    }
+  }
 
   final String appId;
   final ScreenRepository repository;
@@ -93,13 +98,27 @@ final class ScreenViewModel extends ChangeNotifier {
   Object? _error;
   bool _loading = false;
   int _refreshEpoch = 0;
+  StreamSubscription<void>? _viewChangedSub;
+  Timer? _reloadDebounce;
+  bool _disposed = false;
 
   PublishedScreenView? get view => _view;
   Object? get error => _error;
   bool get loading => _loading;
   int get refreshEpoch => _refreshEpoch;
 
+  void _scheduleReload() {
+    if (_disposed) return;
+    _reloadDebounce?.cancel();
+    _reloadDebounce = Timer(const Duration(milliseconds: 150), () {
+      if (!_disposed && !_loading) {
+        unawaited(load());
+      }
+    });
+  }
+
   Future<void> load() async {
+    if (_disposed) return;
     _loading = true;
     _error = null;
     notifyListeners();
@@ -112,7 +131,9 @@ final class ScreenViewModel extends ChangeNotifier {
       _error = err;
     } finally {
       _loading = false;
-      notifyListeners();
+      if (!_disposed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -122,7 +143,17 @@ final class ScreenViewModel extends ChangeNotifier {
       await load();
     } catch (err) {
       _error = err;
-      notifyListeners();
+      if (!_disposed) {
+        notifyListeners();
+      }
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _reloadDebounce?.cancel();
+    unawaited(_viewChangedSub?.cancel());
+    super.dispose();
   }
 }

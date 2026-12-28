@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Provisioning.Software;
 using IntoChat.Sdk.Sandbox.Hosting;
@@ -79,7 +80,8 @@ public sealed class McpClientPool(
         var descriptor = ResolveDescriptor(softwareId);
         var mcp = descriptor.Mcp ?? throw new InvalidOperationException($"Software '{softwareId}' has no MCP endpoint.");
         var useCache = authHeaders is null || authHeaders.Count == 0;
-        var cacheKey = descriptor.Id.FullName;
+        var brainKey = OrleansCallerAmbient.Instance.Current?.Brain.Value ?? "default";
+        var cacheKey = $"{brainKey}:{descriptor.Id.FullName}";
 
         if (useCache
             && _toolCache.TryGetValue(cacheKey, out var cached)
@@ -177,10 +179,17 @@ public sealed class McpClientPool(
     public async Task EvictAsync(string softwareId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(softwareId);
-        _toolCache.TryRemove(softwareId, out _);
-        if (_clients.TryRemove(softwareId, out var client))
+        foreach (var k in _toolCache.Keys.Where(k => string.Equals(k, softwareId, StringComparison.Ordinal) || k.EndsWith($":{softwareId}", StringComparison.Ordinal)).ToArray())
         {
-            await client.DisposeAsync().ConfigureAwait(false);
+            _toolCache.TryRemove(k, out _);
+        }
+
+        foreach (var k in _clients.Keys.Where(k => string.Equals(k, softwareId, StringComparison.Ordinal) || k.EndsWith($":{softwareId}", StringComparison.Ordinal)).ToArray())
+        {
+            if (_clients.TryRemove(k, out var client))
+            {
+                await client.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 
@@ -340,7 +349,8 @@ public sealed class McpClientPool(
         IReadOnlyDictionary<string, string>? authHeaders,
         CancellationToken ct)
     {
-        var key = descriptor.Id.FullName;
+        var brainKey = OrleansCallerAmbient.Instance.Current?.Brain.Value ?? "default";
+        var key = $"{brainKey}:{descriptor.Id.FullName}";
         if (_clients.TryGetValue(key, out var existing)) { return existing; }
 
         var transport = await CreateTransportAsync(key, mcp, authHeaders, descriptor.AllowedEgressSniHosts, ct).ConfigureAwait(false);

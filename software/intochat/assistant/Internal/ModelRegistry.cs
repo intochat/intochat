@@ -33,7 +33,8 @@ internal sealed class ModelRegistry(
     TimeProvider clock,
     ISecretStatus? secretStatus = null,
     IOptions<AssistantOptions>? options = null,
-    ILocalInferenceDiscovery? discovery = null)
+    ILocalInferenceDiscovery? discovery = null,
+    AntigravityCliDiscovery? antigravity = null)
     : Neuron<ModelCatalogState>(state), IModelRegistry
 {
     private sealed record ProviderTemplate(
@@ -346,6 +347,29 @@ internal sealed class ModelRegistry(
         var anyCloud = hasCloudIntoChat || cloudStatuses.Any(static p => p.IsConfigured);
         var anyLocal = ollamaConfigured || llamaConfigured;
         var anyReady = anyCloud || anyLocal;
+
+        if (antigravity is not null)
+        {
+            var agy = await antigravity.DiscoverAsync(forceRefreshDiscovery, ct);
+            var gIdx = cloudStatuses.FindIndex(static p => string.Equals(p.ProviderId, "google", StringComparison.OrdinalIgnoreCase));
+            if (gIdx >= 0)
+            {
+                var existing = cloudStatuses[gIdx];
+                cloudStatuses[gIdx] = agy.IsSignedIn && agy.Models.Length > 0
+                    ? existing with
+                    {
+                        IsConfigured = true,
+                        Models = agy.Models,
+                        AuthMode = "antigravity-cli",
+                        StatusDetail = agy.StatusDetail,
+                    }
+                    : existing with
+                    {
+                        AuthMode = existing.IsConfigured ? "api-key" : "antigravity-cli",
+                        StatusDetail = existing.IsConfigured ? "API Key · PIN-Vault" : agy.StatusDetail,
+                    };
+            }
+        }
 
         var profile = RoutingProfiles.ToWire(RoutingProfiles.Parse(State.RoutingProfile));
         var allProvidersForLookup = new List<ModelProviderStatusDto>(cloudStatuses) { ollamaStatus };

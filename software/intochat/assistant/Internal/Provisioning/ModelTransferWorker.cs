@@ -147,6 +147,12 @@ internal sealed class ModelTransferWorker(
 
             var totalBytes = manifest.Artifacts.Sum(static a => a.Bytes);
             await transfer.ReportCheckpointAsync(current.BytesReceived, totalBytes, current.ETag, TransferPhase.Downloading, null, 0, null, ct);
+            await PublishTickAsync(new TransferProgressTick(cmd.BrainId, manifest.Id, TransferPhase.Downloading, current.BytesReceived, totalBytes, 0, null, null, clock.GetUtcNow()));
+            await SendMilestoneNotificationAsync(
+                cmd.BrainId,
+                $"Downloading: {manifest.DisplayName}",
+                $"Started downloading {manifest.DisplayName} in the background.",
+                $"model-started:{manifest.Id.Value}");
 
             var sink = new GrainCheckpointProgressSink(this, cmd.BrainId, manifest.Id, transfer, clock);
             _ = await downloader.DownloadAndVerifyManifestAsync(manifest, current.ETag, sink, ct);
@@ -221,6 +227,19 @@ internal sealed class ModelTransferWorker(
 
     private async Task PublishTickAsync(TransferProgressTick tick)
     {
+        try
+        {
+            var provId = new NeuronId(new BrainId(tick.BrainId), IModelProvisioner.TypeName, IModelProvisioner.DefaultKey);
+            var prov = neuronProxies is not null
+                ? neuronProxies.Get<IModelProvisioner>(provId)
+                : grains.GetGrain<IModelProvisioner>(provId.ToString());
+            await prov.NotifyProgressAsync(tick);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogDebug(ex, "Observer progress notify skipped for '{ModelId}'.", tick.ModelId.Value);
+        }
+
         if (clusterClient is null)
         {
             return;
@@ -286,7 +305,7 @@ internal sealed class ModelTransferWorker(
         IModelTransfer transfer,
         TimeProvider clock) : IModelDownloadProgressSink
     {
-        private const long CheckpointIntervalBytes = 16L * 1024L * 1024L;
+        private const long CheckpointIntervalBytes = 32L * 1024L * 1024L;
         private long _lastCheckpointTs = Stopwatch.GetTimestamp();
         private long _lastTickTs = Stopwatch.GetTimestamp();
         private long _lastCheckpointBytes;
@@ -304,7 +323,7 @@ internal sealed class ModelTransferWorker(
             LastETag = etag ?? LastETag;
             var nowTs = Stopwatch.GetTimestamp();
 
-            // Publish 4 Hz (250 ms) smooth UI progress ticks over BroadcastChannel
+            // Publish 4 Hz (250 ms) smooth UI progress ticks via Orleans observers (zero SQLite I/O)
             if (Stopwatch.GetElapsedTime(_lastTickTs, nowTs).TotalMilliseconds >= 250)
             {
                 _lastTickTs = nowTs;
@@ -320,9 +339,9 @@ internal sealed class ModelTransferWorker(
                     clock.GetUtcNow()));
             }
 
-            // Checkpoint durable grain state on first chunk and every ~2s or 16 MiB
+            // Checkpoint durable grain state on first chunk and every ~15s or 32 MiB
             if (_lastCheckpointBytes == 0
-                || Stopwatch.GetElapsedTime(_lastCheckpointTs, nowTs).TotalSeconds >= 2.0
+                || Stopwatch.GetElapsedTime(_lastCheckpointTs, nowTs).TotalSeconds >= 15.0
                 || (bytesReceived - _lastCheckpointBytes) >= CheckpointIntervalBytes)
             {
                 _lastCheckpointTs = nowTs;

@@ -6,8 +6,10 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Memory;
+using IntoChat.Software.Assistant.Contracts;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Orleans;
 
 namespace IntoChat.Software.Assistant.Internal.Work;
@@ -51,12 +53,25 @@ internal sealed class AgentTurnWorkQueue
         return cts;
     }
 
-    public void UnregisterActive(BrainId brain, string conversationId, string? runId, CancellationTokenSource cts)
+    public void BindRunId(BrainId brain, string runId, CancellationTokenSource cts)
+    {
+        if (!string.IsNullOrWhiteSpace(runId))
+        {
+            _activeByKey[RunKey(brain, runId)] = cts;
+        }
+    }
+
+    public void UnregisterActive(BrainId brain, string conversationId, string? runId, CancellationTokenSource cts, string? boundRunId = null)
     {
         _activeByKey.TryRemove(new KeyValuePair<string, CancellationTokenSource>(ConversationKey(brain, conversationId), cts));
         if (!string.IsNullOrWhiteSpace(runId))
         {
             _activeByKey.TryRemove(new KeyValuePair<string, CancellationTokenSource>(RunKey(brain, runId), cts));
+        }
+
+        if (!string.IsNullOrWhiteSpace(boundRunId))
+        {
+            _activeByKey.TryRemove(new KeyValuePair<string, CancellationTokenSource>(RunKey(brain, boundRunId), cts));
         }
 
         cts.Dispose();
@@ -96,13 +111,21 @@ internal sealed class AgentTurnWorker(
     TurnPipeline pipeline,
     IGrainFactory grains,
     INeuronProxies? neuronProxies = null,
-    ILogger<AgentTurnWorker>? logger = null) : BackgroundService
+    ILogger<AgentTurnWorker>? logger = null,
+    IOptions<AssistantOptions>? options = null) : BackgroundService
 {
+    private readonly SemaphoreSlim _concurrencyGate = new(Math.Max(1, options?.Value.MaxConcurrentRequests ?? 8));
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var item in queue.Reader.ReadAllAsync(stoppingToken))
         {
-            _ = Task.Run(() => ExecuteTurnAsync(item, stoppingToken), CancellationToken.None);
+            await _concurrencyGate.WaitAsync(stoppingToken);
+            _ = Task.Run(async () =>
+            {
+                try { await ExecuteTurnAsync(item, stoppingToken); }
+                finally { _concurrencyGate.Release(); }
+            }, CancellationToken.None);
         }
     }
 
@@ -111,6 +134,7 @@ internal sealed class AgentTurnWorker(
         using var callerScope = OrleansCallerAmbient.Instance.Enter(item.Caller ?? Caller.OfKernel(item.Brain));
         var req = item.Request;
         var cts = queue.RegisterActive(item.Brain, req.ConversationId, req.UserEntryId, stoppingToken);
+        string? boundRunId = null;
         try
         {
             var gateId = new NeuronId(item.Brain, IDecisionGate.TypeName, IDecisionGate.DefaultKey);
@@ -131,7 +155,8 @@ internal sealed class AgentTurnWorker(
                 {
                     if (!string.IsNullOrWhiteSpace(runId))
                     {
-                        _ = queue.RegisterActive(item.Brain, req.ConversationId, runId, stoppingToken);
+                        boundRunId = runId;
+                        queue.BindRunId(item.Brain, runId, cts);
                     }
                 },
                 getModels: () => neuronProxies is not null ? neuronProxies.Get<IModelRegistry>(regId) : grains.GetGrain<IModelRegistry>(regId.ToString()),
@@ -147,7 +172,7 @@ internal sealed class AgentTurnWorker(
         }
         finally
         {
-            queue.UnregisterActive(item.Brain, req.ConversationId, req.UserEntryId, cts);
+            queue.UnregisterActive(item.Brain, req.ConversationId, req.UserEntryId, cts, boundRunId);
         }
     }
 }

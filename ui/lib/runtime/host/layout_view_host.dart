@@ -30,6 +30,7 @@ abstract final class IcV5ViewHost {
         }
       },
       contentIsFullViewport:
+          n.contentFullViewport ||
           n.content is ScrollViewerUiNode ||
           n.content is DockPanelUiNode ||
           n.content is MasterDetailUiNode ||

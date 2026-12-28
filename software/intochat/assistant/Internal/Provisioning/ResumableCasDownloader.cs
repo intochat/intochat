@@ -36,7 +36,8 @@ internal sealed class ResumableCasDownloader(
     IFastCdcInformationStore? cas = null,
     IPeerModelBlobSource? peerBlobSource = null)
 {
-    private const int BufferSize = 65_536;
+    private const int BufferSize = 524_288;
+    private const long FlushIntervalBytes = 32L * 1024L * 1024L;
 
     public string ResolveModelCacheRoot()
     {
@@ -166,14 +167,20 @@ internal sealed class ResumableCasDownloader(
                 FileAccess.Write,
                 FileShare.Read,
                 BufferSize,
-                useAsync: true))
+                FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
                 var buffer = new byte[BufferSize];
+                long bytesSinceFlush = 0;
                 int read;
                 while ((read = await remoteStream.ReadAsync(buffer, ct)) > 0)
                 {
                     await fileStream.WriteAsync(buffer.AsMemory(0, read), ct);
-                    await fileStream.FlushAsync(ct);
+                    bytesSinceFlush += read;
+                    if (bytesSinceFlush >= FlushIntervalBytes)
+                    {
+                        await fileStream.FlushAsync(ct);
+                        bytesSinceFlush = 0;
+                    }
 
                     artifactReceived += read;
                     sessionReadBytes += read;
@@ -187,6 +194,8 @@ internal sealed class ResumableCasDownloader(
 
                     await progressSink.OnProgressAsync(totalReceived, effectiveTotal, responseETag, speed, eta, ct);
                 }
+
+                await fileStream.FlushAsync(ct);
             }
 
             await progressSink.OnVerifyingAsync(effectiveTotal, responseETag, ct);

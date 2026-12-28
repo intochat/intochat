@@ -112,7 +112,7 @@ void main() {
         expect(find.byType(IcMobilePillDock), findsNothing);
         await tester.tap(find.text('IntoChat Auto').first);
         await tester.pumpAndSettle();
-        expect(find.byType(IcProviderTilePopover), findsOneWidget);
+        expect(find.byType(IcProviderModelPicker), findsOneWidget);
         expect(tester.takeException(), isNull);
 
         // Mobile 393x800

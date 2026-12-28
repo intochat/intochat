@@ -82,6 +82,27 @@ internal sealed partial class McpClientSession(IEgress? egress = null, ILogger? 
         return await McpClient.CreateAsync(transport, cancellationToken: ct).ConfigureAwait(false);
     }
 
+    public async Task<McpClient> CreateOAuthClientAsync(
+        Uri endpoint,
+        ModelContextProtocol.Authentication.ClientOAuthOptions oauthOptions,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(oauthOptions);
+        if (!IsAllowedEndpoint(endpoint))
+        {
+            throw new ArgumentException("An MCP server URL is an absolute http(s) URL without credentials.", nameof(endpoint));
+        }
+
+        var http = egress is not null
+            ? egress.Client(HttpClientName)
+            : clients?.CreateClient(HttpClientName) ?? Egress.PublicOnly.Client(HttpClientName);
+        var transport = new HttpClientTransport(
+            new HttpClientTransportOptions { Endpoint = endpoint, OAuth = oauthOptions },
+            http,
+            ownsHttpClient: true);
+        return await McpClient.CreateAsync(transport, cancellationToken: ct).ConfigureAwait(false);
+    }
+
     public async Task<McpClient> CreateStdioClientAsync(string name, string command, string[]? arguments, string? workingDirectory, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
