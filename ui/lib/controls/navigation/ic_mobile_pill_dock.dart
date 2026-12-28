@@ -7,11 +7,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 /// Signature v8.1 Frosted Vellum Mobile Pill Dock (R=28) with 16x3px active caret.
 final class IcMobilePillDock extends StatelessWidget {
-  const IcMobilePillDock({
-    super.key,
-    required this.items,
-    this.onSelectItem,
-  });
+  const IcMobilePillDock({super.key, required this.items, this.onSelectItem});
 
   final List<NavItemUiModel> items;
   final ValueChanged<NavItemUiModel>? onSelectItem;
@@ -38,9 +34,14 @@ final class IcMobilePillDock extends StatelessWidget {
           for (final item in dockItems)
             NakedButton(
               semanticLabel: 'nav:${item.id}',
-              onPressed: onSelectItem != null ? () => onSelectItem!(item) : null,
+              onPressed: onSelectItem != null
+                  ? () => onSelectItem!(item)
+                  : null,
               builder: (_, _, _) => Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: item.selected
                       ? t.colors.accentSoft

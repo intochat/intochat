@@ -8,7 +8,10 @@ void main() {
   testWidgets(
     'Pages 12a/12b/16 Settings, IcSecureWindow & Productivity controls render in WarmPaper & WarmInk with 0 overflow',
     (tester) async {
-      for (final theme in [IcThemeData.warmPaper(), IcThemeData.obsidianInk()]) {
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
         tester.view.physicalSize = const Size(1280, 820);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.resetPhysicalSize);
@@ -18,9 +21,23 @@ void main() {
             themeOverride: theme,
             home: const IcNavigationView(
               items: [
-                NavItemUiModel(id: 'ai', label: 'AI & Providers', icon: 'sparkles', selected: true),
-                NavItemUiModel(id: 'vault', label: 'API Keys & Vault', icon: 'key-round'),
-                NavItemUiModel(id: 'danger', label: 'Danger Zone', icon: 'triangle-alert', danger: true),
+                NavItemUiModel(
+                  id: 'ai',
+                  label: 'AI & Providers',
+                  icon: 'sparkles',
+                  selected: true,
+                ),
+                NavItemUiModel(
+                  id: 'vault',
+                  label: 'API Keys & Vault',
+                  icon: 'key-round',
+                ),
+                NavItemUiModel(
+                  id: 'danger',
+                  label: 'Danger Zone',
+                  icon: 'triangle-alert',
+                  danger: true,
+                ),
               ],
               content: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -42,7 +59,10 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('Bring Your Own Providers (Optional)'), findsOneWidget);
+        expect(
+          find.text('Bring Your Own Providers (Optional)'),
+          findsOneWidget,
+        );
         expect(find.text('Capture Guard'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }

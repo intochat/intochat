@@ -8,11 +8,76 @@ namespace IntoChat.Software.Settings.Internal.Panes;
 
 internal static class SettingsWorkspaceAndSystemPanes
 {
+    private static readonly ComboBoxOption[] SttModels =
+    [
+        new("parakeet-tdt-0.6b-v3", "Parakeet-TDT-0.6B-v3 (CPU ONNX · 25 langs)"),
+        new("moonshine-tiny", "Moonshine-Tiny (CPU ONNX · 35 MB)"),
+        new("whisper-large-v3-turbo", "Whisper-Large-v3-Turbo (INT8)"),
+    ];
+
+    private static readonly ComboBoxOption[] TtsModels =
+    [
+        new("kokoro-82m", "Kokoro-82M (Apache-2.0 · CPU ONNX)"),
+        new("piper-vits", "Piper VITS (MIT · Ultra-Light CPU)"),
+        new("caramel-2-mlx-48khz", "Caramel-2 MLX 48 kHz (Apple Silicon)"),
+    ];
+
+    private static readonly ComboBoxOption[] TalkModes =
+    [
+        new("cascaded-local", "Cascaded Local (<50ms barge-in)"),
+        new("cloud-realtime", "Cloud Realtime"),
+    ];
+
     public static Node RenderVoice(SettingsShellState s, IReadOnlyList<SettingsSchema> contributors)
     {
+        var latencyText = !string.IsNullOrWhiteSpace(s.LastVoiceLatencySummary)
+            ? s.LastVoiceLatencySummary
+            : "Ready · 0 MB GPU VRAM (CPU Perception)";
         var children = new List<Node>
         {
-            new Heading("Voice & Transcripts", 2, "Default call transcription -> Brain Memory & TTS voices."),
+            Layout.HStack(
+                Space.Sm,
+                new Heading("Voice & Transcripts", 2, "Local CPU ONNX perception (Silero VAD v5 + STT + TTS) with 0 MB GPU VRAM."),
+                new Badge("0 MB GPU VRAM", "done")),
+            Layout.Panel(
+                key: "panel:voice-models",
+                title: "Local Perception & Voice Models",
+                subtitle: "VAD, STT, and TTS run in-process on CPU/NPU so 100% of GPU VRAM stays reserved for LLMs.",
+                child: Layout.VStack(
+                    Space.Sm,
+                    new SettingRow(
+                        Key: "row:voice-stt",
+                        Title: "Speech-to-Text (IHearModel)",
+                        Description: "In-process Sherpa-ONNX transcription for calls, dictation, and notes.",
+                        Control: new Select("select:voice-stt", "STT Model", s.VoiceSttModel, SttModels, ScreenCommands.Sends(new SetVoiceSttModelSignal()))),
+                    new SettingRow(
+                        Key: "row:voice-tts",
+                        Title: "Text-to-Speech (ISpeakModel)",
+                        Description: "Non-GPL G2P neural synthesis running on CPU.",
+                        Control: new Select("select:voice-tts", "TTS Model", s.VoiceTtsModel, TtsModels, ScreenCommands.Sends(new SetVoiceTtsModelSignal()))),
+                    new SettingRow(
+                        Key: "row:voice-vad",
+                        Title: "Silero VAD v5 Sensitivity",
+                        Description: "Controls voice activity endpointing and instant barge-in threshold.",
+                        Control: new Slider("slider:voice-vad", "Sensitivity", s.VadSensitivity, 0, 100, ScreenCommands.Sends(new SetVoiceVadSensitivitySignal()))),
+                    new SettingRow(
+                        Key: "row:voice-talk-mode",
+                        Title: "Live Talk Pipeline (ITalkModel)",
+                        Description: "Choose between 100% local cascaded voice or cloud realtime.",
+                        Control: new SegmentedControl("segmented:voice-talk-mode", TalkModes, SelectedId: s.TalkPipelineMode, OnSelect: ScreenCommands.Sends(new SetVoiceTalkModeSignal()))),
+                    new SettingRow(
+                        Key: "row:voice-caramel2",
+                        Title: "Apple Silicon Caramel-2 48 kHz Pack (macOS MLX)",
+                        Description: "Optional studio-grade 48 kHz neural voice on Apple Silicon Macs.",
+                        Control: new Toggle("toggle:caramel2-mlx", "Enabled", s.Caramel2MlxEnabled, ScreenCommands.Sends(new ToggleSettingFlagSignal("voice.caramel2-mlx", !s.Caramel2MlxEnabled)))),
+                    new SettingRow(
+                        Key: "row:voice-latency-test",
+                        Title: "Mic & Voice Latency Probe",
+                        Description: "Measures local perception pipeline readiness and GPU VRAM footprint.",
+                        Control: Layout.HStack(
+                            Space.Sm,
+                            new Button("btn:test-voice-latency", "Test Mic & Voice Latency", Variant: ButtonVariant.Secondary, Icon: "mic").Sends(new RunVoiceLatencyTestSignal()).WithSize(ControlSize.Sm),
+                            new StatusPill(StatusKind.Done, latencyText))))),
             Layout.Panel(
                 key: "panel:voice",
                 title: "Audio & Transcription",

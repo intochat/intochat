@@ -22,7 +22,8 @@ final class TrayFlyoutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tiles = [
-      for (final a in kConsoleQuickActions.where((x) => x.group == 'App').take(8))
+      for (final a
+          in kConsoleQuickActions.where((x) => x.group == 'App').take(8))
         IcQuickLaunchTile(
           id: a.command,
           label: a.label.split(' ').first,

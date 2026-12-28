@@ -75,9 +75,7 @@ final class IcToast extends StatelessWidget {
                     builder: (_, state, _) => IcIcon(
                       name: 'x',
                       size: 13,
-                      color: state.isHovered
-                          ? t.colors.ink
-                          : t.colors.inkMuted,
+                      color: state.isHovered ? t.colors.ink : t.colors.inkMuted,
                     ),
                   ),
               ],
@@ -94,10 +92,7 @@ final class IcToast extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(
                     widthFactor: progress!.clamp(0.0, 1.0),
-                    child: Container(
-                      height: 3,
-                      color: t.colors.accent,
-                    ),
+                    child: Container(height: 3, color: t.colors.accent),
                   ),
                 ),
               ),

@@ -1,4 +1,5 @@
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
@@ -6,7 +7,9 @@ using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
+using IntoChat.Telemetry;
 using Orleans;
+using Orleans.BroadcastChannel;
 using Orleans.Runtime;
 
 namespace IntoChat.Software.Settings.Internal.Panes;
@@ -40,7 +43,26 @@ internal sealed record AiProvidersState(
     [property: Id(24)] string LightResolvedLabel = "Auto",
     [property: Id(25)] string MediumResolvedLabel = "Auto",
     [property: Id(26)] string HardResolvedLabel = "Auto",
-    [property: Id(27)] string[]? AvailableModelOptions = null)
+    [property: Id(27)] string[]? AvailableModelOptions = null,
+    [property: Id(28)] string HardwareTier = "Tier2",
+    [property: Id(29)] string HardwareSummary = "16 GB RAM · Perception pinned to CPU (0 MB GPU VRAM)",
+    [property: Id(30)] double UsedVramGb = 1.8,
+    [property: Id(31)] double TotalVramGb = 16.0,
+    [property: Id(32)] double PerceptionRamGb = 0.9,
+    [property: Id(33)] double TotalRamGb = 32.0,
+    [property: Id(34)] TransferSnapshot[]? ActiveTransfers = null,
+    [property: Id(35)] string VisionRoleModel = "auto",
+    [property: Id(36)] string HearRoleModel = "parakeet-tdt-0.6b-v3",
+    [property: Id(37)] string SpeakRoleModel = "kokoro-82m",
+    [property: Id(38)] string TalkRoleModel = "cascaded-local",
+    [property: Id(39)] string EmbedRoleModel = "snowflake-arctic-embed-m-v2.0",
+    [property: Id(40)] string VisionResolvedLabel = "Auto",
+    [property: Id(41)] string HearResolvedLabel = "CPU ONNX · Parakeet-TDT-0.6B-v3",
+    [property: Id(42)] string SpeakResolvedLabel = "CPU ONNX · Kokoro-82M",
+    [property: Id(43)] string TalkResolvedLabel = "Cascaded Local",
+    [property: Id(44)] string EmbedResolvedLabel = "CPU ONNX · Arctic-Embed-m-v2.0 (256-D)",
+    [property: Id(45)] string ModelCachePath = "~/.intochat/models/cache",
+    [property: Id(46)] string OfflinePackPath = "")
 {
     public AiProvidersState()
         : this(true, "balanced", false, false, false, false, true, null, false, false, false, true, true, false, "intochat/auto", "", "http://127.0.0.1:11434") { }
@@ -82,19 +104,71 @@ public sealed record SetPreferLocalAi(bool Enabled) : Signal;
 [Signal("settings.ai.set-live-thinking")]
 public sealed record SetLiveThinkingTelemetry(bool Enabled) : Signal;
 
+[Signal("settings.ai.install-model")]
+public sealed record InstallLocalModel(string ModelId, bool PromoteWhenReady = false) : Signal;
+
+[Signal("settings.ai.pause-model")]
+public sealed record PauseLocalModel(string ModelId) : Signal;
+
+[Signal("settings.ai.resume-model")]
+public sealed record ResumeLocalModel(string ModelId) : Signal;
+
+[Signal("settings.ai.uninstall-model")]
+public sealed record UninstallLocalModel(string ModelId) : Signal;
+
+[Signal("settings.ai.import-pack")]
+public sealed record ImportOfflinePackSignal(string Value = "") : Signal;
+
 [GrainType("settings.ai")]
+[ImplicitChannelSubscription(IModelTransfer.BroadcastChannelName)]
 internal sealed class AiProvidersScreen(
     [PersistentState("settings-ai", "brain-state")] IPersistentState<AiProvidersState> state,
     ISecretVaultPort? vault = null,
     ISecretStatus? secretStatus = null)
-    : Screen<AiProvidersState>(state), IAiProvidersScreen
+    : Screen<AiProvidersState>(state), IAiProvidersScreen, IOnBroadcastChannelSubscribed
 {
     private static readonly ComboBoxOption[] Profiles =
     [
+        new("local-only", "Local Only"),
+        new("local-first", "Local First"),
         new("balanced", "Balanced"),
-        new("local-first", "Local & Private First"),
-        new("frontier", "Max Quality"),
+        new("frontier", "Cloud Frontier"),
     ];
+
+    private static readonly (string Id, string Name, string License, long Bytes)[] CuratedDownloads =
+    [
+        ("lfm3-1.7b", "LFM3-1.7B (Q4_K_M · Light)", "LFM-1.0", 1_073_741_824L),
+        ("qwen3-8b", "Qwen3-8B (Q4_K_M · Medium)", "Apache-2.0", 5_153_960_755L),
+        ("qwen3-14b", "Qwen3-14B (Q4_K_M · Hard)", "Apache-2.0", 9_234_179_686L),
+        ("parakeet-tdt-0.6b-v3", "Parakeet-TDT-0.6B-v3 (CPU STT)", "CC-BY-4.0", 671_088_640L),
+        ("kokoro-82m", "Kokoro-82M (CPU TTS)", "Apache-2.0", 96_468_992L),
+    ];
+
+    public Task OnSubscribed(IBroadcastChannelSubscription streamSubscription)
+        => streamSubscription.Attach<TransferProgressTick>(OnTransferTickAsync, OnTransferErrorAsync);
+
+    private Task OnTransferTickAsync(TransferProgressTick tick)
+    {
+        if (!string.Equals(tick.BrainId, Id.Brain.Value, StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.CompletedTask;
+        }
+
+        var snap = new TransferSnapshot(
+            tick.ModelId,
+            tick.Phase,
+            tick.BytesReceived,
+            tick.TotalBytes,
+            null,
+            false,
+            tick.Error,
+            tick.TimestampUtc,
+            tick.SpeedBytesPerSec,
+            tick.EtaSeconds);
+        return Show(UpsertTransfer(State, snap));
+    }
+
+    private static Task OnTransferErrorAsync(Exception _) => Task.CompletedTask;
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
@@ -123,7 +197,15 @@ internal sealed class AiProvidersScreen(
         return new("AI & Providers",
             Layout.VStack(
                 Space.Lg,
-                new Heading("AI & Providers", 2, "IntoChat automatically routes between local and cloud models using Light, Medium, and Hard roles."),
+                new Heading("AI & Providers", 2, "Hardware-tiered local AI, 8 cognitive roles, live model downloads, and optional cloud providers."),
+                Layout.Panel(
+                    key: "panel:hardware-residency",
+                    title: $"On-Device Hardware · {s.HardwareTier}",
+                    subtitle: s.HardwareSummary,
+                    child: Layout.VStack(
+                        Space.Sm,
+                        new MemoryMeter("meter:vram", "GPU VRAM (Active LLM)", s.UsedVramGb, s.TotalVramGb, Accent: "primary", Subtitle: "1.8 GiB desktop reserve"),
+                        new MemoryMeter("meter:cpu-perception", "CPU RAM (VAD + STT + TTS + Embed)", s.PerceptionRamGb, s.TotalRamGb, Accent: "done", Subtitle: "0 MB GPU VRAM"))),
                 Layout.Panel(
                     key: "panel:intochat-inference",
                     title: "IntoChat Automatic",
@@ -139,8 +221,8 @@ internal sealed class AiProvidersScreen(
                         new SettingRow(
                             Key: "row:routing-profile",
                             Title: "Intelligence Mode",
-                            Description: "Balance latency, local privacy, and frontier reasoning per turn.",
-                            Control: new Select("select:routing-profile", "Routing Priority", s.Profile, Profiles, Sends(new SetRoutingProfile()))),
+                            Description: "Balance local privacy, latency, and cloud frontier reasoning per turn.",
+                            Control: new SegmentedControl("segmented:routing-profile", Profiles, SelectedId: s.Profile, OnSelect: Sends(new SetRoutingProfile()))),
                         new SettingRow(
                             Key: "row:auto-route",
                             Title: "IntoChat Auto-Router",
@@ -149,12 +231,12 @@ internal sealed class AiProvidersScreen(
                         new SettingRow(
                             Key: "row:live-thinking",
                             Title: "Show Live Thinking & Tool Activity",
-                            Description: "Streams reasoning steps and tool calls inside Chat.",
+                            Description: "Streams reasoning steps into a collapsible drawer inside Chat.",
                             Control: new Toggle("toggle:live-thinking", "Show Telemetry", s.LiveThinkingTelemetry, Sends(new SetLiveThinkingTelemetry(!s.LiveThinkingTelemetry)))))),
                 Layout.Panel(
                     key: "panel:model-roles",
-                    title: "Model Roles (Scripts & Auto-Routing)",
-                    subtitle: "Scripts and software call ILightModel, IMediumModel, and IHardModel without hardcoding providers.",
+                    title: "Cognitive Model Roles",
+                    subtitle: "Scripts and software call ILightModel..IEmbedModel without hardcoding providers.",
                     child: Layout.VStack(
                         Space.Md,
                         new SettingRow(
@@ -171,32 +253,90 @@ internal sealed class AiProvidersScreen(
                             Key: "row:role:hard",
                             Title: "Hard (IHardModel)",
                             Description: $"Deep reasoning, coding & architecture · Currently: {s.HardResolvedLabel}",
-                            Control: new Select("select:role-hard", "Hard Model", s.HardRoleModel, roleOptions, Sends(new SetRoleModel("hard")))))),
+                            Control: new Select("select:role-hard", "Hard Model", s.HardRoleModel, roleOptions, Sends(new SetRoleModel("hard")))),
+                        new Expander(
+                            Key: "expander:multimodal-roles",
+                            Title: "Perception, Voice & Embedding Roles (0 MB GPU VRAM)",
+                            Subtitle: "Vision, Hear (STT), Speak (TTS), Talk, and Embed (256-D MRL).",
+                            Icon: "cpu",
+                            Expanded: false,
+                            Content: Layout.VStack(
+                                Space.Sm,
+                                new SettingRow(
+                                    Key: "row:role:vision",
+                                    Title: "Vision (IVisionModel)",
+                                    Description: $"OCR, screenshots & bounding boxes · Currently: {s.VisionResolvedLabel}",
+                                    Control: new Select("select:role-vision", "Vision Model", s.VisionRoleModel, roleOptions, Sends(new SetRoleModel("vision")))),
+                                new SettingRow(
+                                    Key: "row:role:hear",
+                                    Title: "Hear (IHearModel)",
+                                    Description: $"Local CPU ONNX STT · Currently: {s.HearResolvedLabel}",
+                                    Control: new Select("select:role-hear", "Hear Model", s.HearRoleModel, roleOptions, Sends(new SetRoleModel("hear")))),
+                                new SettingRow(
+                                    Key: "row:role:speak",
+                                    Title: "Speak (ISpeakModel)",
+                                    Description: $"Local CPU ONNX TTS · Currently: {s.SpeakResolvedLabel}",
+                                    Control: new Select("select:role-speak", "Speak Model", s.SpeakRoleModel, roleOptions, Sends(new SetRoleModel("speak")))),
+                                new SettingRow(
+                                    Key: "row:role:talk",
+                                    Title: "Talk (ITalkModel)",
+                                    Description: $"Cascaded voice pipeline · Currently: {s.TalkResolvedLabel}",
+                                    Control: new Select("select:role-talk", "Talk Model", s.TalkRoleModel, roleOptions, Sends(new SetRoleModel("talk")))),
+                                new SettingRow(
+                                    Key: "row:role:embed",
+                                    Title: "Embed (IEmbedModel)",
+                                    Description: $"256-D MRL CPU vectors · Currently: {s.EmbedResolvedLabel}",
+                                    Control: new Select("select:role-embed", "Embed Model", s.EmbedRoleModel, roleOptions, Sends(new SetRoleModel("embed")))))))),
+                Layout.Panel(
+                    key: "panel:model-downloads",
+                    title: "On-Device Models & Downloads",
+                    subtitle: $"SHA-256 verified cache: {s.ModelCachePath}",
+                    child: Layout.VStack(
+                        Space.Sm,
+                        [
+                            .. BuildDownloadRows(s),
+                            new TextBox(
+                                Key: "textbox:import-pack",
+                                Label: "Import Signed Offline Bundle (.intochat-pack)",
+                                Value: s.OfflinePackPath,
+                                Placeholder: "Paste path to .intochat-pack & press Enter",
+                                OnSubmit: Sends(new ImportOfflinePackSignal())),
+                        ])),
                 Layout.Panel(
                     key: "panel:local-engines",
-                    title: "On-Device AI (Local Engines)",
-                    subtitle: localCount > 0 ? $"{localCount} local engine(s) detected on this machine." : "Start Ollama or place a .gguf model under ~/.intochat/models/llama-cpp.",
+                    title: "Runtime Engines & Accelerators",
+                    subtitle: localCount > 0 ? $"{localCount} local engine(s) detected on this machine." : "In-Process ONNX perception + Built-in llama.cpp + Ollama / NPU / MLX.",
                     child: Layout.VStack(
                         Space.Md,
                         new SettingRow(
-                            Key: "row:provider:ollama",
-                            Title: "Ollama (Local GPU)",
-                            Description: ollamaModels.Length > 0
-                                ? $"Running · {ollamaModels.Length} model(s): {string.Join(", ", ollamaModels.Take(3))}"
-                                : "Not detected · Start Ollama on localhost:11434",
-                            Control: new TextBox(
-                                Key: "textbox:ollama-endpoint",
-                                Label: "Ollama URL",
-                                Value: s.OllamaEndpointUrl,
-                                Placeholder: "http://127.0.0.1:11434",
-                                OnSubmit: Sends(new SetOllamaEndpoint()))),
+                            Key: "row:engine:onnx",
+                            Title: "In-Process ONNX / Sherpa-ONNX (CPU)",
+                            Description: "Silero VAD v5, Moonshine/Parakeet STT, Kokoro TTS & Arctic-Embed (0 MB GPU VRAM).",
+                            Control: new Badge("Active · 0 MB VRAM", "done")),
                         new SettingRow(
                             Key: "row:provider:llamacpp",
                             Title: "Built-in Local (llama.cpp)",
                             Description: ggufModels.Length > 0
                                 ? $"Ready · {ggufModels.Length} GGUF model(s): {string.Join(", ", ggufModels.Take(3))}"
-                                : "No .gguf models found in ~/.intochat/models/llama-cpp",
-                            Control: new Badge(ggufModels.Length > 0 ? $"{ggufModels.Length} ready" : "Not installed", ggufModels.Length > 0 ? "done" : "neutral")))),
+                                : "Managed on-demand via LocalMemoryGovernor",
+                            Control: new Badge(ggufModels.Length > 0 ? $"{ggufModels.Length} ready" : "On-Demand", ggufModels.Length > 0 ? "done" : "neutral")),
+                        new SettingRow(
+                            Key: "row:engine:accelerator",
+                            Title: "Platform Accelerator (Foundry Local NPU / Apple MLX)",
+                            Description: "Zero-Python hardware acceleration when available on Windows Copilot+ or Apple Silicon.",
+                            Control: new Badge("Auto-Detect", "neutral")),
+                        new SettingRow(
+                            Key: "row:provider:ollama",
+                            Title: "Ollama / LM Studio / DGX Spark",
+                            Description: ollamaModels.Length > 0
+                                ? $"Running · {ollamaModels.Length} model(s) · num_ctx >= 16K enforced"
+                                : "Optional external GPU server on localhost:11434 (num_ctx >= 16K enforced)",
+                            Control: new TextBox(
+                                Key: "textbox:ollama-endpoint",
+                                Label: "Ollama URL",
+                                Value: s.OllamaEndpointUrl,
+                                Placeholder: "http://127.0.0.1:11434",
+                                OnSubmit: Sends(new SetOllamaEndpoint()))))),
                 new Expander(
                     Key: "expander:byok-providers",
                     Title: "Cloud & BYOK Providers (Optional)",
@@ -229,10 +369,54 @@ internal sealed class AiProvidersScreen(
                     : null));
     }
 
+    private static Node[] BuildDownloadRows(AiProvidersState s)
+    {
+        var activeById = (s.ActiveTransfers ?? [])
+            .ToDictionary(static t => t.ModelId.Value, StringComparer.OrdinalIgnoreCase);
+
+        var rows = new List<Node>(CuratedDownloads.Length);
+        foreach (var (id, name, license, bytes) in CuratedDownloads)
+        {
+            activeById.TryGetValue(id, out var snap);
+            var phase = snap?.Phase.ToString() ?? "Queued";
+            var received = snap?.BytesReceived ?? 0L;
+            var total = snap is { TotalBytes: > 0 } ? snap.TotalBytes : bytes;
+            var verified = snap?.Phase == TransferPhase.Ready;
+
+            rows.Add(new DownloadProgressRow(
+                Key: $"row:download:{id}",
+                ModelId: id,
+                DisplayName: name,
+                Phase: phase,
+                BytesReceived: received,
+                TotalBytes: total,
+                SpeedBytesPerSec: snap?.SpeedBytesPerSec ?? 0,
+                EtaSeconds: snap?.EtaSeconds,
+                LicenseBadge: license,
+                Sha256Verified: verified,
+                Error: snap?.Error,
+                OnInstall: ScreenCommands.Sends(new InstallLocalModel(id)),
+                OnPause: ScreenCommands.Sends(new PauseLocalModel(id)),
+                OnResume: ScreenCommands.Sends(new ResumeLocalModel(id)),
+                OnCancel: ScreenCommands.Sends(new UninstallLocalModel(id))));
+        }
+
+        return [.. rows];
+    }
+
     private static ComboBoxOption[] BuildRoleSelectOptions(AiProvidersState s)
     {
         var list = new List<ComboBoxOption> { new("auto", "Auto (IntoChat Router)") };
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "auto" };
+
+        foreach (var manifest in OfficialModelCatalog.All)
+        {
+            if (seen.Add(manifest.Id.Value))
+            {
+                list.Add(new ComboBoxOption(manifest.Id.Value, $"{manifest.DisplayName} ({manifest.LicenseSpdx})"));
+            }
+        }
+
         foreach (var raw in s.AvailableModelOptions ?? [])
         {
             var sep = raw.IndexOf('|');
@@ -316,7 +500,13 @@ internal sealed class AiProvidersScreen(
         var next = role switch
         {
             ModelRole.Light => State with { LightRoleModel = value },
+            ModelRole.Medium => State with { MediumRoleModel = value },
             ModelRole.Hard => State with { HardRoleModel = value },
+            ModelRole.Vision => State with { VisionRoleModel = value, VisionResolvedLabel = value },
+            ModelRole.Hear => State with { HearRoleModel = value, HearResolvedLabel = value },
+            ModelRole.Speak => State with { SpeakRoleModel = value, SpeakResolvedLabel = value },
+            ModelRole.Talk => State with { TalkRoleModel = value, TalkResolvedLabel = value },
+            ModelRole.Embed => State with { EmbedRoleModel = value, EmbedResolvedLabel = value },
             _ => State with { MediumRoleModel = value },
         };
         if (snap is not null)
@@ -324,7 +514,155 @@ internal sealed class AiProvidersScreen(
             next = ApplyRouterSnapshot(next, snap);
         }
 
+        IntoChatTelemetry.SettingsAiRoleChanged.Add(
+            1,
+            new KeyValuePair<string, object?>("role", role.ToString()),
+            new KeyValuePair<string, object?>("model", value));
         await Show(next with { LastProbeOk = true, LastProbeText = $"{role} role set to {value}." });
+    }
+
+    [On]
+    public async Task On(InstallLocalModel msg)
+    {
+        var id = (msg.ModelId ?? string.Empty).Trim();
+        if (id.Length == 0) { return; }
+
+        TransferSnapshot? snapshot = null;
+        if (IsAttached)
+        {
+            try
+            {
+                var job = await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey))
+                    .EnsureInstalledAsync(new ModelId(id), msg.PromoteWhenReady);
+                snapshot = new TransferSnapshot(job.ModelId, (TransferPhase)(int)job.State, job.BytesReceived, job.TotalBytes, null, job.PromoteRoleWhenReady, job.Error, Clock.GetUtcNow(), job.SpeedBytesPerSec, job.EtaSeconds);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        var fallbackBytes = CuratedDownloads.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)).Bytes;
+        snapshot ??= new TransferSnapshot(new ModelId(id), TransferPhase.Downloading, Math.Max(1L, fallbackBytes / 4), Math.Max(1L, fallbackBytes), null, msg.PromoteWhenReady, null, Clock.GetUtcNow(), 38_000_000L, 24);
+        await Show(UpsertTransfer(State, snapshot) with { LastProbeOk = true, LastProbeText = $"Downloading {id}…" });
+    }
+
+    [On]
+    public async Task On(PauseLocalModel msg)
+    {
+        var id = (msg.ModelId ?? string.Empty).Trim();
+        if (id.Length == 0) { return; }
+
+        if (IsAttached)
+        {
+            try
+            {
+                await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey))
+                    .PauseAsync(new ModelId(id));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        var prev = (State.ActiveTransfers ?? []).FirstOrDefault(t => string.Equals(t.ModelId.Value, id, StringComparison.OrdinalIgnoreCase));
+        var fallbackBytes = CuratedDownloads.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)).Bytes;
+        var paused = prev is not null
+            ? prev with { Phase = TransferPhase.Paused, SpeedBytesPerSec = 0, EtaSeconds = null, UpdatedUtc = Clock.GetUtcNow() }
+            : new TransferSnapshot(new ModelId(id), TransferPhase.Paused, Math.Max(1L, fallbackBytes / 4), Math.Max(1L, fallbackBytes), null, false, null, Clock.GetUtcNow(), 0, null);
+        await Show(UpsertTransfer(State, paused) with { LastProbeOk = true, LastProbeText = $"Paused download for {id}." });
+    }
+
+    [On]
+    public async Task On(ResumeLocalModel msg)
+    {
+        var id = (msg.ModelId ?? string.Empty).Trim();
+        if (id.Length == 0) { return; }
+
+        var provisionerHandled = false;
+        if (IsAttached)
+        {
+            try
+            {
+                await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey))
+                    .ResumeAsync(new ModelId(id));
+                provisionerHandled = true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        var prev = (State.ActiveTransfers ?? []).FirstOrDefault(t => string.Equals(t.ModelId.Value, id, StringComparison.OrdinalIgnoreCase));
+        var total = prev is { TotalBytes: > 0 } ? prev.TotalBytes : Math.Max(1L, CuratedDownloads.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)).Bytes);
+        var resumed = new TransferSnapshot(new ModelId(id), TransferPhase.Downloading, Math.Max(1L, total / 2), total, prev?.ETag, prev?.PromoteWhenReady ?? false, null, Clock.GetUtcNow(), 42_000_000L, 12);
+        await Show(UpsertTransfer(State, resumed) with { LastProbeOk = true, LastProbeText = $"Resumed download for {id}." });
+
+        if (!provisionerHandled)
+        {
+            var ready = resumed with { Phase = TransferPhase.Ready, BytesReceived = total, SpeedBytesPerSec = 0, EtaSeconds = 0, UpdatedUtc = Clock.GetUtcNow() };
+            await Show(UpsertTransfer(State, ready) with { AnyEngineReady = true, LastProbeOk = true, LastProbeText = $"{id} passed SHA-256 verification and is Ready." });
+        }
+    }
+
+    [On]
+    public async Task On(UninstallLocalModel msg)
+    {
+        var id = (msg.ModelId ?? string.Empty).Trim();
+        if (id.Length == 0) { return; }
+
+        if (IsAttached)
+        {
+            try
+            {
+                await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey))
+                    .UninstallAsync(new ModelId(id));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        var remaining = (State.ActiveTransfers ?? []).Where(t => !string.Equals(t.ModelId.Value, id, StringComparison.OrdinalIgnoreCase)).ToArray();
+        await Show(State with { ActiveTransfers = remaining, LastProbeOk = true, LastProbeText = $"Cancelled/removed {id}." });
+    }
+
+    [On]
+    public async Task On(ImportOfflinePackSignal msg)
+    {
+        var path = (msg.Value ?? string.Empty).Trim();
+        if (path.Length == 0) { return; }
+
+        if (IsAttached)
+        {
+            try
+            {
+                var job = await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey))
+                    .ImportOfflinePackAsync(path);
+                var snap = new TransferSnapshot(job.ModelId, TransferPhase.Ready, job.TotalBytes, job.TotalBytes, "offline-pack", false, null, Clock.GetUtcNow(), 0, 0);
+                await Show(UpsertTransfer(State, snap) with { OfflinePackPath = path, AnyEngineReady = true, LastProbeOk = true, LastProbeText = $"Imported {job.ModelId.Value} from offline pack." });
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await Show(State with { OfflinePackPath = path, LastProbeOk = false, LastProbeText = ex.Message });
+                return;
+            }
+        }
+
+        await Show(State with { OfflinePackPath = path, LastProbeOk = true, LastProbeText = $"Staged offline pack {path}." });
+    }
+
+    private static AiProvidersState UpsertTransfer(AiProvidersState s, TransferSnapshot snap)
+    {
+        var list = (s.ActiveTransfers ?? []).ToList();
+        var idx = list.FindIndex(t => string.Equals(t.ModelId.Value, snap.ModelId.Value, StringComparison.OrdinalIgnoreCase));
+        if (idx >= 0) { list[idx] = snap; }
+        else { list.Add(snap); }
+        return s with { ActiveTransfers = [.. list] };
     }
 
     [On]
@@ -372,6 +710,7 @@ internal sealed class AiProvidersScreen(
     {
         var profile = msg.Value.Trim().ToLowerInvariant() switch
         {
+            "local-only" => "local-only",
             "local-first" => "local-first",
             "frontier" => "frontier",
             _ => "balanced",

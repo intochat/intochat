@@ -79,4 +79,6 @@ namespace IntoChat.Sdk.UI;
 [JsonDerivedType(typeof(TimePicker), "timePicker")]
 [JsonDerivedType(typeof(ColorPicker), "colorPicker")]
 [JsonDerivedType(typeof(ChatComposer), "chatComposer")]
+[JsonDerivedType(typeof(MemoryMeter), "memoryMeter")]
+[JsonDerivedType(typeof(DownloadProgressRow), "downloadProgressRow")]
 public abstract record Node;

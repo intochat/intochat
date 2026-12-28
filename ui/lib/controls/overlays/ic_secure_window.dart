@@ -12,7 +12,8 @@ final class IcSecureWindow extends StatefulWidget {
   const IcSecureWindow({
     super.key,
     this.title = 'Unlock IntoChat PIN-Vault',
-    this.subtitle = 'Enter your 6-digit PIN to unseal API keys & vault secrets.',
+    this.subtitle =
+        'Enter your 6-digit PIN to unseal API keys & vault secrets.',
     this.pinLength = 6,
     this.pinValue = '',
     this.error,

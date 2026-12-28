@@ -10,7 +10,10 @@ void main() {
   testWidgets(
     'Page 11 Command Center, TrayFlyoutScreen & FloatingCompanionScreen render in WarmPaper & WarmInk with 0 overflow',
     (tester) async {
-      for (final theme in [IcThemeData.warmPaper(), IcThemeData.obsidianInk()]) {
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
         tester.view.physicalSize = const Size(820, 620);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.resetPhysicalSize);

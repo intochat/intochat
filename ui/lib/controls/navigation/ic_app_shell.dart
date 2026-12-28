@@ -71,12 +71,7 @@ final class IcAppShell extends StatelessWidget {
               builder: (_, state, _) {
                 final active = item.id == selectedId;
                 return Container(
-                  padding: EdgeInsets.fromLTRB(
-                    active ? 6 : 10,
-                    5,
-                    8,
-                    5,
-                  ),
+                  padding: EdgeInsets.fromLTRB(active ? 6 : 10, 5, 8, 5),
                   decoration: BoxDecoration(
                     color: active
                         ? t.colors.surface

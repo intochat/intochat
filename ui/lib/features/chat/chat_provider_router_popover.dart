@@ -31,17 +31,17 @@ final class ChatProviderRouterPopover extends StatelessWidget {
       ChatModelOption(
         modelId: 'intochat/auto',
         displayName: 'IntoChat Auto',
-        subtitle: 'Automatic fast & deep routing',
+        subtitle: 'LFM3-1.7B Light / Qwen3-14B Hard auto-routing',
       ),
       ChatModelOption(
         modelId: 'intochat/spark',
         displayName: 'IntoChat Spark',
-        subtitle: 'Fast everyday chat & voice',
+        subtitle: 'Fast local LFM3-1.7B chat & voice',
       ),
       ChatModelOption(
         modelId: 'intochat/deep',
         displayName: 'IntoChat Deep',
-        subtitle: 'Deep reasoning, coding & tools',
+        subtitle: 'Qwen3-14B reasoning, coding & tools',
       ),
     ],
   );

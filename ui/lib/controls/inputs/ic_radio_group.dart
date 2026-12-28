@@ -66,7 +66,11 @@ final class IcRadioGroup extends StatelessWidget {
         if (label != null && label!.isNotEmpty)
           Text(label!, style: t.type.caption.copyWith(color: t.colors.ink)),
         horizontal
-            ? Wrap(spacing: t.space.p14, runSpacing: t.space.p8, children: items)
+            ? Wrap(
+                spacing: t.space.p14,
+                runSpacing: t.space.p8,
+                children: items,
+              )
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,

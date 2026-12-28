@@ -427,3 +427,45 @@ final class ChatComposerUiNode extends UiV8ControlNode {
   final UiCommand? onSubmit, onStop, onAttach, onSelectModel;
   final bool enabled, visible;
 }
+
+final class MemoryMeterUiNode extends UiV8ControlNode {
+  const MemoryMeterUiNode({
+    required this.key,
+    required this.label,
+    required this.usedGb,
+    required this.totalGb,
+    this.accent = 'primary',
+    this.subtitle,
+  });
+
+  final String key, label, accent;
+  final double usedGb, totalGb;
+  final String? subtitle;
+}
+
+final class DownloadProgressRowUiNode extends UiV8ControlNode {
+  const DownloadProgressRowUiNode({
+    required this.key,
+    required this.modelId,
+    required this.displayName,
+    required this.phase,
+    this.bytesReceived = 0,
+    this.totalBytes = 0,
+    this.speedBytesPerSec = 0,
+    this.etaSeconds,
+    this.licenseBadge,
+    this.sha256Verified = false,
+    this.error,
+    this.onInstall,
+    this.onPause,
+    this.onResume,
+    this.onCancel,
+  });
+
+  final String key, modelId, displayName, phase;
+  final int bytesReceived, totalBytes, speedBytesPerSec;
+  final int? etaSeconds;
+  final String? licenseBadge, error;
+  final bool sha256Verified;
+  final UiCommand? onInstall, onPause, onResume, onCancel;
+}

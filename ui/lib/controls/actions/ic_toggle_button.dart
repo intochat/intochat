@@ -41,8 +41,9 @@ final class IcToggleButton extends StatelessWidget {
         onPressed: enabled ? () => onChanged!(!isPressed) : null,
         builder: (_, state, _) {
           final fill = !enabled
-              ? (isPressed ? t.colors.accentSoft : t.colors.surface)
-                    .withValues(alpha: 0.5)
+              ? (isPressed ? t.colors.accentSoft : t.colors.surface).withValues(
+                  alpha: 0.5,
+                )
               : isPressed
               ? t.colors.accentSoft
               : state.isPressed

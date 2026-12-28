@@ -20,7 +20,10 @@ void main() {
                 const IcSettingRow(
                   title: 'IntoChat Automatic · Default Engine',
                   leading: IcBrandAvatar(size: 32),
-                  control: IcStatusPill(label: 'Active', tone: IcStatusTone.done),
+                  control: IcStatusPill(
+                    label: 'Active',
+                    tone: IcStatusTone.done,
+                  ),
                   showDivider: false,
                 ),
                 IcSettingRow(
@@ -50,7 +53,8 @@ void main() {
             ),
             IcExpander(
               title: 'Bring Your Own Providers (Collapsed)',
-              subtitle: 'OpenAI, Anthropic, Gemini, OpenRouter, or local Ollama',
+              subtitle:
+                  'OpenAI, Anthropic, Gemini, OpenRouter, or local Ollama',
               icon: 'sliders-horizontal',
               trailing: const IcStatusPill(
                 label: '2 connected',
@@ -136,11 +140,17 @@ void main() {
   testWidgets(
     '06a · All 8 settings, disclosure, status & identity controls render cleanly in WarmPaper & WarmInk',
     (tester) async {
-      for (final theme in [IcThemeData.warmPaper(), IcThemeData.obsidianInk()]) {
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
         await tester.pumpWidget(build06aShowcase(theme));
         await tester.pumpAndSettle();
 
-        expect(find.text('INTOCHAT AI · INSET-GROUPED SETTINGSECTION'), findsOneWidget);
+        expect(
+          find.text('INTOCHAT AI · INSET-GROUPED SETTINGSECTION'),
+          findsOneWidget,
+        );
         expect(find.text('Active'), findsOneWidget);
         expect(find.text('2 connected'), findsOneWidget);
         expect(find.text('OpenAI · GPT-5 (sk-proj-••••9c4e)'), findsOneWidget);

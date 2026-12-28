@@ -178,9 +178,7 @@ final class _IcMenuRow extends StatelessWidget {
         onPressed: enabled ? onTap : null,
         builder: (_, state, _) {
           final active = (state.isHovered || submenuOpen) && enabled;
-          final bg = active
-              ? t.colors.overlayHover
-              : const Color(0x00000000);
+          final bg = active ? t.colors.overlayHover : const Color(0x00000000);
           return AnimatedContainer(
             duration: t.motion.micro,
             curve: t.motion.easeOut,

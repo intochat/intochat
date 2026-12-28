@@ -6,7 +6,8 @@ import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
 import 'package:http/http.dart' as http;
 
 import 'package:intochat_os_flutter_shell/wire/generated/neurons.pb.dart' as pb;
-import 'package:intochat_os_flutter_shell/wire/generated/neurons.pbgrpc.dart' as rpc;
+import 'package:intochat_os_flutter_shell/wire/generated/neurons.pbgrpc.dart'
+    as rpc;
 import 'package:intochat_os_flutter_shell/runtime/transport/grpc_web_io_channel.dart';
 
 final class NeuronSignal {

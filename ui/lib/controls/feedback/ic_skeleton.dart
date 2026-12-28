@@ -75,10 +75,8 @@ final class _IcSkeletonState extends State<IcSkeleton>
 
     return AnimatedBuilder(
       animation: _controller,
-      builder: (_, child) => Opacity(
-        opacity: 0.55 + (_controller.value * 0.45),
-        child: child,
-      ),
+      builder: (_, child) =>
+          Opacity(opacity: 0.55 + (_controller.value * 0.45), child: child),
       child: box,
     );
   }

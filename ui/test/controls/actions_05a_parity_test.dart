@@ -102,10 +102,7 @@ void main() {
                   inlineLink: true,
                   onPressed: () {},
                 ),
-                IcHyperlinkPill(
-                  label: 'Orleans Docs ↗',
-                  onPressed: () {},
-                ),
+                IcHyperlinkPill(label: 'Orleans Docs ↗', onPressed: () {}),
               ],
             ),
             IcCommandBar(
@@ -146,28 +143,32 @@ void main() {
     );
   }
 
-  testWidgets('05a · All 10 action & menu controls render cleanly in WarmPaper & WarmInk', (
-    tester,
-  ) async {
-    for (final theme in [IcThemeData.warmPaper(), IcThemeData.obsidianInk()]) {
-      await tester.pumpWidget(build05aShowcase(theme));
-      await tester.pumpAndSettle();
+  testWidgets(
+    '05a · All 10 action & menu controls render cleanly in WarmPaper & WarmInk',
+    (tester) async {
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
+        await tester.pumpWidget(build05aShowcase(theme));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Save'), findsOneWidget);
-      expect(find.text('Pinned (On)'), findsOneWidget);
-      expect(find.text('Commit'), findsOneWidget);
-      expect(find.text('IntoChat Auto'), findsOneWidget);
-      expect(find.text('Orleans Docs ↗'), findsOneWidget);
-      expect(find.text('Delete Item'), findsOneWidget);
-      expect(find.text('Del'), findsOneWidget);
-      expect(find.text('Ctrl'), findsOneWidget);
-      expect(find.text('Esc'), findsOneWidget);
+        expect(find.text('Save'), findsOneWidget);
+        expect(find.text('Pinned (On)'), findsOneWidget);
+        expect(find.text('Commit'), findsOneWidget);
+        expect(find.text('IntoChat Auto'), findsOneWidget);
+        expect(find.text('Orleans Docs ↗'), findsOneWidget);
+        expect(find.text('Delete Item'), findsOneWidget);
+        expect(find.text('Del'), findsOneWidget);
+        expect(find.text('Ctrl'), findsOneWidget);
+        expect(find.text('Esc'), findsOneWidget);
 
-      // Verify danger shortcut text uses fault color
-      final delText = tester.widget<Text>(find.text('Del'));
-      expect(delText.style?.color, theme.colors.fault);
-    }
-  });
+        // Verify danger shortcut text uses fault color
+        final delText = tester.widget<Text>(find.text('Del'));
+        expect(delText.style?.color, theme.colors.fault);
+      }
+    },
+  );
 
   test('05a · Pressed primary & dangerPrimary fills darken cleanly (no alpha wash)', () {
     for (final p in [IcPalette.warmPaper, IcPalette.obsidianInk]) {

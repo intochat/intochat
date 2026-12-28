@@ -75,15 +75,13 @@ void main() {
                 IcTooltipBubble(label: 'Command Center', shortcut: 'Ctrl+/'),
                 IcTeachingTip(
                   title: 'NEW · Instant Model Switcher',
-                  body:
-                      'Click IC| in chat to jump between IntoChat Auto, Claude, or Ollama.',
+                  body: 'Click IC| in chat to jump between IntoChat Auto, Claude, or Ollama.',
                 ),
               ],
             ),
             IcContentDialog(
               title: 'Reset PIN-Vault?',
-              body:
-                  'Revokes all local provider keys on this device. IntoChat Auto stays active.',
+              body: 'Revokes all local provider keys on this device. IntoChat Auto stays active.',
               actions: [
                 IcButton(
                   label: 'Cancel',
@@ -120,7 +118,10 @@ void main() {
   testWidgets(
     '06b · All 10 feedback, loading & overlay controls render cleanly in WarmPaper & WarmInk',
     (tester) async {
-      for (final theme in [IcThemeData.warmPaper(), IcThemeData.obsidianInk()]) {
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
         await tester.pumpWidget(build06bShowcase(theme));
         await tester.pumpAndSettle();
 
@@ -145,39 +146,43 @@ void main() {
               )
               .first,
         );
-        expect((tipBox.decoration! as BoxDecoration).color, theme.colors.surfaceInk);
+        expect(
+          (tipBox.decoration! as BoxDecoration).color,
+          theme.colors.surfaceInk,
+        );
         final tipText = tester.widget<Text>(find.text('Command Center'));
         expect(tipText.style?.color, theme.colors.inkOnInk);
       }
     },
   );
 
-  testWidgets('06b · Animated loading widgets tick cleanly and IcToast callbacks fire', (
-    tester,
-  ) async {
-    var undone = false;
-    var dismissed = false;
+  testWidgets(
+    '06b · Animated loading widgets tick cleanly and IcToast callbacks fire',
+    (tester) async {
+      var undone = false;
+      var dismissed = false;
 
-    await tester.pumpWidget(
-      build06bShowcase(
-        IcThemeData.warmPaper(),
-        animate: true,
-        onUndo: () => undone = true,
-        onDismissToast: () => dismissed = true,
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpWidget(
+        build06bShowcase(
+          IcThemeData.warmPaper(),
+          animate: true,
+          onUndo: () => undone = true,
+          onDismissToast: () => dismissed = true,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
 
-    await tester.ensureVisible(find.text('Undo'));
-    await tester.tap(find.text('Undo'));
-    expect(undone, isTrue);
+      await tester.ensureVisible(find.text('Undo'));
+      await tester.tap(find.text('Undo'));
+      expect(undone, isTrue);
 
-    final closeIcon = find.descendant(
-      of: find.byType(IcToast),
-      matching: find.byType(IcIcon),
-    );
-    await tester.ensureVisible(closeIcon);
-    await tester.tap(closeIcon);
-    expect(dismissed, isTrue);
-  });
+      final closeIcon = find.descendant(
+        of: find.byType(IcToast),
+        matching: find.byType(IcIcon),
+      );
+      await tester.ensureVisible(closeIcon);
+      await tester.tap(closeIcon);
+      expect(dismissed, isTrue);
+    },
+  );
 }

@@ -43,10 +43,16 @@ final class IcNavigationView extends StatelessWidget {
     final t = IcTheme.of(context);
     final primaryItems = compact
         ? items
-        : [for (final i in items) if (!i.danger) i];
+        : [
+            for (final i in items)
+              if (!i.danger) i,
+          ];
     final pinnedDangerItems = compact
         ? const <NavItemUiModel>[]
-        : [for (final i in items) if (i.danger) i];
+        : [
+            for (final i in items)
+              if (i.danger) i,
+          ];
     final paneRadius = BorderRadius.circular(t.radii.shellPane);
 
     return LayoutBuilder(

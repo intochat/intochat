@@ -175,34 +175,31 @@ void main() {
     },
   );
 
-  test(
-    'ChatViewModel keeps polling across PostUserMessage -> BeginReply race until assistant reply arrives',
-    () async {
-      final repo = _RaceChatRepo();
-      final vm = ChatViewModel(repo);
+  test('ChatViewModel keeps polling across PostUserMessage -> BeginReply race until assistant reply arrives', () async {
+    final repo = _RaceChatRepo();
+    final vm = ChatViewModel(repo);
 
-      await vm.selectThread('main');
-      expect(vm.isStreaming, isFalse);
+    await vm.selectThread('main');
+    expect(vm.isStreaming, isFalse);
 
-      // PostUserMessage returns while server still has activeRunId == null (BeginReplyAsync hasn't run yet)
-      await vm.sendMessage.execute('Which model are you using?');
-      expect(vm.isStreaming, isTrue);
-      expect(vm.messages.length, 1);
-      expect(vm.messages.first.isUser, isTrue);
+    // PostUserMessage returns while server still has activeRunId == null (BeginReplyAsync hasn't run yet)
+    await vm.sendMessage.execute('Which model are you using?');
+    expect(vm.isStreaming, isTrue);
+    expect(vm.messages.length, 1);
+    expect(vm.messages.first.isUser, isTrue);
 
-      // Simulate server completing the reply 500ms later
-      repo.replyReady = true;
-      await Future<void>.delayed(const Duration(milliseconds: 550));
+    // Simulate server completing the reply 500ms later
+    repo.replyReady = true;
+    await Future<void>.delayed(const Duration(milliseconds: 550));
 
-      expect(vm.isStreaming, isFalse);
-      expect(vm.messages.length, 2);
-      expect(vm.messages.last.text, 'I am running LFM3-1.7B locally.');
-      expect(vm.threads.length, 1);
-      expect(vm.threads.first.title, 'Which model are you using?');
+    expect(vm.isStreaming, isFalse);
+    expect(vm.messages.length, 2);
+    expect(vm.messages.last.text, 'I am running LFM3-1.7B locally.');
+    expect(vm.threads.length, 1);
+    expect(vm.threads.first.title, 'Which model are you using?');
 
-      vm.dispose();
-    },
-  );
+    vm.dispose();
+  });
 }
 
 final class _RaceChatRepo implements ChatRepository {
@@ -213,7 +210,9 @@ final class _RaceChatRepo implements ChatRepository {
   Future<List<ChatThreadSummary>> listHistory({
     bool includeArchived = false,
   }) async => posted
-      ? const [ChatThreadSummary(id: 'main', title: 'Which model are you using?')]
+      ? const [
+          ChatThreadSummary(id: 'main', title: 'Which model are you using?'),
+        ]
       : const [];
 
   @override
@@ -235,7 +234,11 @@ final class _RaceChatRepo implements ChatRepository {
     int sinceRevision = 0,
   }) async {
     if (!posted) {
-      return ChatThreadPage(threadId: threadId, title: 'New chat', messages: const []);
+      return ChatThreadPage(
+        threadId: threadId,
+        title: 'New chat',
+        messages: const [],
+      );
     }
     if (!replyReady) {
       return ChatThreadPage(

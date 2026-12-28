@@ -83,8 +83,14 @@ final class IcPagerControl extends StatelessWidget {
               builder: (_, state, _) {
                 final active = p == currentPage;
                 return Container(
-                  constraints: const BoxConstraints(minWidth: 26, minHeight: 24),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  constraints: const BoxConstraints(
+                    minWidth: 26,
+                    minHeight: 24,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: active

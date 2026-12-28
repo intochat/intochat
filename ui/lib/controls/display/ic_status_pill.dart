@@ -60,7 +60,9 @@ final class IcStatusPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(t.radii.pill),
         border: style == IcStatusStyle.outlined
             ? Border.all(
-                color: tone == IcStatusTone.neutral ? t.colors.borderStrong : fg,
+                color: tone == IcStatusTone.neutral
+                    ? t.colors.borderStrong
+                    : fg,
               )
             : null,
       ),

@@ -58,8 +58,7 @@ final class IcTreeView extends StatelessWidget {
                     size: 12,
                     color: t.colors.inkMuted,
                   )
-                else if (item.brandAsset != null &&
-                    item.brandAsset!.isNotEmpty)
+                else if (item.brandAsset != null && item.brandAsset!.isNotEmpty)
                   IcBrandIcon(assetId: item.brandAsset!, size: 15)
                 else if (item.icon != null && item.icon!.isNotEmpty)
                   IcIcon(

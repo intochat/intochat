@@ -12,6 +12,7 @@ import 'package:intochat_os_flutter_shell/features/chat/chat_message_bubble.dart
 import 'package:intochat_os_flutter_shell/features/chat/chat_provider_router_popover.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_sidebar.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_view_model.dart';
+import 'package:intochat_os_flutter_shell/features/chat/transfer_activity_controller.dart';
 
 final class ChatWorkspaceScreen extends StatefulWidget {
   const ChatWorkspaceScreen({
@@ -23,6 +24,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
     this.onToggleCompanion,
     this.onOpenConsole,
     this.windowService,
+    this.transferController,
     this.userName = 'Owner',
     this.assistantName = 'Assistant',
   });
@@ -34,6 +36,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
   final VoidCallback? onToggleCompanion;
   final VoidCallback? onOpenConsole;
   final DesktopWindowService? windowService;
+  final TransferActivityController? transferController;
   final String userName;
   final String assistantName;
 
@@ -46,6 +49,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
   late final DesktopWindowService _windows =
       widget.windowService ?? DesktopWindowService();
   bool _routingMenuOpen = false;
+  bool _transferPopoverOpen = false;
   bool _voiceCallOpen = false;
   bool _inspectorOpen = false;
 
@@ -106,6 +110,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
         widget.viewModel.loadHistory,
         widget.viewModel.sendMessage,
         widget.viewModel.createNewChat,
+        if (widget.transferController != null) widget.transferController!,
       ]),
       builder: (ctx, _) {
         final vm = widget.viewModel;
@@ -130,6 +135,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                       vm: vm,
                       controller: _composer,
                       voiceCallOpen: _voiceCallOpen,
+                      hydrationBanner: _buildHydrationBanner(),
                       onToggleRoutingMenu: () =>
                           setState(() => _routingMenuOpen = !_routingMenuOpen),
                       onPickAttachments: () => unawaited(_pickAttachments()),
@@ -140,6 +146,41 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                     ),
                   ],
                 ),
+                if (_transferPopoverOpen && widget.transferController != null)
+                  Positioned(
+                    right: t.space.p20,
+                    top: 58,
+                    child: IcTransferActivityPopover(
+                      transfers: widget.transferController!.transfers,
+                      onPause: (id) =>
+                          unawaited(widget.transferController!.pause(id)),
+                      onResume: (id) =>
+                          unawaited(widget.transferController!.resume(id)),
+                      onCancel: (id) =>
+                          unawaited(widget.transferController!.cancel(id)),
+                      onOpenAiSettings: () {
+                        setState(() => _transferPopoverOpen = false);
+                        widget.onOpenSettings('ai');
+                      },
+                      onClose: () =>
+                          setState(() => _transferPopoverOpen = false),
+                    ),
+                  ),
+                if (widget.transferController?.activeToast case final toast?)
+                  Positioned(
+                    right: t.space.p20,
+                    top: 58,
+                    child: IcToast(
+                      message: '${toast.title} · ${toast.body}',
+                      tone: IcStatusTone.done,
+                      actionLabel: 'Settings',
+                      onAction: () {
+                        widget.transferController!.dismissToast();
+                        widget.onOpenSettings('ai');
+                      },
+                      onDismiss: widget.transferController!.dismissToast,
+                    ),
+                  ),
                 if (_routingMenuOpen)
                   Positioned(
                     left: t.space.p20,
@@ -175,11 +216,32 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                     Expanded(child: chatSheet),
                     IcMobilePillDock(
                       items: const [
-                        NavItemUiModel(id: 'chat', label: 'Chat', icon: 'messages-square', selected: true),
-                        NavItemUiModel(id: 'notes', label: 'Notes', icon: 'file-text'),
-                        NavItemUiModel(id: 'tasks', label: 'Tasks', icon: 'check-square'),
-                        NavItemUiModel(id: 'spaces', label: 'Spaces', icon: 'users'),
-                        NavItemUiModel(id: 'settings', label: 'Settings', icon: 'settings'),
+                        NavItemUiModel(
+                          id: 'chat',
+                          label: 'Chat',
+                          icon: 'messages-square',
+                          selected: true,
+                        ),
+                        NavItemUiModel(
+                          id: 'notes',
+                          label: 'Notes',
+                          icon: 'file-text',
+                        ),
+                        NavItemUiModel(
+                          id: 'tasks',
+                          label: 'Tasks',
+                          icon: 'check-square',
+                        ),
+                        NavItemUiModel(
+                          id: 'spaces',
+                          label: 'Spaces',
+                          icon: 'users',
+                        ),
+                        NavItemUiModel(
+                          id: 'settings',
+                          label: 'Settings',
+                          icon: 'settings',
+                        ),
                       ],
                       onSelectItem: (item) {
                         if (item.id == 'settings') {
@@ -239,10 +301,13 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
         : rawTitle;
     return LayoutBuilder(
       builder: (_, constraints) {
-        final compact = constraints.maxWidth.isFinite && constraints.maxWidth < 460;
+        final compact =
+            constraints.maxWidth.isFinite && constraints.maxWidth < 460;
         return Container(
           height: 52,
-          padding: EdgeInsets.symmetric(horizontal: compact ? t.space.p12 : t.space.p20),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? t.space.p12 : t.space.p20,
+          ),
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: t.colors.border)),
           ),
@@ -257,6 +322,14 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                   style: t.type.h3,
                 ),
               ),
+              if (widget.transferController != null &&
+                  widget.transferController!.transfers.isNotEmpty)
+                IcTransferActivityPill(
+                  transfers: widget.transferController!.transfers,
+                  onTap: () => setState(
+                    () => _transferPopoverOpen = !_transferPopoverOpen,
+                  ),
+                ),
               IcButton(
                 semanticsId: 'chat/btn:trace-inspector',
                 label: 'Trace',
@@ -265,7 +338,8 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                     ? IcButtonTone.primary
                     : IcButtonTone.ghost,
                 size: IcControlSize.sm,
-                onPressed: () => setState(() => _inspectorOpen = !_inspectorOpen),
+                onPressed: () =>
+                    setState(() => _inspectorOpen = !_inspectorOpen),
               ),
               IcButton(
                 semanticsId: 'chat/btn:call-assistant',
@@ -277,12 +351,36 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                     ? IcButtonTone.primary
                     : IcButtonTone.secondary,
                 size: IcControlSize.sm,
-                onPressed: () => setState(() => _voiceCallOpen = !_voiceCallOpen),
+                onPressed: () =>
+                    setState(() => _voiceCallOpen = !_voiceCallOpen),
               ),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget? _buildHydrationBanner() {
+    final ctrl = widget.transferController;
+    if (ctrl == null || ctrl.hydrationDismissed) return null;
+    final active = ctrl.primaryActiveTransfer;
+    if (active == null) return null;
+    final ratio = active.totalBytes > 0
+        ? (active.bytesReceived / active.totalBytes).clamp(0.0, 1.0)
+        : 0.0;
+    final speedMb = active.speedBytesPerSec / (1024 * 1024);
+    return IcHydrationBanner(
+      modelName: active.displayName,
+      progress: ratio,
+      isVerifying: active.phase.toLowerCase() == 'verifying',
+      speedLabel: speedMb >= 0.1 ? '${speedMb.toStringAsFixed(1)} MB/s' : null,
+      etaLabel: active.etaSeconds != null ? '${active.etaSeconds}s' : null,
+      onInstantBridge: ctrl.bridgeOptedIn
+          ? null
+          : () => unawaited(ctrl.optInInstantBridge()),
+      onImportOfflinePack: () => widget.onOpenSettings('ai'),
+      onDismiss: ctrl.dismissHydrationBanner,
     );
   }
 
@@ -393,5 +491,4 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
       ),
     );
   }
-
 }

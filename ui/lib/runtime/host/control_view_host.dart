@@ -8,295 +8,339 @@ abstract final class IcV8ViewHost {
     required UiV8ControlNode node,
     required void Function(UiCommand command) onDispatch,
   }) => switch (node) {
-    ToggleButtonUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcToggleButton(
-            semanticsId: n.key,
-            label: n.label,
-            isPressed: n.isPressed,
-            icon: n.icon,
-            size: n.size,
-            tooltip: n.tooltip,
-            onChanged: n.enabled && n.onToggle != null
-                ? (v) => onDispatch(n.onToggle!.withValue('$v'))
-                : null,
-          ),
-    SplitButtonUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcSplitButton(
-            semanticsId: n.key,
-            label: n.label,
-            tone: n.tone,
-            icon: n.icon,
-            size: n.size,
-            loading: n.loading,
-            items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
-            onPressed: n.enabled && n.command != null
-                ? () => onDispatch(n.command!)
-                : null,
-            onSelected: n.enabled
-                ? (item) {
-                    if (n.onSelectItem != null) {
-                      onDispatch(n.onSelectItem!.withValue(item.id));
+    ToggleButtonUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcToggleButton(
+              semanticsId: n.key,
+              label: n.label,
+              isPressed: n.isPressed,
+              icon: n.icon,
+              size: n.size,
+              tooltip: n.tooltip,
+              onChanged: n.enabled && n.onToggle != null
+                  ? (v) => onDispatch(n.onToggle!.withValue('$v'))
+                  : null,
+            ),
+    SplitButtonUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcSplitButton(
+              semanticsId: n.key,
+              label: n.label,
+              tone: n.tone,
+              icon: n.icon,
+              size: n.size,
+              loading: n.loading,
+              items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
+              onPressed: n.enabled && n.command != null
+                  ? () => onDispatch(n.command!)
+                  : null,
+              onSelected: n.enabled
+                  ? (item) {
+                      if (n.onSelectItem != null) {
+                        onDispatch(n.onSelectItem!.withValue(item.id));
+                      }
                     }
-                  }
-                : null,
-          ),
-    DropDownButtonUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcDropDownButton(
-            semanticsId: n.key,
-            label: n.label,
-            tone: n.tone,
-            icon: n.icon,
-            size: n.size,
-            enabled: n.enabled,
-            items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
-            onSelected: n.enabled
-                ? (item) {
-                    if (n.onSelectItem != null) {
-                      onDispatch(n.onSelectItem!.withValue(item.id));
+                  : null,
+            ),
+    DropDownButtonUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcDropDownButton(
+              semanticsId: n.key,
+              label: n.label,
+              tone: n.tone,
+              icon: n.icon,
+              size: n.size,
+              enabled: n.enabled,
+              items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
+              onSelected: n.enabled
+                  ? (item) {
+                      if (n.onSelectItem != null) {
+                        onDispatch(n.onSelectItem!.withValue(item.id));
+                      }
                     }
-                  }
-                : null,
-          ),
-    ButtonGroupUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcButtonGroup(
-            semanticsId: n.key,
-            selectedId: n.selectedId,
-            size: n.size,
-            enabled: n.enabled,
-            items: [
-              for (final it in n.items)
-                IcButtonGroupItem(
-                  id: it.id,
-                  label: it.label,
-                  icon: it.icon,
-                  disabled: it.disabled,
-                ),
-            ],
-            onSelected: n.enabled && n.onSelect != null
-                ? (id) => onDispatch(n.onSelect!.withValue(id))
-                : null,
-          ),
-    MenuFlyoutUiNode n => !n.open
-        ? const SizedBox.shrink()
-        : IcMenuFlyout(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            items: _toMenuItems(n.items, n.onSelect, onDispatch),
-            onSelected: (item) {
-              if (n.onSelect != null) {
-                onDispatch(n.onSelect!.withValue(item.id));
-              }
-            },
-          ),
-    SearchBoxUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcTextBox(
-            semanticsId: n.key,
-            kind: IcTextBoxKind.search,
-            value: n.value,
-            placeholder: n.placeholder ?? 'Search…',
-            shortcutHint: n.shortcutHint,
-            enabled: n.enabled,
-            onChanged: n.liveChange && (n.onChange ?? n.onSubmit) != null
-                ? (v) => onDispatch((n.onChange ?? n.onSubmit)!.withValue(v))
-                : null,
-            onSubmitted: n.onSubmit != null
-                ? (v) => onDispatch(n.onSubmit!.withValue(v))
-                : null,
-          ),
-    PasswordBoxUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcTextBox(
-            semanticsId: n.key,
-            label: n.label,
-            kind: IcTextBoxKind.secret,
-            value: n.value,
-            placeholder: n.placeholder,
-            sealed: n.sealed,
-            revealable: n.revealable,
-            helper: n.helper,
-            error: n.error,
-            enabled: n.enabled,
-            onSubmitted: n.onSubmit != null
-                ? (v) => onDispatch(n.onSubmit!.withValue(v))
-                : null,
-          ),
-    PinInputUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcPinInput(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            length: n.length,
-            value: n.value ?? '',
-            helper: n.helper,
-            error: n.error,
-            masked: n.masked,
-            onSubmitted: n.enabled && n.onSubmit != null
-                ? (v) => onDispatch(n.onSubmit!.withValue(v))
-                : null,
-          ),
-    TextAreaUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcTextBox(
-            semanticsId: n.key,
-            label: n.label,
-            kind: IcTextBoxKind.multiline,
-            value: n.value,
-            placeholder: n.placeholder,
-            maxLength: n.maxLength,
-            maxLines: n.maxLines,
-            helper: n.helper,
-            error: n.error,
-            enabled: n.enabled,
-            onChanged: n.liveChange && n.onSubmit != null
-                ? (v) => onDispatch(n.onSubmit!.withValue(v))
-                : null,
-            onSubmitted: n.onSubmit != null
-                ? (v) => onDispatch(n.onSubmit!.withValue(v))
-                : null,
-          ),
-    NumberBoxUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcNumberBox(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            label: n.label,
-            value: n.value,
-            min: n.min,
-            max: n.max,
-            step: n.step,
-            unit: n.unit,
-            onChanged: n.enabled && n.onChange != null
-                ? (v) => onDispatch(n.onChange!.withValue('$v'))
-                : null,
-          ),
-    TagInputUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcTagInput(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            label: n.label,
-            tags: n.tags,
-            placeholder: n.placeholder ?? 'Add tag...',
-            onChanged: n.enabled && n.onChange != null
-                ? (tags) => onDispatch(n.onChange!.withValue(tags.join(',')))
-                : null,
-          ),
-    FileDropZoneUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcFileDropZone(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            prompt: n.prompt,
-            acceptHint: n.acceptHint,
-            browseLabel: n.browseLabel ?? 'Browse files',
-            onBrowse: n.enabled && n.onSelect != null
-                ? () => onDispatch(n.onSelect!)
-                : null,
-          ),
-    RadioGroupUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcRadioGroup(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            label: n.label,
-            selectedId: n.selectedId,
-            options: n.options,
-            horizontal: n.horizontal,
-            onChanged: n.enabled && n.onSelect != null
-                ? (id) => onDispatch(n.onSelect!.withValue(id))
-                : null,
-          ),
-    SegmentedControlUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcSegmentedControl(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            selectedId: n.selectedId,
-            options: n.options,
-            onChanged: n.enabled && n.onSelect != null
-                ? (id) => onDispatch(n.onSelect!.withValue(id))
-                : null,
-          ),
-    RangeSliderUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcRangeSlider(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            label: n.label,
-            start: n.start,
-            end: n.end,
-            min: n.min,
-            max: n.max,
-            step: n.step,
-            prefix: n.prefix,
-            unit: n.unit,
-            onChanged: n.enabled && n.onChange != null
-                ? (r) => onDispatch(n.onChange!.withValue('${r.$1}:${r.$2}'))
-                : null,
-          ),
-    DatePickerUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcDatePicker(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            label: n.label,
-            valueIso: n.valueIso,
-            presets: n.presets ?? const ['Today', 'Tomorrow', 'Next Week'],
-            onSelected: n.enabled && n.onSelect != null
-                ? (iso) => onDispatch(n.onSelect!.withValue(iso))
-                : null,
-          ),
-    TimePickerUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcTimePicker(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            label: n.label,
-            value: n.value,
-            presets: n.presets ?? const ['09:00', '12:00', '15:00', '18:00'],
-            onSelected: n.enabled && n.onSelect != null
-                ? (val) => onDispatch(n.onSelect!.withValue(val))
-                : null,
-          ),
-    ColorPickerUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcColorPicker(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            label: n.label,
-            valueHex: n.valueHex,
-            swatches:
-                n.swatches ??
-                const [
-                  '#1F5EFF',
-                  '#12A150',
-                  '#E8A317',
-                  '#DC2626',
-                  '#A78BFA',
-                  '#C2410C',
-                ],
-            opacityPercent: n.opacityPercent,
-            onSelected: n.enabled && n.onSelect != null
-                ? (hex) => onDispatch(n.onSelect!.withValue(hex))
-                : null,
-          ),
-    ChatComposerUiNode n => !n.visible
-        ? const SizedBox.shrink()
-        : IcChatComposer(
-            key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-            value: n.value,
-            placeholder: n.placeholder ?? 'Ask anything...',
-            mode: n.mode,
-            modelLabel: n.modelLabel,
-            attachments: n.attachments,
-            voiceStatus: n.voiceStatus,
-            onSubmit: n.enabled && n.onSubmit != null
-                ? (text) => onDispatch(n.onSubmit!.withValue(text))
-                : null,
-            onStop: n.enabled && n.onStop != null
-                ? () => onDispatch(n.onStop!)
-                : null,
-            onAttach: n.enabled && n.onAttach != null
-                ? () => onDispatch(n.onAttach!)
-                : null,
-            onSelectModel: n.enabled && n.onSelectModel != null
-                ? () => onDispatch(n.onSelectModel!)
-                : null,
-          ),
+                  : null,
+            ),
+    ButtonGroupUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcButtonGroup(
+              semanticsId: n.key,
+              selectedId: n.selectedId,
+              size: n.size,
+              enabled: n.enabled,
+              items: [
+                for (final it in n.items)
+                  IcButtonGroupItem(
+                    id: it.id,
+                    label: it.label,
+                    icon: it.icon,
+                    disabled: it.disabled,
+                  ),
+              ],
+              onSelected: n.enabled && n.onSelect != null
+                  ? (id) => onDispatch(n.onSelect!.withValue(id))
+                  : null,
+            ),
+    MenuFlyoutUiNode n =>
+      !n.open
+          ? const SizedBox.shrink()
+          : IcMenuFlyout(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              items: _toMenuItems(n.items, n.onSelect, onDispatch),
+              onSelected: (item) {
+                if (n.onSelect != null) {
+                  onDispatch(n.onSelect!.withValue(item.id));
+                }
+              },
+            ),
+    SearchBoxUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcTextBox(
+              semanticsId: n.key,
+              kind: IcTextBoxKind.search,
+              value: n.value,
+              placeholder: n.placeholder ?? 'Search…',
+              shortcutHint: n.shortcutHint,
+              enabled: n.enabled,
+              onChanged: n.liveChange && (n.onChange ?? n.onSubmit) != null
+                  ? (v) => onDispatch((n.onChange ?? n.onSubmit)!.withValue(v))
+                  : null,
+              onSubmitted: n.onSubmit != null
+                  ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                  : null,
+            ),
+    PasswordBoxUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcTextBox(
+              semanticsId: n.key,
+              label: n.label,
+              kind: IcTextBoxKind.secret,
+              value: n.value,
+              placeholder: n.placeholder,
+              sealed: n.sealed,
+              revealable: n.revealable,
+              helper: n.helper,
+              error: n.error,
+              enabled: n.enabled,
+              onSubmitted: n.onSubmit != null
+                  ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                  : null,
+            ),
+    PinInputUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcPinInput(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              length: n.length,
+              value: n.value ?? '',
+              helper: n.helper,
+              error: n.error,
+              masked: n.masked,
+              onSubmitted: n.enabled && n.onSubmit != null
+                  ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                  : null,
+            ),
+    TextAreaUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcTextBox(
+              semanticsId: n.key,
+              label: n.label,
+              kind: IcTextBoxKind.multiline,
+              value: n.value,
+              placeholder: n.placeholder,
+              maxLength: n.maxLength,
+              maxLines: n.maxLines,
+              helper: n.helper,
+              error: n.error,
+              enabled: n.enabled,
+              onChanged: n.liveChange && n.onSubmit != null
+                  ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                  : null,
+              onSubmitted: n.onSubmit != null
+                  ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                  : null,
+            ),
+    NumberBoxUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcNumberBox(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              label: n.label,
+              value: n.value,
+              min: n.min,
+              max: n.max,
+              step: n.step,
+              unit: n.unit,
+              onChanged: n.enabled && n.onChange != null
+                  ? (v) => onDispatch(n.onChange!.withValue('$v'))
+                  : null,
+            ),
+    TagInputUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcTagInput(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              label: n.label,
+              tags: n.tags,
+              placeholder: n.placeholder ?? 'Add tag...',
+              onChanged: n.enabled && n.onChange != null
+                  ? (tags) => onDispatch(n.onChange!.withValue(tags.join(',')))
+                  : null,
+            ),
+    FileDropZoneUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcFileDropZone(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              prompt: n.prompt,
+              acceptHint: n.acceptHint,
+              browseLabel: n.browseLabel ?? 'Browse files',
+              onBrowse: n.enabled && n.onSelect != null
+                  ? () => onDispatch(n.onSelect!)
+                  : null,
+            ),
+    RadioGroupUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcRadioGroup(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              label: n.label,
+              selectedId: n.selectedId,
+              options: n.options,
+              horizontal: n.horizontal,
+              onChanged: n.enabled && n.onSelect != null
+                  ? (id) => onDispatch(n.onSelect!.withValue(id))
+                  : null,
+            ),
+    SegmentedControlUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcSegmentedControl(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              selectedId: n.selectedId,
+              options: n.options,
+              onChanged: n.enabled && n.onSelect != null
+                  ? (id) => onDispatch(n.onSelect!.withValue(id))
+                  : null,
+            ),
+    RangeSliderUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcRangeSlider(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              label: n.label,
+              start: n.start,
+              end: n.end,
+              min: n.min,
+              max: n.max,
+              step: n.step,
+              prefix: n.prefix,
+              unit: n.unit,
+              onChanged: n.enabled && n.onChange != null
+                  ? (r) => onDispatch(n.onChange!.withValue('${r.$1}:${r.$2}'))
+                  : null,
+            ),
+    DatePickerUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcDatePicker(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              label: n.label,
+              valueIso: n.valueIso,
+              presets: n.presets ?? const ['Today', 'Tomorrow', 'Next Week'],
+              onSelected: n.enabled && n.onSelect != null
+                  ? (iso) => onDispatch(n.onSelect!.withValue(iso))
+                  : null,
+            ),
+    TimePickerUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcTimePicker(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              label: n.label,
+              value: n.value,
+              presets: n.presets ?? const ['09:00', '12:00', '15:00', '18:00'],
+              onSelected: n.enabled && n.onSelect != null
+                  ? (val) => onDispatch(n.onSelect!.withValue(val))
+                  : null,
+            ),
+    ColorPickerUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcColorPicker(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              label: n.label,
+              valueHex: n.valueHex,
+              swatches:
+                  n.swatches ??
+                  const [
+                    '#1F5EFF',
+                    '#12A150',
+                    '#E8A317',
+                    '#DC2626',
+                    '#A78BFA',
+                    '#C2410C',
+                  ],
+              opacityPercent: n.opacityPercent,
+              onSelected: n.enabled && n.onSelect != null
+                  ? (hex) => onDispatch(n.onSelect!.withValue(hex))
+                  : null,
+            ),
+    ChatComposerUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcChatComposer(
+              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              value: n.value,
+              placeholder: n.placeholder ?? 'Ask anything...',
+              mode: n.mode,
+              modelLabel: n.modelLabel,
+              attachments: n.attachments,
+              voiceStatus: n.voiceStatus,
+              onSubmit: n.enabled && n.onSubmit != null
+                  ? (text) => onDispatch(n.onSubmit!.withValue(text))
+                  : null,
+              onStop: n.enabled && n.onStop != null
+                  ? () => onDispatch(n.onStop!)
+                  : null,
+              onAttach: n.enabled && n.onAttach != null
+                  ? () => onDispatch(n.onAttach!)
+                  : null,
+              onSelectModel: n.enabled && n.onSelectModel != null
+                  ? () => onDispatch(n.onSelectModel!)
+                  : null,
+            ),
+    MemoryMeterUiNode n => IcMemoryMeter(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      label: n.label,
+      usedGb: n.usedGb,
+      totalGb: n.totalGb,
+      accent: n.accent,
+      subtitle: n.subtitle,
+    ),
+    DownloadProgressRowUiNode n => IcDownloadProgressRow(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      modelId: n.modelId,
+      displayName: n.displayName,
+      phase: n.phase,
+      bytesReceived: n.bytesReceived,
+      totalBytes: n.totalBytes,
+      speedBytesPerSec: n.speedBytesPerSec,
+      etaSeconds: n.etaSeconds,
+      licenseBadge: n.licenseBadge,
+      sha256Verified: n.sha256Verified,
+      error: n.error,
+      onInstall: n.onInstall != null ? () => onDispatch(n.onInstall!) : null,
+      onPause: n.onPause != null ? () => onDispatch(n.onPause!) : null,
+      onResume: n.onResume != null ? () => onDispatch(n.onResume!) : null,
+      onCancel: n.onCancel != null ? () => onDispatch(n.onCancel!) : null,
+    ),
   };
 
   static List<IcMenuItem> _toMenuItems(

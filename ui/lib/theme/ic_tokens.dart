@@ -168,11 +168,13 @@ final class IcBlur {
 }
 
 abstract final class IcSquircle {
-  static ShapeBorder border(double radius, {BorderSide side = BorderSide.none}) =>
-      ContinuousRectangleBorder(
-        borderRadius: BorderRadius.circular(radius * 1.45),
-        side: side,
-      );
+  static ShapeBorder border(
+    double radius, {
+    BorderSide side = BorderSide.none,
+  }) => ContinuousRectangleBorder(
+    borderRadius: BorderRadius.circular(radius * 1.45),
+    side: side,
+  );
 }
 
 @immutable

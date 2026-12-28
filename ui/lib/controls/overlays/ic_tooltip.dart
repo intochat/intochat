@@ -4,11 +4,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 /// Inverted-ink tooltip pill with optional mono shortcut (UI Kit V8 Page 06b).
 final class IcTooltipBubble extends StatelessWidget {
-  const IcTooltipBubble({
-    super.key,
-    required this.label,
-    this.shortcut,
-  });
+  const IcTooltipBubble({super.key, required this.label, this.shortcut});
 
   final String label;
   final String? shortcut;
@@ -50,12 +46,7 @@ final class IcTooltipBubble extends StatelessWidget {
 
 /// Hover tooltip anchor (or standalone bubble when [child] is omitted).
 final class IcToolTip extends StatefulWidget {
-  const IcToolTip({
-    super.key,
-    required this.label,
-    this.shortcut,
-    this.child,
-  });
+  const IcToolTip({super.key, required this.label, this.shortcut, this.child});
 
   final String label;
   final String? shortcut;

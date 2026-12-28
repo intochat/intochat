@@ -1,4 +1,5 @@
 import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
+
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
