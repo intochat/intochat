@@ -254,7 +254,8 @@ internal sealed class CapabilityIndex(
             }
         }
 
-        return queryTerms.Count > 0 ? (float)matches / queryTerms.Count : 0f;
+        var denom = Math.Min(queryTerms.Count, 4);
+        return denom > 0 ? Math.Min(1.0f, (float)matches / denom) : 0f;
     }
 
     private static HashSet<string> Tokenize(string text)

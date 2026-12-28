@@ -45,15 +45,18 @@ internal sealed class Assistant(TurnPipeline pipeline, AgentTurnWorkQueue? workQ
         try
         {
             var sink = request.ReplySink is { } sinkId ? Get<IAgentTurnSink>(sinkId) : null;
+            var gate = TryGetPeer<IDecisionGate>(IDecisionGate.DefaultKey);
+            var memory = TryGetPeer<IMemory>(IMemory.DefaultKey);
+            var models = TryGetPeer<IModelRegistry>(IModelRegistry.DefaultKey);
             return await pipeline.ExecuteTurnAsync(
                 Id.Brain,
-                () => Get<IDecisionGate>(this.PeerId<IDecisionGate>(IDecisionGate.DefaultKey)),
-                () => Get<IMemory>(this.PeerId<IMemory>(IMemory.DefaultKey)),
+                () => gate ?? throw new ArgumentException("IDecisionGate is not hosted in this silo."),
+                () => memory ?? throw new ArgumentException("IMemory is not hosted in this silo."),
                 request,
                 history ?? [],
                 sink,
                 onReplyStarted: runId => _activeRunId = runId,
-                getModels: () => Get<IModelRegistry>(this.PeerId<IModelRegistry>(IModelRegistry.DefaultKey)),
+                getModels: models is not null ? () => models : null,
                 ct: linked.Token);
         }
         finally
@@ -85,13 +88,23 @@ internal sealed class Assistant(TurnPipeline pipeline, AgentTurnWorkQueue? workQ
         ModelId? explicitModel = null,
         string[]? toolSources = null,
         CancellationToken ct = default)
-        => pipeline.AskDirectAsync(
+    {
+        var gate = TryGetPeer<IDecisionGate>(IDecisionGate.DefaultKey);
+        var memory = TryGetPeer<IMemory>(IMemory.DefaultKey);
+        return pipeline.AskDirectAsync(
             Id.Brain,
-            () => Get<IDecisionGate>(this.PeerId<IDecisionGate>(IDecisionGate.DefaultKey)),
-            () => Get<IMemory>(this.PeerId<IMemory>(IMemory.DefaultKey)),
+            () => gate ?? throw new ArgumentException("IDecisionGate is not hosted in this silo."),
+            () => memory ?? throw new ArgumentException("IMemory is not hosted in this silo."),
             systemPrompt,
             userPrompt,
             role,
             explicitModel,
             ct);
+    }
+
+    private T? TryGetPeer<T>(string key) where T : class, INeuron
+    {
+        try { return Get<T>(this.PeerId<T>(key)); }
+        catch (ArgumentException) { return null; }
+    }
 }

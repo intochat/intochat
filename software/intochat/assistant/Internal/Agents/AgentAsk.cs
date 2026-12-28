@@ -58,14 +58,17 @@ internal sealed class AgentAsk(
             Role: ModelRole.Medium,
             ExplicitModel: string.IsNullOrWhiteSpace(request.Model) ? null : new ModelId(request.Model));
 
+        var gate = Get<IDecisionGate>(this.PeerId<IDecisionGate>(IDecisionGate.DefaultKey));
+        var memory = Get<IMemory>(this.PeerId<IMemory>(IMemory.DefaultKey));
+        var models = Get<IModelRegistry>(this.PeerId<IModelRegistry>(IModelRegistry.DefaultKey));
         var res = await pipeline.ExecuteTurnAsync(
             Id.Brain,
-            () => Get<IDecisionGate>(this.PeerId<IDecisionGate>(IDecisionGate.DefaultKey)),
-            () => Get<IMemory>(this.PeerId<IMemory>(IMemory.DefaultKey)),
+            () => gate,
+            () => memory,
             turnReq,
             [],
             sink: null,
-            getModels: () => Get<IModelRegistry>(this.PeerId<IModelRegistry>(IModelRegistry.DefaultKey)),
+            getModels: () => models,
             ct: ct);
 
         var askResult = new AgentAskResult(res.Text, res.ModelId);
