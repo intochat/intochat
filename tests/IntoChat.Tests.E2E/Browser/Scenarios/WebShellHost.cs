@@ -11,7 +11,6 @@ using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
-using IntoChat.Aspire.Screens;
 using IntoChat.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -81,7 +80,7 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
                 $"--{IntoChatOSNames.FrontEnabledKey}=false",
                 $"--{SoftwareConfiguration.Section("intochat", "devices")}:ReplaceOptions=true",
                 $"--{SoftwareConfiguration.Section("intochat", "devices")}:Options:FoundryLocal:Enabled=false",
-                $"--{AspireAppState.ConfiguredUrlKey}={aspireDashboardUrl}",
+                $"--IntoChatOS:AspireDashboardUrl={aspireDashboardUrl}",
             ];
             args.AddRange(DefaultDisabledModules.Select(module => $"--{SoftwareConfiguration.Section("intochat", module)}:Enabled=false"));
 
@@ -91,7 +90,7 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
             if (_builder.Resources.OfType<ProjectResource>().FirstOrDefault(r => r.Name == "os") is { } kernelResource)
             {
                 _builder.CreateResourceBuilder(kernelResource)
-                    .WithArgs($"--{AspireAppState.ConfiguredUrlKey}={aspireDashboardUrl}");
+                    .WithArgs($"--IntoChatOS:AspireDashboardUrl={aspireDashboardUrl}");
             }
             App = await _builder.BuildAsync();
             using var start = new CancellationTokenSource(TimeSpan.FromMinutes(5));

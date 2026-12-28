@@ -4,6 +4,7 @@ using IntoChat.Sdk.Identity.Access;
 using RelateDb.Software.Relate.Internal;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Settings;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -54,4 +55,7 @@ public sealed class RelateSoftware : ISoftware<RelateOptions, RelateOptionsValid
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceContributor, RelateDataSourceContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, RelateSettingsContributor>());
     }
+
+    public static void MapStudio(WebApplication app, string routePrefix = "/relate")
+        => RelateStudioEndpoints.MapStudio(app, routePrefix);
 }

@@ -29,7 +29,7 @@ public sealed record LauncherCommand(
         var (kind, word, index) = ParseKind(args);
         var command = new LauncherCommand(kind, word, []);
         return kind == LauncherKind.Unknown
-            ? command with { Error = $"Unknown profile '{word}'. Use default, headless, local, preflight, reset or a .json config file." }
+            ? command with { Error = $"Unknown profile '{word}'. Use default, dev (-d/--dev), headless, local, preflight, reset or a .json config file." }
             : ParseFlags(args, index, command);
     }
 

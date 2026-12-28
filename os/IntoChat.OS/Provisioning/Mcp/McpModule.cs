@@ -33,7 +33,8 @@ public static class McpHosting
             allowStdio,
             sp.GetService<ISoftwareRegistry>(),
             sp.GetServices<SoftwareDescriptor>(),
-            sp.GetService<McpVaultSecretResolver>()));
+            sp.GetService<McpVaultSecretResolver>(),
+            sp.GetService<IConfiguration>()));
         services.TryAddSingleton<ISoftwareMcpToolProvider>(sp => sp.GetRequiredService<McpClientPool>());
         return services;
     }

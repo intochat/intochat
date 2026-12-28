@@ -82,13 +82,15 @@ public sealed record SoftwareMcp(
     SoftwareMcpTransport Transport,
     string CommandOrEndpoint,
     IReadOnlyList<string> Arguments,
-    IReadOnlyDictionary<string, string>? EnvironmentSecrets = null)
+    IReadOnlyDictionary<string, string>? EnvironmentSecrets = null,
+    string? WorkingDirectoryConfigurationKey = null)
 {
     public static SoftwareMcp Stdio(
         string command,
         IReadOnlyList<string>? arguments = null,
-        IReadOnlyDictionary<string, string>? environmentSecrets = null)
-        => new(SoftwareMcpTransport.Stdio, command, arguments ?? [], environmentSecrets);
+        IReadOnlyDictionary<string, string>? environmentSecrets = null,
+        string? workingDirectoryConfigurationKey = null)
+        => new(SoftwareMcpTransport.Stdio, command, arguments ?? [], environmentSecrets, workingDirectoryConfigurationKey);
 
     public static SoftwareMcp Http(
         string endpointUrl,

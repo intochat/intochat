@@ -42,8 +42,18 @@ public static class IntoChatLauncher
             return await directStep;
         }
 
-        var useAspire = args.Any(static a => string.Equals(a, "--aspire", StringComparison.OrdinalIgnoreCase));
-        var filteredArgs = args.Where(static a => !string.Equals(a, "--aspire", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var useDevAspire = args.Any(static a =>
+                string.Equals(a, "-d", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(a, "--dev", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(a, "--aspire", StringComparison.OrdinalIgnoreCase))
+            || (args.Length > 0 && string.Equals(args[0], "dev", StringComparison.OrdinalIgnoreCase));
+        var filteredArgs = args
+            .Where(static (a, idx) =>
+                !string.Equals(a, "-d", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(a, "--dev", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(a, "--aspire", StringComparison.OrdinalIgnoreCase)
+                && !(idx == 0 && string.Equals(a, "dev", StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
 
         var command = LauncherCommand.Parse(filteredArgs);
         if (command.ImmediateExitCode is { } immediate)
@@ -58,7 +68,7 @@ public static class IntoChatLauncher
             return LauncherCommand.UsageExitCode;
         }
 
-        var useAppHost = useAspire || command.Kind is LauncherKind.Reset or LauncherKind.Preflight;
+        var useAppHost = useDevAspire || command.Kind is LauncherKind.Reset or LauncherKind.Preflight;
         if (!useAppHost)
         {
             var kernelArgs = command.AppHostArguments();
@@ -70,7 +80,7 @@ public static class IntoChatLauncher
         IReadOnlyList<string> appHostArgs = command.Kind == LauncherKind.Reset
             ? ["do", "reset", .. command.Remaining]
             : command.AppHostArguments();
-        var syncTools = useAspire && (filteredArgs is ["preflight" or "local", ..] or []);
+        var syncTools = useDevAspire && (filteredArgs is ["preflight" or "local", ..] or []);
         return await LocalDesktopSession.RunAspireAppHostAsync(repoRoot, appHostProject, appHostArgs, syncTools);
     }
 

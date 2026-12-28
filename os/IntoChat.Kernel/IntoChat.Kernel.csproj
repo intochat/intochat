@@ -45,6 +45,10 @@
     <DefineConstants>$(DefineConstants);INTOCHAT_OS_OPENAPI</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(PublishAot)' != 'true'">
+    <PackageReference Include="Microsoft.Agents.AI.DevUI" />
+    <PackageReference Include="Microsoft.Agents.AI.Hosting" />
+    <PackageReference Include="Microsoft.Agents.AI.Hosting.AGUI.AspNetCore" />
+    <PackageReference Include="Microsoft.Agents.AI.Hosting.OpenAI" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.Orleans.DurableJobs" />
@@ -88,6 +92,7 @@
     <ProjectReference Include="../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../../software/microsoft/orleans/Microsoft.Software.Orleans.csproj" />
+    <ProjectReference Include="../../software/microsoft/aspire/Microsoft.Software.Aspire.csproj" />
     <ProjectReference Include="../../software/intochat/settings/IntoChat.Software.Settings.csproj" />
     <ProjectReference Include="../../software/postgres/postgres/Postgres.Software.Postgres.csproj" />
     <ProjectReference Include="../../software/sqlite/sqlite/Sqlite.Software.Sqlite.csproj" />

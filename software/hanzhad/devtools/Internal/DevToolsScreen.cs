@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Hanzhad.Software.DevTools.Contracts;
@@ -8,11 +7,13 @@ using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Theme;
 using IntoChat.Telemetry;
+using Microsoft.Extensions.Configuration;
 using Orleans;
 using Orleans.Runtime;
 
@@ -22,9 +23,10 @@ namespace Hanzhad.Software.DevTools.Internal;
 internal sealed record DevToolsScreenState(
     [property: Id(0)] string? InspectedServiceId = null,
     [property: Id(1)] int HealthCheckCount = 1,
-    [property: Id(2)] string? StatusBanner = null)
+    [property: Id(2)] string? StatusBanner = null,
+    [property: Id(3)] string? ConsoleLogTail = null)
 {
-    public DevToolsScreenState() : this(null, 1, null) { }
+    public DevToolsScreenState() : this(null, 1, null, null) { }
 }
 
 [Signal("devtools.ui.open-ui")]
@@ -36,32 +38,39 @@ public sealed record DevToolsBackToStack : Signal;
 [Signal("devtools.ui.refresh")]
 public sealed record DevToolsRefreshHealth : Signal;
 
+[Signal("devtools.ui.execute-command")]
+public sealed record DevToolsExecuteCommand(string ResourceId, string CommandName) : Signal;
+
+[Signal("devtools.ui.load-logs")]
+public sealed record DevToolsLoadLogs(string ResourceId) : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(DevToolsScreenState))]
 internal sealed partial class DevToolsScreenJsonContext : JsonSerializerContext;
+
+internal sealed record LiveDevServiceItem(
+    string Id,
+    string DisplayName,
+    string BrandAsset,
+    string StatusSummary,
+    string EndpointUrl,
+    string? EmbeddedUiUrl,
+    bool AssistantAccessible);
 
 [GrainType("app.devtools")]
 [OwnerSurface]
 [Screen("app.devtools", Title = "DevTools Stack", Icon = "code-xml", Category = "Developer", Dock = 14)]
 internal sealed class DevToolsScreen(
     [PersistentState("devtools-screen-v5", "brain-state")] IPersistentState<DevToolsScreenState> state,
-    IEnumerable<IDevStackServiceContributor>? contributors = null)
+    IEnumerable<IDevStackServiceContributor>? contributors = null,
+    ISoftwareMcpToolProvider? mcpTools = null,
+    IConfiguration? configuration = null)
     : Screen<DevToolsScreenState>(state), IDevToolsScreen
 {
-    private static readonly DevStackServiceDescriptor[] CanonicalStack =
-    [
-        new("orleans", "Microsoft Orleans", "assets/icons/brands/orleans.png", "Silo Active (127.0.0.1:11111)", "http://127.0.0.1:5310/health", true, "http://127.0.0.1:5310/health"),
-        new("aspire", ".NET Aspire Dashboard", "assets/icons/brands/aspire.png", "Offline · Run 'dotnet intochat.cs aspire'", "http://127.0.0.1:18888", true, "http://127.0.0.1:18888"),
-        new("devui", "Agent DevUI", "assets/icons/brands/devui.png", "Healthy · Live at :5310/devui", "http://127.0.0.1:5310/devui", true, "http://127.0.0.1:5310/devui"),
-        new("passenger", "Zaneris Passenger IDE", "assets/icons/brands/dotnet.png", "Healthy · Roslyn Semantic Index", "mcp://passenger/workspace", true, "http://127.0.0.1:5310/devui"),
-        new("postgres", "PostgreSQL 17", "assets/icons/brands/postgresql.png", "Optional · Local SQLite Active", "postgresql://localhost:5432/intochat", true, "http://127.0.0.1:5310/devui"),
-        new("qdrant", "Qdrant Vector", "assets/icons/brands/qdrant.png", "Optional · Embedded Pointer Index", "http://127.0.0.1:6333/dashboard", true, "http://127.0.0.1:6333/dashboard"),
-        new("relatedb", "RelateDB Graph", "assets/icons/brands/relatedb.png", "Healthy · Cypher 25 Embedded", "relatedb://embedded/cypher25", true, "http://127.0.0.1:5310/devui"),
-        new("clickhouse", "ClickHouse OLAP", "assets/icons/brands/clickhouse.png", "Optional · Analytical Telemetry", "http://127.0.0.1:8123/play", true, "http://127.0.0.1:8123/play"),
-        new("docker", "Docker DevContainers", "assets/icons/brands/docker.png", "Optional · Zero-Docker Local Mode", "unix:///var/run/docker.sock", true, "http://127.0.0.1:5310/devui"),
-    ];
-
-    private DevStackServiceDescriptor[] _services = CanonicalStack;
+    private static readonly SoftwareId AspireSoftwareId = new("microsoft", "aspire");
+    private LiveDevServiceItem[] _services = [];
+    private bool _aspireConnected;
+    private string? _aspireDashboardUrl;
 
     static DevToolsScreen()
     {
@@ -71,7 +80,7 @@ internal sealed class DevToolsScreen(
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<DevToolsScreen>(
         "devtools",
         "1.6.0",
-        description: "DevTools Stack Launchpad aggregating Orleans, Aspire, DevUI, Passenger, Data Engines, and Docker with Embedded Inspector.",
+        description: "DevTools Stack Launchpad backed by official .NET Aspire MCP in dev mode and live local runtime endpoints in standalone mode.",
         operations:
         [
             new("open", "Open DevTools Stack Launchpad."),
@@ -85,55 +94,173 @@ internal sealed class DevToolsScreen(
         await RefreshServicesAsync(cancellationToken);
     }
 
-    private async Task RefreshServicesAsync(CancellationToken ct = default)
+    private bool IsAspireMcpActive()
+        => mcpTools?.ListMcpSoftware().Any(static s => s.Id == AspireSoftwareId) == true;
+
+    private string ResolveKernelBaseUrl()
     {
-        var byId = CanonicalStack.ToDictionary(static s => s.Id, StringComparer.OrdinalIgnoreCase);
-        if (contributors is not null)
+        var raw = configuration?["ASPNETCORE_URLS"];
+        if (!string.IsNullOrWhiteSpace(raw))
         {
-            foreach (var contributor in contributors)
+            var first = raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[0].TrimEnd('/');
+            if (first.Length > 0)
             {
-                var desc = await contributor.DescribeServiceAsync(ct);
-                byId[desc.Id] = desc;
+                return first;
             }
         }
 
-        var aspireUp = await IsPortOpenAsync(18888, ct);
-        if (byId.TryGetValue("aspire", out var aspire))
-        {
-            byId["aspire"] = aspire with
-            {
-                StatusSummary = aspireUp
-                    ? "Healthy · OTLP Dashboard Live (:18888)"
-                    : "Offline · Run 'dotnet intochat.cs aspire'",
-            };
-        }
-
-        var postgresUp = await IsPortOpenAsync(5432, ct);
-        if (byId.TryGetValue("postgres", out var pg))
-        {
-            byId["postgres"] = pg with
-            {
-                StatusSummary = postgresUp ? "Healthy · PostgreSQL Live (:5432)" : "Optional · Local SQLite Active",
-            };
-        }
-
-        _services = [.. byId.Values];
+        return "http://127.0.0.1:5310";
     }
 
-    private static async Task<bool> IsPortOpenAsync(int port, CancellationToken ct)
+    private async Task RefreshServicesAsync(CancellationToken ct = default)
     {
+        _aspireDashboardUrl = configuration?["IntoChatOS:AspireDashboardUrl"]
+            ?? configuration?["ASPIRE_DASHBOARD_URL"]
+            ?? configuration?["DOTNET_DASHBOARD_URLS"];
+
+        var items = new List<LiveDevServiceItem>();
+        _aspireConnected = false;
+
+        if (IsAspireMcpActive())
+        {
+            try
+            {
+                var res = await mcpTools!.InvokeToolAsync(AspireSoftwareId, "list_resources", "{}", ct: ct);
+                if (res.Succeeded && !string.IsNullOrWhiteSpace(res.Content))
+                {
+                    _aspireConnected = true;
+                    ParseAspireResources(res.Content, items);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _aspireConnected = false;
+            }
+        }
+
+        if (!_aspireConnected || items.Count == 0)
+        {
+            var kernelBase = ResolveKernelBaseUrl();
+            var byId = new Dictionary<string, LiveDevServiceItem>(StringComparer.OrdinalIgnoreCase);
+
+            if (contributors is not null)
+            {
+                foreach (var contributor in contributors)
+                {
+                    var desc = await contributor.DescribeServiceAsync(ct);
+                    var endpoint = ResolveRelativeUrl(kernelBase, desc.EndpointUrl);
+                    var uiUrl = ResolveRelativeUrl(kernelBase, desc.EmbeddedUiUrl ?? desc.EndpointUrl);
+                    byId[desc.Id] = new LiveDevServiceItem(
+                        desc.Id,
+                        desc.DisplayName,
+                        desc.BrandAsset,
+                        desc.StatusSummary,
+                        endpoint,
+                        uiUrl,
+                        desc.AssistantAccessible);
+                }
+            }
+
+            if (!byId.ContainsKey("orleans"))
+            {
+                byId["orleans"] = new LiveDevServiceItem(
+                    "orleans",
+                    "Microsoft Orleans",
+                    "assets/icons/brands/orleans.png",
+                    "Active · Local Silo",
+                    $"{kernelBase}/orleans/",
+                    $"{kernelBase}/orleans/",
+                    true);
+            }
+
+            byId.TryAdd("devui", new LiveDevServiceItem(
+                "devui",
+                "Agent DevUI",
+                "assets/icons/brands/devui.png",
+                "Active · Microsoft Agent Framework DevUI",
+                $"{kernelBase}/devui/",
+                $"{kernelBase}/devui/",
+                true));
+
+            byId.TryAdd("relatedb", new LiveDevServiceItem(
+                "relatedb",
+                "RelateDB Studio",
+                "assets/icons/brands/relatedb.png",
+                "Active · Cypher 25 Property Graph",
+                $"{kernelBase}/relate/",
+                $"{kernelBase}/relate/",
+                true));
+
+            items.AddRange(byId.Values);
+        }
+
+        _services = [.. items];
+    }
+
+    private static void ParseAspireResources(string raw, List<LiveDevServiceItem> items)
+    {
+        var trimmed = raw.TrimStart();
+        if (trimmed.Length == 0 || (trimmed[0] != '{' && trimmed[0] != '['))
+        {
+            return;
+        }
+
         try
         {
-            using var client = new TcpClient();
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(200));
-            await client.ConnectAsync("127.0.0.1", port, timeoutCts.Token);
-            return true;
+            using var doc = JsonDocument.Parse(trimmed);
+            var root = doc.RootElement;
+            IEnumerable<JsonElement> array = root.ValueKind == JsonValueKind.Array
+                ? root.EnumerateArray()
+                : root.TryGetProperty("resources", out var r) && r.ValueKind == JsonValueKind.Array
+                    ? r.EnumerateArray()
+                    : [];
+
+            foreach (var item in array)
+            {
+                if (item.ValueKind != JsonValueKind.Object) { continue; }
+                var name = item.TryGetProperty("name", out var n) ? n.GetString() : null;
+                if (string.IsNullOrWhiteSpace(name)) { continue; }
+                var state = item.TryGetProperty("state", out var st) ? st.GetString() ?? "Running" : "Running";
+                var url = string.Empty;
+                if (item.TryGetProperty("urls", out var urls) && urls.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var u in urls.EnumerateArray())
+                    {
+                        var candidate = u.ValueKind == JsonValueKind.String
+                            ? u.GetString()
+                            : u.TryGetProperty("url", out var up) ? up.GetString() : null;
+                        if (!string.IsNullOrWhiteSpace(candidate)) { url = candidate; break; }
+                    }
+                }
+
+                items.Add(new LiveDevServiceItem(
+                    name,
+                    name,
+                    BrandAssetFor(name),
+                    state,
+                    url,
+                    url.Length > 0 ? url : null,
+                    true));
+            }
         }
-        catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+        catch (JsonException)
         {
-            return false;
         }
+    }
+
+    private static string ResolveRelativeUrl(string kernelBase, string url)
+        => url.StartsWith('/') ? kernelBase + url : url;
+
+    private static string BrandAssetFor(string resourceName)
+    {
+        var lower = resourceName.ToLowerInvariant();
+        if (lower.Contains("postgres")) { return "assets/icons/brands/postgresql.png"; }
+        if (lower.Contains("qdrant")) { return "assets/icons/brands/qdrant.png"; }
+        if (lower.Contains("orleans")) { return "assets/icons/brands/orleans.png"; }
+        if (lower.Contains("relate")) { return "assets/icons/brands/relatedb.png"; }
+        if (lower.Contains("clickhouse")) { return "assets/icons/brands/clickhouse.png"; }
+        if (lower.Contains("docker")) { return "assets/icons/brands/docker.png"; }
+        return "assets/icons/brands/aspire.png";
     }
 
     protected override View Render(DevToolsScreenState s)
@@ -141,8 +268,8 @@ internal sealed class DevToolsScreen(
         if (!string.IsNullOrWhiteSpace(s.InspectedServiceId)
             && _services.FirstOrDefault(svc => string.Equals(svc.Id, s.InspectedServiceId, StringComparison.OrdinalIgnoreCase)) is { } selected)
         {
-            var inspectorRoot = Layout.VStack(
-                Space.Md,
+            var inspectorChildren = new List<Node>
+            {
                 Layout.HStack(
                     Space.Sm,
                     new Button("btn:back-to-stack", "Back to Stack", Command: Sends(new DevToolsBackToStack()), Icon: "chevron-left", Variant: ButtonVariant.Secondary),
@@ -152,15 +279,38 @@ internal sealed class DevToolsScreen(
                 new PropertyGrid(
                     "grid:devtools-diagnostics",
                     [
-                        new PropertyGridRow("Service ID", selected.Id, Copyable: true),
-                        new PropertyGridRow("Endpoint", selected.EndpointUrl, Copyable: true),
+                        new PropertyGridRow("Resource ID", selected.Id, Copyable: true),
+                        new PropertyGridRow("Endpoint", string.IsNullOrWhiteSpace(selected.EndpointUrl) ? "(none)" : selected.EndpointUrl, Copyable: true),
                         new PropertyGridRow("Embedded UI", selected.EmbeddedUiUrl ?? selected.EndpointUrl, Copyable: true),
-                        new PropertyGridRow("Diagnostics", "0 Errors · OTLP Connected"),
+                        new PropertyGridRow("Runtime", _aspireConnected ? ".NET Aspire MCP Connected" : "Standalone Kernel"),
                     ],
-                    Title: "Assistant Ready Diagnostics"),
-                new Viewport("viewport:devtools-inspector", selected.DisplayName, selected.EmbeddedUiUrl ?? selected.EndpointUrl, AllowPopOut: true));
+                    Title: "Runtime Diagnostics"),
+            };
 
-            return new View($"DevTools · {selected.DisplayName}", inspectorRoot);
+            if (_aspireConnected)
+            {
+                inspectorChildren.Add(Layout.HStack(
+                    Space.Xs,
+                    new Button($"btn:logs:{selected.Id}", "Load Console Logs", Command: Sends(new DevToolsLoadLogs(selected.Id)), Icon: "terminal", Variant: ButtonVariant.Secondary),
+                    new Button($"btn:restart:{selected.Id}", "Restart Resource", Command: Sends(new DevToolsExecuteCommand(selected.Id, "resource-restart")), Icon: "refresh-cw", Variant: ButtonVariant.Primary)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(s.StatusBanner))
+            {
+                inspectorChildren.Add(new StatusPill(StatusKind.Done, s.StatusBanner));
+            }
+
+            if (!string.IsNullOrWhiteSpace(s.ConsoleLogTail))
+            {
+                inspectorChildren.Add(new CodeBlock(s.ConsoleLogTail, "log", $"{selected.Id}.log"));
+            }
+
+            if (!string.IsNullOrWhiteSpace(selected.EmbeddedUiUrl ?? selected.EndpointUrl))
+            {
+                inspectorChildren.Add(new Viewport("viewport:devtools-inspector", selected.DisplayName, selected.EmbeddedUiUrl ?? selected.EndpointUrl, AllowPopOut: true));
+            }
+
+            return new View($"DevTools · {selected.DisplayName}", Layout.VStack(Space.Md, [.. inspectorChildren]));
         }
 
         var cards = new List<Node>();
@@ -175,7 +325,7 @@ internal sealed class DevToolsScreen(
                             Space.Xs,
                             new BrandIcon($"brand:{svc.Id}", svc.BrandAsset, Size: 24),
                             new Heading(svc.DisplayName, Level: 3)),
-                        new StatusPill(StatusKind.Done, svc.StatusSummary),
+                        new StatusPill(_aspireConnected ? StatusKind.Done : StatusKind.Idle, svc.StatusSummary),
                         Layout.HStack(
                             Space.Xs,
                             new Badge(svc.AssistantAccessible ? "Assistant Ready" : "Restricted", "info"),
@@ -187,10 +337,21 @@ internal sealed class DevToolsScreen(
         {
             Layout.HStack(
                 Space.Sm,
-                new Heading("DevTools Stack Launchpad", Level: 2, Subtitle: "Live runtime health, official brand stack cards, and Embedded Inspector."),
+                new Heading("DevTools Stack Launchpad", Level: 2, Subtitle: _aspireConnected
+                    ? "Live .NET Aspire MCP resources, console logs, and resource commands."
+                    : "Local runtime endpoints. Start with 'dotnet intochat.cs -d' for .NET Aspire Dashboard & Aspire MCP."),
                 new Button("btn:devtools-refresh", "Refresh Health", Command: Sends(new DevToolsRefreshHealth()), Icon: "refresh-cw", Variant: ButtonVariant.Secondary),
                 new Badge($"Checks: {s.HealthCheckCount.ToString(CultureInfo.InvariantCulture)}", "info")),
         };
+
+        if (!string.IsNullOrWhiteSpace(_aspireDashboardUrl))
+        {
+            rootNodes.Add(new StatusPill(StatusKind.Done, $"Aspire Dashboard: {_aspireDashboardUrl}"));
+        }
+        else if (!_aspireConnected)
+        {
+            rootNodes.Add(new StatusPill(StatusKind.Idle, "Standalone mode · Run 'dotnet intochat.cs -d' for .NET Aspire Dashboard, OTLP & Aspire MCP."));
+        }
 
         if (!string.IsNullOrWhiteSpace(s.StatusBanner))
         {
@@ -206,12 +367,12 @@ internal sealed class DevToolsScreen(
     public async Task On(DevToolsOpenServiceUi msg)
     {
         await RefreshServicesAsync();
-        await Show(State with { InspectedServiceId = msg.ServiceId.Trim().ToLowerInvariant() });
+        await Show(State with { InspectedServiceId = msg.ServiceId.Trim(), ConsoleLogTail = null, StatusBanner = null });
     }
 
     [On]
     public Task On(DevToolsBackToStack _)
-        => Show(State with { InspectedServiceId = null });
+        => Show(State with { InspectedServiceId = null, ConsoleLogTail = null, StatusBanner = null });
 
     [On]
     public async Task On(DevToolsRefreshHealth _)
@@ -221,35 +382,43 @@ internal sealed class DevToolsScreen(
         await Show(State with
         {
             HealthCheckCount = State.HealthCheckCount + 1,
-            StatusBanner = $"Verified {_services.Length} DevTools stack services healthy.",
+            StatusBanner = _aspireConnected
+                ? $"Connected to .NET Aspire MCP ({_services.Length} live resources)."
+                : $"Standalone kernel active ({_services.Length} local endpoints).",
         });
     }
-}
 
-internal sealed class AspireDevStackContributor : IDevStackServiceContributor
-{
-    public ValueTask<DevStackServiceDescriptor> DescribeServiceAsync(CancellationToken ct = default)
-        => ValueTask.FromResult(new DevStackServiceDescriptor(
-            "aspire",
-            ".NET Aspire Dashboard",
-            "assets/icons/brands/aspire.png",
-            "Healthy · OTLP Traces & Metrics",
-            "http://127.0.0.1:18888",
-            true,
-            "/aspire"));
-}
+    [On]
+    public async Task On(DevToolsExecuteCommand msg)
+    {
+        if (!IsAspireMcpActive())
+        {
+            await Show(State with { StatusBanner = "Aspire MCP unavailable in standalone mode." });
+            return;
+        }
 
-internal sealed class DockerDevStackContributor : IDevStackServiceContributor
-{
-    public ValueTask<DevStackServiceDescriptor> DescribeServiceAsync(CancellationToken ct = default)
-        => ValueTask.FromResult(new DevStackServiceDescriptor(
-            "docker",
-            "Docker DevContainers",
-            "assets/icons/brands/docker.png",
-            "Healthy · Warm Confined Pool",
-            "unix:///var/run/docker.sock",
-            true,
-            "/devtools/docker"));
+        var args = $"{{\"resourceName\":\"{msg.ResourceId}\",\"commandName\":\"{msg.CommandName}\"}}";
+        var res = await mcpTools!.InvokeToolAsync(AspireSoftwareId, "execute_resource_command", args);
+        await RefreshServicesAsync();
+        await Show(State with { StatusBanner = res.Succeeded ? $"Executed '{msg.CommandName}' on '{msg.ResourceId}'." : (res.Error ?? res.Content) });
+    }
+
+    [On]
+    public async Task On(DevToolsLoadLogs msg)
+    {
+        if (!IsAspireMcpActive())
+        {
+            await Show(State with { StatusBanner = "Aspire MCP unavailable in standalone mode." });
+            return;
+        }
+
+        var args = $"{{\"resourceName\":\"{msg.ResourceId}\"}}";
+        var res = await mcpTools!.InvokeToolAsync(AspireSoftwareId, "list_console_logs", args);
+        await Show(State with
+        {
+            ConsoleLogTail = res.Succeeded && !string.IsNullOrWhiteSpace(res.Content) ? res.Content : "(no console log lines yet)",
+        });
+    }
 }
 
 internal sealed class DevToolsSettingsContributor : ISettingsContributor

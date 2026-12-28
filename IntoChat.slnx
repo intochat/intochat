@@ -111,6 +111,9 @@
   <Folder Name="/software/mesh/">
     <Project Path="software/intochat/mesh/IntoChat.Software.Mesh.csproj" />
   </Folder>
+  <Folder Name="/software/aspire/">
+    <Project Path="software/microsoft/aspire/Microsoft.Software.Aspire.csproj" />
+  </Folder>
   <Folder Name="/software/orleans/">
     <Project Path="software/microsoft/orleans/Microsoft.Software.Orleans.csproj" />
   </Folder>
