@@ -144,9 +144,48 @@ internal static class SettingsVaultAndAccessPanes
 
     public static Node RenderFiles(SettingsShellState s, IReadOnlyList<SettingsSchema> contributors)
     {
+        var quotaGb = Math.Max(1.0, s.StorageQuotaMb / 1024.0);
         var children = new List<Node>
         {
-            new Heading("Files & Custody", 2, "Leased local folders and mounted Cloud / Google Drives."),
+            Layout.HStack(
+                Space.Sm,
+                new Heading("Storage & Sovereign Custody", 2, "Unified Postgres-wire persistence, RelateDB property graph, encrypted backups, and storage mounts."),
+                new StatusPill(StatusKind.Done, s.ActiveDbEngine)),
+            Layout.Panel(
+                key: "panel:storage-breakdown",
+                title: "Sovereign Storage Breakdown",
+                subtitle: "Real-time custody footprint across Postgres-wire brain state, RelateDB .rl graph, columnar OLAP, local AI models, and CAS blobs.",
+                child: Layout.VStack(
+                    Space.Sm,
+                    new MemoryMeter("meter:storage-brain-db", "Brain DB & pgvector (256-D MRL)", Math.Round(s.StorageBrainDbMb / 1024.0, 2), quotaGb, Accent: "primary", Subtitle: $"{s.StorageBrainDbMb:F1} MB · {s.ActiveDbEngine}"),
+                    new MemoryMeter("meter:storage-graph", "Knowledge Graph (RelateDB .rl)", Math.Round(s.StorageGraphMb / 1024.0, 2), quotaGb, Accent: "done", Subtitle: $"{s.StorageGraphMb:F1} MB · <1 KB grain header"),
+                    new MemoryMeter("meter:storage-columnar", "Columnar OLAP & Telemetry", Math.Round(s.StorageColumnarMb / 1024.0, 2), quotaGb, Accent: "neutral", Subtitle: $"{s.StorageColumnarMb:F1} MB"),
+                    new MemoryMeter("meter:storage-models", "Local AI Models (GGUF + ONNX)", Math.Round(s.StorageModelsMb / 1024.0, 2), quotaGb, Accent: "accent", Subtitle: $"{s.StorageModelsMb:F1} MB"),
+                    new MemoryMeter("meter:storage-blobs", "CAS Blobs & Attachments", Math.Round(s.StorageBlobsMb / 1024.0, 2), quotaGb, Accent: "neutral", Subtitle: $"{s.StorageBlobsMb:F1} MB"))),
+            Layout.Panel(
+                key: "panel:storage-backup-dev",
+                title: "Encrypted Backup, pgAdmin & SQLite Import",
+                subtitle: "AES-256-GCM sovereign custody archives, Aspire pgAdmin 4 inspection, and DataStudio read-only .sqlite import.",
+                child: Layout.VStack(
+                    Space.Sm,
+                    new SettingRow(
+                        Key: "row:storage-export-backup",
+                        Title: "Encrypted Sovereign Backup (.intochat-backup)",
+                        Description: "Exports Postgres/pgrust snapshot, RelateDB .rl graphs, and CAS manifests with AES-256-GCM.",
+                        Control: Layout.HStack(
+                            Space.Xs,
+                            new Button("btn:export-encrypted-backup", "Export Encrypted Backup", Variant: ButtonVariant.Primary, Icon: "shield-check").Sends(new ExportEncryptedBackupSignal()).WithSize(ControlSize.Sm),
+                            new Button("btn:verify-restore-backup", "Verify Archive", Variant: ButtonVariant.Secondary, Icon: "check").Sends(new RestoreEncryptedBackupSignal()).WithSize(ControlSize.Sm))),
+                    new SettingRow(
+                        Key: "row:storage-open-pgadmin",
+                        Title: "Aspire pgAdmin 4 Database Inspector",
+                        Description: "Inspect orleans_grain_state, memory_vectors, and relate_graph tables live in development.",
+                        Control: new Button("btn:open-pgadmin", "Open pgAdmin", Variant: ButtonVariant.Secondary, Icon: "database").Sends(new OpenPgAdminSignal()).WithSize(ControlSize.Sm)),
+                    new SettingRow(
+                        Key: "row:storage-import-sqlite",
+                        Title: "DataStudio SQLite (.sqlite) Import",
+                        Description: "Read-only import of external .sqlite databases via the demoted sqlite/sqlite provider.",
+                        Control: new Button("btn:import-sqlite-datastudio", "Import .sqlite in DataStudio", Variant: ButtonVariant.Secondary, Icon: "folder-open").Sends(new ImportSqliteToDataStudioSignal()).WithSize(ControlSize.Sm)))),
             Layout.Panel(
                 key: "panel:files-custody",
                 title: "Storage Mounts",
@@ -164,6 +203,11 @@ internal static class SettingsVaultAndAccessPanes
                         Control: new Toggle("toggle:mount-gdrive", "Mounted", s.MountGoogleDrive, ScreenCommands.Sends(new ToggleSettingFlagSignal("files.mount-gdrive", !s.MountGoogleDrive)))))),
         };
         AppendContributors(children, contributors, SettingsSectionId.Files);
+        if (!string.IsNullOrWhiteSpace(s.StatusMessage))
+        {
+            children.Add(new StatusPill(s.LastActionOk ? StatusKind.Done : StatusKind.Error, s.StatusMessage));
+        }
+
         return Layout.VStack(Space.Lg, [.. children]);
     }
 

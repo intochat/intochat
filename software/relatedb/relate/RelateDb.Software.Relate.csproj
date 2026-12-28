@@ -30,5 +30,6 @@
     <PackageReference Include="Ambystech.Relate" />
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Npgsql" />
   </ItemGroup>
 </Project>

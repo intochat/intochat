@@ -52,6 +52,9 @@ public sealed class RelateSoftware : ISoftware<RelateOptions, RelateOptionsValid
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        services.TryAddSingleton<RelateNativeStore>();
+        services.TryAddSingleton<PostgresGraphFallbackStore>();
+        services.TryAddSingleton<IGraphStore, AdaptiveGraphStore>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceContributor, RelateDataSourceContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, RelateSettingsContributor>());
     }

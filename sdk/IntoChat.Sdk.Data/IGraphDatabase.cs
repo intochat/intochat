@@ -28,8 +28,11 @@ public sealed record GraphQueryResult(
     [property: Id(3)] long RelationshipsCreated,
     [property: Id(4)] double ElapsedMs);
 
+[GenerateSerializer, Alias("data.graph.mutated")]
 [Signal("data.graph.mutated")]
-public sealed record GraphMutated(long NodesCreated, long RelationshipsCreated) : Signal;
+public sealed record GraphMutated(
+    [property: Id(0)] long NodesCreated,
+    [property: Id(1)] long RelationshipsCreated) : Signal;
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey("default")]
 public interface IGraphDatabase : INeuron

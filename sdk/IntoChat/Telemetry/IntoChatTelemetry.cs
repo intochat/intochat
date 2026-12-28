@@ -124,4 +124,10 @@ public static class IntoChatTelemetry
     public static readonly Histogram<double> MemoryPgVectorSearchMs = Meter.CreateHistogram<double>("intochat.memory.pgvector.search_ms");
 
     public static readonly Counter<long> MemoryVectorsPersisted = Meter.CreateCounter<long>("intochat.memory.vectors.persisted");
+
+    public static readonly Histogram<double> GraphQueryMs = Meter.CreateHistogram<double>("intochat.graph.query_ms");
+
+    public static readonly Counter<long> StorageBackupBytes = Meter.CreateCounter<long>("intochat.storage.backup_bytes");
+
+    public static readonly Histogram<double> StorageBackupDurationMs = Meter.CreateHistogram<double>("intochat.storage.backup_duration_ms");
 }
