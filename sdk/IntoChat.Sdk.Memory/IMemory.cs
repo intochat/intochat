@@ -58,6 +58,13 @@ public sealed record MemoryDraft(
     [property: Id(5)] string? VerbatimQuote = null,
     [property: Id(6)] int Importance = 7);
 
+[GenerateSerializer, Alias("os.memory.context")]
+public sealed record MemoryContext(
+    [property: Id(0)] string[] Rules,
+    [property: Id(1)] string[] Preferences,
+    [property: Id(2)] MemoryHit[] Memories,
+    [property: Id(3)] string PromptBlock);
+
 [GenerateSerializer, Alias("os.memory.turn-pack")]
 public sealed record MemoryTurnPack(
     [property: Id(0)] string[] StandingRules,
@@ -87,6 +94,8 @@ public interface IMemory : INeuron
     public const string TypeName = "os.memory";
     public const string DefaultKey = "main";
 
+    Task<MemoryContext> GetContextAsync(string query, MemoryScope scope, int limit = 8, CancellationToken ct = default);
+    Task<string> RememberPreferenceAsync(string key, string title, string value, MemoryScope? scope = null, CancellationToken ct = default);
     Task<MemoryTurnPack> AssembleTurnPackAsync(string query, MemoryScope scope, int limit = 8, CancellationToken ct = default);
     Task<MemoryHit[]> SearchAsync(MemoryQuery query, CancellationToken ct = default);
     Task<MemoryHit[]> ExpandNeighborsAsync(string memoryId, MemoryScope callerScope, int kHops = 2, CancellationToken ct = default);

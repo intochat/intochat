@@ -24,6 +24,125 @@ internal sealed partial class UserSettings(
 {
     public Task<UserSettingsState> Read() => Task.FromResult(State);
 
+    public async Task<SettingChangeOutcome> RequestOrApplyPatch(
+        PreferencesPatch patch,
+        string? confirmationId = null,
+        CancellationToken ct = default)
+    {
+        this.RequireSameBrain();
+        ArgumentNullException.ThrowIfNull(patch);
+        if (patch.IsEmpty)
+        {
+            return new SettingChangeOutcome(Applied: false, AwaitingConfirmation: false, ConfirmationId: null, State);
+        }
+
+        var caller = OrleansCallerAmbient.Instance.Current;
+        var isAgentOrScript = caller is not null && caller.Actor is not Actor.Person;
+        if (isAgentOrScript)
+        {
+            var approved = await IsConfirmationApprovedAsync(confirmationId, ct);
+            if (!approved)
+            {
+                var changeId = string.IsNullOrWhiteSpace(confirmationId) ? $"sc-{Guid.NewGuid():N}" : confirmationId.Trim();
+                (string actorKind, string actorName) = caller!.Actor switch
+                {
+                    Actor.Agent a => ("Agent", string.IsNullOrWhiteSpace(a.For.Principal) ? "Ino" : a.For.Principal),
+                    Actor.App app => ("App", app.Key),
+                    Actor.Kernel => ("Kernel", "IntoChat"),
+                    _ => ("Agent", "Ino"),
+                };
+                var pending = new PendingSettingChange(changeId, actorName, actorKind, patch, Clock.GetUtcNow());
+                var pendingMap = new Dictionary<string, PendingSettingChange>(State.PendingChanges ?? new(), StringComparer.Ordinal)
+                {
+                    [changeId] = pending,
+                };
+                var nextPending = State with { PendingChanges = pendingMap };
+                await Save(nextPending, new SettingsChangeRequested(changeId, actorKind, actorName, patch, DescribePatch(patch)));
+                return new SettingChangeOutcome(Applied: false, AwaitingConfirmation: true, ConfirmationId: changeId, nextPending);
+            }
+        }
+
+        var previous = State;
+        var committed = UserSettingsPatchApplier.ApplyPatch(previous, patch);
+        await Save(committed, UserSettingsPatchApplier.Changed(committed, previous));
+        return new SettingChangeOutcome(Applied: true, AwaitingConfirmation: false, ConfirmationId: confirmationId, committed);
+    }
+
+    public async Task<UserSettingsState?> ApplyPendingChange(string changeId, CancellationToken ct = default)
+    {
+        this.RequireSameBrain();
+        if (string.IsNullOrWhiteSpace(changeId)
+            || State.PendingChanges is null
+            || !State.PendingChanges.TryGetValue(changeId.Trim(), out var pending))
+        {
+            return null;
+        }
+
+        var caller = OrleansCallerAmbient.Instance.Current;
+        var isDirectPerson = caller is null || caller.Actor is Actor.Person;
+        if (!isDirectPerson && !await IsConfirmationApprovedAsync(changeId, ct))
+        {
+            return null;
+        }
+
+        var remaining = new Dictionary<string, PendingSettingChange>(State.PendingChanges, StringComparer.Ordinal);
+        remaining.Remove(changeId.Trim());
+        var previous = State;
+        var committed = UserSettingsPatchApplier.ApplyPatch(previous with { PendingChanges = remaining }, pending.Patch);
+        await Save(committed, UserSettingsPatchApplier.Changed(committed, previous));
+        return committed;
+    }
+
+    public async Task<bool> RejectPendingChange(string changeId, CancellationToken ct = default)
+    {
+        this.RequireSameBrain();
+        _ = ct;
+        if (string.IsNullOrWhiteSpace(changeId)
+            || State.PendingChanges is null
+            || !State.PendingChanges.ContainsKey(changeId.Trim()))
+        {
+            return false;
+        }
+
+        var remaining = new Dictionary<string, PendingSettingChange>(State.PendingChanges, StringComparer.Ordinal);
+        remaining.Remove(changeId.Trim());
+        await Save(State with { PendingChanges = remaining }, []);
+        return true;
+    }
+
+    private async Task<bool> IsConfirmationApprovedAsync(string? confirmationId, CancellationToken ct)
+    {
+        _ = ct;
+        if (string.IsNullOrWhiteSpace(confirmationId) || !IsAttached)
+        {
+            return false;
+        }
+
+        try
+        {
+            var confirmations = ResolveContract<IntoChat.Sdk.Tools.Confirmation.IConfirmations>(
+                IntoChat.Sdk.Tools.Confirmation.IConfirmations.Of(Id.Brain));
+            var answer = await confirmations.Get(confirmationId.Trim());
+            return answer is { Approved: true };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+            return false;
+        }
+    }
+
+    private static string DescribePatch(PreferencesPatch patch)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(patch.AssistantName)) { parts.Add($"Assistant name -> {patch.AssistantName}"); }
+        if (!string.IsNullOrWhiteSpace(patch.DisplayName)) { parts.Add($"Display name -> {patch.DisplayName}"); }
+        if (patch.Appearance?.Mode is { } m) { parts.Add($"Theme -> {m}"); }
+        if (!string.IsNullOrWhiteSpace(patch.Locale?.Language)) { parts.Add($"Language -> {patch.Locale.Language}"); }
+        if (!string.IsNullOrWhiteSpace(patch.DefaultModel)) { parts.Add($"Default model -> {patch.DefaultModel}"); }
+        return parts.Count > 0 ? string.Join(", ", parts) : "Update user preferences";
+    }
+
     public async Task<UserSettingsState> Open(string section, string? item = null)
     {
         this.RequireSameBrain();

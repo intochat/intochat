@@ -184,32 +184,107 @@ internal sealed class BrainMemory(
         return item.VerbatimQuote;
     }
 
-    public async Task<MemoryTurnPack> AssembleTurnPackAsync(string query, MemoryScope scope, int limit = 8, CancellationToken ct = default)
+    public async Task<MemoryContext> GetContextAsync(string query, MemoryScope scope, int limit = 8, CancellationToken ct = default)
     {
-        var standingRules = State.Entries.Values
-            .Where(e => CanCallerRead(scope, e.Scope) && string.Equals(e.Kind, "rule", StringComparison.OrdinalIgnoreCase))
+        var supersededIds = State.Entries.Values
+            .Where(static e => !string.IsNullOrWhiteSpace(e.SupersedesMemoryId))
+            .Select(static e => e.SupersedesMemoryId!)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var rules = State.Entries.Values
+            .Where(e => !supersededIds.Contains(e.MemoryId)
+                && CanCallerRead(scope, e.Scope)
+                && string.Equals(e.Kind, "rule", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(e => e.Importance)
             .Select(e => e.Summary)
             .ToArray();
 
         var preferences = State.Entries.Values
-            .Where(e => CanCallerRead(scope, e.Scope) && string.Equals(e.Kind, "preference", StringComparison.OrdinalIgnoreCase))
+            .Where(e => !supersededIds.Contains(e.MemoryId)
+                && CanCallerRead(scope, e.Scope)
+                && string.Equals(e.Kind, "preference", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(e => e.Importance)
             .Select(e => e.Summary)
             .ToArray();
 
         var hits = await SearchAsync(new MemoryQuery(query, scope, limit), ct);
         var sb = new StringBuilder();
-        if (standingRules.Length > 0)
+        if (rules.Length > 0)
         {
             sb.AppendLine("Standing rules:");
-            foreach (var rule in standingRules)
+            foreach (var rule in rules)
             {
                 sb.AppendLine("- " + rule);
             }
         }
 
-        return new MemoryTurnPack(standingRules, preferences, hits, sb.ToString());
+        if (preferences.Length > 0)
+        {
+            sb.AppendLine("Preferences:");
+            foreach (var pref in preferences)
+            {
+                sb.AppendLine("- " + pref);
+            }
+        }
+
+        return new MemoryContext(rules, preferences, hits, sb.ToString());
+    }
+
+    public Task<string> RememberPreferenceAsync(
+        string key,
+        string title,
+        string value,
+        MemoryScope? scope = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        var normalizedKey = key.Trim().ToLowerInvariant();
+        var uri = new StorageUri($"settings://{normalizedKey}");
+        var grounding = new StorageRef(uri, null);
+        return RememberAsync(
+            new MemoryDraft(
+                scope ?? MemoryScope.Brain,
+                Kind: "preference",
+                Title: title.Trim(),
+                Body: value.Trim(),
+                GroundingRefs: [grounding],
+                VerbatimQuote: value.Trim(),
+                Importance: 10),
+            ct);
+    }
+
+    public async Task<MemoryTurnPack> AssembleTurnPackAsync(string query, MemoryScope scope, int limit = 8, CancellationToken ct = default)
+    {
+        var ctx = await GetContextAsync(query, scope, limit, ct);
+        return new MemoryTurnPack(ctx.Rules, ctx.Preferences, ctx.Memories, ctx.PromptBlock);
+    }
+
+    public async Task OnUserSettingsChanged(IntoChat.Sdk.Settings.UserSettingsChanged signal, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        if (!string.IsNullOrWhiteSpace(signal.PreviousAssistantName)
+            && !string.Equals(signal.PreviousAssistantName, signal.AssistantName, StringComparison.Ordinal))
+        {
+            await RememberPreferenceAsync(
+                "assistant-name",
+                "Assistant Name",
+                $"The user renamed the assistant from '{signal.PreviousAssistantName}' to '{signal.AssistantName}'.",
+                MemoryScope.Brain,
+                ct);
+        }
+
+        if (!string.IsNullOrWhiteSpace(signal.PreviousDisplayName)
+            && !string.Equals(signal.PreviousDisplayName, signal.DisplayName, StringComparison.Ordinal))
+        {
+            await RememberPreferenceAsync(
+                "user-display-name",
+                "User Name",
+                $"The user changed their display name from '{signal.PreviousDisplayName}' to '{signal.DisplayName}'.",
+                MemoryScope.Brain,
+                ct);
+        }
     }
 
     public async Task OnEpisodeCaptured(EpisodeCaptured signal, CancellationToken ct = default)

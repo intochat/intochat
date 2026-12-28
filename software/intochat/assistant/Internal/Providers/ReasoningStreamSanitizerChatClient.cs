@@ -140,6 +140,34 @@ internal sealed class ReasoningStreamSanitizerChatClient(IChatClient innerClient
         while (buf.Length > 0)
         {
             var text = buf.ToString();
+            if (!inThink)
+            {
+                var closeIdx = text.IndexOf(CloseTag, StringComparison.OrdinalIgnoreCase);
+                var openIdx = text.IndexOf(OpenTag, StringComparison.OrdinalIgnoreCase);
+                if (closeIdx >= 0 && (openIdx < 0 || closeIdx < openIdx))
+                {
+                    // Orphan </think> emitted without an opening <think> (e.g. Ollama/Qwen3 post-tool turns).
+                    // Reclassify any preceding TextContent in this chunk + pre-tag text as reasoning.
+                    for (var i = 0; i < sink.Count; i++)
+                    {
+                        if (sink[i] is TextContent prior && !string.IsNullOrEmpty(prior.Text))
+                        {
+                            sink[i] = new TextReasoningContent(prior.Text);
+                        }
+                    }
+
+                    if (closeIdx > 0)
+                    {
+                        Emit(text[..closeIdx], isReasoning: true, sink);
+                    }
+
+                    buf.Remove(0, closeIdx + CloseTag.Length);
+                    TrimLeadingWhitespace(buf);
+                    IntoChatTelemetry.AiReasoningTagsStripped.Add(1);
+                    continue;
+                }
+            }
+
             var needle = inThink ? CloseTag : OpenTag;
             var idx = text.IndexOf(needle, StringComparison.OrdinalIgnoreCase);
             if (idx >= 0)
@@ -153,6 +181,7 @@ internal sealed class ReasoningStreamSanitizerChatClient(IChatClient innerClient
                 inThink = !inThink;
                 if (!inThink)
                 {
+                    TrimLeadingWhitespace(buf);
                     IntoChatTelemetry.AiReasoningTagsStripped.Add(1);
                 }
 
@@ -171,7 +200,9 @@ internal sealed class ReasoningStreamSanitizerChatClient(IChatClient innerClient
                 return;
             }
 
-            var keep = PartialTagSuffixLength(text, needle);
+            var keep = inThink
+                ? PartialTagSuffixLength(text, CloseTag)
+                : Math.Max(PartialTagSuffixLength(text, OpenTag), PartialTagSuffixLength(text, CloseTag));
             var safeLen = text.Length - keep;
             if (safeLen > 0)
             {
@@ -180,6 +211,20 @@ internal sealed class ReasoningStreamSanitizerChatClient(IChatClient innerClient
             }
 
             return;
+        }
+    }
+
+    private static void TrimLeadingWhitespace(StringBuilder buf)
+    {
+        var i = 0;
+        while (i < buf.Length && char.IsWhiteSpace(buf[i]))
+        {
+            i++;
+        }
+
+        if (i > 0)
+        {
+            buf.Remove(0, i);
         }
     }
 

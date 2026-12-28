@@ -35,11 +35,13 @@ public sealed record UserSettingsState(
     [property: Id(11)] string ArtCraftDefaultMode = "wasm-ui",
     [property: Id(12)] RoleChoice[]? Roles = null,
     [property: Id(13)] NotificationSetting[]? Notifications = null,
-    [property: Id(14)] string? NewTabApp = null)
+    [property: Id(14)] string? NewTabApp = null,
+    [property: Id(15)] string AssistantName = "Ino",
+    [property: Id(16)] Dictionary<string, PendingSettingChange>? PendingChanges = null)
 {
     public const string ComposerSubmitLabelVariableKey = "ui.composer.submit-label";
 
-    public UserSettingsState() : this("User", "dark", "", [], "warm-paper", "floating-glass", "auto", "cream", "English", "UTC", "17 Oct 2026", "wasm-ui", null, null, null) { }
+    public UserSettingsState() : this("User", "dark", "", [], "warm-paper", "floating-glass", "auto", "cream", "English", "UTC", "17 Oct 2026", "wasm-ui", null, null, null, "Ino", null) { }
 
     public string? ComposerSubmitLabel
     {
@@ -93,7 +95,34 @@ public sealed record UserSettingsChanged(
     [property: Id(7)] string Language = "English",
     [property: Id(8)] string TimeZone = "UTC",
     [property: Id(9)] string DateFormat = "17 Oct 2026",
-    [property: Id(10)] string ArtCraftDefaultMode = "wasm-ui") : DigitalBrain.Signal;
+    [property: Id(10)] string ArtCraftDefaultMode = "wasm-ui",
+    [property: Id(11)] string AssistantName = "Ino",
+    [property: Id(12)] string? PreviousAssistantName = null,
+    [property: Id(13)] string? PreviousDisplayName = null) : DigitalBrain.Signal;
+
+[GenerateSerializer, Alias("os.settings.pending-change")]
+public sealed record PendingSettingChange(
+    [property: Id(0)] string ChangeId,
+    [property: Id(1)] string RequestedBy,
+    [property: Id(2)] string ActorKind,
+    [property: Id(3)] PreferencesPatch Patch,
+    [property: Id(4)] DateTimeOffset RequestedAtUtc);
+
+[GenerateSerializer, Alias("os.settings.change-outcome")]
+public sealed record SettingChangeOutcome(
+    [property: Id(0)] bool Applied,
+    [property: Id(1)] bool AwaitingConfirmation,
+    [property: Id(2)] string? ConfirmationId,
+    [property: Id(3)] UserSettingsState State);
+
+[GenerateSerializer, Alias("os.settings.change-requested")]
+[IntoChat.Signal("os.settings.change-requested")]
+public sealed record SettingsChangeRequested(
+    [property: Id(0)] string ChangeId,
+    [property: Id(1)] string ActorKind,
+    [property: Id(2)] string ActorName,
+    [property: Id(3)] PreferencesPatch Patch,
+    [property: Id(4)] string Summary) : DigitalBrain.Signal;
 
 [NeuronAlias("os.settings", Formerly = ["ino.settings", "IntoChat.Modules.Apps.IInoSettings"]), DefaultNeuronType("os.settings"), DefaultNeuronKey(DefaultKey)]
 public interface IUserSettings : IGrainWithStringKey
@@ -104,6 +133,12 @@ public interface IUserSettings : IGrainWithStringKey
 
     [ReadOnly]
     Task<UserSettingsState> Read();
+
+    Task<SettingChangeOutcome> RequestOrApplyPatch(PreferencesPatch patch, string? confirmationId = null, CancellationToken ct = default);
+
+    Task<UserSettingsState?> ApplyPendingChange(string changeId, CancellationToken ct = default);
+
+    Task<bool> RejectPendingChange(string changeId, CancellationToken ct = default);
 
     Task<UserSettingsState> Open(string section, string? item = null);
 

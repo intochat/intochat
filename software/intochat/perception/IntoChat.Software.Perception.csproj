@@ -24,6 +24,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" />
     <PackageReference Include="org.k2fsa.sherpa.onnx" />
     <PackageReference Include="System.Numerics.Tensors" />
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />

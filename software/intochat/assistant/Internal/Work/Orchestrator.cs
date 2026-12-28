@@ -1,4 +1,5 @@
 using IntoChat.Sdk.Tools.Work;
+using IntoChat.Software.Assistant.Internal.Activity;
 using Orleans;
 using Orleans.Runtime;
 
@@ -13,7 +14,9 @@ internal sealed class OrchestratorState
 [GrainType("ai.orchestrator")]
 internal sealed class Orchestrator(
     [PersistentState("orchestrator", "brain-state")] IPersistentState<OrchestratorState> state,
-    TimeProvider clock)
+    TimeProvider clock,
+    OrchestrationExecutionQueue? executionQueue = null,
+    ActivityEventBroker? activityBroker = null)
     : Neuron<OrchestratorState>(state), IOrchestrator
 {
     private const int MaxTerminalRuns = 50;
@@ -36,11 +39,44 @@ internal sealed class Orchestrator(
             Summary: null,
             CreatedAtUtc: now,
             UpdatedAtUtc: now,
-            Steps: steps);
+            Steps: steps,
+            ConversationId: request.ConversationId,
+            AgentHandle: request.AgentHandle);
 
         State.Runs[runId] = run;
         PruneTerminalRuns();
         await Store(State);
+
+        try
+        {
+            var runGrain = GrainFactory.GetGrain<IOrchestrationRun>(new NeuronId(Id.Brain, "ai.orchestration-run", runId).ToString());
+            _ = await runGrain.StartAsync(request, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+
+        if (executionQueue is not null)
+        {
+            _ = executionQueue.Writer.TryWrite(new OrchestrationWorkItem(Id.Brain, run, request));
+        }
+
+        activityBroker?.Publish(
+            Id.Brain.Value,
+            new ActivityEventDto(
+                "orchestration",
+                Item: new ActivityRunningItemDto(
+                    Kind: "orchestration",
+                    Id: run.RunId,
+                    Title: run.Goal,
+                    Phase: run.Phase,
+                    Progress: 0.0,
+                    Detail: $"Steps: {run.Steps.Length}",
+                    CanPause: true,
+                    CanResume: false,
+                    CanCancel: true)));
+
         return run;
     }
 

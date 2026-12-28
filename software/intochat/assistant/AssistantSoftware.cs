@@ -3,7 +3,9 @@ using IntoChat.Sdk.Tools.Agents;
 using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Software.Assistant.Internal;
 using IntoChat.Software.Assistant.Internal.Activity;
+using IntoChat.Software.Assistant.Internal.Agents;
 using IntoChat.Software.Assistant.Internal.Approvals;
+using IntoChat.Software.Assistant.Internal.Capabilities;
 using IntoChat.Software.Assistant.Internal.Providers;
 using IntoChat.Software.Assistant.Internal.Provisioning;
 using IntoChat.Software.Assistant.Internal.Tools;
@@ -43,6 +45,9 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         NeuronTypes =
         [
             typeof(Internal.Assistant),
+            typeof(AgentDirectory),
+            typeof(AgentAsk),
+            typeof(CapabilityIndex),
             typeof(ModelRegistry),
             typeof(ModelProvisioner),
             typeof(ModelTransfer),
@@ -52,6 +57,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             typeof(VisionModel),
             typeof(ToolApprovalPolicy),
             typeof(Orchestrator),
+            typeof(OrchestrationRun),
             typeof(ToolApprovals),
         ],
         ConfigureServicesAction = ConfigureServices,
@@ -153,9 +159,13 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.AddHostedService<ModelTransferWorker>();
         services.TryAddSingleton<AgentTurnWorkQueue>();
         services.AddHostedService<AgentTurnWorker>();
+        services.TryAddSingleton<ActivityEventBroker>();
+        services.TryAddSingleton<OrchestrationExecutionQueue>();
+        services.AddHostedService<OrchestrationExecutionWorker>();
         services.TryAddSingleton<LocalLlamaCppRuntime>();
         services.TryAddSingleton<ILocalInferenceDiscovery, LocalInferenceDiscovery>();
         services.TryAddSingleton<AntigravityCliDiscovery>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Sdk.Settings.ISettingsContributor, AssistantSettingsContributor>());
         _ = services.AddModuleEndpoints(ProvisionerEndpoints.Map);
         _ = services.AddModuleEndpoints(BrainActivityEndpoints.Map);
 
@@ -164,7 +174,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeClientFactory, OllamaRuntimeClientFactory>());
         services.TryAddSingleton<AiModelRouter>();
         services.TryAddSingleton<IAgentTurnDispatcher, OrleansAgentTurnDispatcher>();
-        services.TryAddSingleton<ToolEmbeddingCache>();
+        services.TryAddSingleton<CompositeEmbeddingGenerator>();
         services.TryAddSingleton<TurnPipeline>();
         services.TryAddSingleton<IToolExecutionGate>(sp => new ToolExecutionGate(
             (brainId, convKey) => sp.GetRequiredService<IGrainFactory>().GetGrain<IToolApprovalPolicy>($"{brainId}/{IToolApprovalPolicy.Key(convKey)}"),

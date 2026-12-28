@@ -31,9 +31,15 @@ public sealed record AiToolCall(string CallId, string Name, string ArgumentsJson
 public sealed record AiToolResult(string CallId, string ResultJson) : AiContent;
 public sealed record InferenceTool(string Name, string Description, string ParametersJson);
 
+[GenerateSerializer, Alias("ai.inference.options")]
 public sealed record InferenceOptions(
-    float? Temperature = null, float? TopP = null, int? MaxOutputTokens = null, string? Reasoning = null,
-    Dictionary<string, string>? ProviderOptions = null, string? ResponseSchemaJson = null, ProviderInferenceOptions? Provider = null);
+    [property: Id(0)] float? Temperature = null,
+    [property: Id(1)] float? TopP = null,
+    [property: Id(2)] int? MaxOutputTokens = null,
+    [property: Id(3)] string? Reasoning = null,
+    [property: Id(4)] Dictionary<string, string>? ProviderOptions = null,
+    [property: Id(5)] string? ResponseSchemaJson = null,
+    [property: Id(6)] ProviderInferenceOptions? Provider = null);
 
 public sealed record InferenceRequest(
     IReadOnlyList<AiMessage> Messages, ModelSelection? Model = null,

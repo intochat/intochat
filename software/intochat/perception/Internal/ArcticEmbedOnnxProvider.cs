@@ -1,36 +1,43 @@
 using System.Diagnostics;
 using System.Numerics.Tensors;
-using IntoChat.Sdk.AI.Embeddings;
 using IntoChat.Software.Perception.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
+using Microsoft.ML.Tokenizers;
 
 namespace IntoChat.Software.Perception.Internal;
 
 /// <summary>
 /// In-process CPU/NPU <see cref="IEmbeddingGenerator{TInput, TEmbedding}"/> for
-/// <c>Snowflake-Arctic-Embed-m-v2.0</c> supporting Matryoshka Representation Learning (768 -> 256-D)
-/// with 0 MB GPU VRAM contention.
+/// <c>Snowflake-Arctic-Embed-m-v2.0</c> (and BERT/SentencePiece ONNX embedding models)
+/// supporting Matryoshka Representation Learning (768 -&gt; 256-D) with 0 MB GPU VRAM contention.
+/// Uses <see cref="Microsoft.ML.Tokenizers"/> for real offline tokenization and returns an honest
+/// zero vector when model weights or tokenizer files are not yet hydrated on disk.
 /// </summary>
 internal sealed class ArcticEmbedOnnxProvider : IEmbeddingGenerator<string, Embedding<float>>, IDisposable
 {
+    private const int MaxSequenceLength = 512;
     private readonly PerceptionOptions _options;
     private readonly InferenceSession? _session;
+    private readonly Tokenizer? _tokenizer;
 
     public ArcticEmbedOnnxProvider(IOptions<PerceptionOptions>? options = null)
     {
         _options = options?.Value ?? new PerceptionOptions();
-        var modelPath = Path.Combine(
-            OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory),
-            "arctic_embed_m_v2_int8.onnx");
+        var modelDir = OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory);
+        var modelPath = Path.Combine(modelDir, "arctic_embed_m_v2_int8.onnx");
         if (File.Exists(modelPath))
         {
             using var sessionOpts = OnnxCpuSessionFactory.CreateCpuOnly(_options.IntraOpNumThreads);
             _session = new InferenceSession(modelPath, sessionOpts);
+            _tokenizer = TryLoadTokenizer(modelDir);
         }
     }
+
+    public bool IsRealModelLoaded => _session is not null && _tokenizer is not null;
 
     public EmbeddingGeneratorMetadata Metadata { get; } =
         new("IntoChat.Perception.OnnxCpu", null, "snowflake-arctic-embed-m-v2", 256);
@@ -76,15 +83,109 @@ internal sealed class ArcticEmbedOnnxProvider : IEmbeddingGenerator<string, Embe
 
     public void Dispose() => _session?.Dispose();
 
-    private static float[] EmbedSingleCpu(string text, int targetDims)
+    private float[] EmbedSingleCpu(string text, int targetDims)
     {
-        var vec = MatryoshkaSemanticProjection.Project(text, targetDims);
+        if (_session is null || _tokenizer is null || string.IsNullOrWhiteSpace(text))
+        {
+            // Honest zero-vector fallback when ONNX model or tokenizer is not hydrated.
+            return new float[targetDims];
+        }
+
+        var ids = _tokenizer.EncodeToIds(text, MaxSequenceLength, out _, out _);
+        if (ids.Count == 0)
+        {
+            return new float[targetDims];
+        }
+
+        var seqLen = ids.Count;
+        var inputIds = new DenseTensor<long>([1, seqLen]);
+        var attentionMask = new DenseTensor<long>([1, seqLen]);
+        for (var i = 0; i < seqLen; i++)
+        {
+            inputIds[0, i] = ids[i];
+            attentionMask[0, i] = 1L;
+        }
+
+        var inputs = new List<NamedOnnxValue>(3)
+        {
+            NamedOnnxValue.CreateFromTensor("input_ids", inputIds),
+            NamedOnnxValue.CreateFromTensor("attention_mask", attentionMask),
+        };
+
+        if (_session.InputMetadata.ContainsKey("token_type_ids"))
+        {
+            var tokenTypeIds = new DenseTensor<long>([1, seqLen]);
+            inputs.Add(NamedOnnxValue.CreateFromTensor("token_type_ids", tokenTypeIds));
+        }
+
+        using var results = _session.Run(inputs);
+        var output = results.FirstOrDefault()?.AsTensor<float>();
+        if (output is null)
+        {
+            return new float[targetDims];
+        }
+
+        var dims = output.Dimensions;
+        var vec = new float[targetDims];
+        if (dims.Length == 2)
+        {
+            var hidden = Math.Min(dims[1], targetDims);
+            for (var d = 0; d < hidden; d++)
+            {
+                vec[d] = output[0, d];
+            }
+        }
+        else if (dims.Length == 3)
+        {
+            var tokens = Math.Min(dims[1], seqLen);
+            var hidden = Math.Min(dims[2], targetDims);
+            for (var t = 0; t < tokens; t++)
+            {
+                for (var d = 0; d < hidden; d++)
+                {
+                    vec[d] += output[0, t, d];
+                }
+            }
+
+            if (tokens > 0)
+            {
+                var inv = 1.0f / tokens;
+                for (var d = 0; d < hidden; d++)
+                {
+                    vec[d] *= inv;
+                }
+            }
+        }
+
         var norm = TensorPrimitives.Norm(vec);
-        if (norm > 1e-6f && MathF.Abs(norm - 1.0f) > 1e-4f)
+        if (norm > 1e-6f)
         {
             TensorPrimitives.Divide(vec, norm, vec);
         }
 
         return vec;
+    }
+
+    private static Tokenizer? TryLoadTokenizer(string modelDir)
+    {
+        var spModel = Path.Combine(modelDir, "tokenizer.model");
+        if (!File.Exists(spModel))
+        {
+            spModel = Path.Combine(modelDir, "sentencepiece.bpe.model");
+        }
+
+        if (File.Exists(spModel))
+        {
+            using var stream = File.OpenRead(spModel);
+            return SentencePieceTokenizer.Create(stream);
+        }
+
+        var vocabTxt = Path.Combine(modelDir, "vocab.txt");
+        if (File.Exists(vocabTxt))
+        {
+            return BertTokenizer.Create(vocabTxt);
+        }
+
+        return null;
     }
 }

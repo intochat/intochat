@@ -1,5 +1,6 @@
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Software.Assistant.Internal.Tools;
+using IntoChat.Software.Assistant.Internal.Capabilities;
+using IntoChat.Software.Assistant.Internal.Context;
 using Microsoft.Extensions.AI;
 using Reqnroll;
 using Xunit;
@@ -86,8 +87,8 @@ public sealed class SemanticToolBeltSteps
     [When("the user asks {string}")]
     public async Task WhenUserAsks(string prompt)
     {
-        var provider = new SemanticToolContextProvider(
-            new ToolEmbeddingCache(),
+        var provider = new CapabilityRoutingContextProvider(
+            new CompositeEmbeddingGenerator(),
             new BrainId("owner"),
             AgentTurnAuthority.OwnerTrusted(),
             signalSink: null,
@@ -105,14 +106,14 @@ public sealed class SemanticToolBeltSteps
         Assert.Contains(expected1, names);
         Assert.Contains(expected2, names);
         Assert.Contains(expected3, names);
-        Assert.Contains("discover_tools", names);
+        Assert.Contains("search_capabilities", names);
     }
 
     [Then("estimated tool schema tokens are reduced by at least 70 percent")]
     public void ThenEstimatedTokensReducedByAtLeast70Percent()
     {
-        var fullTokens = _totalToolCount * SemanticToolContextProvider.EstimatedTokensPerToolSchema;
-        var selectedTokens = _selected.Count * SemanticToolContextProvider.EstimatedTokensPerToolSchema;
+        var fullTokens = _totalToolCount * CapabilityRoutingContextProvider.EstimatedTokensPerToolSchema;
+        var selectedTokens = _selected.Count * CapabilityRoutingContextProvider.EstimatedTokensPerToolSchema;
         var reductionRatio = (double)(fullTokens - selectedTokens) / fullTokens;
         Assert.True(
             reductionRatio >= 0.70,

@@ -28,6 +28,7 @@ final class ActivityAndNotificationsController extends ChangeNotifier {
   List<TransferActivityItem> _transfers = const [];
   List<IcActivityNotificationItem> _notifications = const [];
   int _unreadCount = 0;
+  String _assistantName = 'Ino';
   MilestoneToastItem? _activeToast;
   final Set<String> _seenNotificationIds = <String>{};
   bool _bridgeOptedIn = false;
@@ -38,6 +39,7 @@ final class ActivityAndNotificationsController extends ChangeNotifier {
   List<TransferActivityItem> get transfers => _transfers;
   List<IcActivityNotificationItem> get notifications => _notifications;
   int get unreadCount => _unreadCount;
+  String get assistantName => _assistantName;
   MilestoneToastItem? get activeToast => _activeToast;
   bool get bridgeOptedIn => _bridgeOptedIn;
   bool get hydrationDismissed => _hydrationDismissed;
@@ -91,11 +93,13 @@ final class ActivityAndNotificationsController extends ChangeNotifier {
                       : null,
                   detail: item['detail']?.toString(),
                   canPause:
-                      kind == 'transfer' &&
-                      phase.toLowerCase() == 'downloading',
+                      item['canPause'] == true ||
+                      (kind == 'transfer' &&
+                          phase.toLowerCase() == 'downloading'),
                   canResume:
-                      kind == 'transfer' && phase.toLowerCase() == 'paused',
-                  canCancel: true,
+                      item['canResume'] == true ||
+                      (kind == 'transfer' && phase.toLowerCase() == 'paused'),
+                  canCancel: item['canCancel'] != false,
                 ),
               );
             }
@@ -121,6 +125,10 @@ final class ActivityAndNotificationsController extends ChangeNotifier {
         _unreadCount = snapshot['unreadCount'] is num
             ? (snapshot['unreadCount'] as num).toInt()
             : _notifications.where((n) => !n.read).length;
+        final rawName = snapshot['assistantName']?.toString().trim();
+        if (rawName != null && rawName.isNotEmpty) {
+          _assistantName = rawName;
+        }
       } else {
         final raw = await client.listModelTransfers();
         final nextTransfers = [

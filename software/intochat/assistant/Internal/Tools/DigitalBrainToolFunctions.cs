@@ -50,7 +50,7 @@ internal static class DigitalBrainToolFunctions
             new AIFunctionFactoryOptions
             {
                 Name = "brain_neurons_search",
-                Description = "Search available DigitalBrain neuron contracts and aliases (e.g., IModelRegistry, IConversation, IModelProvisioner, IOrchestrator, ITasks, INotificationsInbox).",
+                Description = "Search available IntoChat app capabilities and service aliases.",
                 SerializerOptions = SerializerOptions,
             });
 
@@ -73,7 +73,7 @@ internal static class DigitalBrainToolFunctions
             new AIFunctionFactoryOptions
             {
                 Name = "brain_neuron_call",
-                Description = "Invoke a method on any authorized DigitalBrain neuron contract in this brain.",
+                Description = "Invoke an authorized IntoChat service action.",
                 SerializerOptions = SerializerOptions,
             });
 
@@ -90,7 +90,7 @@ internal static class DigitalBrainToolFunctions
             new AIFunctionFactoryOptions
             {
                 Name = "orchestration_active",
-                Description = "List all currently active (non-terminal) DigitalBrain orchestrations and their phases.",
+                Description = "List all currently active background workflows and their phases.",
                 SerializerOptions = SerializerOptions,
             });
 
@@ -108,7 +108,7 @@ internal static class DigitalBrainToolFunctions
             new AIFunctionFactoryOptions
             {
                 Name = "orchestration_steer",
-                Description = "Steer an active DigitalBrain orchestration (pause, resume, cancel, or complete).",
+                Description = "Pause, resume, cancel, or complete an active background workflow.",
                 SerializerOptions = SerializerOptions,
             });
         return new ApprovalRequiredAIFunction(fn);
@@ -181,6 +181,152 @@ internal static class DigitalBrainToolFunctions
             {
                 Name = "notifications_list",
                 Description = "List recent OS notifications for this brain (models, orchestrations, tasks, backups, calls).",
+                SerializerOptions = SerializerOptions,
+            });
+
+    public static AIFunction CreateModelsActive(INeuronProxies proxies, BrainId brain)
+        => AIFunctionFactory.Create(
+            async (CancellationToken ct) =>
+            {
+                var reg = proxies.Get<IModelRegistry>(new NeuronId(brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey));
+                var router = await reg.ReadRouterAsync(ct);
+                return $"Selected model: {router.SelectedModelId}; Active route: {router.ActiveRouteSummary}; Profile: {router.RoutingProfile}.";
+            },
+            new AIFunctionFactoryOptions
+            {
+                Name = "models_active",
+                Description = "Get the currently active AI model, provider, and routing profile.",
+                SerializerOptions = SerializerOptions,
+            });
+
+    public static AITool CreateSettingsUpdate(INeuronProxies proxies, BrainId brain)
+    {
+        var fn = AIFunctionFactory.Create(
+            async (string? themeMode, string? assistantName, string? language, string? displayName, CancellationToken ct) =>
+            {
+                var settings = proxies.Get<IUserSettings>(new NeuronId(brain, "os.settings", IUserSettings.DefaultKey));
+                AppearancePatch? appearance = themeMode?.Trim().ToLowerInvariant() switch
+                {
+                    "light" => new AppearancePatch(Mode: ThemeMode.Light),
+                    "dark" => new AppearancePatch(Mode: ThemeMode.Dark),
+                    "auto" => new AppearancePatch(Mode: ThemeMode.Auto),
+                    _ => null,
+                };
+                LocalizationPatch? locale = !string.IsNullOrWhiteSpace(language) ? new LocalizationPatch(Language: language.Trim()) : null;
+                var patch = new PreferencesPatch(
+                    DisplayName: string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim(),
+                    Appearance: appearance,
+                    Locale: locale,
+                    AssistantName: string.IsNullOrWhiteSpace(assistantName) ? null : assistantName.Trim());
+                if (patch.IsEmpty)
+                {
+                    return "No supported setting fields were provided.";
+                }
+
+                var outcome = await settings.RequestOrApplyPatch(patch, ct: ct);
+                return outcome.Applied
+                    ? "Settings updated."
+                    : $"Settings change requested (confirmation '{outcome.ConfirmationId}' required).";
+            },
+            new AIFunctionFactoryOptions
+            {
+                Name = "settings_update",
+                Description = "Request a change to safe IntoChat user preferences (themeMode: light/dark/auto, assistantName, language, or displayName). Always requires user approval.",
+                SerializerOptions = SerializerOptions,
+            });
+        return new ApprovalRequiredAIFunction(fn);
+    }
+
+    public static AIFunction CreateOrchestrationSpawn(INeuronProxies proxies, BrainId brain, string? conversationId = null)
+        => AIFunctionFactory.Create(
+            async (string goal, string[]? steps, string? agentHandle, CancellationToken ct) =>
+            {
+                var orch = proxies.Get<IOrchestrator>(new NeuronId(brain, "ai.orchestrator", "index"));
+                var run = await orch.Spawn(
+                    new OrchestrationSpawnRequest(
+                        Goal: goal.Trim(),
+                        DelegationTier: DelegationTiers.BackgroundTask,
+                        Steps: steps,
+                        ConversationId: conversationId,
+                        AgentHandle: string.IsNullOrWhiteSpace(agentHandle) ? null : agentHandle.Trim()),
+                    ct);
+                return $"Started background workflow '{run.RunId}' for: {run.Goal} (steps: {run.Steps.Length}).";
+            },
+            new AIFunctionFactoryOptions
+            {
+                Name = "orchestration_spawn",
+                Description = "Start a durable multi-step background workflow with live progress updates.",
+                SerializerOptions = SerializerOptions,
+            });
+
+    public static AIFunction CreateAgentList(INeuronProxies proxies, BrainId brain)
+        => AIFunctionFactory.Create(
+            async (CancellationToken ct) =>
+            {
+                var dir = proxies.Get<IntoChat.Sdk.AI.Agents.IAgentDirectory>(new NeuronId(brain, IntoChat.Sdk.AI.Agents.IAgentDirectory.TypeName, IntoChat.Sdk.AI.Agents.IAgentDirectory.DefaultKey));
+                var agents = await dir.ListAsync(ct);
+                return agents.Length == 0
+                    ? "No specialist agents configured."
+                    : string.Join("\n", agents.Select(static a => $"- {a.Handle}: {a.DisplayName} — {a.Description}"));
+            },
+            new AIFunctionFactoryOptions
+            {
+                Name = "agent_list",
+                Description = "List configured specialist agents and their roles.",
+                SerializerOptions = SerializerOptions,
+            });
+
+    public static AIFunction CreateAgentCreate(INeuronProxies proxies, BrainId brain)
+        => AIFunctionFactory.Create(
+            async (string handle, string displayName, string description, string instructions, string? tone, CancellationToken ct) =>
+            {
+                var dir = proxies.Get<IntoChat.Sdk.AI.Agents.IAgentDirectory>(new NeuronId(brain, IntoChat.Sdk.AI.Agents.IAgentDirectory.TypeName, IntoChat.Sdk.AI.Agents.IAgentDirectory.DefaultKey));
+                var saved = await dir.UpsertAsync(
+                    new IntoChat.Sdk.AI.Agents.AgentDefinition
+                    {
+                        Handle = handle.Trim(),
+                        DisplayName = displayName.Trim(),
+                        Description = description?.Trim() ?? string.Empty,
+                        Instructions = instructions?.Trim() ?? string.Empty,
+                        Tone = string.IsNullOrWhiteSpace(tone) ? "warm, clear, and concise" : tone.Trim(),
+                    },
+                    ct);
+                return $"Saved specialist agent '{saved.DisplayName}' (handle: {saved.Handle}).";
+            },
+            new AIFunctionFactoryOptions
+            {
+                Name = "agent_create",
+                Description = "Create or update a named specialist agent with custom instructions and tone.",
+                SerializerOptions = SerializerOptions,
+            });
+
+    public static AIFunction CreateAgentDelegate(INeuronProxies proxies, BrainId brain, string? conversationId = null)
+        => AIFunctionFactory.Create(
+            async (string agentHandle, string task, bool runInBackground, CancellationToken ct) =>
+            {
+                var handle = agentHandle.Trim();
+                if (runInBackground)
+                {
+                    var orch = proxies.Get<IOrchestrator>(new NeuronId(brain, "ai.orchestrator", "index"));
+                    var run = await orch.Spawn(
+                        new OrchestrationSpawnRequest(
+                            Goal: task.Trim(),
+                            DelegationTier: DelegationTiers.BackgroundTask,
+                            ConversationId: conversationId,
+                            AgentHandle: handle),
+                        ct);
+                    return $"Delegated to '{handle}' in background workflow '{run.RunId}'.";
+                }
+
+                var askKey = $"delegate:{handle}:{Guid.NewGuid():N}";
+                var ask = proxies.Get<IntoChat.Sdk.AI.Agents.IAgentAsk>(new NeuronId(brain, "ai.ask", askKey));
+                var res = await ask.AskAgent(new IntoChat.Sdk.AI.Agents.AgentAskRequest(Prompt: task.Trim(), SpecialistHandle: handle), ct);
+                return res.Answer;
+            },
+            new AIFunctionFactoryOptions
+            {
+                Name = "agent_delegate",
+                Description = "Delegate a task to a named specialist agent synchronously or in the background.",
                 SerializerOptions = SerializerOptions,
             });
 }

@@ -510,7 +510,7 @@ internal static partial class CallSummaryRecorder
     private static async Task<string> ResolveAssistantNameAsync(ChatThreadHandle conversation)
     {
         _ = await conversation.ReadAsync().ConfigureAwait(false);
-        return "Assistant";
+        return "Ino";
     }
 
     public static async Task PostLiveKitSummaryAsync(

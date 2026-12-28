@@ -70,7 +70,7 @@ void main() {
         find.text('Checking active model via DigitalBrain.'),
         findsOneWidget,
       );
-      expect(find.text('brain_models'), findsOneWidget);
+      expect(find.text('Brain Models'), findsOneWidget);
     });
 
     testWidgets('ChatVoiceCallSheet never shows Live when disconnected', (

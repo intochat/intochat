@@ -119,11 +119,13 @@ public sealed record PreferencesPatch(
     [property: Id(3)] AppearancePatch? Appearance = null,
     [property: Id(4)] DesktopShellPatch? Desktop = null,
     [property: Id(5)] LocalizationPatch? Locale = null,
-    [property: Id(6)] IReadOnlyDictionary<string, string>? Variables = null)
+    [property: Id(6)] IReadOnlyDictionary<string, string>? Variables = null,
+    [property: Id(7)] string? AssistantName = null)
 {
     [JsonIgnore]
     public bool IsEmpty =>
         DisplayName is null
+        && AssistantName is null
         && DefaultModel is null
         && ArtCraftDefaultMode is null
         && Appearance is null

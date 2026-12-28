@@ -12,6 +12,7 @@ internal static class UserSettingsPatchApplier
         ArgumentNullException.ThrowIfNull(patch);
 
         var nextDisplayName = string.IsNullOrWhiteSpace(patch.DisplayName) ? current.DisplayName : patch.DisplayName.Trim();
+        var nextAssistantName = string.IsNullOrWhiteSpace(patch.AssistantName) ? current.AssistantName : patch.AssistantName.Trim();
         var nextDefaultModel = string.IsNullOrWhiteSpace(patch.DefaultModel) ? current.DefaultModel : patch.DefaultModel.Trim();
         var nextMode = patch.Appearance?.Mode is { } mode ? AppearanceSettingsMapping.Id(mode) : current.ThemeMode;
         var nextPreset = patch.Appearance?.Preset is { } preset ? AppearanceSettingsMapping.Id(preset) : current.StylePreset;
@@ -33,6 +34,7 @@ internal static class UserSettingsPatchApplier
             DateFormat = string.IsNullOrWhiteSpace(patch.Locale?.DateFormat) ? current.DateFormat : patch.Locale.DateFormat.Trim(),
             ArtCraftDefaultMode = NormalizeArtCraftMode(patch.ArtCraftDefaultMode, current.ArtCraftDefaultMode),
             Variables = MergeVariables(current.Variables, patch),
+            AssistantName = nextAssistantName,
         };
     }
 
@@ -69,7 +71,7 @@ internal static class UserSettingsPatchApplier
         _ => string.IsNullOrWhiteSpace(fallback) ? "dark" : fallback,
     };
 
-    public static UserSettingsChanged Changed(UserSettingsState next) => new(
+    public static UserSettingsChanged Changed(UserSettingsState next, UserSettingsState? previous = null) => new(
         next.DisplayName,
         next.Theme,
         next.DefaultModel,
@@ -80,7 +82,10 @@ internal static class UserSettingsPatchApplier
         next.Language,
         next.TimeZone,
         next.DateFormat,
-        next.ArtCraftDefaultMode);
+        next.ArtCraftDefaultMode,
+        next.AssistantName,
+        previous is not null && !string.Equals(previous.AssistantName, next.AssistantName, StringComparison.Ordinal) ? previous.AssistantName : null,
+        previous is not null && !string.Equals(previous.DisplayName, next.DisplayName, StringComparison.Ordinal) ? previous.DisplayName : null);
 
     private static UserVariableEntry[] MergeVariables(UserVariableEntry[]? currentVariables, PreferencesPatch patch)
     {
