@@ -46,9 +46,11 @@ internal sealed partial class MeshDirectory(
         RequireOwnerOrModule();
         ArgumentNullException.ThrowIfNull(peer);
         ArgumentException.ThrowIfNullOrWhiteSpace(peer.PeerId);
-        if (!Uri.TryCreate(peer.EndpointUri, UriKind.Absolute, out var uri) || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        if (!Uri.TryCreate(peer.EndpointUri, UriKind.Absolute, out var uri)
+            || (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(uri.Scheme, "iroh", StringComparison.OrdinalIgnoreCase)))
         {
-            throw new ArgumentException("Mesh peer EndpointUri must be an absolute https:// URI.", nameof(peer));
+            throw new ArgumentException("Mesh peer EndpointUri must be an absolute https:// or iroh:// URI.", nameof(peer));
         }
 
         var nextPeers = State.Peers.Where(existing => !string.Equals(existing.PeerId, peer.PeerId, StringComparison.Ordinal)).Append(peer).ToArray();

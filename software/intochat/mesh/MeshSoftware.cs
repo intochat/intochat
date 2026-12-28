@@ -14,6 +14,7 @@ using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 using IntoChat.Software.Mesh.Runtime.Mesh.Neurons;
+using IntoChat.Software.Mesh.Runtime.Mesh.Transport;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Tools;
@@ -99,7 +100,13 @@ public sealed partial class MeshSoftware : ISoftware
 
         services.TryAddSingleton(sp => new MeshPeerClient(sp.GetRequiredService<IEgress>()));
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();
-        services.TryAddSingleton<IntoChat.Sdk.Identity.Relay.IDirectBrainEnvelopeTransport>(static sp => sp.GetRequiredService<MeshDirectEnvelopeTransport>());
+        services.TryAddSingleton<IrohMeshTransport>(sp => new IrohMeshTransport(
+            sp.GetRequiredService<DynamicMeshTrustStore>(),
+            sp.GetRequiredService<MeshPeerClient>(),
+            sp.GetRequiredService<CapabilityGrantVerifier>(),
+            sp.GetService<IrohNodeHost>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.TryAddSingleton<IntoChat.Sdk.Identity.Relay.IDirectBrainEnvelopeTransport>(static sp => sp.GetRequiredService<IrohMeshTransport>());
         services.TryAddSingleton<IntoChat.Sdk.Cloud.Mesh.IMeshSettingsPort, IntoChat.Software.Mesh.Runtime.Mesh.MeshSettingsPort>();
         RuntimeProtocol.Register(MeshDevicesScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(MeshDevicesScreen), static () => MeshDevicesScreen.Bundle);

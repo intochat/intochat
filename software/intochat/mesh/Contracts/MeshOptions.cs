@@ -21,6 +21,10 @@ public sealed class MeshOptions
 
     public int MaxRetainedDeltas { get; set; } = 512;
 
+    public string? IrohRelayUrl { get; set; }
+
+    public bool PreferIrohQuic { get; set; } = true;
+
     private static bool UsesLocalDefaults(string? topology)
         => string.IsNullOrWhiteSpace(topology)
             || string.Equals(topology.Trim(), "local", StringComparison.OrdinalIgnoreCase)

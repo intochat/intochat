@@ -2,6 +2,7 @@
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,6 +30,24 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="QRCoder" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\..\native\intochat_net\target\release\intochat_net.dll"
+          Condition="Exists('..\..\..\native\intochat_net\target\release\intochat_net.dll')"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Link="intochat_net.dll" />
+    <None Include="..\..\..\native\intochat_net\target\release\libintochat_net.dylib"
+          Condition="Exists('..\..\..\native\intochat_net\target\release\libintochat_net.dylib')"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Link="libintochat_net.dylib" />
+    <None Include="..\..\..\native\intochat_net\target\release\libintochat_net.so"
+          Condition="Exists('..\..\..\native\intochat_net\target\release\libintochat_net.so')"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Link="libintochat_net.so" />
   </ItemGroup>
 
   <ItemGroup>

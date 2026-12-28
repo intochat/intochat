@@ -130,4 +130,10 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> StorageBackupBytes = Meter.CreateCounter<long>("intochat.storage.backup_bytes");
 
     public static readonly Histogram<double> StorageBackupDurationMs = Meter.CreateHistogram<double>("intochat.storage.backup_duration_ms");
+
+    public static readonly Counter<long> MeshConnectionPath = Meter.CreateCounter<long>("intochat.mesh.connection_path");
+
+    public static readonly Histogram<double> MeshQuicRttMs = Meter.CreateHistogram<double>("intochat.mesh.quic_rtt_ms");
+
+    public static readonly Counter<long> MeshRelayFallbackCount = Meter.CreateCounter<long>("intochat.mesh.relay_fallback_count");
 }

@@ -66,3 +66,6 @@ src/IntoChat.OS.Kernel/wwwroot/artcraft/
 
 # Reqnroll build-generated feature code-behind files
 *.feature.cs
+
+# Rust native build outputs
+native/**/target/
