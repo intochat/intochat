@@ -7,6 +7,7 @@ using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -17,7 +18,8 @@ public sealed class McpClientPool(
     bool allowStdio = true,
     ISoftwareRegistry? registry = null,
     IEnumerable<SoftwareDescriptor>? compiledDescriptors = null,
-    McpVaultSecretResolver? vaultSecretResolver = null) : ISoftwareMcpToolProvider, IAsyncDisposable
+    McpVaultSecretResolver? vaultSecretResolver = null,
+    IConfiguration? configuration = null) : ISoftwareMcpToolProvider, IAsyncDisposable
 {
     public const string HttpClientName = "IntoChat.Provisioning.Mcp";
 
@@ -39,7 +41,7 @@ public sealed class McpClientPool(
         {
             foreach (var item in _registry.All)
             {
-                if (item.Descriptor.Mcp is not null)
+                if (IsMcpActive(item.Descriptor.Mcp))
                 {
                     merged[item.Descriptor.Id] = item.Descriptor;
                 }
@@ -48,7 +50,7 @@ public sealed class McpClientPool(
 
         foreach (var (id, descriptor) in _compiled)
         {
-            if (descriptor.Mcp is not null)
+            if (IsMcpActive(descriptor.Mcp))
             {
                 merged[id] = descriptor;
             }
@@ -56,6 +58,11 @@ public sealed class McpClientPool(
 
         return [.. merged.Values.OrderBy(static d => d.Id.FullName, StringComparer.OrdinalIgnoreCase)];
     }
+
+    private bool IsMcpActive(SoftwareMcp? mcp)
+        => mcp is not null
+            && (string.IsNullOrWhiteSpace(mcp.WorkingDirectoryConfigurationKey)
+                || !string.IsNullOrWhiteSpace(configuration?[mcp.WorkingDirectoryConfigurationKey]));
 
     public async Task<IReadOnlyList<SoftwareMcpToolInfo>> ListToolsAsync(
         SoftwareId softwareId,
@@ -206,6 +213,9 @@ public sealed class McpClientPool(
                 Name = key,
                 Command = mcp.CommandOrEndpoint,
                 Arguments = [.. mcp.Arguments],
+                WorkingDirectory = string.IsNullOrWhiteSpace(mcp.WorkingDirectoryConfigurationKey)
+                    ? null
+                    : configuration?[mcp.WorkingDirectoryConfigurationKey]?.Trim(),
             }),
 
         SoftwareMcpTransport.Stdio => throw new NotSupportedException(

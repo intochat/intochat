@@ -58,7 +58,11 @@
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.29.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.DevUI" Version="1.29.0-preview.261207.1" />
     <PackageVersion Include="Microsoft.Agents.AI.Harness" Version="1.29.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.Hosting" Version="1.29.0-preview.261207.1" />
+    <PackageVersion Include="Microsoft.Agents.AI.Hosting.AGUI.AspNetCore" Version="1.29.0-preview.261207.1" />
+    <PackageVersion Include="Microsoft.Agents.AI.Hosting.OpenAI" Version="1.29.0-alpha.261207.1" />
     <PackageVersion Include="Microsoft.Playwright" Version="1.66.1" />
     <PackageVersion Include="OllamaSharp" Version="5.5.7" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />

@@ -1,0 +1,25 @@
+{
+  "id": {
+    "owner": "microsoft",
+    "name": "aspire"
+  },
+  "version": "1.0.0",
+  "title": "Microsoft .NET Aspire",
+  "description": "Live .NET Aspire AppHost UDS bridge, IAspire neuron, Aspire Dashboard MCP auto-seeding, and Assistant dev-mode tools.",
+  "isolation": "HostTrusted",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "aspire"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": [
+    "localhost",
+    "127.0.0.1"
+  ]
+}

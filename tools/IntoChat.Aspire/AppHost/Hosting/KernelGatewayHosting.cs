@@ -41,9 +41,9 @@ public static class KernelGatewayHosting
     public const string DotnetContentRoot = "DOTNET_CONTENTROOT";
     public static readonly string[] ModelIntegrations = ["openai", "anthropic", "google", "xai", "openrouter", "typesafe"];
 
-    public static string CandidateModelVariable => SoftwareConfiguration.EnvironmentName(AspireModule.Integration.Key(AspireModule.CandidateModelField));
+    public static string CandidateModelVariable => SoftwareConfiguration.EnvironmentName($"{SoftwareConfiguration.Section("microsoft", "aspire")}:CandidateModel");
     public static string IntegrationVariable(string id, string field) => IntegrationSchema.EnvironmentName(id, field);
-    public static string FrontsVariable => SoftwareConfiguration.EnvironmentName(AspireModule.Integration.Key(AspireModule.FrontsField));
+    public static string FrontsVariable => SoftwareConfiguration.EnvironmentName($"{SoftwareConfiguration.Section("microsoft", "aspire")}:Fronts");
 
     public static void ConfigureBridge(IntoChatOSBuilder brain)
     {
@@ -53,32 +53,6 @@ public static class KernelGatewayHosting
         {
             brain.AddProjection(new VariableProjection(OtlpHttpEndpoint, otlp));
         }
-
-        if (brain.ApplicationBuilder.ExecutionContext.IsRunMode)
-        {
-            var socketPath = CreateBridgeSocketPath();
-            brain.ApplicationBuilder.Services.TryAddSingleton(new AspireBridgeEndpoint(socketPath));
-            _ = AspireBridgeSecrets.Of(brain.ApplicationBuilder.Services);
-            _ = brain.ApplicationBuilder.Services.AddHostedService<AspireBridgeServer>();
-            brain.AddProjection(new VariableProjection(AspireBridgeProtocol.SocketPathVariable, socketPath));
-        }
-    }
-
-    private static string CreateBridgeSocketPath()
-    {
-        var fileName = $"ic-asp-{Guid.NewGuid():N}"[..19] + ".sock";
-        var primary = Path.Combine(Path.GetTempPath(), fileName);
-        if (primary.Length <= 100) { return primary; }
-
-        var localTemp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp");
-        if (!string.IsNullOrWhiteSpace(localTemp))
-        {
-            _ = Directory.CreateDirectory(localTemp);
-            var candidate = Path.Combine(localTemp, fileName);
-            if (candidate.Length <= 100) { return candidate; }
-        }
-
-        return Path.Combine(Path.GetPathRoot(primary) ?? Path.GetTempPath(), fileName);
     }
 
     public static string WorkdirOf(IDistributedApplicationBuilder builder)
@@ -197,7 +171,7 @@ public static class KernelGatewayHosting
     private sealed class WorkdirProjection(string path) : ISoftwareResourceProjection
     {
         public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
-            => _ = builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(AspireModule.Integration.Key("Workdir")), path);
+            => _ = builder.WithEnvironment(SoftwareConfiguration.EnvironmentName($"{SoftwareConfiguration.Section("microsoft", "aspire")}:Workdir"), path);
     }
 
     private sealed class VariableProjection(string key, string value) : ISoftwareResourceProjection

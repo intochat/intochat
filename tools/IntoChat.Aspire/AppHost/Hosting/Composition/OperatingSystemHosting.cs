@@ -48,7 +48,6 @@ public static class OperatingSystemHosting
         var profile = brain.Profile
             ?? throw new InvalidOperationException("WithIntoChatKernel needs the deployment from builder.AddIntoChatOS(name).");
         var builder = brain.ApplicationBuilder;
-        AspireBridgeSecrets.Of(builder.Services).AddSource(() => InstallModelCommandHosting.PresenceTokens(brain));
         var cookieProtection = profile.Cloud ? KernelEndpointHosting.EnsureCookieProtectionContainer(builder, brain) : null;
         var isContainer = kernel.Resource is ContainerResource;
         if (!isContainer)

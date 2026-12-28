@@ -2,11 +2,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <PackageId>IntoChat.Relate</PackageId>
     <Description>Embedded RelateDB Cypher 25 property graph implementing IGraphDatabase and IMemoryGraph over ICasStore checkpoints.</Description>
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
     <Using Include="IntoChat.Contracts" />

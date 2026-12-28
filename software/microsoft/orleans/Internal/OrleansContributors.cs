@@ -11,9 +11,9 @@ internal sealed class OrleansDevStackContributor : IDevStackServiceContributor
             DisplayName: "Microsoft Orleans",
             BrandAsset: "assets/icons/brands/orleans.png",
             StatusSummary: "Healthy · Silo Active (SQLite WAL)",
-            EndpointUrl: "http://127.0.0.1:8080/orleans",
+            EndpointUrl: "/orleans/",
             AssistantAccessible: true,
-            EmbeddedUiUrl: "/orleans"));
+            EmbeddedUiUrl: "/orleans/"));
 }
 
 internal sealed class OrleansSettingsContributor : ISettingsContributor

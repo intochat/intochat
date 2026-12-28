@@ -25,8 +25,6 @@ using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Neurons;
 using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 using IntoChat.Testing;
-using IntoChat.Aspire;
-using IntoChat.Aspire.Screens;
 using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Boot.Contracts;
 using IntoChat.Sdk.Cloud.Boot;

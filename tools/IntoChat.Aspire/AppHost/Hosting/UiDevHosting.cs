@@ -75,8 +75,7 @@ public static class UiDevHosting
 
     internal static string ResolveFlutterCommand(IConfiguration? configuration = null)
     {
-        var configured = configuration?["IntoChatOS:Modules:ui:Hosting:FlutterCommand"]
-            ?? configuration?["IntoChatOS:Modules:flutter:Hosting:FlutterCommand"]
+        var configured = configuration?["IntoChatOS:Software:intochat:ui:Hosting:FlutterCommand"]
             ?? Environment.GetEnvironmentVariable(FlutterCommandEnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(configured))
         {
@@ -136,7 +135,7 @@ public static class UiDevHosting
             }
 
             var appHost = brain.ApplicationBuilder;
-            var uiDir = ResolveUiDirectory(appHost.AppHostDirectory, appHost.Configuration["IntoChatOS:Modules:ui:Hosting:WorkingDirectory"]);
+            var uiDir = ResolveUiDirectory(appHost.AppHostDirectory, appHost.Configuration["IntoChatOS:Software:intochat:ui:Hosting:WorkingDirectory"]);
             var target = ResolveDeviceTarget(appHost.Configuration);
             var moduleName = "ui";
             var executableName = brain.ChildName(moduleName, "client", $"{moduleName}-client");
@@ -188,8 +187,7 @@ public static class UiDevHosting
 
         private static string ResolveDeviceTarget(IConfiguration configuration)
         {
-            var configured = configuration["IntoChatOS:Modules:ui:Hosting:DeviceTarget"]
-                ?? configuration["IntoChatOS:Modules:flutter:Hosting:DeviceTarget"];
+            var configured = configuration["IntoChatOS:Software:intochat:ui:Hosting:DeviceTarget"];
             return string.IsNullOrWhiteSpace(configured) || string.Equals(configured, "auto", StringComparison.OrdinalIgnoreCase)
                 ? CurrentHostDeviceTarget
                 : configured.Trim();

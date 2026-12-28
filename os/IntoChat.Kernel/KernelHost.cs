@@ -1,6 +1,8 @@
 using System.Reflection;
 using IntoChat.Host.Configuration;
+#if !INTOCHAT_OS_AOT
 using IntoChat.Kernel.Hosting;
+#endif
 using IntoChat.Kernel.Mcp;
 using IntoChat.Configuration;
 using IntoChat.Runtime.Hosting;
@@ -32,6 +34,9 @@ public static class KernelHost
         var catalog = DiscoverCatalog(topology);
         var dashboardEnabled = ResolveDashboardEnabled(builder, topology);
         ConfigureKernelServices(builder, topology, catalog, dashboardEnabled, configureServices);
+#if !INTOCHAT_OS_AOT
+        builder.AddDevUIForIno();
+#endif
         return builder;
     }
 
@@ -44,7 +49,9 @@ public static class KernelHost
         _ = app.MapIntoChatRuntime(beforeAccountSession);
         app.MapIntoChatOSMcp();
         app.MapArtCraftWebHost();
-        app.MapAgentDevUiEndpoints();
+#if !INTOCHAT_OS_AOT
+        app.MapDevUIForIno();
+#endif
         configureApp?.Invoke(app);
         return app;
     }

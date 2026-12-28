@@ -67,7 +67,8 @@ internal sealed class TurnPipeline(
     IOptions<AssistantOptions> options,
     TimeProvider clock,
     IEnumerable<ISoftwareToolContributor>? toolContributors = null,
-    IGrainSignalSink? signalSink = null)
+    IGrainSignalSink? signalSink = null,
+    ISoftwareMcpToolProvider? mcpToolProvider = null)
 {
     public async Task<AiAskResult> ExecuteTurnAsync(
         BrainId brain,
@@ -149,7 +150,7 @@ internal sealed class TurnPipeline(
             var contextProviders = new List<AIContextProvider>
             {
                 new BrainMemoryContextProvider(getMemory, req, options.Value.MaxWokenZettels),
-                new OsCapabilityContextProvider(brain, req.Authority, signalSink, toolContributors ?? [], req.ReplySink),
+                new OsCapabilityContextProvider(brain, req.Authority, signalSink, toolContributors ?? [], req.ReplySink, mcpToolProvider),
             };
 
             var agent = new HarnessAgent(rawClient, new HarnessAgentOptions

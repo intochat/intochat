@@ -15,15 +15,16 @@ internal sealed class OsCapabilityContextProvider(
     AgentTurnAuthority authority,
     IGrainSignalSink? signalSink,
     IEnumerable<ISoftwareToolContributor> contributors,
-    NeuronId? conversationSink = null) : AIContextProvider
+    NeuronId? conversationSink = null,
+    ISoftwareMcpToolProvider? mcpToolProvider = null) : AIContextProvider
 {
-    protected override ValueTask<AIContext> ProvideAIContextAsync(
+    protected override async ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,
         CancellationToken cancellationToken = default)
     {
         if (!authority.IsOwnerTrusted)
         {
-            return ValueTask.FromResult(new AIContext());
+            return new AIContext();
         }
 
         var tools = new List<AITool>
@@ -39,7 +40,25 @@ internal sealed class OsCapabilityContextProvider(
             }
         }
 
-        return ValueTask.FromResult(new AIContext { Tools = tools });
+        if (mcpToolProvider is not null)
+        {
+            foreach (var software in mcpToolProvider.ListMcpSoftware())
+            {
+                try
+                {
+                    var mcpTools = await mcpToolProvider.ListToolsAsync(software.Id, ct: cancellationToken);
+                    foreach (var toolInfo in mcpTools)
+                    {
+                        tools.Add(new McpSoftwareAIFunction(mcpToolProvider, software.Id, toolInfo));
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                }
+            }
+        }
+
+        return new AIContext { Tools = tools };
     }
 
     private sealed class WindowOpenAIFunction(
@@ -175,6 +194,71 @@ internal sealed class OsCapabilityContextProvider(
 
             using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(ms.ToArray()));
             return await contributor.InvokeAsync(brain, descriptor.Name, doc.RootElement, cancellationToken);
+        }
+
+        private static JsonElement ParseSchema(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return DefaultSchema;
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                return doc.RootElement.Clone();
+            }
+            catch (JsonException)
+            {
+                return DefaultSchema;
+            }
+        }
+    }
+
+    private sealed class McpSoftwareAIFunction(
+        ISoftwareMcpToolProvider provider,
+        SoftwareId softwareId,
+        SoftwareMcpToolInfo info) : AIFunction
+    {
+        private static readonly JsonElement DefaultSchema =
+            JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement.Clone();
+
+        private readonly JsonElement _schema = ParseSchema(info.InputSchemaJson);
+
+        public override string Name => info.Name;
+        public override string Description => info.Description;
+        public override JsonElement JsonSchema => _schema;
+
+        protected override async ValueTask<object?> InvokeCoreAsync(
+            AIFunctionArguments arguments,
+            CancellationToken cancellationToken)
+        {
+            using var ms = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(ms))
+            {
+                writer.WriteStartObject();
+                foreach (var (k, v) in arguments)
+                {
+                    if (v is JsonElement el)
+                    {
+                        writer.WritePropertyName(k);
+                        el.WriteTo(writer);
+                    }
+                    else
+                    {
+                        writer.WriteString(k, v?.ToString() ?? string.Empty);
+                    }
+                }
+
+                writer.WriteEndObject();
+            }
+
+            var result = await provider.InvokeToolAsync(
+                softwareId,
+                info.Name,
+                Encoding.UTF8.GetString(ms.ToArray()),
+                ct: cancellationToken);
+            return result.Succeeded ? result.Content : $"Error: {result.Error ?? result.Content}";
         }
 
         private static JsonElement ParseSchema(string? raw)

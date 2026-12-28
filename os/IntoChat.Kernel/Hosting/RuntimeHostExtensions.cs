@@ -268,6 +268,7 @@ public static class RuntimeHostExtensions
 #if !INTOCHAT_OS_AOT
         if (!app.Services.GetRequiredService<RuntimeHostOptions>().EnableOrleansDashboard) { return; }
         Microsoft.Software.Orleans.OrleansSoftware.MapDashboard(app, routePrefix: "/orleans");
+        RelateDb.Software.Relate.RelateSoftware.MapStudio(app, routePrefix: "/relate");
 #else
         _ = app;
 #endif
