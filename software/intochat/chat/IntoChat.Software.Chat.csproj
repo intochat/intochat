@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
     <Using Include="IntoChat.Contracts" />

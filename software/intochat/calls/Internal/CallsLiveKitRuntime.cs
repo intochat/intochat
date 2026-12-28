@@ -41,9 +41,7 @@ internal sealed class InoLiveKitSessionHost(
     internal string EventTopic => $"{DefaultAgentId}.call.events";
     internal string ControlTopic => $"{DefaultAgentId}.call.control";
     internal string AgentIdentity => $"agent-{DefaultAgentId}";
-    internal string AgentDisplayName => DefaultAgentId.Length > 0
-        ? string.Concat(char.ToUpperInvariant(DefaultAgentId[0]), DefaultAgentId[1..])
-        : "Assistant";
+    internal string AgentDisplayName => "Ino";
     internal const int OutputSampleRate = 24_000;
 
     private readonly ConcurrentDictionary<string, ActiveSession> _sessions = new(StringComparer.OrdinalIgnoreCase);

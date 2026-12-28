@@ -25,7 +25,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
     this.windowService,
     this.activityController,
     this.userName = 'Owner',
-    this.assistantName = 'Assistant',
+    this.assistantName = 'Ino',
   });
 
   final ChatViewModel viewModel;

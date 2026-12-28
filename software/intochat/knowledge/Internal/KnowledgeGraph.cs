@@ -36,6 +36,22 @@ internal sealed class KnowledgeGraph(
             .Select(kv => new GiExportedZettel(kv.Key, kv.Value, KnotModality.Text, domainPrefix ?? "general", [], 1.0f))
             .ToArray();
 
+        var exportedSynapses = State.EdgeWeights
+            .Select(static kv =>
+            {
+                var arrow = kv.Key.IndexOf("->", StringComparison.Ordinal);
+                if (arrow <= 0 || arrow + 2 >= kv.Key.Length) { return null; }
+                var from = kv.Key[..arrow];
+                var to = kv.Key[(arrow + 2)..];
+                var kind = kv.Value < 0f ? "inhibitory" : "excitatory";
+                return new WeightedKnowledgeSynapse(from, to, kv.Value, kind);
+            })
+            .Where(s => s is not null && (string.IsNullOrWhiteSpace(domainPrefix)
+                || s.FromKnotId.StartsWith(domainPrefix, StringComparison.Ordinal)
+                || s.ToKnotId.StartsWith(domainPrefix, StringComparison.Ordinal)))
+            .Cast<WeightedKnowledgeSynapse>()
+            .ToArray();
+
         return Task.FromResult(new PortableKnowledgeGraph(
             PackId: packId,
             Version: "2.0.0",
@@ -44,7 +60,7 @@ internal sealed class KnowledgeGraph(
             ExportedAtUnixMs: clock.GetUtcNow().ToUnixTimeMilliseconds(),
             SharedNeurons: [],
             Zettels: zettels,
-            Synapses: [],
+            Synapses: exportedSynapses,
             Recipes: [],
             Rules: [],
             Scripts: [],

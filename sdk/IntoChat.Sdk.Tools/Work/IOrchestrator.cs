@@ -56,7 +56,9 @@ public sealed record OrchestrationSpawnRequest(
     [property: Id(2)] string? ParentRunId = null,
     [property: Id(3)] string? Model = null,
     [property: Id(4)] string[]? ToolSources = null,
-    [property: Id(5)] string[]? Steps = null);
+    [property: Id(5)] string[]? Steps = null,
+    [property: Id(6)] string? ConversationId = null,
+    [property: Id(7)] string? AgentHandle = null);
 
 [GenerateSerializer, Immutable, Alias("ai.orchestration-steer-request")]
 public sealed record OrchestrationSteerRequest(
@@ -82,7 +84,9 @@ public sealed record OrchestrationRunDto(
     [property: Id(5)] string? Summary,
     [property: Id(6)] DateTimeOffset CreatedAtUtc,
     [property: Id(7)] DateTimeOffset UpdatedAtUtc,
-    [property: Id(8)] OrchestrationStepDto[] Steps);
+    [property: Id(8)] OrchestrationStepDto[] Steps,
+    [property: Id(9)] string? ConversationId = null,
+    [property: Id(10)] string? AgentHandle = null);
 
 [NeuronAlias("ai.orchestrator"), DefaultNeuronType("ai.orchestrator"), DefaultNeuronKey("index")]
 public interface IOrchestrator : IGrainWithStringKey
@@ -103,4 +107,17 @@ public interface IOrchestrator : IGrainWithStringKey
 
     [Description("Report an updated work run snapshot back to the orchestrator index.")]
     Task ReportState(OrchestrationRunDto snapshot, CancellationToken ct = default);
+}
+
+[NeuronAlias("ai.orchestration-run"), DefaultNeuronType("ai.orchestration-run")]
+public interface IOrchestrationRun : IGrainWithStringKey
+{
+    Task<OrchestrationRunDto> StartAsync(OrchestrationSpawnRequest request, CancellationToken ct = default);
+
+    [Orleans.Concurrency.ReadOnly]
+    Task<OrchestrationRunDto?> ReadAsync(CancellationToken ct = default);
+
+    Task<OrchestrationRunDto?> SteerAsync(OrchestrationSteerRequest request, CancellationToken ct = default);
+
+    Task<OrchestrationRunDto> CheckpointAsync(OrchestrationRunDto snapshot, string? serializedSessionJson = null, string? continuationTokenJson = null, CancellationToken ct = default);
 }

@@ -108,6 +108,7 @@ internal sealed partial class Conversation(
     private AgentTaskProgressDto? _activeProgress;
     private DateTimeOffset? _thinkingStartedAt;
     private DateTimeOffset? _thinkingEndedAt;
+    private bool _needsThinkingSeparator;
     private IGrainTimer? _turnWatchdog;
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
@@ -160,6 +161,7 @@ internal sealed partial class Conversation(
         _activeProgress = null;
         _thinkingStartedAt = null;
         _thinkingEndedAt = null;
+        _needsThinkingSeparator = false;
     }
 
     [GeneratedRegex(@"(?:^|[\s(\[""',:;])@([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})(?=$|[\s,.:;!?)\]\""'])", RegexOptions.CultureInvariant)]
@@ -351,11 +353,18 @@ internal sealed partial class Conversation(
 
             case AgentTurnEventKind.ThinkingDelta when !string.IsNullOrEmpty(ev.Text):
                 _thinkingStartedAt ??= Clock.GetUtcNow();
+                if (_needsThinkingSeparator && _activeThinking.Length > 0)
+                {
+                    _activeThinking.Append("\n\n");
+                    _needsThinkingSeparator = false;
+                }
+
                 _activeThinking.Append(ev.Text);
                 break;
 
             case AgentTurnEventKind.ToolCallStarted:
                 if (_thinkingStartedAt is not null && _thinkingEndedAt is null) { _thinkingEndedAt = Clock.GetUtcNow(); }
+                if (_activeThinking.Length > 0) { _needsThinkingSeparator = true; }
                 _activeTools.Add(new ChatToolCallDto(
                     CallId: ev.CallId ?? Guid.NewGuid().ToString("N"),
                     ToolName: ev.ToolName ?? "tool",
@@ -442,6 +451,8 @@ internal sealed partial class Conversation(
         ClearActiveBuffers();
 
         var agentHandle = State.ActiveAgentHandle ?? State.Meta.LeadAgentHandle;
+        (replyText, thinkingText) = SanitizeFinalReply(replyText, thinkingText);
+
         var mappedCards = MapCards(cards);
         if (mappedCards is { Length: > 0 })
         {
@@ -558,6 +569,34 @@ internal sealed partial class Conversation(
         {
             _ = ex;
         }
+    }
+
+    internal static (string CleanText, string? ThinkingText) SanitizeFinalReply(string rawText, string? existingThinking)
+    {
+        if (string.IsNullOrEmpty(rawText))
+        {
+            return (rawText, existingThinking);
+        }
+
+        const string closeTag = "</think>";
+        const string openTag = "<think>";
+        var closeIdx = rawText.LastIndexOf(closeTag, StringComparison.OrdinalIgnoreCase);
+        if (closeIdx < 0)
+        {
+            return (rawText.Replace(openTag, string.Empty, StringComparison.OrdinalIgnoreCase), existingThinking);
+        }
+
+        var leakedReasoning = rawText[..closeIdx]
+            .Replace(openTag, string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace(closeTag, string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Trim();
+        var cleanAfter = rawText[(closeIdx + closeTag.Length)..].TrimStart();
+        var mergedThinking = string.IsNullOrWhiteSpace(leakedReasoning)
+            ? existingThinking
+            : string.IsNullOrWhiteSpace(existingThinking)
+                ? leakedReasoning
+                : $"{existingThinking.TrimEnd()}\n\n{leakedReasoning}";
+        return (cleanAfter, mergedThinking);
     }
 
     private static string? CleanGeneratedTitle(string? raw)

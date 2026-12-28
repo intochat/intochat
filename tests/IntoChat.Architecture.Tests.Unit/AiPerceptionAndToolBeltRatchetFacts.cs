@@ -17,7 +17,7 @@ public sealed class AiPerceptionAndToolBeltRatchetFacts
                 || string.Equals(t.Name, "OsCapabilityContextProvider", StringComparison.Ordinal));
 
         var provider = ProductionArchitecture.Types.FirstOrDefault(static t =>
-            string.Equals(t.Name, "SemanticToolContextProvider", StringComparison.Ordinal));
+            string.Equals(t.Name, "CapabilityRoutingContextProvider", StringComparison.Ordinal));
         Assert.NotNull(provider);
         Assert.True(typeof(AIContextProvider).IsAssignableFrom(provider));
     }

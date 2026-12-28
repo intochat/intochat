@@ -20,10 +20,14 @@ internal sealed record GeneralSettingsState(
     [property: Id(5)] string? Status = null,
     [property: Id(6)] bool LaunchOnStartup = true,
     [property: Id(7)] string Language = "en-US",
-    [property: Id(8)] bool AutoUpdates = true)
+    [property: Id(8)] bool AutoUpdates = true,
+    [property: Id(9)] string AssistantName = "Ino")
 {
-    public GeneralSettingsState() : this("Owner", "owner", "", true, "ino", null, true, "en-US", true) { }
+    public GeneralSettingsState() : this("Owner", "owner", "", true, "ino", null, true, "en-US", true, "Ino") { }
 }
+
+[Signal("settings.general.set-assistant-name")]
+public sealed record SetGeneralAssistantName(string Value = "") : Signal;
 
 [Signal("settings.general.set-display-name")]
 public sealed record SetGeneralDisplayName(string Value = "") : Signal;
@@ -103,6 +107,15 @@ internal sealed class GeneralSettingsScreen(
         if (name.Length == 0) { return; }
         await TryUpdateSettingsAsync(s => s.Patch(new PreferencesPatch(DisplayName: name)));
         await Show(State with { DisplayName = name, Status = "Display name updated." });
+    }
+
+    [On]
+    public async Task On(SetGeneralAssistantName msg)
+    {
+        var name = msg.Value.Trim();
+        if (name.Length == 0) { return; }
+        await TryUpdateSettingsAsync(s => s.Patch(new PreferencesPatch(AssistantName: name)));
+        await Show(State with { AssistantName = name, Status = $"Assistant renamed to {name}." });
     }
 
     [On]

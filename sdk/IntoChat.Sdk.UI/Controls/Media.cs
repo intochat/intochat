@@ -67,7 +67,7 @@ public sealed record EmbeddedAppCard(
     string Key,
     string AppId,
     string Title,
-    string Kind = "artcraft",
+    [property: System.Text.Json.Serialization.JsonPropertyName("appKind")] string Kind = "artcraft",
     string? DocumentPath = null,
     double Height = 400,
     bool InteractiveByDefault = true) : Node;

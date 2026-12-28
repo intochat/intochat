@@ -85,10 +85,21 @@ final class _IcTurnActivityState extends State<IcTurnActivity> {
               children: [
                 if (widget.thinkingText != null &&
                     widget.thinkingText!.trim().isNotEmpty)
-                  Text(
-                    widget.thinkingText!.trim(),
-                    style: t.type.caption.copyWith(color: t.colors.inkMuted),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    child: SingleChildScrollView(
+                      child: Text(
+                        widget.thinkingText!.trim(),
+                        style: t.type.caption.copyWith(
+                          color: t.colors.inkMuted,
+                        ),
+                      ),
+                    ),
                   ),
+                if (widget.thinkingText != null &&
+                    widget.thinkingText!.trim().isNotEmpty &&
+                    widget.steps.isNotEmpty)
+                  Container(height: 1, color: t.colors.border),
                 for (var i = 0; i < widget.steps.length; i++)
                   _buildStepRow(t, i, widget.steps[i]),
               ],
@@ -118,7 +129,7 @@ final class _IcTurnActivityState extends State<IcTurnActivity> {
               ),
               Expanded(
                 child: Text(
-                  step.label,
+                  _friendlyToolLabel(step.label),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: t.type.captionStrong,
@@ -131,7 +142,7 @@ final class _IcTurnActivityState extends State<IcTurnActivity> {
             step.outputPreview != null &&
             step.outputPreview!.isNotEmpty)
           Text(
-            step.outputPreview!,
+            _friendlyOutput(step.outputPreview!),
             maxLines: 6,
             overflow: TextOverflow.ellipsis,
             style: t.type.code.copyWith(color: t.colors.inkMuted),
@@ -140,10 +151,49 @@ final class _IcTurnActivityState extends State<IcTurnActivity> {
     );
   }
 
+  static String _friendlyOutput(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed == '[]' || trimmed == '[ ]' || trimmed == '{}') {
+      return 'No results';
+    }
+    return trimmed;
+  }
+
+  static String _friendlyToolLabel(String raw) {
+    final key = raw.trim();
+    return switch (key) {
+      'models_active' => 'Checked active model',
+      'settings_update' => 'Updated setting',
+      'tasks_list' => 'Checked tasks',
+      'tasks_create' => 'Created task',
+      'model_transfers_list' => 'Checked model downloads',
+      'model_transfer_control' => 'Managed model download',
+      'orchestration_active' => 'Checked active workflows',
+      'orchestration_steer' => 'Updated background workflow',
+      'orchestration_spawn' => 'Started background workflow',
+      'notifications_list' => 'Checked notifications',
+      'window_open' => 'Opened app',
+      'search_capabilities' => 'Searched capabilities',
+      'agent_list' => 'Listed specialist agents',
+      'agent_create' => 'Created specialist agent',
+      'agent_delegate' => 'Delegated to specialist',
+      _ => _humanizeSnakeCase(key),
+    };
+  }
+
+  static String _humanizeSnakeCase(String raw) {
+    final parts = raw
+        .split(RegExp(r'[_\-\.]+'))
+        .where((p) => p.isNotEmpty)
+        .map((p) => p[0].toUpperCase() + p.substring(1))
+        .toList();
+    return parts.isEmpty ? raw : parts.join(' ');
+  }
+
   String _buildSummary() {
     if (widget.isStreaming) {
       if (widget.steps.isNotEmpty) {
-        return '${widget.steps.last.label}…';
+        return '${_friendlyToolLabel(widget.steps.last.label)}…';
       }
       return 'Thinking…';
     }

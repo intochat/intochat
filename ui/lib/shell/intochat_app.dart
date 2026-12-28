@@ -402,18 +402,22 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       home = _buildAppSurface(_windowApp!);
     } else {
       home = SurfaceHost(
-        primary: ChatWorkspaceScreen(
-          viewModel: _chatVm,
-          activityController: _activity,
-          userName: _client.displayName ?? 'Owner',
-          onOpenSettings: (pane) => unawaited(_openSettings(pane)),
-          onOpenApp: (app) => unawaited(_openApp(app)),
-          onToggleTheme: _toggleTheme,
-          onToggleCompanion: () {
-            _orbVisible = !_orbVisible;
-            unawaited(_windows.setCompanionOrbVisible(_orbVisible));
-          },
-          onOpenConsole: () => setState(() => _consoleOpen = true),
+        primary: ListenableBuilder(
+          listenable: _activity,
+          builder: (_, _) => ChatWorkspaceScreen(
+            viewModel: _chatVm,
+            activityController: _activity,
+            userName: _client.displayName ?? 'Owner',
+            assistantName: _activity.assistantName,
+            onOpenSettings: (pane) => unawaited(_openSettings(pane)),
+            onOpenApp: (app) => unawaited(_openApp(app)),
+            onToggleTheme: _toggleTheme,
+            onToggleCompanion: () {
+              _orbVisible = !_orbVisible;
+              unawaited(_windows.setCompanionOrbVisible(_orbVisible));
+            },
+            onOpenConsole: () => setState(() => _consoleOpen = true),
+          ),
         ),
         docked: _dockedSurface,
         sheet: _sheetSurface,
