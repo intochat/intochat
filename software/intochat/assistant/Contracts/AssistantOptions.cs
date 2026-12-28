@@ -32,6 +32,10 @@ public sealed class AssistantOptions
 
     public bool PreferApacheOnly { get; set; }
 
+    public string? ModelCacheDirectory { get; set; }
+
+    public Uri? ArtifactMirrorBaseUri { get; set; }
+
     public AiEnterprisePolicy EnterprisePolicy { get; set; } = new();
 
     public AiEnterprisePolicy GetEffectiveEnterprisePolicy()

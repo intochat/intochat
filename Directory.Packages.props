@@ -70,6 +70,7 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.22.0" />
+    <PackageVersion Include="Microsoft.Orleans.BroadcastChannel" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Client" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Clustering.AdoNet" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Clustering.AzureStorage" Version="10.4.2" />

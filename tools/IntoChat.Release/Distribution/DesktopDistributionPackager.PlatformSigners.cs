@@ -13,6 +13,7 @@ public static partial class DesktopDistributionPackager
         if (options.Platform.IsWindowsDesktop() && OperatingSystem.IsWindows())
         {
             await TryBuildInnoInstallerAsync(options, bundleDir, outputDir, ct).ConfigureAwait(false);
+            await MsixDistributionPackager.TryBuildMsixAsync(options, bundleDir, outputDir, ct).ConfigureAwait(false);
         }
         else if (options.Platform.IsLinuxDesktop() && OperatingSystem.IsLinux())
         {

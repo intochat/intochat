@@ -47,7 +47,7 @@ public sealed class DevicesHostingFacts
     }
 
     [Fact]
-    public async Task ForwardInstallQueriesThisDeviceAndPostsModelWithPresenceToken()
+    public async Task ForwardInstallDelegatesToModelProvisionerWithPresenceToken()
     {
         var requests = new List<(HttpMethod Method, string Path, string? Presence, string? Body)>();
         using var handler = new StubHandler(async req =>
@@ -56,15 +56,7 @@ public sealed class DevicesHostingFacts
             var body = req.Content is not null ? await req.Content.ReadAsStringAsync(Ct) : null;
             requests.Add((req.Method, req.RequestUri!.AbsolutePath, presence, body));
 
-            if (req.Method == HttpMethod.Get && req.RequestUri.AbsolutePath == "/brains/owner/devices/this")
-            {
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent("""{"machineId":"machine-42"}""", Encoding.UTF8, "application/json"),
-                };
-            }
-
-            if (req.Method == HttpMethod.Post && req.RequestUri.AbsolutePath == "/brains/owner/devices/machine-42/install")
+            if (req.Method == HttpMethod.Post && req.RequestUri.AbsolutePath == "/brains/owner/ai/provisioner/install")
             {
                 return new HttpResponseMessage(HttpStatusCode.Accepted);
             }
@@ -76,10 +68,9 @@ public sealed class DevicesHostingFacts
         var result = await InstallModelCommandHosting.ForwardInstallAsync(http, "gemma4:e2b", "presence-secret-token", Ct);
 
         Assert.True(result.Success);
-        Assert.Equal(2, requests.Count);
-        Assert.Equal((HttpMethod.Get, "/brains/owner/devices/this", "presence-secret-token"), (requests[0].Method, requests[0].Path, requests[0].Presence));
-        Assert.Equal((HttpMethod.Post, "/brains/owner/devices/machine-42/install", "presence-secret-token"), (requests[1].Method, requests[1].Path, requests[1].Presence));
-        Assert.Equal("""{"model":"gemma4:e2b"}""", requests[1].Body);
+        Assert.Single(requests);
+        Assert.Equal((HttpMethod.Post, "/brains/owner/ai/provisioner/install", "presence-secret-token"), (requests[0].Method, requests[0].Path, requests[0].Presence));
+        Assert.Contains("\"model\":\"gemma4:e2b\"", requests[0].Body, StringComparison.Ordinal);
     }
 
     [Fact]

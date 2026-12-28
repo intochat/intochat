@@ -19,6 +19,8 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="DigitalBrain" />
+    <PackageReference Include="Microsoft.Orleans.BroadcastChannel" />
+    <PackageReference Include="Microsoft.Orleans.Streaming" />
     <PackageReference Include="Microsoft.Orleans.TestingHost" />
     <PackageReference Include="Reqnroll.xunit.v3" />
   </ItemGroup>

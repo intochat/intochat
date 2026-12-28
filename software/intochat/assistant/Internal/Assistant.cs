@@ -5,13 +5,14 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Orleans;
+using IntoChat.Software.Assistant.Internal.Work;
 using Orleans;
 using Orleans.Concurrency;
 
 namespace IntoChat.Software.Assistant.Internal;
 
 [GrainType(IAiAsk.TypeName)]
-internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
+internal sealed class Assistant(TurnPipeline pipeline, AgentTurnWorkQueue? workQueue = null) : Neuron, IAiAsk
 {
     private string? _activeRunId;
     private CancellationTokenSource? _activeCts;
@@ -67,6 +68,7 @@ internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
 
     public Task CancelTurnAsync(string runId, CancellationToken ct = default)
     {
+        _ = workQueue?.TryCancel(Id.Brain, string.Empty, runId);
         if (_activeCts is { } cts
             && (string.IsNullOrWhiteSpace(runId) || string.Equals(_activeRunId, runId, StringComparison.Ordinal)))
         {

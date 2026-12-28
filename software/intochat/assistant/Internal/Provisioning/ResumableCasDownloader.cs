@@ -1,0 +1,248 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Storage.Cas;
+using IntoChat.Software.Assistant.Contracts;
+using IntoChat.Telemetry;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+
+namespace IntoChat.Software.Assistant.Internal.Provisioning;
+
+internal sealed class ArtifactDownloadHttpClient(HttpClient http)
+{
+    public HttpClient Http { get; } = http;
+}
+
+internal interface IModelDownloadProgressSink
+{
+    ValueTask OnProgressAsync(
+        long bytesReceived,
+        long totalBytes,
+        string? etag,
+        long speedBytesPerSec,
+        int? etaSeconds,
+        CancellationToken ct);
+
+    ValueTask OnVerifyingAsync(long totalBytes, string? etag, CancellationToken ct);
+}
+
+internal sealed class ResumableCasDownloader(
+    ArtifactDownloadHttpClient downloadClient,
+    IConfiguration? configuration = null,
+    IOptions<AssistantOptions>? options = null,
+    IFastCdcInformationStore? cas = null)
+{
+    private const int BufferSize = 65_536;
+
+    public string ResolveModelCacheRoot()
+    {
+        var configured = options?.Value.ModelCacheDirectory
+            ?? Environment.GetEnvironmentVariable("INTOCHAT_MODEL_CACHE_DIR");
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return Path.GetFullPath(configured.Trim());
+        }
+
+        var pfn = Environment.GetEnvironmentVariable("PACKAGE_FAMILY_NAME");
+        if (OperatingSystem.IsWindows() && !string.IsNullOrWhiteSpace(pfn))
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(localAppData))
+            {
+                return Path.Combine(localAppData, "Packages", pfn.Trim(), "LocalCache", "IntoChat", "models");
+            }
+        }
+
+        var home = configuration?["IntoChatOS:Home"]
+            ?? Environment.GetEnvironmentVariable("INTOCHAT_HOME")
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+        return Path.Combine(home.Trim(), "models", "cache");
+    }
+
+    public string ResolveModelDirectory(ModelId modelId)
+    {
+        var safeId = SanitizeModelId(modelId.Value);
+        return Path.Combine(ResolveModelCacheRoot(), safeId);
+    }
+
+    public async Task<string> DownloadAndVerifyManifestAsync(
+        ModelManifest manifest,
+        string? knownETag,
+        IModelDownloadProgressSink progressSink,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentNullException.ThrowIfNull(progressSink);
+
+        var modelDir = ResolveModelDirectory(manifest.Id);
+        Directory.CreateDirectory(modelDir);
+
+        var totalManifestBytes = manifest.Artifacts.Sum(static a => Math.Max(0L, a.Bytes));
+        long completedPriorBytes = 0L;
+
+        foreach (var artifact in manifest.Artifacts)
+        {
+            ct.ThrowIfCancellationRequested();
+            var finalPath = Path.Combine(modelDir, artifact.FileName);
+            var partPath = finalPath + ".part";
+
+            if (File.Exists(finalPath) && await VerifySha256Async(finalPath, artifact.Sha256, ct))
+            {
+                completedPriorBytes += new FileInfo(finalPath).Length;
+                await progressSink.OnProgressAsync(completedPriorBytes, Math.Max(totalManifestBytes, completedPriorBytes), knownETag, 0, 0, ct);
+                continue;
+            }
+
+            var uri = ResolveDownloadUri(manifest.Id, artifact);
+            var existingPartBytes = File.Exists(partPath) ? new FileInfo(partPath).Length : 0L;
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            if (existingPartBytes > 0 && (artifact.Bytes <= 0 || existingPartBytes < artifact.Bytes))
+            {
+                request.Headers.Range = new RangeHeaderValue(existingPartBytes, null);
+                if (!string.IsNullOrWhiteSpace(knownETag) && EntityTagHeaderValue.TryParse(knownETag, out var parsedTag))
+                {
+                    request.Headers.IfRange = new RangeConditionHeaderValue(parsedTag);
+                }
+            }
+
+            using var response = await downloadClient.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (response.StatusCode != HttpStatusCode.PartialContent && !response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException($"Artifact download failed with HTTP {(int)response.StatusCode} ({response.ReasonPhrase}) for '{artifact.FileName}'.");
+            }
+
+            var responseETag = response.Headers.ETag?.ToString() ?? knownETag;
+            var isPartial = response.StatusCode == HttpStatusCode.PartialContent && existingPartBytes > 0;
+            var artifactReceived = isPartial ? existingPartBytes : 0L;
+            var expectedArtifactTotal = artifact.Bytes > 0
+                ? artifact.Bytes
+                : (response.Content.Headers.ContentLength ?? 0L) + (isPartial ? existingPartBytes : 0L);
+            var effectiveTotal = Math.Max(totalManifestBytes, completedPriorBytes + expectedArtifactTotal);
+
+            var sw = Stopwatch.StartNew();
+            long sessionReadBytes = 0;
+
+            await using (var remoteStream = await response.Content.ReadAsStreamAsync(ct))
+            await using (var fileStream = new FileStream(
+                partPath,
+                isPartial ? FileMode.Append : FileMode.Create,
+                FileAccess.Write,
+                FileShare.Read,
+                BufferSize,
+                useAsync: true))
+            {
+                var buffer = new byte[BufferSize];
+                int read;
+                while ((read = await remoteStream.ReadAsync(buffer, ct)) > 0)
+                {
+                    await fileStream.WriteAsync(buffer.AsMemory(0, read), ct);
+                    await fileStream.FlushAsync(ct);
+
+                    artifactReceived += read;
+                    sessionReadBytes += read;
+                    IntoChatTelemetry.ProvisionerDownloadBytes.Add(read);
+
+                    var elapsedSec = Math.Max(0.05, sw.Elapsed.TotalSeconds);
+                    var speed = (long)(sessionReadBytes / elapsedSec);
+                    var totalReceived = completedPriorBytes + artifactReceived;
+                    var remaining = Math.Max(0L, effectiveTotal - totalReceived);
+                    int? eta = speed > 0 ? (int)Math.Ceiling(remaining / (double)speed) : null;
+
+                    await progressSink.OnProgressAsync(totalReceived, effectiveTotal, responseETag, speed, eta, ct);
+                }
+            }
+
+            await progressSink.OnVerifyingAsync(effectiveTotal, responseETag, ct);
+
+            var actualSha = await ComputeSha256HexAsync(partPath, ct);
+            if (!string.Equals(actualSha, artifact.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDeleteFile(partPath);
+                throw new InvalidDataException($"sha256_mismatch: '{artifact.FileName}' expected {artifact.Sha256}, got {actualSha}.");
+            }
+
+            IntoChatTelemetry.ProvisionerSha256Verified.Add(1);
+            File.Move(partPath, finalPath, overwrite: true);
+
+            if (cas is not null && new FileInfo(finalPath).Length <= 8 * 1024 * 1024)
+            {
+                var casBytes = await File.ReadAllBytesAsync(finalPath, ct);
+                _ = await cas.PutAsync(casBytes, "application/octet-stream", ct);
+            }
+
+            completedPriorBytes += new FileInfo(finalPath).Length;
+        }
+
+        return modelDir;
+    }
+
+    public void DeleteCachedModel(ModelId modelId)
+    {
+        var dir = ResolveModelDirectory(modelId);
+        if (Directory.Exists(dir))
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    internal static async Task<string> ComputeSha256HexAsync(string filePath, CancellationToken ct)
+    {
+        await using var stream = File.OpenRead(filePath);
+        var hash = await SHA256.HashDataAsync(stream, ct);
+        return Convert.ToHexStringLower(hash);
+    }
+
+    internal static async Task<bool> VerifySha256Async(string filePath, string expectedHex, CancellationToken ct)
+    {
+        var actual = await ComputeSha256HexAsync(filePath, ct);
+        return string.Equals(actual, expectedHex, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private Uri ResolveDownloadUri(ModelId modelId, ModelArtifact artifact)
+    {
+        if (artifact.DownloadUri.IsLoopback)
+        {
+            return artifact.DownloadUri;
+        }
+
+        if (options?.Value.ArtifactMirrorBaseUri is { } mirror)
+        {
+            var baseUri = mirror.AbsoluteUri.EndsWith('/') ? mirror : new Uri(mirror.AbsoluteUri + "/");
+            return new Uri(baseUri, $"{Uri.EscapeDataString(modelId.Value)}/{Uri.EscapeDataString(artifact.FileName)}");
+        }
+
+        return artifact.DownloadUri;
+    }
+
+    private static string SanitizeModelId(string raw)
+    {
+        var chars = raw.Trim().ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            if (chars[i] is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|')
+            {
+                chars[i] = '_';
+            }
+        }
+
+        return new string(chars);
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+    }
+}

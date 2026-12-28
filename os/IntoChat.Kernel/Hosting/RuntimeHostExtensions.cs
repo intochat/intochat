@@ -191,6 +191,7 @@ public static class RuntimeHostExtensions
         IntoChat.Host.Runtime.HostCapabilityHosting.AddHostCapabilitiesAndCallerPropagation(silo.Services);
         silo.Services.TryAddSingleton<IHostBrainOpener, IntoChat.Orleans.OrleansHostBrainOpener>();
         _ = silo.UseDigitalBrainOrleans();
+        _ = silo.AddBroadcastChannel(IntoChat.Sdk.AI.IModelTransfer.BroadcastChannelName);
         _ = silo.AddIntoChatOrleansHost();
         _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(RuntimeHostExtensions).Assembly));
         _ = silo.AddStartupTask((provider, ct) =>

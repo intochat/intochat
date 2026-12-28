@@ -13,12 +13,9 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Aspire.Hosting;
 
-internal sealed record DeviceThisPayload(string? MachineId);
-
-internal sealed record DeviceInstallPayload(string Model);
+internal sealed record DeviceInstallPayload(string Model, bool PromoteWhenReady = false);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, PropertyNameCaseInsensitive = true)]
-[JsonSerializable(typeof(DeviceThisPayload))]
 [JsonSerializable(typeof(DeviceInstallPayload))]
 internal sealed partial class InstallModelCommandJson : JsonSerializerContext;
 
@@ -88,17 +85,11 @@ public static class InstallModelCommandHosting
 
     internal static async Task<ExecuteCommandResult> ForwardInstallAsync(HttpClient http, string modelId, string? presenceToken, CancellationToken ct)
     {
-        const string thisPath = "/brains/owner/devices/this";
-        using var thisRequest = new HttpRequestMessage(HttpMethod.Get, thisPath);
-        AttachPresence(thisRequest, presenceToken);
-        using var thisResponse = await http.SendAsync(thisRequest, ct).ConfigureAwait(false);
-        if (!thisResponse.IsSuccessStatusCode) { return CommandResults.Failure($"GET {thisPath} returned {(int)thisResponse.StatusCode} {thisResponse.ReasonPhrase}."); }
-
-        var payload = await thisResponse.Content.ReadFromJsonAsync(InstallModelCommandJson.Default.DeviceThisPayload, ct).ConfigureAwait(false);
-        if (payload is null || string.IsNullOrWhiteSpace(payload.MachineId)) { return CommandResults.Failure($"Kernel returned no machine id from {thisPath}."); }
-
-        var installPath = $"/brains/owner/devices/{Uri.EscapeDataString(payload.MachineId.Trim())}/install";
-        using var installRequest = new HttpRequestMessage(HttpMethod.Post, installPath) { Content = JsonContent.Create(new DeviceInstallPayload(modelId.Trim()), InstallModelCommandJson.Default.DeviceInstallPayload) };
+        const string installPath = "/brains/owner/ai/provisioner/install";
+        using var installRequest = new HttpRequestMessage(HttpMethod.Post, installPath)
+        {
+            Content = JsonContent.Create(new DeviceInstallPayload(modelId.Trim(), PromoteWhenReady: true), InstallModelCommandJson.Default.DeviceInstallPayload),
+        };
         AttachPresence(installRequest, presenceToken);
         using var installResponse = await http.SendAsync(installRequest, ct).ConfigureAwait(false);
         if (!installResponse.IsSuccessStatusCode)
