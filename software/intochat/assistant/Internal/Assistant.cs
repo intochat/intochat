@@ -6,6 +6,7 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
+using IntoChat.Sdk.Orleans;
 using Orleans;
 using Orleans.Concurrency;
 
@@ -47,13 +48,13 @@ internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
             var sink = request.ReplySink is { } sinkId ? Get<IAgentTurnSink>(sinkId) : null;
             return await pipeline.ExecuteTurnAsync(
                 Id.Brain,
-                () => Get<IDecisionGate>(IDecisionGate.DefaultKey),
-                () => Get<IMemory>(IMemory.DefaultKey),
+                () => Get<IDecisionGate>(this.PeerId<IDecisionGate>(IDecisionGate.DefaultKey)),
+                () => Get<IMemory>(this.PeerId<IMemory>(IMemory.DefaultKey)),
                 request,
                 history ?? [],
                 sink,
                 onReplyStarted: runId => _activeRunId = runId,
-                getModels: () => Get<IAiModels>(IAiModels.DefaultKey),
+                getModels: () => Get<IAiModels>(this.PeerId<IAiModels>(IAiModels.DefaultKey)),
                 ct: linked.Token);
         }
         finally
@@ -86,8 +87,8 @@ internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
         CancellationToken ct = default)
         => pipeline.AskDirectAsync(
             Id.Brain,
-            () => Get<IDecisionGate>(IDecisionGate.DefaultKey),
-            () => Get<IMemory>(IMemory.DefaultKey),
+            () => Get<IDecisionGate>(this.PeerId<IDecisionGate>(IDecisionGate.DefaultKey)),
+            () => Get<IMemory>(this.PeerId<IMemory>(IMemory.DefaultKey)),
             systemPrompt,
             userPrompt,
             role,

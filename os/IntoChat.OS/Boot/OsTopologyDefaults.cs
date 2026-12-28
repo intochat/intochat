@@ -12,7 +12,6 @@ public static class OsTopologyDefaults
     public static readonly IReadOnlyList<SoftwareId> LocalOptInSoftware =
     [
         new("postgres", "postgres"),
-        new("artcraft", "suite"),
         new("microsoft", "playwright"),
         new("microsoft", "azure"),
     ];

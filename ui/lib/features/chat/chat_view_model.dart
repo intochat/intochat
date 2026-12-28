@@ -38,7 +38,11 @@ final class ChatViewModel extends ChangeNotifier {
   void Function(String target)? onWindowOpenRequested;
   StreamSubscription<NeuronSignal>? _watchSub;
   Timer? _pollTimer;
+  Timer? _watchReconnectTimer;
+  DateTime? _awaitingReplyUntil;
+  int _messageCountBeforeSend = 0;
   bool _refreshInFlight = false;
+  bool _disposed = false;
 
   List<ChatThreadSummary> get threads => _threads;
   String get activeThreadId => _activeThreadId;
@@ -170,8 +174,11 @@ final class ChatViewModel extends ChangeNotifier {
     _streamThinking = '';
     _streamTools = const [];
     _streaming = false;
+    _awaitingReplyUntil = null;
     _errorMessage = null;
     _stopPollTimer();
+    _watchReconnectTimer?.cancel();
+    _watchReconnectTimer = null;
     notifyListeners();
     try {
       _page = await _repository.readThread(threadId);
@@ -188,14 +195,30 @@ final class ChatViewModel extends ChangeNotifier {
   }
 
   void _subscribe(String threadId) {
+    _watchReconnectTimer?.cancel();
+    _watchReconnectTimer = null;
     unawaited(_watchSub?.cancel());
     _watchSub = _repository
         .watchThread(threadId)
-        .listen(_onSignal, onError: (_) {});
+        .listen(
+          _onSignal,
+          onError: (_) => _scheduleWatchReconnect(threadId),
+        );
+  }
+
+  void _scheduleWatchReconnect(String threadId) {
+    if (_disposed || _activeThreadId != threadId) return;
+    if (_streaming) _ensurePollTimer();
+    _watchReconnectTimer?.cancel();
+    _watchReconnectTimer = Timer(const Duration(seconds: 2), () {
+      if (_disposed || _activeThreadId != threadId) return;
+      _subscribe(threadId);
+    });
   }
 
   void _onSignal(NeuronSignal signal) {
     if (signal.type == 'chat.turn.streamed') {
+      _awaitingReplyUntil = null;
       final ev = signal.payload['event'] is Map
           ? Map<String, dynamic>.from(signal.payload['event'] as Map)
           : signal.payload;
@@ -248,6 +271,7 @@ final class ChatViewModel extends ChangeNotifier {
       final latest = await _repository.readThread(_activeThreadId);
       _page = latest;
       if (latest.activeRunId != null) {
+        _awaitingReplyUntil = null;
         _streaming = true;
         final buf = latest.activeStreamBuffer ?? '';
         if (buf.length > _streamText.length) _streamText = buf;
@@ -258,11 +282,25 @@ final class ChatViewModel extends ChangeNotifier {
         }
         _ensurePollTimer();
       } else {
-        _streaming = false;
-        _streamText = '';
-        _streamThinking = '';
-        _streamTools = const [];
-        _stopPollTimer();
+        final replyArrived =
+            latest.messages.length > _messageCountBeforeSend &&
+            latest.messages.isNotEmpty &&
+            !latest.messages.last.isUser;
+        final stillAwaitingStart =
+            !replyArrived &&
+            _awaitingReplyUntil != null &&
+            DateTime.now().isBefore(_awaitingReplyUntil!);
+        if (stillAwaitingStart) {
+          _streaming = true;
+          _ensurePollTimer();
+        } else {
+          _awaitingReplyUntil = null;
+          _streaming = false;
+          _streamText = '';
+          _streamThinking = '';
+          _streamTools = const [];
+          _stopPollTimer();
+        }
         try {
           _threads = await _repository.listHistory();
         } catch (_) {}
@@ -283,6 +321,8 @@ final class ChatViewModel extends ChangeNotifier {
         ? text
         : 'Please inspect the attached file(s).';
     final clientId = _uuid.v4();
+    _messageCountBeforeSend = messages.length;
+    _awaitingReplyUntil = DateTime.now().add(const Duration(seconds: 15));
     final optimistic = ChatMessageItem(
       entryId: 'local-$clientId',
       role: 'user',
@@ -309,6 +349,7 @@ final class ChatViewModel extends ChangeNotifier {
       await _refreshActivePage();
       return const Result.ok(null);
     } catch (error, st) {
+      _awaitingReplyUntil = null;
       _streaming = false;
       _stopPollTimer();
       _errorMessage = error.toString();
@@ -319,20 +360,11 @@ final class ChatViewModel extends ChangeNotifier {
 
   Future<Result<void>> _createNewChat() async {
     try {
-      if (messages.isEmpty && _activeThreadId.isNotEmpty) {
+      if (messages.isEmpty &&
+          _activeThreadId.isNotEmpty &&
+          _threads.any((t) => t.id == _activeThreadId)) {
         _errorMessage = null;
         notifyListeners();
-        return const Result.ok(null);
-      }
-      final existingEmpty = _threads
-          .where(
-            (t) =>
-                t.title.trim().toLowerCase() == 'new chat' &&
-                (t.lastPreview == null || t.lastPreview!.trim().isEmpty),
-          )
-          .firstOrNull;
-      if (existingEmpty != null) {
-        await selectThread(existingEmpty.id);
         return const Result.ok(null);
       }
       final created = await _repository.createThread();
@@ -340,6 +372,8 @@ final class ChatViewModel extends ChangeNotifier {
       await selectThread(created.id);
       return const Result.ok(null);
     } catch (error, st) {
+      _errorMessage = error.toString();
+      notifyListeners();
       return Result.err(error, st);
     }
   }
@@ -388,6 +422,7 @@ final class ChatViewModel extends ChangeNotifier {
   }
 
   Future<void> stopTurn() async {
+    _awaitingReplyUntil = null;
     _streaming = false;
     _stopPollTimer();
     notifyListeners();
@@ -398,7 +433,11 @@ final class ChatViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _awaitingReplyUntil = null;
     _stopPollTimer();
+    _watchReconnectTimer?.cancel();
+    _watchReconnectTimer = null;
     unawaited(_watchSub?.cancel());
     loadHistory.dispose();
     sendMessage.dispose();

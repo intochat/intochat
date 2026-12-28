@@ -191,12 +191,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('IntoChat Auto'), findsOneWidget);
-      expect(find.text('Call Ino'), findsOneWidget);
+      expect(find.text('Call Assistant'), findsOneWidget);
       expect(find.text('Private · Local'), findsNothing);
 
-      await tester.tap(find.text('Call Ino'));
+      await tester.tap(find.text('Call Assistant'));
       await tester.pumpAndSettle();
-      expect(find.text('Voice Call · Ino'), findsOneWidget);
+      expect(find.text('Voice Call · Assistant'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

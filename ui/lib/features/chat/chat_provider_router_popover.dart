@@ -85,6 +85,11 @@ final class ChatProviderRouterPopover extends StatelessWidget {
           ),
     ];
 
+    final anyReady = intoChat.isConfigured || extraConfigured.isNotEmpty;
+    final routeLabel = router.activeRouteSummary.trim().isNotEmpty
+        ? router.activeRouteSummary.trim()
+        : 'IntoChat AI';
+
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 540, maxHeight: 460),
       child: Column(
@@ -107,11 +112,24 @@ final class ChatProviderRouterPopover extends StatelessWidget {
                       size: 16,
                     ),
                     Expanded(
-                      child: Text('IntoChat AI', style: t.type.captionStrong),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('IntoChat AI', style: t.type.captionStrong),
+                          if (router.activeRouteSummary.trim().isNotEmpty)
+                            Text(
+                              routeLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.type.caption,
+                            ),
+                        ],
+                      ),
                     ),
                     IcBadge(
-                      label: intoChat.isConfigured ? 'Active' : 'Setup',
-                      tone: intoChat.isConfigured
+                      label: anyReady ? 'Active' : 'Setup',
+                      tone: anyReady
                           ? IcStatusTone.done
                           : IcStatusTone.thinking,
                     ),
@@ -123,7 +141,7 @@ final class ChatProviderRouterPopover extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (!intoChat.isConfigured)
+                if (!anyReady)
                   IcButton(
                     semanticsId: 'chat/router:setup-intochat',
                     label: 'Connect IntoChat Key in Settings…',

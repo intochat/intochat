@@ -71,9 +71,9 @@ public sealed class ChatWorld : IAsyncDisposable
             });
     }
 
-    public IChatHistory History => _host!.Brain.Get<IChatHistory>(ChatDefaults.HistoryDefaultKey);
+    public IChatHistory History => _host!.Brain.Get<IChatHistory>(new NeuronId(OwnerBrain, IChatHistory.TypeName, ChatDefaults.HistoryDefaultKey));
 
-    public IConversation Conversation(string threadId) => _host!.Brain.Get<IConversation>(threadId);
+    public IConversation Conversation(string threadId) => _host!.Brain.Get<IConversation>(new NeuronId(OwnerBrain, IConversation.TypeName, threadId));
 
     public ValueTask DisposeAsync() => _host?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

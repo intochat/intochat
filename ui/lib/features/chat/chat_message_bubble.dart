@@ -119,11 +119,32 @@ final class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                   ],
                 ),
               ),
+              if (widget.message.modelId != null &&
+                  widget.message.modelId!.trim().isNotEmpty &&
+                  widget.message.modelId != 'system/diagnostic')
+                Padding(
+                  padding: EdgeInsets.only(left: t.space.p8),
+                  child: Text(
+                    _formatModelId(widget.message.modelId!),
+                    style: t.type.caption.copyWith(color: t.colors.inkMuted),
+                  ),
+                ),
             ],
           ),
         ],
       ],
     );
+  }
+
+  static String _formatModelId(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('ollama/')) {
+      return 'Ollama · ${trimmed.substring(7)}';
+    }
+    if (trimmed.startsWith('llamacpp/')) {
+      return 'Local · ${trimmed.substring(9)}';
+    }
+    return trimmed;
   }
 }
 
@@ -170,7 +191,7 @@ final class ChatStreamingTurnView extends StatelessWidget {
           const Align(
             alignment: Alignment.centerLeft,
             child: IcStatusPill(
-              label: 'Ino is thinking…',
+              label: 'Thinking…',
               tone: IcStatusTone.thinking,
             ),
           ),

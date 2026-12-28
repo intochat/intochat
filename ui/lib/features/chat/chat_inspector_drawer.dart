@@ -116,7 +116,7 @@ final class ChatInspectorDrawer extends StatelessWidget {
                     SizedBox(height: t.space.p8),
                     if (allTools.isEmpty)
                       Text(
-                        'No tool calls in this conversation yet. Ask Ino to open a file or run a tool.',
+                        'No tool calls in this conversation yet. Ask the assistant to open a file or run a tool.',
                         style: t.type.caption,
                       )
                     else

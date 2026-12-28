@@ -10,6 +10,6 @@ Feature: Cross-brain shared rooms
   Scenario: Mentioning Ino in a shared room dispatches a room-only turn
     Given the chat workspace is running
     And I create a shared room "Design Sync" with participant "alice" on brain "alice-brain"
-    When participant "alice" on brain "alice-brain" posts "Hey @ino summarize our notes"
-    Then a shared-room-only turn is dispatched to "ino"
+    When participant "alice" on brain "alice-brain" posts "Hey @assistant summarize our notes"
+    Then a shared-room-only turn is dispatched to "assistant"
     And owner memory and host filesystem are denied on that turn

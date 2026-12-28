@@ -3,6 +3,7 @@ using System.Text.Json;
 using IntoChat.Invocation;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.UI.Signals;
 using Microsoft.Agents.AI;
@@ -16,7 +17,8 @@ internal sealed class OsCapabilityContextProvider(
     IGrainSignalSink? signalSink,
     IEnumerable<ISoftwareToolContributor> contributors,
     NeuronId? conversationSink = null,
-    ISoftwareMcpToolProvider? mcpToolProvider = null) : AIContextProvider
+    ISoftwareMcpToolProvider? mcpToolProvider = null,
+    ILocalFolderLeaseBroker? leaseBroker = null) : AIContextProvider
 {
     protected override async ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,
@@ -29,7 +31,7 @@ internal sealed class OsCapabilityContextProvider(
 
         var tools = new List<AITool>
         {
-            new WindowOpenAIFunction(brain, signalSink, conversationSink),
+            new WindowOpenAIFunction(brain, signalSink, conversationSink, leaseBroker),
         };
 
         foreach (var contributor in contributors)
@@ -64,7 +66,8 @@ internal sealed class OsCapabilityContextProvider(
     private sealed class WindowOpenAIFunction(
         BrainId brain,
         IGrainSignalSink? signalSink,
-        NeuronId? conversationSink) : AIFunction
+        NeuronId? conversationSink,
+        ILocalFolderLeaseBroker? leaseBroker) : AIFunction
     {
         private static readonly JsonElement Schema = JsonDocument.Parse(
             """
@@ -109,12 +112,43 @@ internal sealed class OsCapabilityContextProvider(
             }
 
             assoc ??= !string.IsNullOrWhiteSpace(docPath) ? FileAssociationCatalog.Resolve(docPath) : null;
+            string? needsLeaseFolder = null;
+            if (!string.IsNullOrWhiteSpace(docPath) && Path.IsPathRooted(docPath))
+            {
+                if (!File.Exists(docPath))
+                {
+                    using var errMs = new MemoryStream();
+                    using (var errWriter = new Utf8JsonWriter(errMs))
+                    {
+                        errWriter.WriteStartObject();
+                        errWriter.WriteString("kind", "window_open_error");
+                        errWriter.WriteString("error", "file_not_found");
+                        errWriter.WriteString("path", docPath);
+                        errWriter.WriteEndObject();
+                    }
+
+                    return Encoding.UTF8.GetString(errMs.ToArray());
+                }
+
+                if (leaseBroker is not null)
+                {
+                    try
+                    {
+                        _ = await leaseBroker.AuthorizePathAsync(brain, null, docPath, writeAccess: false, cancellationToken);
+                    }
+                    catch (ConfinementDenied)
+                    {
+                        needsLeaseFolder = Path.GetDirectoryName(Path.GetFullPath(docPath)) ?? docPath;
+                    }
+                }
+            }
+
             var signal = new WindowOpenRequested(appId, docPath, PopOut: true);
 
             if (signalSink is not null)
             {
                 await signalSink.PublishAsync(
-                    new NeuronId(brain, IAiAsk.TypeName, "ino"),
+                    new NeuronId(brain, IAiAsk.TypeName, ChatDefaults.DefaultAgentId),
                     signal,
                     ephemeral: true,
                     cancellationToken);
@@ -133,13 +167,19 @@ internal sealed class OsCapabilityContextProvider(
             using (var writer = new Utf8JsonWriter(ms))
             {
                 writer.WriteStartObject();
-                writer.WriteString("kind", "window_open");
+                writer.WriteString("kind", needsLeaseFolder is not null ? "window_open_needs_lease" : "window_open");
                 writer.WriteString("appId", appId);
                 if (!string.IsNullOrWhiteSpace(docPath))
                 {
                     writer.WriteString("documentPath", docPath);
                     writer.WriteString("path", docPath);
                     writer.WriteString("fileName", Path.GetFileName(docPath));
+                }
+
+                if (needsLeaseFolder is not null)
+                {
+                    writer.WriteString("folder", needsLeaseFolder);
+                    writer.WriteString("message", $"Opened {appId}; folder '{needsLeaseFolder}' requires one-click owner access approval in the window before the file loads.");
                 }
 
                 if (assoc is not null)

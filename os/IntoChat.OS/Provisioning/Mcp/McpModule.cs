@@ -34,7 +34,8 @@ public static class McpHosting
             sp.GetService<ISoftwareRegistry>(),
             sp.GetServices<SoftwareDescriptor>(),
             sp.GetService<McpVaultSecretResolver>(),
-            sp.GetService<IConfiguration>()));
+            sp.GetService<IConfiguration>(),
+            sp.GetService<TimeProvider>()));
         services.TryAddSingleton<ISoftwareMcpToolProvider>(sp => sp.GetRequiredService<McpClientPool>());
         return services;
     }

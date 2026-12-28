@@ -3,6 +3,7 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
@@ -76,7 +77,8 @@ public sealed record TriggerDangerActionSignal(string Action) : Signal;
 [Screen("app.settings", Title = "Settings", Icon = "sliders", Category = "System", Dock = 5, Role = WindowRole.Inspector, Width = 940, Height = 660, MinWidth = 720, MinHeight = 520, Placement = WindowPlacement.CenterParent)]
 internal sealed class SettingsScreen(
     [PersistentState("settings-shell", "brain-state")] IPersistentState<SettingsShellState> state,
-    ISecretVaultPort? vault = null)
+    ISecretVaultPort? vault = null,
+    ILocalFolderLeaseBroker? leaseBroker = null)
     : Screen<SettingsShellState>(state), ISettingsScreen
 {
     private static readonly (string Id, string Label, string Icon, bool Danger)[] Sections =
@@ -288,7 +290,7 @@ internal sealed class SettingsScreen(
                 _ = await vault.Remove($"provider.{providerId}.api_key", CancellationToken.None);
                 try
                 {
-                    await ResolveContract<IAiModels>(new NeuronId(Id.Brain, "ai.models", IAiModels.DefaultKey))
+                    await ResolveContract<IAiModels>(new NeuronId(Id.Brain, IAiModels.TypeName, IAiModels.DefaultKey))
                         .SetProviderConfiguredAsync(providerId, false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
@@ -308,8 +310,34 @@ internal sealed class SettingsScreen(
     }
 
     [On]
-    public Task On(ToggleSettingFlagSignal msg)
+    public async Task On(ToggleSettingFlagSignal msg)
     {
+        if (string.Equals(msg.Flag, "files.lease-downloads", StringComparison.OrdinalIgnoreCase)
+            && leaseBroker is not null
+            && IsAttached)
+        {
+            var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var downloads = string.IsNullOrWhiteSpace(userProfile) ? null : Path.Combine(userProfile, "Downloads");
+            if (!string.IsNullOrWhiteSpace(downloads))
+            {
+                try
+                {
+                    if (msg.Enabled && Directory.Exists(downloads))
+                    {
+                        await leaseBroker.AllowRootAsync(Id.Brain, downloads);
+                    }
+                    else if (!msg.Enabled)
+                    {
+                        await leaseBroker.RevokeRootAsync(Id.Brain, downloads);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _ = ex;
+                }
+            }
+        }
+
         var next = msg.Flag switch
         {
             "apps.narrowed" => State with { NarrowedPerAppPermissions = msg.Enabled },
@@ -334,7 +362,7 @@ internal sealed class SettingsScreen(
             "keyboard.settings" => State with { HotkeySettings = msg.Enabled },
             _ => State,
         };
-        return Show(next with { LastActionOk = true, StatusMessage = $"Updated {msg.Flag}." });
+        await Show(next with { LastActionOk = true, StatusMessage = $"Updated {msg.Flag}." });
     }
 
     [On]

@@ -58,7 +58,19 @@ internal sealed class NoProviderConfiguredException()
 
 internal interface IProviderChatClientFactory
 {
-    Task<(IChatClient Client, string ModelId)> CreateAsync(BrainId brain, ModelRole role, ModelId? explicitModel, CancellationToken ct = default);
+    Task<(IChatClient Client, string ModelId)> CreateAsync(
+        BrainId brain,
+        ModelRole role,
+        ModelId? explicitModel,
+        CancellationToken ct = default)
+        => CreateAsync(brain, role, explicitModel, routerSnapshot: null, ct);
+
+    Task<(IChatClient Client, string ModelId)> CreateAsync(
+        BrainId brain,
+        ModelRole role,
+        ModelId? explicitModel,
+        ProviderRouterSnapshotDto? routerSnapshot,
+        CancellationToken ct = default);
 }
 
 internal sealed class SmartRoutingChatClientFactory(
@@ -72,74 +84,68 @@ internal sealed class SmartRoutingChatClientFactory(
     IOptions<AssistantOptions>? options = null,
     LocalLlamaCppRuntime? localLlama = null,
     LocalLlamaCppHttpClient? localLlamaHttp = null,
-    IntoChatInferenceHttpClient? intoChat = null) : IProviderChatClientFactory
+    IntoChatInferenceHttpClient? intoChat = null,
+    ILocalInferenceDiscovery? discovery = null) : IProviderChatClientFactory
 {
-    public async Task<(IChatClient Client, string ModelId)> CreateAsync(
+    public Task<(IChatClient Client, string ModelId)> CreateAsync(
         BrainId brain,
         ModelRole role,
         ModelId? explicitModel,
         CancellationToken ct = default)
+        => CreateAsync(brain, role, explicitModel, routerSnapshot: null, ct);
+
+    public async Task<(IChatClient Client, string ModelId)> CreateAsync(
+        BrainId brain,
+        ModelRole role,
+        ModelId? explicitModel,
+        ProviderRouterSnapshotDto? routerSnapshot,
+        CancellationToken ct = default)
     {
-        var candidates = new List<(IChatClient Client, string ModelId)>();
-
+        var tier = ModelTierExtensions.FromModelRole(role);
         if (explicitModel is { Value.Length: > 0 } explicitId
-            && !string.Equals(explicitId.Value, "auto", StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(explicitId.Value, "auto", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(explicitId.Value, "intochat/auto", StringComparison.OrdinalIgnoreCase))
         {
-            var (client, id) = BuildExplicit(explicitId.Value);
-            return (client, id);
-        }
-
-        if (await HasIntoChatInferenceAsync(brain, ct))
-        {
-            var upstreamModel = ResolveIntoChatUpstreamModel(role);
-            candidates.Add((CreateIntoChatClient(upstreamModel), "intochat/auto"));
-        }
-
-        if (await HasSecretAsync(brain, "provider.openrouter.api_key", ct))
-        {
-            var model = role switch
+            var mappedTier = explicitId.Value.Trim().ToLowerInvariant() switch
             {
-                ModelRole.Fast => "openrouter/auto",
-                ModelRole.Code => "anthropic/claude-sonnet-4.5",
-                ModelRole.Deep => "anthropic/claude-opus-4.5",
-                _ => "openrouter/auto",
+                "intochat/spark" or "intochat/light" => (ModelTier?)ModelTier.Light,
+                "intochat/medium" => ModelTier.Medium,
+                "intochat/deep" or "intochat/hard" => ModelTier.Hard,
+                _ => null,
             };
-            candidates.Add((CreateOpenAiCompatible(openRouter.Http, model), model));
+
+            if (mappedTier is { } t)
+            {
+                tier = t;
+            }
+            else
+            {
+                return BuildExplicit(explicitId.Value);
+            }
         }
 
-        if (await HasSecretAsync(brain, "provider.anthropic.api_key", ct))
+        // 1. Honor explicit or auto-resolved role binding from ModelCatalog when available
+        var bound = routerSnapshot?.RoleBindings?.FirstOrDefault(b => b.Tier == tier);
+        if (bound is { IsReady: true, ResolvedModelId.Length: > 0 })
         {
-            var model = role == ModelRole.Deep ? "claude-opus-4-6" : "claude-sonnet-4-6";
-            candidates.Add((new AnthropicMessagesSseChatClient(anthropic.Http, model), model));
+            return BuildExplicit(bound.ResolvedModelId);
         }
 
-        if (await HasSecretAsync(brain, "provider.openai.api_key", ct))
-        {
-            var model = role == ModelRole.Fast ? "gpt-4.1-mini" : "gpt-4.1";
-            candidates.Add((CreateOpenAiCompatible(openAi.Http, model), model));
-        }
+        var local = discovery is not null
+            ? await discovery.DiscoverAsync(ct: ct).ConfigureAwait(false)
+            : null;
+        var candidates = new List<(IChatClient Client, string ModelId)>();
+        var preferLocal = string.Equals(routerSnapshot?.RoutingProfile, "local-first", StringComparison.OrdinalIgnoreCase);
 
-        if (await HasSecretAsync(brain, "provider.google.api_key", ct))
+        if (preferLocal)
         {
-            var model = role == ModelRole.Deep ? "gemini-2.5-pro" : "gemini-2.5-flash";
-            candidates.Add((CreateOpenAiCompatible(google.Http, model), model));
+            AddLocalCandidates(candidates, local, tier);
+            await AddCloudCandidatesAsync(candidates, brain, role, ct).ConfigureAwait(false);
         }
-
-        if (await HasSecretAsync(brain, "provider.host.api_key", ct))
+        else
         {
-            candidates.Add((CreateOpenAiCompatible(cloudPro.Http, "intochat/auto"), "intochat/auto"));
-        }
-
-        var ollamaUri = options?.Value.OllamaEndpoint ?? ollama.Http.BaseAddress;
-        if (ollamaUri is not null)
-        {
-            const string localModel = "llama3.2";
-            candidates.Add((new OllamaApiClient(ollamaUri, localModel), $"ollama/{localModel}"));
-        }
-
-        if (localLlama is { HasLocalAssets: true } && localLlamaHttp is not null)
-        {
-            candidates.Add((new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http), "llamacpp/local"));
+            await AddCloudCandidatesAsync(candidates, brain, role, ct).ConfigureAwait(false);
+            AddLocalCandidates(candidates, local, tier);
         }
 
         if (candidates.Count == 0)
@@ -153,6 +159,83 @@ internal sealed class SmartRoutingChatClientFactory(
         }
 
         return (new OrderedFailoverChatClient(candidates), candidates[0].ModelId);
+    }
+
+    private async Task AddCloudCandidatesAsync(
+        List<(IChatClient Client, string ModelId)> candidates,
+        BrainId brain,
+        ModelRole role,
+        CancellationToken ct)
+    {
+        if (await HasIntoChatInferenceAsync(brain, ct).ConfigureAwait(false))
+        {
+            var upstreamModel = ResolveIntoChatUpstreamModel(role);
+            candidates.Add((CreateIntoChatClient(upstreamModel), upstreamModel));
+        }
+
+        if (await HasSecretAsync(brain, "provider.openrouter.api_key", ct).ConfigureAwait(false))
+        {
+            var model = role switch
+            {
+                ModelRole.Fast => "openrouter/auto",
+                ModelRole.Code => "anthropic/claude-sonnet-4.5",
+                ModelRole.Deep => "anthropic/claude-opus-4.5",
+                _ => "openrouter/auto",
+            };
+            candidates.Add((CreateOpenAiCompatible(openRouter.Http, model), model));
+        }
+
+        if (await HasSecretAsync(brain, "provider.anthropic.api_key", ct).ConfigureAwait(false))
+        {
+            var model = role == ModelRole.Deep ? "claude-opus-4-6" : "claude-sonnet-4-6";
+            candidates.Add((new AnthropicMessagesSseChatClient(anthropic.Http, model), model));
+        }
+
+        if (await HasSecretAsync(brain, "provider.openai.api_key", ct).ConfigureAwait(false))
+        {
+            var model = role == ModelRole.Fast ? "gpt-4.1-mini" : "gpt-4.1";
+            candidates.Add((CreateOpenAiCompatible(openAi.Http, model), model));
+        }
+
+        if (await HasSecretAsync(brain, "provider.google.api_key", ct).ConfigureAwait(false))
+        {
+            var model = role == ModelRole.Deep ? "gemini-2.5-pro" : "gemini-2.5-flash";
+            candidates.Add((CreateOpenAiCompatible(google.Http, model), model));
+        }
+
+        if (await HasSecretAsync(brain, "provider.host.api_key", ct).ConfigureAwait(false))
+        {
+            candidates.Add((CreateOpenAiCompatible(cloudPro.Http, "intochat/auto"), "intochat/auto"));
+        }
+    }
+
+    private void AddLocalCandidates(
+        List<(IChatClient Client, string ModelId)> candidates,
+        LocalDiscoverySnapshot? local,
+        ModelTier tier)
+    {
+        if (local is { Ollama.IsAvailable: true, Ollama.Models.Length: > 0 })
+        {
+            var chosen = tier == ModelTier.Light ? local.Ollama.Models[^1] : local.Ollama.Models[0];
+            var tag = chosen.ModelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase)
+                ? chosen.ModelId["ollama/".Length..]
+                : chosen.ModelId;
+            candidates.Add((new OllamaApiClient(local.OllamaUri, tag), $"ollama/{tag}"));
+        }
+        else if (options?.Value.OllamaEndpoint is { } explicitOllamaUri)
+        {
+            const string fallbackTag = "llama3.2";
+            candidates.Add((new OllamaApiClient(explicitOllamaUri, fallbackTag), $"ollama/{fallbackTag}"));
+        }
+
+        if (localLlama is { HasLocalAssets: true } && localLlamaHttp is not null)
+        {
+            var ggufs = localLlama.DiscoverModels();
+            var chosen = ggufs.Count > 0
+                ? (tier == ModelTier.Light ? ggufs[^1].Alias : ggufs[0].Alias)
+                : "local";
+            candidates.Add((new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, chosen, preferSmallest: tier == ModelTier.Light), $"llamacpp/{chosen}"));
+        }
     }
 
     private (IChatClient Client, string ModelId) BuildExplicit(string modelId)
@@ -169,7 +252,8 @@ internal sealed class SmartRoutingChatClientFactory(
             && localLlama is not null
             && localLlamaHttp is not null)
         {
-            return (new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http), modelId);
+            var alias = modelId["llamacpp/".Length..];
+            return (new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http, alias), modelId);
         }
 
         if (modelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase))
@@ -271,14 +355,18 @@ internal sealed class SmartRoutingChatClientFactory(
     }
 }
 
-internal sealed class LazyLlamaCppChatClient(LocalLlamaCppRuntime runtime, HttpClient http) : IChatClient
+internal sealed class LazyLlamaCppChatClient(
+    LocalLlamaCppRuntime runtime,
+    HttpClient http,
+    string? requestedAlias = null,
+    bool preferSmallest = false) : IChatClient
 {
     public async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        var (endpoint, alias) = await runtime.EnsureStartedAsync(cancellationToken);
+        var (endpoint, alias) = await runtime.EnsureStartedAsync(requestedAlias, preferSmallest, cancellationToken);
         using var inner = CreateLocalOpenAiClient(endpoint, alias);
         return await inner.GetResponseAsync(messages, options, cancellationToken);
     }
@@ -288,7 +376,7 @@ internal sealed class LazyLlamaCppChatClient(LocalLlamaCppRuntime runtime, HttpC
         ChatOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var (endpoint, alias) = await runtime.EnsureStartedAsync(cancellationToken);
+        var (endpoint, alias) = await runtime.EnsureStartedAsync(requestedAlias, preferSmallest, cancellationToken);
         using var inner = CreateLocalOpenAiClient(endpoint, alias);
         await foreach (var update in inner.GetStreamingResponseAsync(messages, options, cancellationToken))
         {

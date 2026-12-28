@@ -8,6 +8,7 @@ using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Tasks.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
@@ -360,7 +361,7 @@ internal sealed class TasksScreen(
         string taskId;
         try
         {
-            var created = await Get<ITasks>(ITasks.DefaultKey).CreateAsync(title, string.Empty, tag);
+            var created = await Get<ITasks>(this.PeerId<ITasks>(ITasks.DefaultKey)).CreateAsync(title, string.Empty, tag);
             taskId = created.TaskId;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -28,6 +28,7 @@ public sealed class UiHostPackage : ISoftware
     public static SoftwareDescriptor Descriptor { get; } = new(SoftwareId, "1.0.0")
     {
         SoftwareType = typeof(UiHostPackage),
+        ContractsAssembly = typeof(IScreen).Assembly,
         NeuronTypes = [typeof(ScreenView), typeof(ScreenViewport), typeof(UsageApp), typeof(CommandCenterScreen), typeof(ScreenDirectory), typeof(WorkspaceShell)],
         ConfigureServicesAction = ConfigureServices,
         Title = "IntoChat UI",

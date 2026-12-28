@@ -148,12 +148,14 @@ public static class RuntimeHostExtensions
         RuntimeProtocol.Register(KernelMcpJsonContext.Default);
         RuntimeProtocol.Register(BrainRelayJsonContext.Default);
         RuntimeProtocol.Register(IntoChat.Sdk.Storage.Mesh.MeshJsonContext.Default);
+        RuntimeProtocol.Register(IntoChat.Sdk.AI.Models.AiContractsJson.Default);
         _ = builder.Services.ConfigureHttpJsonOptions(static options =>
         {
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, KernelMcpJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(1, SandboxWireJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(2, SandboxEdgeJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(3, IntoChat.Sdk.Storage.Mesh.MeshJsonContext.Default);
+            options.SerializerOptions.TypeInfoResolverChain.Insert(4, IntoChat.Sdk.AI.Models.AiContractsJson.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(RuntimeProtocol.Json.TypeInfoResolver!);
         });
     }
@@ -211,6 +213,7 @@ public static class RuntimeHostExtensions
 #endif
         silo.Services.AddMachineId();
         silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.Host.Execution.HostAccessRootProvider>();
+        silo.Services.TryAddSingleton<IntoChat.Sdk.Storage.Confinement.ILocalFolderLeaseBroker, IntoChat.Host.Execution.HostAccessFolderLeaseBroker>();
         foreach (var module in modules)
         {
             module.ConfigureServices(silo.Services, silo.Configuration);

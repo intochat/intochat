@@ -5,12 +5,21 @@
   },
   "version": "1.0.0",
   "title": "Microsoft .NET Aspire",
-  "description": "Live .NET Aspire AppHost UDS bridge, IAspire neuron, Aspire Dashboard MCP auto-seeding, and Assistant dev-mode tools.",
+  "description": ".NET Aspire official MCP provider and reactive IAspireMonitor grain emitting AspireExceptionDetected and AspireResourceUnhealthy signals.",
   "isolation": "HostTrusted",
   "allowOsNativeFallback": true,
   "ociImage": null,
   "binaries": [],
-  "mcp": null,
+  "mcp": {
+    "transport": "Stdio",
+    "commandOrEndpoint": "aspire",
+    "arguments": [
+      "mcp",
+      "start",
+      "--non-interactive"
+    ],
+    "workingDirectoryConfigurationKey": "IntoChatOS:AppHostDirectory"
+  },
   "providesNeuronAliases": [
     "aspire"
   ],

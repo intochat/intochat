@@ -4,6 +4,7 @@ using ArtCraft.Software.Suite.Contracts;
 using ArtCraft.Software.Suite.Internal.Codecs;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.UI.Signals;
 using IntoChat.Telemetry;
@@ -12,7 +13,8 @@ namespace ArtCraft.Software.Suite.Internal;
 
 internal sealed class GridCraftToolContributor(
     IStorageMounts? storageMounts = null,
-    IGrainSignalSink? signalSink = null) : ISoftwareToolContributor
+    IGrainSignalSink? signalSink = null,
+    ILocalFolderLeaseBroker? leaseBroker = null) : ISoftwareToolContributor
 {
     public const string ToolName = "gridcraft_calculate_and_save_xlsx";
     public const string OpenAndRecalculateToolName = "gridcraft_open_and_recalculate_xlsx";
@@ -63,6 +65,12 @@ internal sealed class GridCraftToolContributor(
             throw new ArgumentException("Both 'csvPath' and 'xlsxPath' are required.");
         }
 
+        if (leaseBroker is not null)
+        {
+            csvPath = await leaseBroker.AuthorizePathAsync(brain, null, csvPath, writeAccess: false, ct);
+            xlsxPath = await leaseBroker.AuthorizePathAsync(brain, null, xlsxPath, writeAccess: true, ct);
+        }
+
         var csvText = await File.ReadAllTextAsync(csvPath, Encoding.UTF8, ct);
         var wb = GridCraftWorkbook.LoadCsv(csvText);
         ApplyCells(wb, arguments);
@@ -86,6 +94,11 @@ internal sealed class GridCraftToolContributor(
         }
 
         var resolvedPath = workbookPath.Trim();
+        if (Path.IsPathRooted(resolvedPath) && leaseBroker is not null)
+        {
+            resolvedPath = await leaseBroker.AuthorizePathAsync(brain, null, resolvedPath, writeAccess: true, ct);
+        }
+
         byte[]? existingBytes = null;
 
         if (storageMounts is not null && !Path.IsPathRooted(resolvedPath))

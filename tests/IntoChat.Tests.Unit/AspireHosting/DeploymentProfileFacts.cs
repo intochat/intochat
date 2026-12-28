@@ -35,7 +35,7 @@ public sealed class DeploymentProfileFacts
         OsTopologyDefaults.ApplyTopologyDefaults(configuration);
 
         Assert.False(SoftwareConfiguration.IsEnabled(configuration, "postgres", "postgres"));
-        Assert.False(SoftwareConfiguration.IsEnabled(configuration, "artcraft", "suite"));
+        Assert.True(SoftwareConfiguration.IsEnabled(configuration, "artcraft", "suite"));
         Assert.True(SoftwareConfiguration.IsEnabled(configuration, "relatedb", "relate"));
         Assert.True(SoftwareConfiguration.IsEnabled(configuration, "intochat", "mesh"));
     }
@@ -48,7 +48,8 @@ public sealed class DeploymentProfileFacts
         OsTopologyDefaults.ApplyTopologyDefaults(configuration);
 
         Assert.True(SoftwareConfiguration.IsEnabled(configuration, "postgres", "postgres"));
-        Assert.False(SoftwareConfiguration.IsEnabled(configuration, "artcraft", "suite"));
+        Assert.True(SoftwareConfiguration.IsEnabled(configuration, "artcraft", "suite"));
+        Assert.False(SoftwareConfiguration.IsEnabled(configuration, "microsoft", "playwright"));
     }
 
     [Fact]
@@ -63,7 +64,8 @@ public sealed class DeploymentProfileFacts
         OsTopologyDefaults.ApplyTopologyDefaults(configuration);
 
         Assert.True(SoftwareConfiguration.IsEnabled(configuration, "postgres", "postgres"));
-        Assert.False(SoftwareConfiguration.IsEnabled(configuration, "artcraft", "suite"));
+        Assert.True(SoftwareConfiguration.IsEnabled(configuration, "artcraft", "suite"));
+        Assert.False(SoftwareConfiguration.IsEnabled(configuration, "microsoft", "playwright"));
     }
 
     [Fact]
@@ -90,7 +92,7 @@ public sealed class DeploymentProfileFacts
         configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             [SoftwareConfiguration.EnabledKey("postgres", "postgres")] = "true",
-            [SoftwareConfiguration.EnabledKey("artcraft", "suite")] = "false",
+            [SoftwareConfiguration.EnabledKey("microsoft", "playwright")] = "false",
             [SoftwareConfiguration.EnabledKey("github", "github")] = "false",
         });
 

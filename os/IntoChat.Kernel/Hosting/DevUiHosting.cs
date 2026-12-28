@@ -14,22 +14,22 @@ namespace IntoChat.Kernel.Hosting;
 internal static class DevUiHosting
 {
     public const string EnabledKey = "IntoChatOS:DevUI:Enabled";
-    public const string InoAgent = "ino";
-    public const string AguiPath = "/agui/ino";
+    public const string DefaultAgentId = ChatDefaults.DefaultAgentId;
+    public const string AguiPath = "/agui/assistant";
 
     public static bool IsEnabled(IHostEnvironment environment, IConfiguration configuration)
         => (environment.IsDevelopment()
             || string.Equals(configuration[IntoChatOSNames.TopologyKey], IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase))
             && configuration.GetValue(EnabledKey, true);
 
-    public static void AddDevUIForIno(this WebApplicationBuilder builder)
+    public static void AddDevUIForAssistant(this WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        _ = builder.AddAIAgent(InoAgent, (services, name) =>
+        _ = builder.AddAIAgent(DefaultAgentId, (services, name) =>
             new ChatClientAgent(
-                new InoDevUiChatClient(services),
+                new AssistantDevUiChatClient(services),
                 name: name,
-                description: "IntoChat OS Assistant (Ino) with live OS tools and Aspire dev MCP."));
+                description: "IntoChat OS Assistant with live OS tools and Aspire dev MCP."));
         _ = builder.Services.AddAGUIServer();
 
         if (!IsEnabled(builder.Environment, builder.Configuration))
@@ -42,10 +42,10 @@ internal static class DevUiHosting
         _ = builder.AddDevUI();
     }
 
-    public static void MapDevUIForIno(this WebApplication app)
+    public static void MapDevUIForAssistant(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        _ = app.MapAGUIServer(InoAgent, AguiPath);
+        _ = app.MapAGUIServer(DefaultAgentId, AguiPath);
         if (!IsEnabled(app.Environment, app.Configuration))
         {
             return;
@@ -56,9 +56,9 @@ internal static class DevUiHosting
         _ = app.MapDevUI();
     }
 
-    private sealed class InoDevUiChatClient(IServiceProvider services) : IChatClient
+    private sealed class AssistantDevUiChatClient(IServiceProvider services) : IChatClient
     {
-        public ChatClientMetadata Metadata { get; } = new("IntoChat.Ino");
+        public ChatClientMetadata Metadata { get; } = new("IntoChat.Assistant");
 
         public async Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages,
@@ -69,7 +69,7 @@ internal static class DevUiHosting
             var caller = services.GetService<ICallerAmbient>()?.Current;
             var brain = caller?.Brain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
             var proxies = services.GetRequiredService<INeuronProxies>();
-            var ask = proxies.Get<IAiAsk>(new NeuronId(brain, IAiAsk.TypeName, $"{InoAgent}:devui"));
+            var ask = proxies.Get<IAiAsk>(new NeuronId(brain, IAiAsk.TypeName, $"{DefaultAgentId}:devui"));
             var result = await ask.AskAsync(string.Empty, prompt, ct: cancellationToken);
             var text = string.IsNullOrWhiteSpace(result.Error) ? result.Text : $"Error: {result.Error}";
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, text)) { ModelId = result.ModelId };

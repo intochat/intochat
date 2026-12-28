@@ -11,6 +11,7 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Host.Kernel;
+using IntoChat.Kernel.Platform;
 using IntoChat.Sdk.Orleans.Runtime;
 
 namespace IntoChat.Authority;
@@ -36,6 +37,14 @@ public sealed class ScreenWatchPlainIdFacts
         Assert.Contains(
             compiled.Entries,
             entry => entry.Kind == TypeKind.Signal && entry.Name == typeof(ViewChanged).FullName);
+
+        Assert.Contains(
+            compiled.Entries,
+            entry => entry.Kind == TypeKind.Signal
+                && entry.Name == typeof(WindowOpenRequested).FullName
+                && entry.Alias == "ui.window.open-requested");
+        Assert.Equal(typeof(WindowOpenRequested), SignalTypes.Find("ui.window.open-requested", compiled.Entries));
+        Assert.Equal(typeof(WindowOpenRequested), SignalRegistry.Resolve("ui.window.open-requested"));
     }
 
     private sealed class StubBrainObserver(BrainType[] types) : IBrainObserver

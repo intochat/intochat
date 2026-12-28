@@ -20,5 +20,7 @@ public interface IWebViewBridge : INeuron
 
     Task<string> InvokeDomToolAsync(string studioId, string tool, string paramsJson, TimeSpan timeout, CancellationToken ct = default);
 
+    Task<StudioSaveResult> SaveActiveDocumentAsync(string studioId, string? saveAsPath, TimeSpan timeout, CancellationToken ct = default);
+
     Task NotifyDocumentUpdatedAsync(string studioId, StorageRef documentRef, CancellationToken ct = default);
 }

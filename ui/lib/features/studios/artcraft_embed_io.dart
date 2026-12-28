@@ -53,10 +53,14 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
   bool _ready = false;
   bool _wasmReady = false;
   String? _error;
+  String? _fileError;
+  String? _leaseRequiredFolder;
+  String? _activeDocPath;
 
   @override
   void initState() {
     super.initState();
+    _activeDocPath = widget.documentPath?.trim();
     unawaited(_init());
   }
 
@@ -100,7 +104,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
     }
 
     final type = '${msg['type'] ?? ''}';
-    final docPath = widget.documentPath?.trim() ?? '';
+    final docPath = (_activeDocPath ?? widget.documentPath ?? '').trim();
     final client = widget.kernelClient;
 
     if (type == '${widget.studioId}:ready') {
@@ -108,50 +112,124 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
         setState(() => _wasmReady = true);
       }
       if (docPath.isNotEmpty && client != null) {
-        try {
-          final bytes = await client.readLeasedFileBytes(
-            studioId: widget.studioId,
-            documentPath: docPath,
-          );
-          final normalized = docPath.replaceAll('\\', '/');
-          final name = normalized.contains('/')
-              ? normalized.substring(normalized.lastIndexOf('/') + 1)
-              : normalized;
-          await _controller.postWebMessage(
-            jsonEncode({
-              'type': '${widget.studioId}:open',
-              'name': name,
-              'base64': base64Encode(bytes),
-            }),
-          );
-        } catch (_) {}
+        await _openDocument(docPath);
+      }
+    } else if (type == '${widget.studioId}:reload') {
+      final reloadPath = (msg['path']?.toString() ?? docPath).trim();
+      if (reloadPath.isNotEmpty && client != null) {
+        _activeDocPath = reloadPath;
+        await _openDocument(reloadPath);
       }
     } else if (type == '${widget.studioId}:save') {
       final b64 = msg['base64']?.toString() ?? '';
       final saveId = msg['id']?.toString() ?? '';
+      final rpcId = msg['rpcId']?.toString() ?? '';
       final saveAs = msg['saveAs'] == true;
-      if (docPath.isNotEmpty && client != null && b64.isNotEmpty) {
+      final targetPath = (msg['targetPath']?.toString() ?? docPath).trim();
+      if (targetPath.isNotEmpty && client != null && b64.isNotEmpty) {
         try {
           final bytes = base64Decode(b64);
-          await client.writeLeasedFileBytesAtomic(
+          final saved = await client.writeLeasedFileBytesAtomic(
             studioId: widget.studioId,
-            documentPath: docPath,
+            documentPath: targetPath,
             bytes: bytes,
             saveId: saveId,
             saveAs: saveAs,
           );
+          _activeDocPath = targetPath;
+          if (mounted) {
+            setState(() {
+              _fileError = null;
+              _leaseRequiredFolder = null;
+            });
+          }
           await _controller.postWebMessage(
             jsonEncode({
               'type': '${widget.studioId}:saved',
               'id': saveId,
+              'rpcId': rpcId,
               'ok': true,
+              'result': saved,
             }),
           );
           widget.onDirtyChanged?.call(false);
-        } catch (_) {}
+        } catch (err) {
+          _recordFileError(err);
+          await _controller.postWebMessage(
+            jsonEncode({
+              'type': '${widget.studioId}:saved',
+              'id': saveId,
+              'rpcId': rpcId,
+              'ok': false,
+              'error': err.toString(),
+            }),
+          );
+        }
       }
     } else if (type == '${widget.studioId}:dirty') {
       widget.onDirtyChanged?.call(msg['dirty'] == true);
+    } else if (type == '${widget.studioId}:failed') {
+      final errText = msg['error']?.toString() ?? 'Studio reported an error.';
+      if (mounted) {
+        setState(() => _fileError = errText);
+      }
+    }
+  }
+
+  Future<void> _openDocument(String docPath) async {
+    final client = widget.kernelClient;
+    if (client == null || docPath.isEmpty) return;
+    try {
+      final bytes = await client.readLeasedFileBytes(
+        studioId: widget.studioId,
+        documentPath: docPath,
+      );
+      final normalized = docPath.replaceAll('\\', '/');
+      final name = normalized.contains('/')
+          ? normalized.substring(normalized.lastIndexOf('/') + 1)
+          : normalized;
+      if (mounted) {
+        setState(() {
+          _fileError = null;
+          _leaseRequiredFolder = null;
+        });
+      }
+      await _controller.postWebMessage(
+        jsonEncode({
+          'type': '${widget.studioId}:open',
+          'name': name,
+          'path': docPath,
+          'base64': base64Encode(bytes),
+        }),
+      );
+    } catch (err) {
+      _recordFileError(err);
+    }
+  }
+
+  void _recordFileError(Object err) {
+    if (!mounted) return;
+    if (err is LeasedFileException) {
+      setState(() {
+        _fileError = err.message;
+        _leaseRequiredFolder = err.leaseFolder;
+      });
+    } else {
+      setState(() {
+        _fileError = err.toString();
+        _leaseRequiredFolder = null;
+      });
+    }
+  }
+
+  Future<void> _grantLeaseAndReopen() async {
+    final folder = _leaseRequiredFolder;
+    final client = widget.kernelClient;
+    final docPath = (_activeDocPath ?? widget.documentPath ?? '').trim();
+    if (folder == null || client == null) return;
+    final granted = await client.grantFolderLease(folder);
+    if (granted && docPath.isNotEmpty) {
+      await _openDocument(docPath);
     }
   }
 
@@ -200,6 +278,62 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
       fit: StackFit.expand,
       children: [
         Webview(_controller),
+        if (_fileError != null)
+          Positioned(
+            left: 12,
+            right: 12,
+            top: 10,
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: t.space.p14,
+                vertical: t.space.p10,
+              ),
+              decoration: BoxDecoration(
+                color: t.colors.surface,
+                borderRadius: BorderRadius.circular(t.radii.card),
+                border: Border.all(color: t.colors.fault),
+              ),
+              child: Row(
+                spacing: t.space.p10,
+                children: [
+                  Expanded(
+                    child: Text(
+                      _fileError!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.type.caption.copyWith(color: t.colors.ink),
+                    ),
+                  ),
+                  if (_leaseRequiredFolder != null)
+                    IcButton(
+                      label: 'Allow Access & Open',
+                      tone: IcButtonTone.primary,
+                      size: IcControlSize.sm,
+                      onPressed: () => unawaited(_grantLeaseAndReopen()),
+                    )
+                  else
+                    IcButton(
+                      label: 'Retry',
+                      tone: IcButtonTone.secondary,
+                      size: IcControlSize.sm,
+                      onPressed: () {
+                        final p = (_activeDocPath ?? widget.documentPath ?? '').trim();
+                        if (p.isNotEmpty) unawaited(_openDocument(p));
+                      },
+                    ),
+                  IcButton(
+                    label: 'Dismiss',
+                    tone: IcButtonTone.ghost,
+                    size: IcControlSize.sm,
+                    onPressed: () => setState(() {
+                      _fileError = null;
+                      _leaseRequiredFolder = null;
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          ),
         Positioned(
           right: 12,
           bottom: 10,

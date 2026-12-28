@@ -19,18 +19,25 @@ public sealed class McpClientPool(
     ISoftwareRegistry? registry = null,
     IEnumerable<SoftwareDescriptor>? compiledDescriptors = null,
     McpVaultSecretResolver? vaultSecretResolver = null,
-    IConfiguration? configuration = null) : ISoftwareMcpToolProvider, IAsyncDisposable
+    IConfiguration? configuration = null,
+    TimeProvider? clock = null) : ISoftwareMcpToolProvider, IAsyncDisposable
 {
     public const string HttpClientName = "IntoChat.Provisioning.Mcp";
+    private static readonly TimeSpan ToolCacheTtl = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan FailureBackoffTtl = TimeSpan.FromSeconds(60);
 
     private readonly IEgress _egress = egress ?? throw new ArgumentNullException(nameof(egress));
     private readonly ISoftwareRegistry? _registry = registry;
     private readonly McpVaultSecretResolver? _vaultSecretResolver = vaultSecretResolver;
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly IReadOnlyDictionary<SoftwareId, SoftwareDescriptor> _compiled =
         (compiledDescriptors ?? [])
             .GroupBy(static d => d.Id)
             .ToDictionary(static g => g.Key, static g => g.Last());
     private readonly ConcurrentDictionary<string, McpClient> _clients = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, CachedToolList> _toolCache = new(StringComparer.Ordinal);
+
+    private sealed record CachedToolList(IReadOnlyList<SoftwareMcpToolInfo> Tools, DateTimeOffset ExpiresAt);
 
     public bool AllowStdio { get; } = allowStdio;
 
@@ -71,15 +78,62 @@ public sealed class McpClientPool(
     {
         var descriptor = ResolveDescriptor(softwareId);
         var mcp = descriptor.Mcp ?? throw new InvalidOperationException($"Software '{softwareId}' has no MCP endpoint.");
-        var client = await GetOrConnectAsync(descriptor, mcp, authHeaders, ct).ConfigureAwait(false);
-        var tools = await client.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
-        return
-        [
-            .. tools.Select(static t => new SoftwareMcpToolInfo(
-                t.Name,
-                t.Description ?? string.Empty,
-                t.JsonSchema.ValueKind == JsonValueKind.Undefined ? "{}" : t.JsonSchema.GetRawText())),
-        ];
+        var useCache = authHeaders is null || authHeaders.Count == 0;
+        var cacheKey = descriptor.Id.FullName;
+
+        if (useCache
+            && _toolCache.TryGetValue(cacheKey, out var cached)
+            && _clock.GetUtcNow() < cached.ExpiresAt)
+        {
+            return cached.Tools;
+        }
+
+        IReadOnlyDictionary<string, string>? effectiveHeaders = authHeaders;
+        if (useCache)
+        {
+            if (mcp.Transport is SoftwareMcpTransport.StreamableHttp or SoftwareMcpTransport.Sse)
+            {
+                var (ready, resolvedHeaders) = await TryResolveRequiredHttpSecretsAsync(mcp, ct).ConfigureAwait(false);
+                if (!ready)
+                {
+                    _toolCache[cacheKey] = new CachedToolList([], _clock.GetUtcNow() + FailureBackoffTtl);
+                    return [];
+                }
+
+                effectiveHeaders = resolvedHeaders;
+            }
+            else if (mcp.Transport == SoftwareMcpTransport.Stdio && !IsExecutableAvailable(mcp.CommandOrEndpoint))
+            {
+                _toolCache[cacheKey] = new CachedToolList([], _clock.GetUtcNow() + FailureBackoffTtl);
+                return [];
+            }
+        }
+
+        try
+        {
+            var client = await GetOrConnectAsync(descriptor, mcp, effectiveHeaders, ct).ConfigureAwait(false);
+            var tools = await client.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
+            IReadOnlyList<SoftwareMcpToolInfo> mapped =
+            [
+                .. tools.Select(static t => new SoftwareMcpToolInfo(
+                    t.Name,
+                    t.Description ?? string.Empty,
+                    t.JsonSchema.ValueKind == JsonValueKind.Undefined ? "{}" : t.JsonSchema.GetRawText())),
+            ];
+
+            if (useCache)
+            {
+                _toolCache[cacheKey] = new CachedToolList(mapped, _clock.GetUtcNow() + ToolCacheTtl);
+            }
+
+            return mapped;
+        }
+        catch (Exception ex) when (useCache && ex is not OperationCanceledException)
+        {
+            _ = ex;
+            _toolCache[cacheKey] = new CachedToolList([], _clock.GetUtcNow() + FailureBackoffTtl);
+            throw;
+        }
     }
 
     public async Task<SoftwareMcpCallResult> InvokeToolAsync(
@@ -123,6 +177,7 @@ public sealed class McpClientPool(
     public async Task EvictAsync(string softwareId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(softwareId);
+        _toolCache.TryRemove(softwareId, out _);
         if (_clients.TryRemove(softwareId, out var client))
         {
             await client.DisposeAsync().ConfigureAwait(false);
@@ -131,17 +186,121 @@ public sealed class McpClientPool(
 
     private SoftwareDescriptor ResolveDescriptor(SoftwareId softwareId)
     {
-        if (_registry?.Find(softwareId) is { } discovered)
-        {
-            return discovered;
-        }
-
         if (_compiled.TryGetValue(softwareId, out var compiled))
         {
             return compiled;
         }
 
+        if (_registry?.Find(softwareId) is { } discovered)
+        {
+            return discovered;
+        }
+
         throw new KeyNotFoundException($"Software '{softwareId}' is not registered.");
+    }
+
+    private async ValueTask<(bool Ready, IReadOnlyDictionary<string, string>? Headers)> TryResolveRequiredHttpSecretsAsync(
+        SoftwareMcp mcp,
+        CancellationToken ct)
+    {
+        if (mcp.EnvironmentSecrets is null || mcp.EnvironmentSecrets.Count == 0)
+        {
+            return (true, null);
+        }
+
+        string? bearerToken = null;
+        foreach (var (_, rawRef) in mcp.EnvironmentSecrets)
+        {
+            if (string.IsNullOrWhiteSpace(rawRef))
+            {
+                continue;
+            }
+
+            var trimmed = rawRef.Trim();
+            if (!trimmed.StartsWith("vault:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (_vaultSecretResolver is null)
+            {
+                return (false, null);
+            }
+
+            var secretKey = trimmed["vault:".Length..].Trim();
+            if (string.IsNullOrEmpty(secretKey))
+            {
+                return (false, null);
+            }
+
+            var resolved = await _vaultSecretResolver(secretKey, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(resolved))
+            {
+                return (false, null);
+            }
+
+            bearerToken ??= resolved;
+        }
+
+        if (string.IsNullOrWhiteSpace(bearerToken))
+        {
+            return (true, null);
+        }
+
+        return (true, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Authorization"] = $"Bearer {bearerToken}",
+        });
+    }
+
+    private static bool IsExecutableAvailable(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command))
+        {
+            return false;
+        }
+
+        var trimmed = command.Trim();
+        if (Path.IsPathRooted(trimmed) || trimmed.Contains(Path.DirectorySeparatorChar) || trimmed.Contains(Path.AltDirectorySeparatorChar))
+        {
+            return File.Exists(trimmed);
+        }
+
+        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(pathEnv))
+        {
+            return false;
+        }
+
+        var extensions = OperatingSystem.IsWindows()
+            ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT;.COM")
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [string.Empty];
+
+        var hasExtension = Path.HasExtension(trimmed);
+        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var basePath = Path.Combine(dir, trimmed);
+            if (hasExtension)
+            {
+                if (File.Exists(basePath))
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            foreach (var ext in extensions)
+            {
+                if (File.Exists(basePath + ext))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static Dictionary<string, object?> ParseArguments(string argumentsJson)

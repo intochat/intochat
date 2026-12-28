@@ -119,7 +119,7 @@ final class _ChatVoiceCallSheetState extends State<ChatVoiceCallSheet> {
     final status = _muted
         ? 'Microphone Muted'
         : widget.isAssistantSpeaking
-        ? 'Ino Speaking…'
+        ? 'Assistant Speaking…'
         : _stateLabel;
 
     return Container(
@@ -141,7 +141,7 @@ final class _ChatVoiceCallSheetState extends State<ChatVoiceCallSheet> {
                 asset: 'assets/lottie/mascots/ino/ino_idle.json',
                 width: 44,
                 height: 44,
-                semanticsLabel: 'Ino voice call',
+                semanticsLabel: 'Assistant voice call',
               ),
               Expanded(
                 child: Column(
@@ -149,7 +149,7 @@ final class _ChatVoiceCallSheetState extends State<ChatVoiceCallSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 2,
                   children: [
-                    Text('Voice Call · Ino', style: t.type.h3),
+                    Text('Voice Call · Assistant', style: t.type.h3),
                     Text(status, style: t.type.caption),
                   ],
                 ),
@@ -190,7 +190,7 @@ final class _ChatVoiceCallSheetState extends State<ChatVoiceCallSheet> {
                 child: IcTextBox(
                   semanticsId: 'chat/voice:utterance',
                   controller: _utterance,
-                  placeholder: 'Speak or type a voice turn for Ino…',
+                  placeholder: 'Speak or type a voice turn…',
                   onSubmitted: (_) => _submitUtterance(),
                 ),
               ),

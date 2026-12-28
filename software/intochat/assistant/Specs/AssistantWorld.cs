@@ -43,6 +43,21 @@ public sealed class ScriptedChatClient(params ChatResponseUpdate[] updates) : IC
     public void Dispose() { }
 }
 
+internal sealed class NullLocalInferenceDiscovery : ILocalInferenceDiscovery
+{
+    private static readonly Uri DefaultOllama = new("http://127.0.0.1:11434/");
+
+    public Task<LocalDiscoverySnapshot> DiscoverAsync(
+        string? ollamaEndpointOverride = null,
+        bool forceRefresh = false,
+        CancellationToken ct = default)
+        => Task.FromResult(new LocalDiscoverySnapshot(
+            Ollama: new LocalRuntimeStatusDto("ollama", "Ollama Local", "http://127.0.0.1:11434", false, []),
+            LlamaCpp: new LocalRuntimeStatusDto("llamacpp", "On-Device Local (llama.cpp)", "", false, []),
+            OllamaUri: DefaultOllama,
+            CapturedUtc: TimeProvider.System.GetUtcNow()));
+}
+
 internal sealed class FakeProviderChatClientFactory : IProviderChatClientFactory
 {
     public bool ThrowNoProvider { get; set; }
@@ -53,7 +68,12 @@ internal sealed class FakeProviderChatClientFactory : IProviderChatClientFactory
         new ChatResponseUpdate(ChatRole.Assistant, "Hello from auto-routed model!"),
     ];
 
-    public Task<(IChatClient Client, string ModelId)> CreateAsync(BrainId brain, ModelRole role, ModelId? explicitModel, CancellationToken ct = default)
+    public Task<(IChatClient Client, string ModelId)> CreateAsync(
+        BrainId brain,
+        ModelRole role,
+        ModelId? explicitModel,
+        ProviderRouterSnapshotDto? routerSnapshot,
+        CancellationToken ct = default)
     {
         if (ThrowNoProvider)
         {
@@ -86,19 +106,20 @@ public sealed class AssistantWorld : IAsyncDisposable
             configureFakes: services =>
             {
                 services.Replace(ServiceDescriptor.Singleton<IProviderChatClientFactory>(ClientFactory));
+                services.Replace(ServiceDescriptor.Singleton<ILocalInferenceDiscovery>(new NullLocalInferenceDiscovery()));
                 services.Configure<AssistantOptions>(o => o.EnableSystemOneFastPath = false);
             });
     }
 
     public IAiAsk AskGrain(string conversationId = "c-1")
-        => _host!.Brain.Get<IAiAsk>(Internal.Assistant.KeyFor("ino", conversationId));
+        => _host!.Brain.Get<IAiAsk>(Internal.Assistant.KeyFor(ChatDefaults.DefaultAgentId, conversationId));
 
     public IToolApprovalPolicy ToolPolicy(string conversationId = "c-1")
         => _host!.Brain.Get<IToolApprovalPolicy>(IToolApprovalPolicy.Key(conversationId));
 
     public IOrchestrator Orchestrator => _host!.Brain.Get<IOrchestrator>("index");
 
-    public IAiModels Models => _host!.Brain.Get<IAiModels>(IAiModels.DefaultKey);
+    public IAiModels Models => _host!.Brain.Get<IAiModels>(new NeuronId(new BrainId("owner"), IAiModels.TypeName, IAiModels.DefaultKey));
 
     public ValueTask DisposeAsync() => _host?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

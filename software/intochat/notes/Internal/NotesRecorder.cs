@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Notes.Contracts;
 using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Text;
@@ -98,7 +99,7 @@ internal sealed class NotesRecorder(
         var duration = stoppedAt - clip.StartedAtUtc;
         var audioBytes = CombineChunks(clip.Chunks);
 
-        var audio = aiAudio ?? Get<IAiAudio>();
+        var audio = aiAudio ?? Get<IAiAudio>(this.PeerId<IAiAudio>("default"));
         var transcript = await audio.TranscribeAsync(audioBytes, clip.ContentType, ct: ct);
 
         if (duration < TimeSpan.FromSeconds(options.Value.AutoMemoryThresholdSeconds))
@@ -107,7 +108,7 @@ internal sealed class NotesRecorder(
             return RecordingOutcome.EphemeralDictation(recordingId, transcript.Text);
         }
 
-        var ask = aiAsk ?? Get<IAiAsk>($"note-{recordingId}");
+        var ask = aiAsk ?? Get<IAiAsk>(this.PeerId<IAiAsk>($"note-{recordingId}"));
         var structured = await ask.AskAsync(
             "Extract concise title, bullet notes, decisions, and action items.",
             transcript.Text,

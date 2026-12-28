@@ -12,6 +12,8 @@ internal sealed class LocalLlamaCppHttpClient(HttpClient http)
     public HttpClient Http { get; } = http;
 }
 
+internal sealed record DiscoveredGgufModel(string Alias, string FullPath, long SizeBytes);
+
 internal sealed class LocalLlamaCppRuntime(
     LocalLlamaCppHttpClient probeClient,
     IConfiguration? configuration = null,
@@ -22,14 +24,82 @@ internal sealed class LocalLlamaCppRuntime(
     private Uri? _endpoint;
     private string _modelAlias = "local-gguf";
 
-    public bool HasLocalAssets => TryDiscoverAssets(out _, out _, out _);
+    public bool HasLocalAssets => TryDiscoverAssets(null, preferSmallest: false, out _, out _, out _);
 
-    public async Task<(Uri BaseEndpoint, string ModelAlias)> EnsureStartedAsync(CancellationToken ct = default)
+    public bool HasServerBinary => TryFindServerExe(out _);
+
+    public string PrimaryModelDirectory
+    {
+        get
+        {
+            var userHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+            var configuredHome = configuration?["IntoChatOS:Home"];
+            var primaryHome = string.IsNullOrWhiteSpace(configuredHome) ? userHome : configuredHome.Trim();
+            return configuration?["IntoChatOS:Software:intochat:assistant:Devices:LlamaCpp:ModelDirectory"]
+                ?? Path.Combine(primaryHome, "models", "llama-cpp");
+        }
+    }
+
+    public IReadOnlyList<DiscoveredGgufModel> DiscoverModels()
+    {
+        var userHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+        var configuredHome = configuration?["IntoChatOS:Home"];
+        var primaryHome = string.IsNullOrWhiteSpace(configuredHome) ? userHome : configuredHome.Trim();
+
+        var modelDirs = new[]
+        {
+            configuration?["IntoChatOS:Software:intochat:assistant:Devices:LlamaCpp:ModelDirectory"],
+            Path.Combine(primaryHome, "models", "llama-cpp"),
+            Path.Combine(userHome, "models", "llama-cpp"),
+        };
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var found = new List<DiscoveredGgufModel>();
+        foreach (var dir in modelDirs)
+        {
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(dir, "*.gguf", SearchOption.AllDirectories))
+            {
+                if (Path.GetFileName(file).StartsWith("mmproj", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var full = Path.GetFullPath(file);
+                if (!seen.Add(full))
+                {
+                    continue;
+                }
+
+                var alias = Path.GetFileNameWithoutExtension(full);
+                var len = new FileInfo(full).Length;
+                found.Add(new DiscoveredGgufModel(alias, full, len));
+            }
+        }
+
+        return found.OrderByDescending(static m => m.SizeBytes).ToArray();
+    }
+
+    public async Task<(Uri BaseEndpoint, string ModelAlias)> EnsureStartedAsync(
+        string? requestedModelAlias = null,
+        bool preferSmallest = false,
+        CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
         try
         {
-            if (_process is { HasExited: false } && _endpoint is not null)
+            if (!TryDiscoverAssets(requestedModelAlias, preferSmallest, out var serverExe, out var ggufPath, out var alias))
+            {
+                throw new NoProviderConfiguredException();
+            }
+
+            if (_process is { HasExited: false }
+                && _endpoint is not null
+                && string.Equals(_modelAlias, alias, StringComparison.OrdinalIgnoreCase))
             {
                 if (await IsHealthyAsync(_endpoint, ct))
                 {
@@ -37,11 +107,6 @@ internal sealed class LocalLlamaCppRuntime(
                 }
 
                 StopProcessLocked();
-            }
-
-            if (!TryDiscoverAssets(out var serverExe, out var ggufPath, out var alias))
-            {
-                throw new NoProviderConfiguredException();
             }
 
             var started = await TryLaunchAsync(serverExe, ggufPath, alias, gpuLayers: 999, ct);
@@ -154,12 +219,9 @@ internal sealed class LocalLlamaCppRuntime(
         }
     }
 
-    private bool TryDiscoverAssets(out string serverExePath, out string ggufPath, out string modelAlias)
+    private bool TryFindServerExe(out string serverExePath)
     {
         serverExePath = string.Empty;
-        ggufPath = string.Empty;
-        modelAlias = "local-gguf";
-
         var userHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
         var configuredHome = configuration?["IntoChatOS:Home"];
         var primaryHome = string.IsNullOrWhiteSpace(configuredHome) ? userHome : configuredHome.Trim();
@@ -169,13 +231,6 @@ internal sealed class LocalLlamaCppRuntime(
             configuration?["IntoChatOS:Software:intochat:assistant:Devices:LlamaCpp:BinaryDirectory"],
             Path.Combine(primaryHome, "runtimes", "llama-cpp"),
             Path.Combine(userHome, "runtimes", "llama-cpp"),
-        };
-
-        var modelDirs = new[]
-        {
-            configuration?["IntoChatOS:Software:intochat:assistant:Devices:LlamaCpp:ModelDirectory"],
-            Path.Combine(primaryHome, "models", "llama-cpp"),
-            Path.Combine(userHome, "models", "llama-cpp"),
         };
 
         var exeName = OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server";
@@ -190,36 +245,43 @@ internal sealed class LocalLlamaCppRuntime(
             if (!string.IsNullOrWhiteSpace(found))
             {
                 serverExePath = found;
-                break;
-            }
-        }
-
-        if (string.IsNullOrEmpty(serverExePath))
-        {
-            return false;
-        }
-
-        foreach (var dir in modelDirs)
-        {
-            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
-            {
-                continue;
-            }
-
-            var found = Directory.EnumerateFiles(dir, "*.gguf", SearchOption.AllDirectories)
-                .Where(static p => !Path.GetFileName(p).StartsWith("mmproj", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(static p => new FileInfo(p).Length)
-                .FirstOrDefault();
-
-            if (!string.IsNullOrWhiteSpace(found))
-            {
-                ggufPath = found;
-                modelAlias = Path.GetFileNameWithoutExtension(found);
                 return true;
             }
         }
 
         return false;
+    }
+
+    private bool TryDiscoverAssets(string? requestedModelAlias, bool preferSmallest, out string serverExePath, out string ggufPath, out string modelAlias)
+    {
+        serverExePath = string.Empty;
+        ggufPath = string.Empty;
+        modelAlias = "local-gguf";
+
+        if (!TryFindServerExe(out serverExePath))
+        {
+            return false;
+        }
+
+        var models = DiscoverModels();
+        if (models.Count == 0)
+        {
+            return false;
+        }
+
+        DiscoveredGgufModel? selected = null;
+        if (!string.IsNullOrWhiteSpace(requestedModelAlias)
+            && !string.Equals(requestedModelAlias, "local", StringComparison.OrdinalIgnoreCase))
+        {
+            selected = models.FirstOrDefault(m =>
+                string.Equals(m.Alias, requestedModelAlias, StringComparison.OrdinalIgnoreCase)
+                || m.Alias.Contains(requestedModelAlias, StringComparison.OrdinalIgnoreCase));
+        }
+
+        selected ??= preferSmallest ? models[^1] : models[0];
+        ggufPath = selected.FullPath;
+        modelAlias = selected.Alias;
+        return true;
     }
 
     private static int AllocateLoopbackPort()

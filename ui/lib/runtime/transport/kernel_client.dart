@@ -7,6 +7,21 @@ import 'package:http/http.dart' as http;
 import 'package:intochat_os_flutter_shell/runtime/transport/neuron_channel.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
 
+final class LeasedFileException implements Exception {
+  const LeasedFileException({
+    required this.statusCode,
+    required this.message,
+    this.leaseFolder,
+  });
+
+  final int statusCode;
+  final String message;
+  final String? leaseFolder;
+
+  @override
+  String toString() => message;
+}
+
 final class KernelClient {
   KernelClient({
     required this.baseUri,
@@ -190,11 +205,46 @@ final class KernelClient {
         .timeout(const Duration(seconds: 30));
     _captureCookies(res);
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw StateError(
-        'Leased file read failed with HTTP ${res.statusCode} for $documentPath',
-      );
+      throw _parseLeasedFileError(res, 'read', documentPath);
     }
     return res.bodyBytes;
+  }
+
+  Future<bool> grantFolderLease(String folderPath) async {
+    await ensureAuthenticated();
+    final res = await _http
+        .post(
+          baseUri.resolve('/api/artcraft/lease-folder'),
+          headers: {'content-type': 'application/json', ..._authHeaders()},
+          body: jsonEncode({'brain': brainId, 'folder': folderPath}),
+        )
+        .timeout(const Duration(seconds: 15));
+    _captureCookies(res);
+    return res.statusCode >= 200 && res.statusCode < 300;
+  }
+
+  LeasedFileException _parseLeasedFileError(
+    http.Response res,
+    String action,
+    String documentPath,
+  ) {
+    String? folder;
+    String message = 'Leased file $action failed with HTTP ${res.statusCode} for $documentPath';
+    if (res.body.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map) {
+          folder = decoded['folder']?.toString();
+          final msg = decoded['message']?.toString();
+          if (msg != null && msg.isNotEmpty) message = msg;
+        }
+      } catch (_) {}
+    }
+    return LeasedFileException(
+      statusCode: res.statusCode,
+      message: message,
+      leaseFolder: folder,
+    );
   }
 
   Future<Map<String, dynamic>> writeLeasedFileBytesAtomic({
@@ -228,9 +278,7 @@ final class KernelClient {
         .timeout(const Duration(seconds: 30));
     _captureCookies(res);
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw StateError(
-        'Leased file save failed with HTTP ${res.statusCode} for $documentPath',
-      );
+      throw _parseLeasedFileError(res, 'save', documentPath);
     }
     final decoded = res.body.isEmpty
         ? const <String, dynamic>{}

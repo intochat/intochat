@@ -12,6 +12,7 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Software.Chat.Options;
 using IntoChat.Telemetry;
@@ -273,7 +274,7 @@ internal sealed partial class Conversation(
         await SaveAndPublishAsync(next, signals, ct);
         IntoChatTelemetry.ChatMessagesSent.Add(1);
 
-        var historyGrain = Get<IChatHistory>(ChatDefaults.HistoryDefaultKey);
+        var historyGrain = Get<IChatHistory>(this.PeerId<IChatHistory>(ChatDefaults.HistoryDefaultKey));
         if (!string.IsNullOrWhiteSpace(autoTitle))
         {
             try { await historyGrain.RenameThreadAsync(Id.Key, autoTitle, ct); }
@@ -501,8 +502,67 @@ internal sealed partial class Conversation(
 
         await SaveAndPublishAsync(settled, signals, ct);
 
-        await Get<IChatHistory>(ChatDefaults.HistoryDefaultKey)
+        await Get<IChatHistory>(this.PeerId<IChatHistory>(ChatDefaults.HistoryDefaultKey))
             .TouchThreadAsync(Id.Key, replyText, assistantMsg.At, ct);
+
+        if (settled.Messages.Count <= 2
+            && State.Meta.TrustPosture == ThreadTrustPosture.OwnerTrusted
+            && !string.IsNullOrWhiteSpace(replyText))
+        {
+            await TryRefineTitleWithLightModelAsync(settled, ct);
+        }
+    }
+
+    private async Task TryRefineTitleWithLightModelAsync(ConversationState settled, CancellationToken ct)
+    {
+        var firstUser = settled.Messages.FirstOrDefault(static m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase))?.Text;
+        if (string.IsNullOrWhiteSpace(firstUser))
+        {
+            return;
+        }
+
+        try
+        {
+            using var titleCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            titleCts.CancelAfter(TimeSpan.FromSeconds(6));
+            var light = Get<ILightModel>(this.PeerId<ILightModel>(ILightModel.DefaultKey));
+            var prompt = $"Write a short 3 to 5 word title for this conversation. Return ONLY the title with no quotes or punctuation.\n\nUser: {firstUser}";
+            var res = await light.AskAsync(prompt, "You generate concise chat titles.", titleCts.Token);
+            var candidate = CleanGeneratedTitle(res.Text);
+            if (!string.IsNullOrWhiteSpace(candidate)
+                && !string.Equals(candidate, State.Meta.Title, StringComparison.Ordinal))
+            {
+                var renamed = State with
+                {
+                    Meta = State.Meta with { Title = candidate },
+                    Revision = State.Revision + 1,
+                };
+                await SaveAndPublishAsync(renamed, [new ConversationChanged(Id.Key, renamed.Revision)], ct);
+                await Get<IChatHistory>(this.PeerId<IChatHistory>(ChatDefaults.HistoryDefaultKey))
+                    .RenameThreadAsync(Id.Key, candidate, ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+    }
+
+    private static string? CleanGeneratedTitle(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var firstLine = raw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? string.Empty;
+        firstLine = firstLine.Trim('"', '\'', '`', '*', '#', '-', ' ', '.', ':', '!');
+        if (firstLine.Length is < 2 or > 52)
+        {
+            return null;
+        }
+
+        return firstLine;
     }
 
     public async Task FailReplyAsync(string replyId, string error, CancellationToken ct = default)
@@ -606,7 +666,7 @@ internal sealed partial class Conversation(
             Revision = State.Revision + 1,
         };
         await SaveAndPublishAsync(next, [new ConversationChanged(Id.Key, next.Revision)], ct);
-        var historyGrain = Get<IChatHistory>(ChatDefaults.HistoryDefaultKey);
+        var historyGrain = Get<IChatHistory>(this.PeerId<IChatHistory>(ChatDefaults.HistoryDefaultKey));
         await historyGrain.RenameThreadAsync(Id.Key, clean, ct);
     }
 

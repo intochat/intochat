@@ -77,7 +77,7 @@ final class BrainChatRepository implements ChatRepository {
       historyContract,
       historyKey,
       'CreateAssistantThreadAsync',
-      [title, 'ino', null],
+      [title, 'assistant', null],
     );
     return ChatThreadSummary.fromJson(_unwrap(raw, 'thread'));
   }
@@ -97,9 +97,10 @@ final class BrainChatRepository implements ChatRepository {
   @override
   Future<void> setThreadModel(String threadId, String? modelId) async {
     await _client.ensureAuthenticated();
-    final arg = modelId == null || modelId.isEmpty || modelId == 'auto'
+    final trimmed = modelId?.trim();
+    final arg = trimmed == null || trimmed.isEmpty || trimmed == 'auto'
         ? null
-        : {'value': modelId};
+        : trimmed;
     await _client.neurons.call(
       _client.brainId,
       conversationContract,
@@ -136,7 +137,7 @@ final class BrainChatRepository implements ChatRepository {
     if (raw == null) {
       return ChatThreadPage(
         threadId: threadId,
-        title: 'Ino',
+        title: 'Assistant',
         messages: const [],
       );
     }
