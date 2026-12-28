@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Tools.Work;
 
 namespace IntoChat.Sdk.AI.Models;
@@ -14,7 +15,10 @@ namespace IntoChat.Sdk.AI.Models;
 [JsonSerializable(typeof(ResolvedRoute))]
 [JsonSerializable(typeof(ModelRegistrySnapshot))]
 [JsonSerializable(typeof(ModelManifest))]
+[JsonSerializable(typeof(ModelManifest[]))]
 [JsonSerializable(typeof(ModelArtifact))]
+[JsonSerializable(typeof(HardwareTier))]
+[JsonSerializable(typeof(AiEnterprisePolicy))]
 [JsonSerializable(typeof(TransferSnapshot))]
 [JsonSerializable(typeof(DownloadJob))]
 [JsonSerializable(typeof(HardwareCapabilityProfile))]

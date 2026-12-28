@@ -39,7 +39,12 @@ public sealed record ModelCard(
     [property: Id(6)] ModelRole DefaultRole,
     [property: Id(7)] ModelPrice? Price = null,
     [property: Id(8)] long? Bytes = null,
-    [property: Id(9)] int? ContextWindowTokens = null);
+    [property: Id(9)] int? ContextWindowTokens = null)
+{
+    [Id(10)] public string LicenseSpdx { get; init; } = "Apache-2.0";
+    [Id(11)] public DistributionZone Zone { get; init; } = DistributionZone.PostInstallVerified;
+    [Id(12)] public bool IsUncensored { get; init; }
+}
 
 public static class ModelCards
 {

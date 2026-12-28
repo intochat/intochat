@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);MEAI001;MSB3277</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj" />
+    <ProjectReference Include="../../software/intochat/assistant/IntoChat.Software.Assistant.csproj" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="Polly.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Fixtures\golden_50_eval_cases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

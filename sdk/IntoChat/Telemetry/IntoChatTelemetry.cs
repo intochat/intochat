@@ -41,6 +41,12 @@ public static class IntoChatTelemetry
 
     public static readonly Counter<long> AiEngineFallback = Meter.CreateCounter<long>("intochat.ai.engine_fallback");
 
+    public static readonly Counter<long> AiManifestVerified = Meter.CreateCounter<long>("intochat.ai.manifest_verified");
+
+    public static readonly Histogram<double> AiEvalPassRate = Meter.CreateHistogram<double>("intochat.ai.eval_pass_rate");
+
+    public static readonly Counter<long> AiVramFitEvaluated = Meter.CreateCounter<long>("intochat.ai.vram_fit_evaluated");
+
     public static readonly Counter<long> ChatMessagesSent = Meter.CreateCounter<long>("intochat.chat.messages.sent");
 
     public static readonly Counter<long> ChatCardsRendered = Meter.CreateCounter<long>("intochat.chat.cards.rendered");
