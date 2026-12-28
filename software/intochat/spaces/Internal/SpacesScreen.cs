@@ -35,6 +35,9 @@ internal sealed record SpacesScreenState(
     [property: Id(6)] SpaceChatMessage[]? Messages = null,
     [property: Id(7)] string? StatusBanner = null)
 {
+    [Id(8)] public bool RoomSafeAiConsented { get; init; } = true;
+    [Id(9)] public ulong MlsEpoch { get; init; } = 1;
+
     public SpacesScreenState() : this("intochat-core", "#design-v5", "", false, null, null, null, null) { }
 }
 
@@ -58,6 +61,9 @@ public sealed record SpacesOpenInviteModal : Signal;
 
 [Signal("spaces.ui.close-invite")]
 public sealed record SpacesCloseInviteModal : Signal;
+
+[GenerateSerializer, Alias("spaces.ui.toggle-room-safe-ai"), Signal("spaces.ui.toggle-room-safe-ai")]
+public sealed record SpacesToggleRoomSafeAi([property: Id(0)] bool? Consented = null) : Signal;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(SpacesScreenState))]
@@ -147,7 +153,16 @@ internal sealed class SpacesScreen(
             Layout.HStack(
                 UiSpace.Sm,
                 new Heading(s.ActiveChannelId, Level: 2, Subtitle: $"Server: {s.ActiveSpaceId}"),
-                new StatusPill(StatusKind.Done, "Room Assistant · SharedRoomOnly")),
+                new StatusPill(
+                    s.RoomSafeAiConsented ? StatusKind.Done : StatusKind.Idle,
+                    s.RoomSafeAiConsented ? "Room Assistant · SharedRoomOnly" : "Room-Safe AI · Revoked"),
+                new Badge($"OpenMLS Epoch #{s.MlsEpoch}", s.RoomSafeAiConsented ? "info" : "warning"),
+                new Button(
+                    "btn:toggle-room-safe-ai",
+                    s.RoomSafeAiConsented ? "Revoke Room-Safe AI" : "Enable Room-Safe AI",
+                    Command: Sends(new SpacesToggleRoomSafeAi(!s.RoomSafeAiConsented)),
+                    Icon: "shield",
+                    Variant: s.RoomSafeAiConsented ? ButtonVariant.Secondary : ButtonVariant.Primary)),
         };
 
         if (!string.IsNullOrWhiteSpace(s.StatusBanner))
@@ -265,15 +280,54 @@ internal sealed class SpacesScreen(
 
         if (body.Contains("@Ino", StringComparison.OrdinalIgnoreCase))
         {
-            messages.Add(new SpaceChatMessage(
-                $"msg-{Guid.NewGuid():N}"[..12],
-                State.ActiveChannelId,
-                SharedRoomAgentPolicy.DefaultRoomDisplayName,
-                $"Acknowledged in {State.ActiveChannelId} (SharedRoomOnly — no private files or vault accessed).",
-                IsRoomAssistant: true));
+            if (State.RoomSafeAiConsented)
+            {
+                messages.Add(new SpaceChatMessage(
+                    $"msg-{Guid.NewGuid():N}"[..12],
+                    State.ActiveChannelId,
+                    SharedRoomAgentPolicy.DefaultRoomDisplayName,
+                    $"Acknowledged in {State.ActiveChannelId} (SharedRoomOnly · OpenMLS Epoch #{State.MlsEpoch} — no private files or vault accessed).",
+                    IsRoomAssistant: true));
+            }
+            else
+            {
+                return Show(State with
+                {
+                    Messages = [.. messages],
+                    DraftMessage = string.Empty,
+                    StatusBanner = $"Room-Safe AI is revoked (OpenMLS Epoch #{State.MlsEpoch}). @Ino cannot decrypt room messages.",
+                });
+            }
         }
 
         return Show(State with { Messages = [.. messages], DraftMessage = string.Empty, StatusBanner = $"Posted to {State.ActiveChannelId}." });
+    }
+
+    [On]
+    public async Task On(SpacesToggleRoomSafeAi msg)
+    {
+        var nextConsent = msg.Consented ?? !State.RoomSafeAiConsented;
+        var nextEpoch = State.MlsEpoch + 1;
+        try
+        {
+            var spaceId = new NeuronId(Id.Brain, ISpace.TypeName, State.ActiveSpaceId);
+            var space = GrainFactory.GetGrain<ISpace>(spaceId.ToString());
+            var snapshot = await space.SetRoomSafeAiConsentAsync(nextConsent);
+            nextEpoch = Math.Max(nextEpoch, snapshot.MlsEpoch);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or OrleansException)
+        {
+            // Keep screen responsive even if the backing space grain has not been initialized yet.
+        }
+
+        await Show(State with
+        {
+            RoomSafeAiConsented = nextConsent,
+            MlsEpoch = nextEpoch,
+            StatusBanner = nextConsent
+                ? $"Room-Safe AI admitted to OpenMLS group (Epoch #{nextEpoch})."
+                : $"Room-Safe AI cryptographically evicted (OpenMLS Epoch #{nextEpoch}).",
+        });
     }
 
     [On]

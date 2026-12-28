@@ -153,10 +153,13 @@ internal sealed class ModelTransferWorker(
 
             await transfer.ReportCheckpointAsync(totalBytes, totalBytes, sink.LastETag, TransferPhase.Ready, null, 0, 0, CancellationToken.None);
             await PublishTickAsync(new TransferProgressTick(cmd.BrainId, manifest.Id, TransferPhase.Ready, totalBytes, totalBytes, 0, 0, null, clock.GetUtcNow()));
+            var isLanTransfer = sink.LastETag?.StartsWith("iroh-lan:", StringComparison.OrdinalIgnoreCase) == true;
             await SendMilestoneNotificationAsync(
                 cmd.BrainId,
-                $"Model ready: {manifest.DisplayName}",
-                $"{manifest.DisplayName} passed SHA-256 verification and is ready for local inference.",
+                isLanTransfer ? $"Model ready via LAN P2P: {manifest.DisplayName}" : $"Model ready: {manifest.DisplayName}",
+                isLanTransfer
+                    ? $"{manifest.DisplayName} transferred over LAN P2P (iroh-blobs) and passed SHA-256 verification."
+                    : $"{manifest.DisplayName} passed SHA-256 verification and is ready for local inference.",
                 $"model-ready:{manifest.Id.Value}");
         }
         catch (OperationCanceledException)

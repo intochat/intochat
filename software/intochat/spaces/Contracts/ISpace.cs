@@ -57,7 +57,11 @@ public sealed record SpaceSnapshotDto(
     [property: Id(1)] string Title,
     [property: Id(2)] string Icon,
     [property: Id(3)] SpaceChannelDto[] Channels,
-    [property: Id(4)] SpaceMemberDto[] Members);
+    [property: Id(4)] SpaceMemberDto[] Members)
+{
+    [Id(5)] public bool RoomSafeAiConsented { get; init; }
+    [Id(6)] public ulong MlsEpoch { get; init; }
+}
 
 [GenerateSerializer, Signal("spaces.changed")]
 public sealed record SpaceChanged(
@@ -93,6 +97,10 @@ public interface ISpace : INeuron
     Task<CrystallizedSkillDto> CrystallizeChannelSkillAsync(
         string channelId,
         string title,
+        CancellationToken ct = default);
+
+    Task<SpaceSnapshotDto> SetRoomSafeAiConsentAsync(
+        bool consented,
         CancellationToken ct = default);
 }
 

@@ -33,7 +33,8 @@ internal sealed class ResumableCasDownloader(
     ArtifactDownloadHttpClient downloadClient,
     IConfiguration? configuration = null,
     IOptions<AssistantOptions>? options = null,
-    IFastCdcInformationStore? cas = null)
+    IFastCdcInformationStore? cas = null,
+    IPeerModelBlobSource? peerBlobSource = null)
 {
     private const int BufferSize = 65_536;
 
@@ -94,6 +95,38 @@ internal sealed class ResumableCasDownloader(
                 completedPriorBytes += new FileInfo(finalPath).Length;
                 await progressSink.OnProgressAsync(completedPriorBytes, Math.Max(totalManifestBytes, completedPriorBytes), knownETag, 0, 0, ct);
                 continue;
+            }
+
+            if (peerBlobSource is not null)
+            {
+                var swLan = Stopwatch.StartNew();
+                var lanMatch = await peerBlobSource.TryFindLanPeerWithHashAsync(artifact.Sha256, ct);
+                if (lanMatch is not null)
+                {
+                    var lanBytes = await peerBlobSource.FetchVerifiedBlobAsync(lanMatch, artifact.Sha256, null, ct);
+                    if (lanBytes is { Length: > 0 })
+                    {
+                        await File.WriteAllBytesAsync(partPath, lanBytes, ct);
+                        var lanETag = $"iroh-lan:{lanMatch.PeerName}";
+                        var effectiveLanTotal = Math.Max(totalManifestBytes, completedPriorBytes + lanBytes.LongLength);
+                        var elapsedSec = Math.Max(0.05, swLan.Elapsed.TotalSeconds);
+                        var speed = (long)(lanBytes.LongLength / elapsedSec);
+                        IntoChatTelemetry.ProvisionerDownloadBytes.Add(lanBytes.LongLength);
+                        await progressSink.OnProgressAsync(completedPriorBytes + lanBytes.LongLength, effectiveLanTotal, lanETag, speed, 0, ct);
+                        await progressSink.OnVerifyingAsync(effectiveLanTotal, lanETag, ct);
+
+                        var lanSha = await ComputeSha256HexAsync(partPath, ct);
+                        if (string.Equals(lanSha, artifact.Sha256, StringComparison.OrdinalIgnoreCase))
+                        {
+                            IntoChatTelemetry.ProvisionerSha256Verified.Add(1);
+                            File.Move(partPath, finalPath, overwrite: true);
+                            completedPriorBytes += new FileInfo(finalPath).Length;
+                            continue;
+                        }
+
+                        TryDeleteFile(partPath);
+                    }
+                }
             }
 
             var uri = ResolveDownloadUri(manifest.Id, artifact);

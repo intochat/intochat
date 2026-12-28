@@ -12,8 +12,12 @@ using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.AI;
+using IntoChat.Software.Mesh.Runtime.Mesh.Blobs;
 using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
+using IntoChat.Software.Mesh.Runtime.Mesh.Mls;
 using IntoChat.Software.Mesh.Runtime.Mesh.Neurons;
+using IntoChat.Software.Mesh.Runtime.Mesh.Sync;
 using IntoChat.Software.Mesh.Runtime.Mesh.Transport;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
@@ -41,7 +45,7 @@ public sealed partial class MeshSoftware : ISoftware
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(MeshSoftware),
-        NeuronTypes = [typeof(MeshDirectory), typeof(MeshDevicesScreen)],
+        NeuronTypes = [typeof(MeshDirectory), typeof(MeshSync), typeof(MeshDevicesScreen)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IMesh).Assembly,
         Provides = [new CapabilityId("mesh", 1)],
@@ -107,6 +111,11 @@ public sealed partial class MeshSoftware : ISoftware
             sp.GetService<IrohNodeHost>(),
             sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.TryAddSingleton<IntoChat.Sdk.Identity.Relay.IDirectBrainEnvelopeTransport>(static sp => sp.GetRequiredService<IrohMeshTransport>());
+        services.TryAddSingleton<IMlsGroupService, MlsGroupService>();
+        services.TryAddSingleton<ZeroKnowledgeMailboxClient>();
+        services.TryAddSingleton<MeshSyncQueue>();
+        services.AddHostedService<MeshSyncWorker>();
+        services.TryAddSingleton<IPeerModelBlobSource, IrohBlobPeerModelSource>();
         services.TryAddSingleton<IntoChat.Sdk.Cloud.Mesh.IMeshSettingsPort, IntoChat.Software.Mesh.Runtime.Mesh.MeshSettingsPort>();
         RuntimeProtocol.Register(MeshDevicesScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(MeshDevicesScreen), static () => MeshDevicesScreen.Bundle);

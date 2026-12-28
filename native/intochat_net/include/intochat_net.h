@@ -76,6 +76,12 @@ int32_t ic_mls_group_export_secret(
     const char* label_utf8,
     int32_t secret_len,
     uint8_t* out_secret);
+int32_t ic_mls_group_remove_member(
+    IcMlsClient* client,
+    const char* group_id_utf8,
+    const char* member_identity_utf8,
+    uint8_t* out_commit,
+    int32_t commit_cap);
 int64_t ic_mls_group_epoch(IcMlsClient* client, const char* group_id_utf8);
 
 #ifdef __cplusplus
