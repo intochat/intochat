@@ -234,7 +234,9 @@ final class IcPalette {
       'green' || 'success' => done,
       'amber' || 'warning' || 'orange' => thinking,
       'red' || 'danger' || 'rose' => fault,
-      'purple' || 'amethyst' || 'indigo' => IcSemanticAmethystLight.accentPrimary,
+      'purple' ||
+      'amethyst' ||
+      'indigo' => IcSemanticAmethystLight.accentPrimary,
       'cyan' || 'teal' => IcSemanticNordicSlateDark.accentPrimary,
       'pink' => IcFoundation.accentPink,
       'neutral' || 'muted' => inkMuted,

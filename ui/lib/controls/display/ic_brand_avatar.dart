@@ -4,11 +4,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 /// Dark-ink brand monogram squircle (UI Kit V8 Page 06a).
 final class IcBrandAvatar extends StatelessWidget {
-  const IcBrandAvatar({
-    super.key,
-    this.monogram = 'IC|',
-    this.size = 32,
-  });
+  const IcBrandAvatar({super.key, this.monogram = 'IC|', this.size = 32});
 
   final String monogram;
   final double size;

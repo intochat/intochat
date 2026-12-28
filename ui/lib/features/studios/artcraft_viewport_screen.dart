@@ -9,6 +9,7 @@ import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
+
 import 'artcraft_embed_stub.dart'
     if (dart.library.io) 'artcraft_embed_io.dart'
     if (dart.library.js_interop) 'artcraft_embed_web.dart';

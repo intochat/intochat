@@ -61,6 +61,12 @@ public static class IntoChatTelemetry
 
     public static readonly Histogram<double> OnboardingTimeToTier0Ms = Meter.CreateHistogram<double>("intochat.onboarding.time_to_tier0_ms");
 
+    public static readonly Counter<long> UiOnboardingBridgeOptedIn = Meter.CreateCounter<long>("intochat.ui.onboarding_bridge_opted_in");
+
+    public static readonly Counter<long> UiThinkingDrawerToggled = Meter.CreateCounter<long>("intochat.ui.thinking_drawer_toggled");
+
+    public static readonly Counter<long> SettingsAiRoleChanged = Meter.CreateCounter<long>("intochat.settings.ai_role_changed");
+
     public static readonly Counter<long> ChatMessagesSent = Meter.CreateCounter<long>("intochat.chat.messages.sent");
 
     public static readonly Counter<long> ChatCardsRendered = Meter.CreateCounter<long>("intochat.chat.cards.rendered");

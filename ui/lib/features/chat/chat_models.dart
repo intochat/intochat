@@ -63,7 +63,11 @@ final class ChatModelRoleBinding {
     this.isReady = false,
   });
 
-  final String tier, configuredModelId, resolvedModelId, resolvedDisplayName, engineLabel;
+  final String tier,
+      configuredModelId,
+      resolvedModelId,
+      resolvedDisplayName,
+      engineLabel;
   final bool isReady;
 
   factory ChatModelRoleBinding.fromJson(Map<String, dynamic> json) =>

@@ -114,13 +114,18 @@ final class IcIcon extends StatelessWidget {
   static IconData resolve(String raw) => switch (raw.trim().toLowerCase()) {
     'sliders' || 'sliders-horizontal' => LucideIcons.slidersHorizontal,
     'settings' || 'gear' || 'gear-fill' => LucideIcons.settings,
-    'sparkles' || 'sparkle' || 'sparkle-fill' || 'ai' || 'companion' =>
-      LucideIcons.sparkles,
+    'sparkles' ||
+    'sparkle' ||
+    'sparkle-fill' ||
+    'ai' ||
+    'companion' => LucideIcons.sparkles,
     'plug' || 'plugs-connected' || 'link' || 'connections' => LucideIcons.plug,
     'link-2' => LucideIcons.link2,
     'palette' || 'appearance' => LucideIcons.palette,
-    'messages-square' || 'chat-circle' || 'chat' || 'ino' =>
-      LucideIcons.messagesSquare,
+    'messages-square' ||
+    'chat-circle' ||
+    'chat' ||
+    'ino' => LucideIcons.messagesSquare,
     'store' || 'marketplace' || 'package' => LucideIcons.store,
     'table' || 'gridcraft' || 'spreadsheet' => LucideIcons.table,
     'file-spreadsheet' => LucideIcons.fileSpreadsheet,
@@ -197,12 +202,16 @@ final class IcIcon extends StatelessWidget {
     'image' => LucideIcons.image,
     'images' || 'gallery' => LucideIcons.images,
     'keyboard' => LucideIcons.keyboard,
-    'layout-grid' || 'squares-four' || 'squares-four-fill' || 'apps' =>
-      LucideIcons.layoutGrid,
+    'layout-grid' ||
+    'squares-four' ||
+    'squares-four-fill' ||
+    'apps' => LucideIcons.layoutGrid,
     'layers' || 'artcraft' || 'figcraft' => LucideIcons.layers,
     'list' => LucideIcons.list,
     'loader-circle' || 'circle-notch' => LucideIcons.loaderCircle,
-    'monitor-smartphone' || 'mesh' || 'desktop' => LucideIcons.monitorSmartphone,
+    'monitor-smartphone' ||
+    'mesh' ||
+    'desktop' => LucideIcons.monitorSmartphone,
     'monitor-up' => LucideIcons.monitorUp,
     'more-horizontal' || 'dots-three' => LucideIcons.ellipsis,
     'paperclip' => LucideIcons.paperclip,

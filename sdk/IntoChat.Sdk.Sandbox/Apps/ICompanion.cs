@@ -19,8 +19,9 @@ public sealed record CompanionConfig
     [Id(3)] public bool StartAtLogin { get; init; }
 }
 
+[GenerateSerializer, Alias("companion.changed")]
 [Signal("companion.changed")]
-public sealed record CompanionChanged(CompanionConfig Config) : DigitalBrain.Signal;
+public sealed record CompanionChanged([property: Id(0)] CompanionConfig Config) : DigitalBrain.Signal;
 
 [NeuronAlias("os.companion"), DefaultNeuronType("os.companion"), DefaultNeuronKey(DefaultKey)]
 public interface ICompanion : IGrainWithStringKey

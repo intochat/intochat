@@ -68,173 +68,179 @@ final class _ChatSidebarState extends State<ChatSidebar> {
           border: Border.all(color: t.colors.borderSpecular),
         ),
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              t.space.p14,
-              t.space.p14,
-              t.space.p12,
-              t.space.p10,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                t.space.p14,
+                t.space.p14,
+                t.space.p12,
+                t.space.p10,
+              ),
+              child: Row(
+                spacing: t.space.p8,
+                children: [
+                  const IcBrandIcon(
+                    assetId: 'assets/icons/svg/intochat.svg',
+                    size: 24,
+                  ),
+                  Expanded(child: Text('IntoChat', style: t.type.h3)),
+                ],
+              ),
             ),
-            child: Row(
-              spacing: t.space.p8,
-              children: [
-                const IcBrandIcon(
-                  assetId: 'assets/icons/svg/intochat.svg',
-                  size: 24,
-                ),
-                Expanded(child: Text('IntoChat', style: t.type.h3)),
-              ],
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: t.space.p10),
+              child: IcButton(
+                semanticsId: 'sidebar/btn:new-chat',
+                label: 'New chat',
+                icon: 'plus',
+                tone: IcButtonTone.secondary,
+                size: IcControlSize.sm,
+                expand: true,
+                onPressed: widget.onNewChat,
+              ),
             ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: t.space.p10),
-            child: IcButton(
-              semanticsId: 'sidebar/btn:new-chat',
-              label: 'New chat',
-              icon: 'plus',
-              tone: IcButtonTone.secondary,
-              size: IcControlSize.sm,
-              expand: true,
-              onPressed: widget.onNewChat,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                t.space.p10,
+                t.space.p10,
+                t.space.p10,
+                t.space.p4,
+              ),
+              child: IcTextBox(
+                semanticsId: 'sidebar/textbox:search',
+                kind: IcTextBoxKind.search,
+                placeholder: 'Search chats…',
+                onChanged: (v) => setState(() => _search = v),
+              ),
             ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              t.space.p10,
-              t.space.p10,
-              t.space.p10,
-              t.space.p4,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                t.space.p14,
+                t.space.p10,
+                t.space.p14,
+                t.space.p6,
+              ),
+              child: Text('HISTORY', style: t.type.caption),
             ),
-            child: IcTextBox(
-              semanticsId: 'sidebar/textbox:search',
-              kind: IcTextBoxKind.search,
-              placeholder: 'Search chats…',
-              onChanged: (v) => setState(() => _search = v),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.symmetric(horizontal: t.space.p8),
+                children: [
+                  if (filtered.isEmpty)
+                    Padding(
+                      padding: EdgeInsets.all(t.space.p10),
+                      child: Text(
+                        query.isEmpty
+                            ? 'No conversations yet'
+                            : 'No matching chats',
+                        style: t.type.caption,
+                      ),
+                    )
+                  else
+                    for (final thread in filtered)
+                      _SidebarRow(
+                        icon: 'messages-square',
+                        label: thread.title,
+                        selected: thread.id == widget.activeThreadId,
+                        onPressed: () => widget.onSelectThread(thread.id),
+                        onDelete: widget.onDeleteThread != null
+                            ? () => widget.onDeleteThread!(thread.id)
+                            : null,
+                      ),
+                ],
+              ),
             ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              t.space.p14,
-              t.space.p10,
-              t.space.p14,
-              t.space.p6,
-            ),
-            child: Text('HISTORY', style: t.type.caption),
-          ),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.symmetric(horizontal: t.space.p8),
-              children: [
-                if (filtered.isEmpty)
-                  Padding(
-                    padding: EdgeInsets.all(t.space.p10),
-                    child: Text(
-                      query.isEmpty
-                          ? 'No conversations yet'
-                          : 'No matching chats',
-                      style: t.type.caption,
-                    ),
-                  )
-                else
-                  for (final thread in filtered)
-                    _SidebarRow(
-                      icon: 'messages-square',
-                      label: thread.title,
-                      selected: thread.id == widget.activeThreadId,
-                      onPressed: () => widget.onSelectThread(thread.id),
-                      onDelete: widget.onDeleteThread != null
-                          ? () => widget.onDeleteThread!(thread.id)
-                          : null,
-                    ),
-              ],
-            ),
-          ),
-          Container(
-            padding: EdgeInsets.all(t.space.p8),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: t.colors.border)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 4,
-              children: [
-                NakedButton(
-                  semanticLabel: 'sidebar/btn:command-center',
-                  onPressed: widget.onOpenConsole,
-                  builder: (_, state, _) => Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: t.space.p10,
-                      vertical: t.space.p8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: state.isHovered
-                          ? t.colors.surface
-                          : const Color(0x00000000),
-                      borderRadius: BorderRadius.circular(t.radii.button),
-                    ),
-                    child: Row(
-                      spacing: t.space.p8,
-                      children: [
-                        const IcAppTile(
-                          brandAsset: 'assets/icons/svg/command_center.svg',
-                          icon: 'terminal',
-                          size: 22,
-                        ),
-                        Expanded(
-                          child: Text(
-                            'Command Center',
-                            style: t.type.controlLabel,
+            Container(
+              padding: EdgeInsets.all(t.space.p8),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: t.colors.border)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 4,
+                children: [
+                  NakedButton(
+                    semanticLabel: 'sidebar/btn:command-center',
+                    onPressed: widget.onOpenConsole,
+                    builder: (_, state, _) => Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: t.space.p10,
+                        vertical: t.space.p8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: state.isHovered
+                            ? t.colors.surface
+                            : const Color(0x00000000),
+                        borderRadius: BorderRadius.circular(t.radii.button),
+                      ),
+                      child: Row(
+                        spacing: t.space.p8,
+                        children: [
+                          const IcAppTile(
+                            brandAsset: 'assets/icons/svg/command_center.svg',
+                            icon: 'terminal',
+                            size: 22,
                           ),
-                        ),
-                        const IcKeyCap(label: 'Ctrl + /'),
-                      ],
+                          Expanded(
+                            child: Text(
+                              'Command Center',
+                              style: t.type.controlLabel,
+                            ),
+                          ),
+                          const IcKeyCap(label: 'Ctrl + /'),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                NakedButton(
-                  semanticLabel: 'sidebar/btn:owner-profile',
-                  onPressed: () => widget.onOpenSettings(null),
-                  builder: (_, state, _) => Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: t.space.p10,
-                      vertical: t.space.p8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: state.isHovered
-                          ? t.colors.surface
-                          : const Color(0x00000000),
-                      borderRadius: BorderRadius.circular(t.radii.button),
-                    ),
-                    child: Row(
-                      spacing: t.space.p8,
-                      children: [
-                        const IcAppTile(
-                          brandAsset: 'assets/icons/svg/profile.svg',
-                          icon: 'user',
-                          size: 24,
-                        ),
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(widget.userName, style: t.type.controlLabel),
-                              Text('Profile & Settings', style: t.type.caption),
-                            ],
+                  NakedButton(
+                    semanticLabel: 'sidebar/btn:owner-profile',
+                    onPressed: () => widget.onOpenSettings(null),
+                    builder: (_, state, _) => Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: t.space.p10,
+                        vertical: t.space.p8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: state.isHovered
+                            ? t.colors.surface
+                            : const Color(0x00000000),
+                        borderRadius: BorderRadius.circular(t.radii.button),
+                      ),
+                      child: Row(
+                        spacing: t.space.p8,
+                        children: [
+                          const IcAppTile(
+                            brandAsset: 'assets/icons/svg/profile.svg',
+                            icon: 'user',
+                            size: 24,
                           ),
-                        ),
-                      ],
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  widget.userName,
+                                  style: t.type.controlLabel,
+                                ),
+                                Text(
+                                  'Profile & Settings',
+                                  style: t.type.caption,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }

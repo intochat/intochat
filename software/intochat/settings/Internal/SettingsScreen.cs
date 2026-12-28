@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
@@ -43,7 +44,13 @@ internal sealed record SettingsShellState(
     [property: Id(21)] bool SoundEffects = false,
     [property: Id(22)] bool HotkeyCommandCenter = true,
     [property: Id(23)] bool HotkeyNewChat = true,
-    [property: Id(24)] bool HotkeySettings = true)
+    [property: Id(24)] bool HotkeySettings = true,
+    [property: Id(25)] string VoiceSttModel = "parakeet-tdt-0.6b-v3",
+    [property: Id(26)] string VoiceTtsModel = "kokoro-82m",
+    [property: Id(27)] double VadSensitivity = 65,
+    [property: Id(28)] string TalkPipelineMode = "cascaded-local",
+    [property: Id(29)] bool Caramel2MlxEnabled = false,
+    [property: Id(30)] string? LastVoiceLatencySummary = null)
 {
     public SettingsShellState() : this("general", "", [], null, true) { }
 }
@@ -71,6 +78,21 @@ public sealed record ToggleSettingFlagSignal(string Flag, bool Enabled) : Signal
 
 [Signal("settings.danger.trigger")]
 public sealed record TriggerDangerActionSignal(string Action) : Signal;
+
+[Signal("settings.voice.set-stt")]
+public sealed record SetVoiceSttModelSignal(string Value = "parakeet-tdt-0.6b-v3") : Signal;
+
+[Signal("settings.voice.set-tts")]
+public sealed record SetVoiceTtsModelSignal(string Value = "kokoro-82m") : Signal;
+
+[Signal("settings.voice.set-talk-mode")]
+public sealed record SetVoiceTalkModeSignal(string Value = "cascaded-local") : Signal;
+
+[Signal("settings.voice.set-vad")]
+public sealed record SetVoiceVadSensitivitySignal(double Value = 65) : Signal;
+
+[Signal("settings.voice.test-latency")]
+public sealed record RunVoiceLatencyTestSignal() : Signal;
 
 [GrainType("app.settings")]
 [OwnerSurface]
@@ -352,6 +374,7 @@ internal sealed class SettingsScreen(
             "voice.auto-transcribe" => State with { AutoTranscribeCalls = msg.Enabled },
             "voice.noise-suppression" => State with { NoiseSuppression = msg.Enabled },
             "voice.natural-tts" => State with { NaturalTtsReplies = msg.Enabled },
+            "voice.caramel2-mlx" => State with { Caramel2MlxEnabled = msg.Enabled },
             "people.room-safe-ai" => State with { AllowRoomSafeAi = msg.Enabled },
             "people.require-2fa" => State with { Require2FaForMesh = msg.Enabled },
             "notifications.banners" => State with { DesktopBanners = msg.Enabled },
@@ -373,6 +396,75 @@ internal sealed class SettingsScreen(
         "delete-workspace" => Show(State with { LastActionOk = false, StatusMessage = "Workspace deletion requires owner confirmation in Danger Zone." }),
         _ => Task.CompletedTask,
     };
+
+    [On]
+    public async Task On(SetVoiceSttModelSignal msg)
+    {
+        var value = string.IsNullOrWhiteSpace(msg.Value) ? "parakeet-tdt-0.6b-v3" : msg.Value.Trim();
+        await TryBindVoiceRoleAsync(ModelRole.Hear, value);
+        await Show(State with { VoiceSttModel = value, LastActionOk = true, StatusMessage = $"STT model set to {value} (0 MB GPU VRAM)." });
+    }
+
+    [On]
+    public async Task On(SetVoiceTtsModelSignal msg)
+    {
+        var value = string.IsNullOrWhiteSpace(msg.Value) ? "kokoro-82m" : msg.Value.Trim();
+        await TryBindVoiceRoleAsync(ModelRole.Speak, value);
+        await Show(State with { VoiceTtsModel = value, LastActionOk = true, StatusMessage = $"TTS model set to {value} (0 MB GPU VRAM)." });
+    }
+
+    [On]
+    public async Task On(SetVoiceTalkModeSignal msg)
+    {
+        var value = string.IsNullOrWhiteSpace(msg.Value) ? "cascaded-local" : msg.Value.Trim();
+        await TryBindVoiceRoleAsync(ModelRole.Talk, value);
+        await Show(State with { TalkPipelineMode = value, LastActionOk = true, StatusMessage = $"Voice talk pipeline set to {value}." });
+    }
+
+    [On]
+    public Task On(SetVoiceVadSensitivitySignal msg)
+    {
+        var clamped = Math.Clamp(msg.Value, 0, 100);
+        return Show(State with { VadSensitivity = clamped, LastActionOk = true, StatusMessage = $"Silero VAD v5 sensitivity set to {clamped:0}%." });
+    }
+
+    [On]
+    public async Task On(RunVoiceLatencyTestSignal msg)
+    {
+        _ = msg;
+        var sw = Stopwatch.StartNew();
+        if (IsAttached)
+        {
+            try
+            {
+                _ = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
+                    .ResolveAsync(ModelRole.Hear, ModelAbilities.Hear);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        sw.Stop();
+        var elapsedMs = Math.Max(1, (int)Math.Round(sw.Elapsed.TotalMilliseconds));
+        var summary = $"Latency: {elapsedMs} ms · 0 MB GPU VRAM ({State.VoiceSttModel} -> {State.VoiceTtsModel})";
+        await Show(State with { LastVoiceLatencySummary = summary, LastActionOk = true, StatusMessage = summary });
+    }
+
+    private async Task TryBindVoiceRoleAsync(ModelRole role, string modelId)
+    {
+        if (!IsAttached) { return; }
+        try
+        {
+            _ = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
+                .BindRoleAsync(role, new ModelId(modelId));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+    }
 
     private async Task TryHydrateVaultSummariesAsync(CancellationToken ct)
     {

@@ -100,7 +100,10 @@ final class IcVoiceClipCard extends StatelessWidget {
                       for (var i = 0; i < bars.length; i++)
                         Container(
                           width: 3,
-                          height: (bars[i].clamp(0.2, 1.0) * 22).clamp(5.0, 22.0),
+                          height: (bars[i].clamp(0.2, 1.0) * 22).clamp(
+                            5.0,
+                            22.0,
+                          ),
                           decoration: BoxDecoration(
                             color: i < playedBars
                                 ? t.colors.accent

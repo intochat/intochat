@@ -41,8 +41,11 @@ public sealed record ProfileState(
     public ProfileState() : this("user", "", [], [], "User", "", []) { }
 }
 
+[GenerateSerializer, Alias("os.profile.changed")]
 [IntoChat.Signal("os.profile.changed")]
-public sealed record ProfileChanged(string Handle, int PostCount) : DigitalBrain.Signal;
+public sealed record ProfileChanged(
+    [property: Id(0)] string Handle,
+    [property: Id(1)] int PostCount) : DigitalBrain.Signal;
 
 [NeuronAlias("os.profile"), DefaultNeuronType("os.profile")]
 public interface IProfile : IGrainWithStringKey

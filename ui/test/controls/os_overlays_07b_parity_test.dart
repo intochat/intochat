@@ -93,10 +93,7 @@ void main() {
                   onOpenSettings: () {},
                   onQuit: () {},
                 ),
-                IcSecureWindow(
-                  pinValue: '48',
-                  onUnlock: onUnlock ?? (_) {},
-                ),
+                IcSecureWindow(pinValue: '48', onUnlock: onUnlock ?? (_) {}),
               ],
             ),
             IcCommandCenter(
@@ -145,7 +142,10 @@ void main() {
   testWidgets(
     '07b · All 4 flagship OS overlays render cleanly in WarmPaper & WarmInk',
     (tester) async {
-      for (final theme in [IcThemeData.warmPaper(), IcThemeData.obsidianInk()]) {
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
         await tester.pumpWidget(build07bShowcase(theme));
         await tester.pumpAndSettle();
 

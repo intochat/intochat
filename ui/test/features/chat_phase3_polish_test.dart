@@ -74,7 +74,8 @@ void main() {
                             ChatHyperlinkItem(
                               key: 'h1',
                               label: '@Book1.xlsx',
-                              brandAsset: 'assets/brands/artcraft/gridcraft.png',
+                              brandAsset:
+                                  'assets/brands/artcraft/gridcraft.png',
                               appIcon: 'gridcraft',
                               targetUri: 'C:/Downloads/Book1.xlsx',
                             ),

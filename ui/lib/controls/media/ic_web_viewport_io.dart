@@ -54,7 +54,8 @@ final class _WindowsWebView2ViewportState
     try {
       await _controller.initialize();
       final canvas = mounted
-          ? (IcTheme.maybeOf(context)?.colors.canvas ?? IcPalette.obsidianInk.canvas)
+          ? (IcTheme.maybeOf(context)?.colors.canvas ??
+                IcPalette.obsidianInk.canvas)
           : IcPalette.obsidianInk.canvas;
       await _controller.setBackgroundColor(canvas);
       await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);

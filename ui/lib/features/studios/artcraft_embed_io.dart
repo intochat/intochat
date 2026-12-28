@@ -68,7 +68,8 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
     try {
       await _controller.initialize();
       final canvas = mounted
-          ? (IcTheme.maybeOf(context)?.colors.canvas ?? IcPalette.obsidianInk.canvas)
+          ? (IcTheme.maybeOf(context)?.colors.canvas ??
+                IcPalette.obsidianInk.canvas)
           : IcPalette.obsidianInk.canvas;
       await _controller.setBackgroundColor(canvas);
       await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
@@ -317,7 +318,8 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
                       tone: IcButtonTone.secondary,
                       size: IcControlSize.sm,
                       onPressed: () {
-                        final p = (_activeDocPath ?? widget.documentPath ?? '').trim();
+                        final p = (_activeDocPath ?? widget.documentPath ?? '')
+                            .trim();
                         if (p.isNotEmpty) unawaited(_openDocument(p));
                       },
                     ),

@@ -66,10 +66,7 @@ final class _IcTagInputState extends State<IcTagInput> {
           onTap: _focus.requestFocus,
           child: AnimatedContainer(
             duration: t.motion.micro,
-            padding: EdgeInsets.symmetric(
-              horizontal: t.space.p10,
-              vertical: 5,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: t.space.p10, vertical: 5),
             decoration: BoxDecoration(
               color: t.colors.surface,
               borderRadius: BorderRadius.circular(t.radii.input),
@@ -123,7 +120,10 @@ final class _IcTagInputState extends State<IcTagInput> {
                     ),
                   ),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 96, maxWidth: 180),
+                  constraints: const BoxConstraints(
+                    minWidth: 96,
+                    maxWidth: 180,
+                  ),
                   child: Stack(
                     alignment: Alignment.centerLeft,
                     children: [

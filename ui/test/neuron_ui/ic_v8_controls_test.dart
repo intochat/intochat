@@ -27,7 +27,12 @@ Map<String, dynamic> _allV8ControlsTree() => {
       'variant': 'Primary',
       'items': [
         {'id': 'staging', 'label': 'Staging', 'shortcut': 'Ctrl+S'},
-        {'id': 'prod', 'label': 'Production', 'danger': true, 'dividerBefore': true},
+        {
+          'id': 'prod',
+          'label': 'Production',
+          'danger': true,
+          'dividerBefore': true,
+        },
       ],
       'command': _cmd('ui.control.clicked'),
       'onSelectItem': _cmd('ui.control.selected'),
@@ -236,41 +241,42 @@ void main() {
     ('warmPaper', IcThemeData.warmPaper()),
     ('obsidianInk', IcThemeData.obsidianInk()),
   ]) {
-    testWidgets('renders all 19 V8 controls + upgraded controls in ${entry.$1}', (
-      tester,
-    ) async {
-      final dispatched = <UiCommand>[];
-      final root = UiNode.parse(_allV8ControlsTree());
+    testWidgets(
+      'renders all 19 V8 controls + upgraded controls in ${entry.$1}',
+      (tester) async {
+        final dispatched = <UiCommand>[];
+        final root = UiNode.parse(_allV8ControlsTree());
 
-      await tester.pumpWidget(
-        _wrap(
-          entry.$2,
-          IcViewHost(node: root, onDispatch: dispatched.add),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          _wrap(entry.$2, IcViewHost(node: root, onDispatch: dispatched.add)),
+        );
+        await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-      expect(find.text('Bold'), findsOneWidget);
-      expect(find.text('Deploy'), findsOneWidget);
-      expect(find.text('Export'), findsOneWidget);
-      expect(find.text('Drop files here'), findsOneWidget);
-      expect(find.text('Ctrl'), findsOneWidget);
-      expect(find.text('/'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(find.text('Bold'), findsOneWidget);
+        expect(find.text('Deploy'), findsOneWidget);
+        expect(find.text('Export'), findsOneWidget);
+        expect(find.text('Drop files here'), findsOneWidget);
+        expect(find.text('Ctrl'), findsOneWidget);
+        expect(find.text('/'), findsOneWidget);
 
-      await tester.tap(find.text('Bold'));
-      await tester.pump();
-      expect(dispatched.any((c) => c.signal == 'ui.control.toggled'), isTrue);
+        await tester.tap(find.text('Bold'));
+        await tester.pump();
+        expect(dispatched.any((c) => c.signal == 'ui.control.toggled'), isTrue);
 
-      await tester.tap(find.text('Week'));
-      await tester.pump();
-      expect(dispatched.any((c) => c.signal == 'ui.control.selected'), isTrue);
+        await tester.tap(find.text('Week'));
+        await tester.pump();
+        expect(
+          dispatched.any((c) => c.signal == 'ui.control.selected'),
+          isTrue,
+        );
 
-      await tester.ensureVisible(find.text('Save'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save'));
-      await tester.pump();
-      expect(dispatched.any((c) => c.signal == 'ui.control.clicked'), isTrue);
-    });
+        await tester.ensureVisible(find.text('Save'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save'));
+        await tester.pump();
+        expect(dispatched.any((c) => c.signal == 'ui.control.clicked'), isTrue);
+      },
+    );
   }
 }

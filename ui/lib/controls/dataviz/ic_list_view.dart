@@ -23,11 +23,7 @@ final class IcListRowItem {
 
 /// Compact grouped list view card (UI Kit V8 Page 08).
 final class IcListView extends StatelessWidget {
-  const IcListView({
-    super.key,
-    required this.items,
-    this.onSelect,
-  });
+  const IcListView({super.key, required this.items, this.onSelect});
 
   final List<IcListRowItem> items;
   final ValueChanged<String>? onSelect;

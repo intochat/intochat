@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+
 import 'ic_web_viewport_stub.dart'
     if (dart.library.io) 'ic_web_viewport_io.dart'
     if (dart.library.js_interop) 'ic_web_viewport_web.dart';
@@ -37,10 +38,7 @@ final class _IcWebViewportState extends State<IcWebViewport> {
     if (raw.isEmpty) return null;
     if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
     if (raw.startsWith('/') && widget.baseUri != null) {
-      final base = widget.baseUri.toString().replaceAll(
-        RegExp(r'/+$'),
-        '',
-      );
+      final base = widget.baseUri.toString().replaceAll(RegExp(r'/+$'), '');
       return '$base$raw';
     }
     return null;

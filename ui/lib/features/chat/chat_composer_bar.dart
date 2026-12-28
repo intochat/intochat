@@ -23,6 +23,7 @@ final class ChatComposerBar extends StatelessWidget {
     required this.onToggleDictation,
     required this.onSubmit,
     required this.onEndVoiceCall,
+    this.hydrationBanner,
   });
 
   final ChatViewModel vm;
@@ -33,6 +34,7 @@ final class ChatComposerBar extends StatelessWidget {
   final VoidCallback onToggleDictation;
   final VoidCallback onSubmit;
   final VoidCallback onEndVoiceCall;
+  final Widget? hydrationBanner;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +54,7 @@ final class ChatComposerBar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             spacing: t.space.p8,
             children: [
+              ?hydrationBanner,
               if (voiceCallOpen)
                 ChatVoiceCallSheet(
                   talkUri: vm.talkWebSocketUri,

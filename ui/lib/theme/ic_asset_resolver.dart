@@ -212,7 +212,9 @@ abstract final class IcAssetResolver {
       return IcResolvedAsset(trimmed, isSvg: trimmed.endsWith('.svg'));
     }
     return IcResolvedAsset(
-      isAppTile ? 'assets/icons/apps/$slug.png' : 'assets/icons/brands/$slug.png',
+      isAppTile
+          ? 'assets/icons/apps/$slug.png'
+          : 'assets/icons/brands/$slug.png',
       isSvg: false,
     );
   }

@@ -30,7 +30,9 @@ final class IcBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     final (bg, fg, _) = t.colors.toneColors(tone);
-    final borderColor = tone == IcStatusTone.neutral ? t.colors.borderStrong : fg;
+    final borderColor = tone == IcStatusTone.neutral
+        ? t.colors.borderStrong
+        : fg;
 
     return Container(
       padding: EdgeInsets.symmetric(
@@ -66,7 +68,10 @@ final class IcBanner extends StatelessWidget {
                   ),
                 Text(
                   message,
-                  style: t.type.body.copyWith(fontSize: 12, color: t.colors.ink),
+                  style: t.type.body.copyWith(
+                    fontSize: 12,
+                    color: t.colors.ink,
+                  ),
                 ),
               ],
             ),

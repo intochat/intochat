@@ -174,7 +174,10 @@ void main() {
   testWidgets(
     '07a · Navigation, trees, chrome & v8.1 signature shell render cleanly in WarmPaper & WarmInk',
     (tester) async {
-      for (final theme in [IcThemeData.warmPaper(), IcThemeData.obsidianInk()]) {
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
         await tester.pumpWidget(build07aShowcase(theme));
         await tester.pumpAndSettle();
 

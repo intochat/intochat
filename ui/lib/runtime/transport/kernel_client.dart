@@ -229,7 +229,8 @@ final class KernelClient {
     String documentPath,
   ) {
     String? folder;
-    String message = 'Leased file $action failed with HTTP ${res.statusCode} for $documentPath';
+    String message =
+        'Leased file $action failed with HTTP ${res.statusCode} for $documentPath';
     if (res.body.isNotEmpty) {
       try {
         final decoded = jsonDecode(res.body);
@@ -337,7 +338,10 @@ final class KernelClient {
           .timeout(const Duration(seconds: 25));
       _captureCookies(res);
       if (res.body.isEmpty) {
-        return (text: '', error: 'Empty transcription response (HTTP ${res.statusCode}).');
+        return (
+          text: '',
+          error: 'Empty transcription response (HTTP ${res.statusCode}).',
+        );
       }
       final decoded = jsonDecode(res.body);
       if (decoded is Map) {
@@ -350,6 +354,93 @@ final class KernelClient {
     } catch (e) {
       return (text: '', error: e.toString());
     }
+  }
+
+  Future<List<Map<String, dynamic>>> listModelTransfers() async {
+    try {
+      await ensureAuthenticated();
+      final encodedBrain = Uri.encodeComponent(brainId);
+      final res = await _http
+          .get(
+            baseUri.resolve('/brains/$encodedBrain/ai/provisioner/transfers'),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
+        return const [];
+      }
+      final decoded = jsonDecode(res.body);
+      if (decoded is List) {
+        return [
+          for (final item in decoded)
+            if (item is Map) Map<String, dynamic>.from(item),
+        ];
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> postProvisionerAction(String action, {String? modelId}) async {
+    try {
+      await ensureAuthenticated();
+      final encodedBrain = Uri.encodeComponent(brainId);
+      await _http
+          .post(
+            baseUri.resolve('/brains/$encodedBrain/ai/provisioner/$action'),
+            headers: {'content-type': 'application/json', ..._authHeaders()},
+            body: modelId != null ? jsonEncode({'model': modelId}) : '{}',
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {}
+  }
+
+  Future<List<Map<String, dynamic>>> listUnreadAiNotifications() async {
+    try {
+      await ensureAuthenticated();
+      final encodedBrain = Uri.encodeComponent(brainId);
+      final res = await _http
+          .get(
+            baseUri.resolve(
+              '/brains/$encodedBrain/notifications?limit=10&unreadOnly=true',
+            ),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
+        return const [];
+      }
+      final decoded = jsonDecode(res.body);
+      final items = decoded is Map ? decoded['items'] : null;
+      if (items is List) {
+        return [
+          for (final item in items)
+            if (item is Map &&
+                (item['category']?.toString() ?? '') == 'ai.models')
+              Map<String, dynamic>.from(item),
+        ];
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    try {
+      await ensureAuthenticated();
+      final encodedBrain = Uri.encodeComponent(brainId);
+      final encodedId = Uri.encodeComponent(id);
+      await _http
+          .post(
+            baseUri.resolve(
+              '/brains/$encodedBrain/notifications/$encodedId/read',
+            ),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {}
   }
 
   Future<void> dispose() async {

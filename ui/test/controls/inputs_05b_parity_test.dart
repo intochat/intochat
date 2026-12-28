@@ -25,10 +25,7 @@ void main() {
               children: [
                 Expanded(child: IcTextBox(placeholder: 'Default input...')),
                 Expanded(
-                  child: IcTextBox(
-                    value: 'Invalid key',
-                    error: 'Key rejected',
-                  ),
+                  child: IcTextBox(value: 'Invalid key', error: 'Key rejected'),
                 ),
               ],
             ),
@@ -42,10 +39,7 @@ void main() {
               value: 'sk-proj-9c4e',
               sealed: true,
             ),
-            const IcPinInput(
-              value: '482',
-              helper: '6-digit PIN-Vault OTP',
-            ),
+            const IcPinInput(value: '482', helper: '6-digit PIN-Vault OTP'),
             const IcTextBox(
               kind: IcTextBoxKind.multiline,
               value: 'Multi-line TextArea for Notes, Tasks & System Prompts...',
@@ -114,11 +108,7 @@ void main() {
                   value: false,
                   onChanged: onCheckChanged ?? (_) {},
                 ),
-                IcCheckBox(
-                  label: 'Checked',
-                  value: true,
-                  onChanged: (_) {},
-                ),
+                IcCheckBox(label: 'Checked', value: true, onChanged: (_) {}),
                 IcRadioGroup(
                   horizontal: true,
                   selectedId: 'b',
@@ -170,7 +160,11 @@ void main() {
                   count: 14,
                   selected: true,
                 ),
-                FilterChipItemUiModel(id: 'working', label: 'Working', count: 9),
+                FilterChipItemUiModel(
+                  id: 'working',
+                  label: 'Working',
+                  count: 9,
+                ),
               ],
               onToggle: onChipToggled ?? (_) {},
               onClearAll: () {},
@@ -189,10 +183,7 @@ void main() {
                   presets: const ['09:00', '14:00', '18:00'],
                   onSelected: onTimeSelected ?? (_) {},
                 ),
-                IcColorPicker(
-                  valueHex: '#1F5EFF',
-                  onSelected: (_) {},
-                ),
+                IcColorPicker(valueHex: '#1F5EFF', onSelected: (_) {}),
               ],
             ),
             IcChatComposer(
@@ -222,7 +213,10 @@ void main() {
   testWidgets(
     '05b · All 21 input, picker & composer controls render cleanly in WarmPaper & WarmInk',
     (tester) async {
-      for (final theme in [IcThemeData.warmPaper(), IcThemeData.obsidianInk()]) {
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
         await tester.pumpWidget(build05bShowcase(theme));
         await tester.pumpAndSettle();
 
@@ -273,10 +267,12 @@ void main() {
 
         // Verify IcSegmentedControl uses radii.md (8.0), not pill
         final segTrack = tester.widget<Container>(
-          find.descendant(
-            of: find.byType(IcSegmentedControl),
-            matching: find.byType(Container),
-          ).first,
+          find
+              .descendant(
+                of: find.byType(IcSegmentedControl),
+                matching: find.byType(Container),
+              )
+              .first,
         );
         expect(
           (segTrack.decoration! as BoxDecoration).borderRadius,
@@ -313,43 +309,44 @@ void main() {
     },
   );
 
-  testWidgets('05b · Interactive callbacks fire for CheckBox, NumberBox, TimePicker & FilterChipBar', (
-    tester,
-  ) async {
-    bool? checkedVal;
-    num? numberVal;
-    String? timeVal;
-    String? chipId;
+  testWidgets(
+    '05b · Interactive callbacks fire for CheckBox, NumberBox, TimePicker & FilterChipBar',
+    (tester) async {
+      bool? checkedVal;
+      num? numberVal;
+      String? timeVal;
+      String? chipId;
 
-    await tester.pumpWidget(
-      build05bShowcase(
-        IcThemeData.warmPaper(),
-        onCheckChanged: (v) => checkedVal = v,
-        onNumberChanged: (v) => numberVal = v,
-        onTimeSelected: (v) => timeVal = v,
-        onChipToggled: (v) => chipId = v,
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        build05bShowcase(
+          IcThemeData.warmPaper(),
+          onCheckChanged: (v) => checkedVal = v,
+          onNumberChanged: (v) => numberVal = v,
+          onTimeSelected: (v) => timeVal = v,
+          onChipToggled: (v) => chipId = v,
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Unchecked'));
-    await tester.tap(find.text('Unchecked'));
-    expect(checkedVal, isTrue);
+      await tester.ensureVisible(find.text('Unchecked'));
+      await tester.tap(find.text('Unchecked'));
+      expect(checkedVal, isTrue);
 
-    await tester.ensureVisible(find.text('14:00'));
-    await tester.tap(find.text('14:00'));
-    expect(timeVal, '14:00');
+      await tester.ensureVisible(find.text('14:00'));
+      await tester.tap(find.text('14:00'));
+      expect(timeVal, '14:00');
 
-    await tester.ensureVisible(find.text('Working (9)'));
-    await tester.tap(find.text('Working (9)'));
-    expect(chipId, 'working');
+      await tester.ensureVisible(find.text('Working (9)'));
+      await tester.tap(find.text('Working (9)'));
+      expect(chipId, 'working');
 
-    final plusFinder = find.descendant(
-      of: find.byType(IcNumberBox),
-      matching: find.byType(IcIcon),
-    );
-    await tester.ensureVisible(plusFinder.last);
-    await tester.tap(plusFinder.last);
-    expect(numberVal, 4352);
-  });
+      final plusFinder = find.descendant(
+        of: find.byType(IcNumberBox),
+        matching: find.byType(IcIcon),
+      );
+      await tester.ensureVisible(plusFinder.last);
+      await tester.tap(plusFinder.last);
+      expect(numberVal, 4352);
+    },
+  );
 }

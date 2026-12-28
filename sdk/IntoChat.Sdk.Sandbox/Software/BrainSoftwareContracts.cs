@@ -25,7 +25,8 @@ namespace IntoChat.Sdk.Sandbox.Software
         Task<SoftwareOverride> Apply(SoftwareOverride next);
     }
 
-    public sealed record SoftwareOverrideChanged(SoftwareId Id) : Signal;
+    [GenerateSerializer, Alias("software.override-changed")]
+    public sealed record SoftwareOverrideChanged([property: Id(0)] SoftwareId Id) : Signal;
 
     [GenerateSerializer, Alias("software.brain-entry")]
     public sealed record BrainSoftwareEntry(
@@ -50,7 +51,8 @@ namespace IntoChat.Sdk.Sandbox.Software
         Task<BrainSoftwareEntry> ApplyOverrideAsync(SoftwareOverride next, CancellationToken ct = default);
     }
 
-    public sealed record SettingsNavigationRequested(string Route) : Signal;
+    [GenerateSerializer, Alias("settings.navigation-requested")]
+    public sealed record SettingsNavigationRequested([property: Id(0)] string Route) : Signal;
 
     [JsonSourceGenerationOptions(
         WriteIndented = true,

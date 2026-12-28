@@ -102,8 +102,7 @@ void main() {
               message: 'Refactor Settings to inject TimeProvider',
             ),
             const IcChatBubble(
-              message:
-                  'Replaced DateTime.UtcNow with TimeProvider and verified Release build.',
+              message: 'Replaced DateTime.UtcNow with TimeProvider and verified Release build.',
             ),
             const IcThinkingTraceCard(
               title: 'Thought for 1.8s · 2 tool calls',
@@ -129,7 +128,10 @@ void main() {
   testWidgets(
     '08 · All 9 data, code, media & AI workflow cards render cleanly in WarmPaper & WarmInk',
     (tester) async {
-      for (final theme in [IcThemeData.warmPaper(), IcThemeData.obsidianInk()]) {
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
         await tester.pumpWidget(build08Showcase(theme));
         await tester.pumpAndSettle();
 
@@ -139,7 +141,10 @@ void main() {
         expect(find.text('Orleans Mesh'), findsOneWidget);
         expect(find.text('SettingsScreen.cs · C# Diff'), findsOneWidget);
         expect(find.text('- var now = DateTime.UtcNow;'), findsOneWidget);
-        expect(find.text('+ var now = timeProvider.GetUtcNow();'), findsOneWidget);
+        expect(
+          find.text('+ var now = timeProvider.GetUtcNow();'),
+          findsOneWidget,
+        );
         expect(find.text('Design Notes'), findsOneWidget);
         expect(find.text('Zero reflection in AOT builds.'), findsOneWidget);
         expect(find.text('Voice Memo · IntoChat Call'), findsOneWidget);
@@ -160,41 +165,42 @@ void main() {
     },
   );
 
-  testWidgets('08 · Interactive callbacks fire for ListView, VoiceClipCard & ApprovalCard', (
-    tester,
-  ) async {
-    String? listId;
-    var played = false;
-    var approved = false;
-    var rejected = false;
+  testWidgets(
+    '08 · Interactive callbacks fire for ListView, VoiceClipCard & ApprovalCard',
+    (tester) async {
+      String? listId;
+      var played = false;
+      var approved = false;
+      var rejected = false;
 
-    await tester.pumpWidget(
-      build08Showcase(
-        IcThemeData.warmPaper(),
-        onSelectListRow: (id) => listId = id,
-        onPlayVoice: () => played = true,
-        onApprove: () => approved = true,
-        onReject: () => rejected = true,
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        build08Showcase(
+          IcThemeData.warmPaper(),
+          onSelectListRow: (id) => listId = id,
+          onPlayVoice: () => played = true,
+          onApprove: () => approved = true,
+          onReject: () => rejected = true,
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('BrainGraphGrain.cs'));
-    expect(listId, 'brain');
+      await tester.tap(find.text('BrainGraphGrain.cs'));
+      expect(listId, 'brain');
 
-    final playIcon = find.descendant(
-      of: find.byType(IcVoiceClipCard),
-      matching: find.byType(IcIcon),
-    );
-    await tester.ensureVisible(playIcon);
-    await tester.tap(playIcon);
-    expect(played, isTrue);
+      final playIcon = find.descendant(
+        of: find.byType(IcVoiceClipCard),
+        matching: find.byType(IcIcon),
+      );
+      await tester.ensureVisible(playIcon);
+      await tester.tap(playIcon);
+      expect(played, isTrue);
 
-    await tester.ensureVisible(find.text('Approve'));
-    await tester.tap(find.text('Approve'));
-    expect(approved, isTrue);
+      await tester.ensureVisible(find.text('Approve'));
+      await tester.tap(find.text('Approve'));
+      expect(approved, isTrue);
 
-    await tester.tap(find.text('Deny'));
-    expect(rejected, isTrue);
-  });
+      await tester.tap(find.text('Deny'));
+      expect(rejected, isTrue);
+    },
+  );
 }

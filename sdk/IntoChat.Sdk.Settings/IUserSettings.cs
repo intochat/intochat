@@ -80,19 +80,20 @@ public sealed record UserSettingsState(
     }
 }
 
+[GenerateSerializer, Alias("os.settings.changed")]
 [IntoChat.Signal("os.settings.changed")]
 public sealed record UserSettingsChanged(
-    string DisplayName,
-    string Theme,
-    string DefaultModel,
-    string StylePreset = "warm-paper",
-    string BarLayout = "floating-glass",
-    string ThemeMode = "auto",
-    string DesktopTone = "cream",
-    string Language = "English",
-    string TimeZone = "UTC",
-    string DateFormat = "17 Oct 2026",
-    string ArtCraftDefaultMode = "wasm-ui") : DigitalBrain.Signal;
+    [property: Id(0)] string DisplayName,
+    [property: Id(1)] string Theme,
+    [property: Id(2)] string DefaultModel,
+    [property: Id(3)] string StylePreset = "warm-paper",
+    [property: Id(4)] string BarLayout = "floating-glass",
+    [property: Id(5)] string ThemeMode = "auto",
+    [property: Id(6)] string DesktopTone = "cream",
+    [property: Id(7)] string Language = "English",
+    [property: Id(8)] string TimeZone = "UTC",
+    [property: Id(9)] string DateFormat = "17 Oct 2026",
+    [property: Id(10)] string ArtCraftDefaultMode = "wasm-ui") : DigitalBrain.Signal;
 
 [NeuronAlias("os.settings", Formerly = ["ino.settings", "IntoChat.Modules.Apps.IInoSettings"]), DefaultNeuronType("os.settings"), DefaultNeuronKey(DefaultKey)]
 public interface IUserSettings : IGrainWithStringKey

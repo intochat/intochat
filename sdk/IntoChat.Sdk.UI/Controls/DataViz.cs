@@ -133,3 +133,29 @@ public sealed record MetricCard(
     string? Delta = null,
     string DeltaTone = "neutral",
     string? Icon = null) : Node;
+
+
+public sealed record MemoryMeter(
+    string Key,
+    string Label,
+    double UsedGb,
+    double TotalGb,
+    string Accent = "primary",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Subtitle = null) : Node;
+
+public sealed record DownloadProgressRow(
+    string Key,
+    string ModelId,
+    string DisplayName,
+    string Phase,
+    long BytesReceived = 0,
+    long TotalBytes = 0,
+    long SpeedBytesPerSec = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EtaSeconds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LicenseBadge = null,
+    bool Sha256Verified = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Error = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnInstall = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnPause = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnResume = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnCancel = null) : Node;

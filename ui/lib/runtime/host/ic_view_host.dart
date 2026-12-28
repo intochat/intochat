@@ -28,8 +28,11 @@ import 'package:intochat_os_flutter_shell/controls/inputs/ic_toggle.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_web_viewport.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/layout_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/control_view_host.dart';
+import 'package:intochat_os_flutter_shell/runtime/host/ic_child_neuron_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
+
+export 'package:intochat_os_flutter_shell/runtime/host/ic_child_neuron_host.dart';
 
 typedef UiIntentHandler = void Function(UiIntent intent);
 
@@ -110,13 +113,21 @@ final class IcViewHost extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: n.gap,
-      children: [for (final c in (flowChildren.isEmpty ? overlays : flowChildren)) _child(c)],
+      children: [
+        for (final c in (flowChildren.isEmpty ? overlays : flowChildren))
+          _child(c),
+      ],
     );
     return Padding(
       padding: EdgeInsets.all(n.padding),
       child: overlays.isEmpty || flowChildren.isEmpty
           ? col
-          : Stack(children: [col, for (final o in overlays) Positioned.fill(child: _child(o))]),
+          : Stack(
+              children: [
+                col,
+                for (final o in overlays) Positioned.fill(child: _child(o)),
+              ],
+            ),
     );
   }
 
@@ -124,7 +135,11 @@ final class IcViewHost extends StatelessWidget {
   Widget build(BuildContext context) {
     final current = node;
     if (current is UiV5LayoutNode) {
-      return IcV5ViewHost.buildLayout(node: current, child: _child, onDispatch: onDispatch);
+      return IcV5ViewHost.buildLayout(
+        node: current,
+        child: _child,
+        onDispatch: onDispatch,
+      );
     }
     if (current is UiV5AppNode) {
       return IcV5ViewHost.buildApp(
@@ -388,107 +403,5 @@ final class IcViewHost extends StatelessWidget {
             onIntent?.call(UiIntent(kind: 'openWindow', arg: n.studioId)),
       ),
     };
-  }
-}
-
-final class IcChildNeuronHost extends StatefulWidget {
-  const IcChildNeuronHost({
-    super.key,
-    required this.parentAppId,
-    required this.neuronUri,
-    required this.repository,
-    required this.parentDispatch,
-    this.onIntent,
-    this.refreshEpoch = 0,
-  });
-
-  final String parentAppId;
-  final String neuronUri;
-  final ScreenRepository? repository;
-  final void Function(UiCommand command) parentDispatch;
-  final UiIntentHandler? onIntent;
-  final int refreshEpoch;
-
-  @override
-  State<IcChildNeuronHost> createState() => _IcChildNeuronHostState();
-}
-
-final class _IcChildNeuronHostState extends State<IcChildNeuronHost> {
-  ScreenViewModel? _vm;
-
-  String get _childKey => widget.neuronUri.contains('/')
-      ? widget.neuronUri.substring(widget.neuronUri.lastIndexOf('/') + 1)
-      : widget.neuronUri;
-
-  @override
-  void initState() {
-    super.initState();
-    _initVm();
-  }
-
-  @override
-  void didUpdateWidget(IcChildNeuronHost old) {
-    super.didUpdateWidget(old);
-    if (old.neuronUri != widget.neuronUri ||
-        old.parentAppId != widget.parentAppId) {
-      _vm?.dispose();
-      _initVm();
-    } else if (old.refreshEpoch != widget.refreshEpoch) {
-      unawaited(_vm?.load());
-    }
-  }
-
-  void _initVm() {
-    final repo = widget.repository;
-    if (repo == null || widget.parentAppId.isEmpty || _childKey.isEmpty) return;
-    _vm = ScreenViewModel(
-      appId: widget.parentAppId,
-      repository: repo,
-      childPath: _childKey,
-    );
-    unawaited(_vm!.load());
-  }
-
-  @override
-  void dispose() {
-    _vm?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final vm = _vm;
-    if (vm == null) {
-      return const IcEmptyState(title: 'Child screen unavailable');
-    }
-    return ListenableBuilder(
-      listenable: vm,
-      builder: (ctx, _) {
-        if (vm.error != null) {
-          return IcEmptyState(
-            title: 'Could not load $_childKey',
-            body: vm.error.toString(),
-            actions: [
-              IcButton(label: 'Retry', onPressed: () => unawaited(vm.load())),
-            ],
-          );
-        }
-        final view = vm.view;
-        if (view == null) {
-          return const Padding(
-            padding: EdgeInsets.all(24),
-            child: IcStatusPill(label: 'Loading…'),
-          );
-        }
-        return IcViewHost(
-          node: view.root,
-          parentAppId: widget.parentAppId,
-          repository: widget.repository,
-          onIntent: widget.onIntent,
-          refreshEpoch: vm.refreshEpoch,
-          onDispatch: (cmd) => widget.parentDispatch(cmd.prefixed(_childKey)),
-        );
-      },
-    );
   }
 }

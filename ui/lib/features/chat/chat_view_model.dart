@@ -200,10 +200,7 @@ final class ChatViewModel extends ChangeNotifier {
     unawaited(_watchSub?.cancel());
     _watchSub = _repository
         .watchThread(threadId)
-        .listen(
-          _onSignal,
-          onError: (_) => _scheduleWatchReconnect(threadId),
-        );
+        .listen(_onSignal, onError: (_) => _scheduleWatchReconnect(threadId));
   }
 
   void _scheduleWatchReconnect(String threadId) {
@@ -314,7 +311,9 @@ final class ChatViewModel extends ChangeNotifier {
 
   Future<Result<void>> _sendMessage(String rawText) async {
     final text = rawText.trim();
-    if (text.isEmpty && _pendingAttachments.isEmpty) return const Result.ok(null);
+    if (text.isEmpty && _pendingAttachments.isEmpty) {
+      return const Result.ok(null);
+    }
     final attachments = List<String>.from(_pendingAttachments);
     _pendingAttachments = const [];
     final promptText = text.isNotEmpty

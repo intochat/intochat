@@ -85,7 +85,10 @@ void main() {
   testWidgets(
     'Page 10 & Page 20 ChatWorkspaceScreen renders WarmPaper/WarmInk at desktop and mobile sizes with IcProviderTilePopover',
     (tester) async {
-      for (final theme in [IcThemeData.warmPaper(), IcThemeData.obsidianInk()]) {
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
         final vm = ChatViewModel(_FakePage10ChatRepo());
 
         // Desktop 1280x820

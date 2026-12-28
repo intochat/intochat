@@ -9,6 +9,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_markdown.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_thinking_drawer.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_tool_call_card.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_task_progress_card.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/data_nodes.dart';
@@ -21,10 +22,12 @@ final class ChatMessageBubble extends StatefulWidget {
     required this.message,
     this.onOpenApp,
     this.onInspectTrace,
+    this.onThinkingToggled,
   });
   final ChatMessageItem message;
   final ValueChanged<String>? onOpenApp;
   final VoidCallback? onInspectTrace;
+  final ValueChanged<bool>? onThinkingToggled;
 
   @override
   State<ChatMessageBubble> createState() => _ChatMessageBubbleState();
@@ -75,7 +78,11 @@ final class _ChatMessageBubbleState extends State<ChatMessageBubble> {
             ],
           ),
         if (message.thinkingText != null && message.thinkingText!.isNotEmpty)
-          IcThinkingTraceCard(text: message.thinkingText!),
+          IcThinkingDrawer(
+            text: message.thinkingText!,
+            durationLabel: '1.4s',
+            onToggled: widget.onThinkingToggled,
+          ),
         for (final tool in message.toolCalls)
           IcToolCallCard(
             toolName: tool.toolName,
@@ -178,7 +185,7 @@ final class ChatStreamingTurnView extends StatelessWidget {
             ],
           ),
         if (thinking.isNotEmpty)
-          IcThinkingTraceCard(text: thinking, isStreaming: true),
+          IcThinkingDrawer(text: thinking, isStreaming: true),
         for (final tool in tools)
           IcToolCallCard(
             toolName: tool.toolName,
