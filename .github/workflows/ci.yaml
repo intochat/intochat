@@ -105,9 +105,24 @@ jobs:
     with:
       self-hosted: ${{ vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true }}
 
+  lint-workflows:
+    name: lint-workflows
+    runs-on: ${{ fromJSON((vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true) && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint GitHub Actions workflows with actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C /tmp actionlint
+          /tmp/actionlint
+
   ci:
     name: ci
-    needs: [changes, dotnet, flutter, sovereign-os]
+    needs: [changes, lint-workflows, dotnet, flutter, sovereign-os]
     if: always()
     runs-on: ${{ fromJSON((vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true) && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5

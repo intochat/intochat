@@ -145,7 +145,7 @@ jobs:
         with:
           artifact: compiled-artifacts
           modules: artifacts/bin/IntoChat.Tests.Integration/release/IntoChat.Tests.Integration.dll
-          extra-args: -- ${{ matrix.filter_arg }} "${{ matrix.filter_value }}"
+          extra-args: -- ${{ matrix.filter_arg }} ${{ matrix.filter_value }}
           azurite: 'true'
 
   test-framework:
@@ -187,7 +187,7 @@ jobs:
         with:
           artifact: compiled-artifacts
           modules: artifacts/bin/IntoChat.Tests.E2E/release/IntoChat.Tests.E2E.dll
-          extra-args: -- --filter-not-trait "tier=nightly" --filter-not-trait "needs=qemu-kvm"
+          extra-args: -- --filter-not-trait tier=nightly --filter-not-trait needs=qemu-kvm
           azurite: 'true'
 
   aot-kernel:
@@ -231,5 +231,5 @@ jobs:
         run: |
           dotnet build tools/IntoChat.Aspire/IntoChat.Aspire.csproj
           for p in win-x64 linux-x64 osx-arm64 android ios; do
-            dotnet tool run aspire -- do package-dry-run --apphost tools/IntoChat.Aspire/IntoChat.Aspire.csproj --no-build --non-interactive --nologo -- --Release:Platform="$p"
+            dotnet tool run aspire -- "do" package-dry-run --apphost tools/IntoChat.Aspire/IntoChat.Aspire.csproj --no-build --non-interactive --nologo -- --Release:Platform="$p"
           done

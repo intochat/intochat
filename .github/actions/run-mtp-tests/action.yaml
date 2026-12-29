@@ -36,6 +36,15 @@ runs:
         path: ${{ inputs.download-path }}
     - name: Run MTP tests
       shell: bash
+      env:
+        TEST_MODULES: ${{ inputs.modules }}
+        EXTRA_ARGS: ${{ inputs.extra-args }}
       run: |
         chmod -R +x artifacts/bin
-        dotnet test --test-modules "${{ inputs.modules }}" --max-parallel-test-modules 8 ${{ inputs.extra-args }}
+        extra_args=()
+        if [ -n "$EXTRA_ARGS" ]; then
+          set -f
+          read -r -a extra_args <<< "$EXTRA_ARGS"
+          set +f
+        fi
+        dotnet test --test-modules "$TEST_MODULES" --max-parallel-test-modules 8 "${extra_args[@]}"

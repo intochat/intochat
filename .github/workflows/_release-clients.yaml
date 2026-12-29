@@ -53,6 +53,7 @@ jobs:
       - run: dotnet tool restore
 
       - name: Package ${{ matrix.platform }} via Aspire pipeline
+        shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           AZURE_ARTIFACT_SIGNING_ENDPOINT: ${{ secrets.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
@@ -65,14 +66,17 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          STEP: ${{ matrix.step }}
+          PLATFORM: ${{ matrix.platform }}
         run: >
           dotnet tool run aspire --
-          do ${{ matrix.step }}
+          "do" "$STEP"
           --apphost tools/IntoChat.Aspire/IntoChat.Aspire.csproj
           --non-interactive --nologo --
-          --Release:Platform=${{ matrix.platform }}
-          --Release:Version=${{ inputs.version }}
-          --Release:OutputDir=${{ github.workspace }}/artifacts/release
+          "--Release:Platform=${PLATFORM}"
+          "--Release:Version=${RELEASE_VERSION}"
+          "--Release:OutputDir=${GITHUB_WORKSPACE}/artifacts/release"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -102,6 +106,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -132,4 +137,4 @@ jobs:
             [ -f "$optional" ] && assets+=("$optional")
           done
           [ -s SHA256SUMS ] && assets+=(SHA256SUMS)
-          [ "${#assets[@]}" -gt 0 ] && gh release upload "${{ inputs.tag }}" "${assets[@]}" --repo "${{ github.repository }}" --clobber
+          [ "${#assets[@]}" -gt 0 ] && gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber

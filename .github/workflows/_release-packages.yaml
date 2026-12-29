@@ -37,15 +37,19 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
 
       - name: Publish IntoChat.Kernel binary
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj \
             -c Release -r linux-x64 --self-contained \
-            -o artifacts/kernel-bin -p:IntoChatOSVersion=${{ inputs.version }} -p:DebugType=none
+            -o artifacts/kernel-bin "-p:IntoChatOSVersion=${RELEASE_VERSION}" -p:DebugType=none
           tar -I 'gzip -1' -cf artifacts/kernel-bin.tar.gz -C artifacts/kernel-bin .
 
       - name: Pack DigitalBrain and IntoChat SDK packages
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          dotnet pack IntoChat.slnx -c Release -o artifacts/packages -p:IntoChatOSVersion=${{ inputs.version }} -p:DebugType=none -p:IncludeSymbols=false
+          dotnet pack IntoChat.slnx -c Release -o artifacts/packages "-p:IntoChatOSVersion=${RELEASE_VERSION}" -p:DebugType=none -p:IncludeSymbols=false
 
       - name: Upload Kernel binary and NuGet packages
         uses: actions/upload-artifact@v7
@@ -61,7 +65,8 @@ jobs:
         if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ inputs.tag }}" artifacts/packages/*.nupkg --repo "${{ github.repository }}" --clobber
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: gh release upload "$RELEASE_TAG" artifacts/packages/*.nupkg --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Push DigitalBrain and IntoChat SDK packages to GitHub Packages
         if: inputs.tag != ''
