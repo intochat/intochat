@@ -176,7 +176,7 @@ internal sealed class ResumableCasDownloader(
                 {
                     await fileStream.WriteAsync(buffer.AsMemory(0, read), ct);
                     bytesSinceFlush += read;
-                    if (bytesSinceFlush >= FlushIntervalBytes)
+                    if (bytesSinceFlush >= FlushIntervalBytes || read < buffer.Length)
                     {
                         await fileStream.FlushAsync(ct);
                         bytesSinceFlush = 0;

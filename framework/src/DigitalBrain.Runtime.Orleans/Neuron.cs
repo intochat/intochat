@@ -182,6 +182,12 @@ public abstract class Neuron : Grain, INeuron
             return parsed;
         }
 
+        var slash = rawKey.IndexOf('/');
+        if (slash > 0 && slash < rawKey.Length - 1)
+        {
+            return new NeuronId(new BrainId(rawKey[..slash]), fallbackType, rawKey[(slash + 1)..]);
+        }
+
         var colon = rawKey.IndexOf(':');
         if (colon > 0 && colon < rawKey.Length - 1)
         {
