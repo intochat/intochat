@@ -296,6 +296,16 @@ static gboolean console_focus_out_cb(GtkWidget* widget,
   return FALSE;
 }
 
+static void send_host_command(MyApplication* self, const gchar* command) {
+  if (self->host_shell_channel == nullptr) {
+    return;
+  }
+  g_autoptr(FlValue) payload = fl_value_new_map();
+  fl_value_set_string_take(payload, "command", fl_value_new_string(command));
+  fl_method_channel_invoke_method(self->host_shell_channel, "onHostCommand",
+                                  payload, nullptr, nullptr, nullptr);
+}
+
 static gboolean console_sigusr1_cb(gpointer user_data) {
   MyApplication* self = MY_APPLICATION(user_data);
   if (self->main_window != nullptr) {
@@ -309,16 +319,6 @@ static gboolean console_sigusr1_cb(gpointer user_data) {
     }
   }
   return G_SOURCE_CONTINUE;
-}
-
-static void send_host_command(MyApplication* self, const gchar* command) {
-  if (self->host_shell_channel == nullptr) {
-    return;
-  }
-  g_autoptr(FlValue) payload = fl_value_new_map();
-  fl_value_set_string_take(payload, "command", fl_value_new_string(command));
-  fl_method_channel_invoke_method(self->host_shell_channel, "onHostCommand",
-                                  payload, nullptr, nullptr, nullptr);
 }
 
 static void snap_orb_to_screen_edge(GtkWindow* window) {
