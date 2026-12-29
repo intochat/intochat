@@ -368,37 +368,23 @@ final class KernelClient {
         : const <String, dynamic>{};
   }
 
-  Future<({Map<String, WindowSpec> windowSpecs, List<DesktopAppTile> tiles})>
+  Future<({Map<String, WindowSpec> windowSpecs, List<DesktopAppTile> tiles, bool onboardingRequired})>
   fetchDesktopProjection() async {
+    const empty = (windowSpecs: <String, WindowSpec>{}, tiles: <DesktopAppTile>[], onboardingRequired: false);
     try {
       await ensureAuthenticated();
       final encodedBrain = Uri.encodeComponent(brainId);
       final res = await _http
-          .get(
-            baseUri.resolve('/brains/$encodedBrain/apps/desktop/projection'),
-            headers: _authHeaders(),
-          )
+          .get(baseUri.resolve('/brains/$encodedBrain/apps/desktop/projection'), headers: _authHeaders())
           .timeout(const Duration(seconds: 10));
       _captureCookies(res);
-      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
-        return (
-          windowSpecs: const <String, WindowSpec>{},
-          tiles: const <DesktopAppTile>[],
-        );
-      }
+      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) return empty;
       final decoded = jsonDecode(res.body);
-      if (decoded is! Map) {
-        return (
-          windowSpecs: const <String, WindowSpec>{},
-          tiles: const <DesktopAppTile>[],
-        );
-      }
+      if (decoded is! Map) return empty;
+      final onboardingRequired = decoded['onboardingRequired'] == true;
       final rawTiles = decoded['tiles'];
       if (rawTiles is! List) {
-        return (
-          windowSpecs: const <String, WindowSpec>{},
-          tiles: const <DesktopAppTile>[],
-        );
+        return (windowSpecs: const <String, WindowSpec>{}, tiles: const <DesktopAppTile>[], onboardingRequired: onboardingRequired);
       }
       final map = <String, WindowSpec>{};
       final tiles = <DesktopAppTile>[];
@@ -408,25 +394,13 @@ final class KernelClient {
         if (id.isEmpty) continue;
         final normId = ScreenWindowCatalog.normalizeAppId(id);
         final title = item['title']?.toString().trim();
-        tiles.add(
-          DesktopAppTile(
-            id: normId,
-            title: (title != null && title.isNotEmpty) ? title : normId,
-            icon: item['icon']?.toString(),
-            category: item['category']?.toString(),
-          ),
-        );
+        tiles.add(DesktopAppTile(id: normId, title: (title != null && title.isNotEmpty) ? title : normId, icon: item['icon']?.toString(), category: item['category']?.toString()));
         final win = item['window'];
-        if (win is Map) {
-          map[normId] = WindowSpec.fromJson(Map<String, dynamic>.from(win));
-        }
+        if (win is Map) map[normId] = WindowSpec.fromJson(Map<String, dynamic>.from(win));
       }
-      return (windowSpecs: map, tiles: tiles);
+      return (windowSpecs: map, tiles: tiles, onboardingRequired: onboardingRequired);
     } catch (_) {
-      return (
-        windowSpecs: const <String, WindowSpec>{},
-        tiles: const <DesktopAppTile>[],
-      );
+      return empty;
     }
   }
 

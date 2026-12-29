@@ -174,12 +174,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.aspire/bundle/dcp
-          key: aspire-dcp-linux-x64-17.1.0-preview.1.26605.1
+          key: aspire-dcp-linux-x64-17.0.2
       - name: Provision Aspire DCP
         if: steps.cache-dcp.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/.aspire/bundle/dcp
-          curl -sSL https://api.nuget.org/v3-flatcontainer/aspire.hosting.orchestration.linux-x64/17.1.0-preview.1.26605.1/aspire.hosting.orchestration.linux-x64.17.1.0-preview.1.26605.1.nupkg -o /tmp/dcp.zip
+          curl -sSL https://api.nuget.org/v3-flatcontainer/aspire.hosting.orchestration.linux-x64/17.0.2/aspire.hosting.orchestration.linux-x64.17.0.2.nupkg -o /tmp/dcp.zip
           unzip -q -o -j /tmp/dcp.zip "tools/*" -d ~/.aspire/bundle/dcp/
           chmod +x ~/.aspire/bundle/dcp/dcp ~/.aspire/bundle/dcp/dcptun_c
           rm -f /tmp/dcp.zip
