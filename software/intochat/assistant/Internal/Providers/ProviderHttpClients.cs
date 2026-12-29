@@ -3,8 +3,8 @@ using System.Collections.Concurrent;
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
-using System.Text;
-using System.Text.Json;
+using Anthropic;
+using Anthropic.Core;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Secrets;
@@ -260,7 +260,7 @@ internal sealed class SmartRoutingChatClientFactory(
         if (await HasSecretAsync(brain, "provider.anthropic.api_key", ct).ConfigureAwait(false))
         {
             var model = role == ModelRole.Hard ? "claude-opus-4-6" : "claude-sonnet-4-6";
-            candidates.Add((BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, model), resiliencePipeline: null, applyOllamaContextFloor: false), model));
+            candidates.Add((CreateAnthropicClient(model), model));
         }
 
         if (await HasSecretAsync(brain, "provider.openai.api_key", ct).ConfigureAwait(false))
@@ -348,7 +348,7 @@ internal sealed class SmartRoutingChatClientFactory(
 
         if (modelId.StartsWith("claude", StringComparison.OrdinalIgnoreCase))
         {
-            return (BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, modelId), resiliencePipeline: null, applyOllamaContextFloor: false), modelId);
+            return (CreateAnthropicClient(modelId), modelId);
         }
 
         if (modelId.StartsWith("gpt", StringComparison.OrdinalIgnoreCase)
@@ -402,6 +402,16 @@ internal sealed class SmartRoutingChatClientFactory(
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
         return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), resiliencePipeline: null, applyOllamaContextFloor: false);
+    }
+
+    private IChatClient CreateAnthropicClient(string modelId)
+    {
+        var sdkClient = new AnthropicClient(new ClientOptions
+        {
+            HttpClient = anthropic.Http,
+            ApiKey = "egress-bound",
+        });
+        return BuildGuardedChatClient(sdkClient.AsIChatClient(modelId), resiliencePipeline: null, applyOllamaContextFloor: false);
     }
 
     private IChatClient CreateOpenAiClient(string modelId)
@@ -681,130 +691,5 @@ internal sealed class OrderedFailoverChatClient(IReadOnlyList<(IChatClient Clien
         {
             client.Dispose();
         }
-    }
-}
-
-internal sealed class AnthropicMessagesSseChatClient(HttpClient http, string modelId) : IChatClient
-{
-    public async Task<ChatResponse> GetResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        CancellationToken cancellationToken = default)
-    {
-        var sb = new StringBuilder();
-        await foreach (var update in GetStreamingResponseAsync(messages, options, cancellationToken))
-        {
-            if (!string.IsNullOrEmpty(update.Text))
-            {
-                sb.Append(update.Text);
-            }
-        }
-
-        return new ChatResponse(new ChatMessage(ChatRole.Assistant, sb.ToString())) { ModelId = modelId };
-    }
-
-    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        var payload = BuildPayload(messages, options);
-        using var req = new HttpRequestMessage(HttpMethod.Post, "v1/messages")
-        {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
-        };
-        req.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
-
-        using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        resp.EnsureSuccessStatusCode();
-
-        await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-
-        while (await reader.ReadLineAsync(cancellationToken) is { } line)
-        {
-            if (!line.StartsWith("data: ", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var json = line[6..].Trim();
-            if (json.Length == 0 || json == "[DONE]")
-            {
-                continue;
-            }
-
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("type", out var typeProp) || typeProp.GetString() != "content_block_delta")
-            {
-                continue;
-            }
-
-            if (!root.TryGetProperty("delta", out var delta) || !delta.TryGetProperty("type", out var deltaType))
-            {
-                continue;
-            }
-
-            var kind = deltaType.GetString();
-            if (kind == "thinking_delta" && delta.TryGetProperty("thinking", out var thinking) && thinking.GetString() is { Length: > 0 } thought)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(thought)]) { ModelId = modelId };
-            }
-            else if (kind == "signature_delta" && delta.TryGetProperty("signature", out var sig) && sig.GetString() is { Length: > 0 } signature)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(string.Empty) { ProtectedData = signature }]) { ModelId = modelId };
-            }
-            else if (kind == "text_delta" && delta.TryGetProperty("text", out var text) && text.GetString() is { Length: > 0 } chunk)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, chunk) { ModelId = modelId };
-            }
-        }
-    }
-
-    public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-    public void Dispose() { }
-
-    private string BuildPayload(IEnumerable<ChatMessage> messages, ChatOptions? options)
-    {
-        using var ms = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(ms))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("model", modelId);
-            writer.WriteNumber("max_tokens", options?.MaxOutputTokens ?? 2048);
-            writer.WriteBoolean("stream", true);
-
-            var systemParts = new List<string>();
-            writer.WriteStartArray("messages");
-            foreach (var msg in messages)
-            {
-                if (msg.Role == ChatRole.System)
-                {
-                    if (!string.IsNullOrWhiteSpace(msg.Text))
-                    {
-                        systemParts.Add(msg.Text);
-                    }
-
-                    continue;
-                }
-
-                writer.WriteStartObject();
-                writer.WriteString("role", msg.Role == ChatRole.Assistant ? "assistant" : "user");
-                writer.WriteString("content", msg.Text ?? string.Empty);
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-            if (systemParts.Count > 0)
-            {
-                writer.WriteString("system", string.Join("\n\n", systemParts));
-            }
-
-            writer.WriteEndObject();
-        }
-
-        return Encoding.UTF8.GetString(ms.ToArray());
     }
 }

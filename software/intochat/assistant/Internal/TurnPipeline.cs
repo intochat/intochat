@@ -411,7 +411,7 @@ internal sealed partial class TurnPipeline(
             }
             catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
             {
-                _ = ex;
+                LogSessionReadFailed(_logger, sessionKey, ex);
             }
         }
 

@@ -198,12 +198,12 @@ public sealed class ClientDistributionAndAppleNotaryFacts
     [Fact]
     public void BuildVelopackArguments_ReadsAppleSigningEnvironmentFallbacksAndResolvesAllDesktopChannels()
     {
-        Assert.Equal("win", ClientPlatform.WinX64.VelopackChannel());
-        Assert.Equal("win", ClientPlatform.WinArm64.VelopackChannel());
-        Assert.Equal("linux", ClientPlatform.LinuxX64.VelopackChannel());
-        Assert.Equal("linux", ClientPlatform.LinuxArm64.VelopackChannel());
-        Assert.Equal("osx", ClientPlatform.OsxArm64.VelopackChannel());
-        Assert.Equal("osx", ClientPlatform.OsxX64.VelopackChannel());
+        Assert.Equal("win-x64", ClientPlatform.WinX64.VelopackChannel());
+        Assert.Equal("win-arm64", ClientPlatform.WinArm64.VelopackChannel());
+        Assert.Equal("linux-x64", ClientPlatform.LinuxX64.VelopackChannel());
+        Assert.Equal("linux-arm64", ClientPlatform.LinuxArm64.VelopackChannel());
+        Assert.Equal("osx-arm64", ClientPlatform.OsxArm64.VelopackChannel());
+        Assert.Equal("osx-x64", ClientPlatform.OsxX64.VelopackChannel());
 
         var repoRoot = RepoRoot();
         var options = new DistributionOptions

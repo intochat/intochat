@@ -1,4 +1,4 @@
-﻿using IntoChat.Rules;
+using IntoChat.Rules;
 using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 

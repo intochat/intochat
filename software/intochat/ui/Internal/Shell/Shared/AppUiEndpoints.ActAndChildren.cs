@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.Sandbox.Signals;
+using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Software.UI.Internal.Shell.Screens;
 using IntoChat.Sdk.UI;
 using IntoChat.Software.UI.Contracts;

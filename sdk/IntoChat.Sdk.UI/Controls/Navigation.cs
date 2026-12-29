@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Sdk.UI.Controls;

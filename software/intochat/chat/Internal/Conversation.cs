@@ -421,49 +421,49 @@ internal sealed partial class Conversation(
                 break;
 
             case AgentTurnEventKind.ToolCallCompleted:
-            {
-                var idx = _activeTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
-                var status = ev.Succeeded == false ? "failed" : "completed";
-                if (idx >= 0)
                 {
-                    _activeTools[idx] = _activeTools[idx] with
+                    var idx = _activeTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
+                    var status = ev.Succeeded == false ? "failed" : "completed";
+                    if (idx >= 0)
                     {
-                        Status = status,
-                        OutputPreview = ev.Text,
-                    };
-                }
-                else
-                {
-                    _activeTools.Add(new ChatToolCallDto(
-                        CallId: ev.CallId ?? Guid.NewGuid().ToString("N"),
-                        ToolName: ev.ToolName ?? "tool",
-                        ArgumentsJson: ev.ArgumentsJson ?? "{}",
-                        Status: status,
-                        OutputPreview: ev.Text));
-                }
+                        _activeTools[idx] = _activeTools[idx] with
+                        {
+                            Status = status,
+                            OutputPreview = ev.Text,
+                        };
+                    }
+                    else
+                    {
+                        _activeTools.Add(new ChatToolCallDto(
+                            CallId: ev.CallId ?? Guid.NewGuid().ToString("N"),
+                            ToolName: ev.ToolName ?? "tool",
+                            ArgumentsJson: ev.ArgumentsJson ?? "{}",
+                            Status: status,
+                            OutputPreview: ev.Text));
+                    }
 
-                break;
-            }
+                    break;
+                }
 
             case AgentTurnEventKind.ToolApprovalRequested:
-            {
-                var idx = _activeTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
-                if (idx >= 0)
                 {
-                    _activeTools[idx] = _activeTools[idx] with { Status = "approval_required" };
-                }
-                else
-                {
-                    _activeTools.Add(new ChatToolCallDto(
-                        CallId: ev.CallId ?? Guid.NewGuid().ToString("N"),
-                        ToolName: ev.ToolName ?? "tool",
-                        ArgumentsJson: ev.ArgumentsJson ?? "{}",
-                        Status: "approval_required",
-                        OutputPreview: ev.Text));
-                }
+                    var idx = _activeTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
+                    if (idx >= 0)
+                    {
+                        _activeTools[idx] = _activeTools[idx] with { Status = "approval_required" };
+                    }
+                    else
+                    {
+                        _activeTools.Add(new ChatToolCallDto(
+                            CallId: ev.CallId ?? Guid.NewGuid().ToString("N"),
+                            ToolName: ev.ToolName ?? "tool",
+                            ArgumentsJson: ev.ArgumentsJson ?? "{}",
+                            Status: "approval_required",
+                            OutputPreview: ev.Text));
+                    }
 
-                break;
-            }
+                    break;
+                }
 
             case AgentTurnEventKind.TaskProgressUpdated when ev.Progress is not null:
                 _activeProgress = ev.Progress;

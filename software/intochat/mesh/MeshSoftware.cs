@@ -1,4 +1,4 @@
-﻿using IntoChat.Invocation;
+using IntoChat.Invocation;
 using IntoChat.Software.Mesh.Contracts;
 using IntoChat.Software.Mesh.Internal;
 using IntoChat.Sdk.Cloud.Mesh;

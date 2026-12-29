@@ -1,4 +1,4 @@
-﻿using IntoChat.Access;
+using IntoChat.Access;
 using IntoChat.Software.Marketplace.Contracts.Marketplace;
 using IntoChat.Software.Marketplace.Contracts.Skills;
 using IntoChat.Software.Marketplace.Runtime.Workspace;

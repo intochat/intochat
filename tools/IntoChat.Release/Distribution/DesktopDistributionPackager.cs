@@ -41,6 +41,12 @@ public static partial class DesktopDistributionPackager
             return (appDir, ResolveMacMainExecutable(appDir));
         }
 
+        var osExe = platform.OsLauncherExecutableName();
+        if (File.Exists(Path.Combine(bundleDir, osExe)))
+        {
+            return (bundleDir, osExe);
+        }
+
         var flutterExe = platform.FlutterExecutableName();
         return File.Exists(Path.Combine(bundleDir, flutterExe))
             ? (bundleDir, flutterExe)
@@ -73,33 +79,6 @@ public static partial class DesktopDistributionPackager
         if (options.Platform.IsWindowsDesktop()) { AppendWindowsArgs(args, options.RepoRoot, trustedSignMetadataPath); }
         else if (options.Platform.IsMacOsDesktop()) { AppendMacOsArgs(args, options, packDir); }
         else if (options.Platform.IsLinuxDesktop()) { AppendLinuxArgs(args, options.RepoRoot); }
-        return args;
-    }
-
-    internal static List<string> BuildInnoSetupArguments(
-        DistributionOptions options,
-        string bundleDir,
-        string outputDir,
-        string issPath)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        var rid = options.Platform.ToToken();
-        List<string> args =
-        [
-            $"/DAppVersion={options.Stamp.Version}",
-            $"/DRid={rid}",
-            $"/DSourceDir={bundleDir}",
-            $"/DOutputDir={outputDir}",
-            $"/DOutputBaseFilename=IntoChat-Setup-{options.Stamp.Version}-{rid}",
-        ];
-        if (options.HasAzureTrustedSigning)
-        {
-            var signCmd = $"AzureSignTool.exe sign -du https://intochat.io -kvu {options.AzureSigningEndpoint} -kvc {options.AzureSigningProfile} -kvi {options.AzureSigningAccount} $f";
-            args.Add("/DUseSignTool=1");
-            args.Add($"/Sazsign={signCmd}");
-        }
-
-        args.Add(issPath);
         return args;
     }
 
@@ -160,6 +139,7 @@ public static partial class DesktopDistributionPackager
     private static string ResolveMacMainExecutable(string appBundleDir)
     {
         var macOsDir = Path.Combine(appBundleDir, "Contents", "MacOS");
+        if (File.Exists(Path.Combine(macOsDir, "IntoChat.OS"))) { return "IntoChat.OS"; }
         var defaultExe = ClientPlatformTargets.FlutterDesktopBinaryBaseName;
         if (File.Exists(Path.Combine(macOsDir, defaultExe))) { return defaultExe; }
 

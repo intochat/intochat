@@ -100,32 +100,32 @@ internal static partial class BrainActivityEndpoints
         switch (normKind)
         {
             case "transfer":
-            {
-                var prov = brain.Get<IModelProvisioner>(new NeuronId(brainId, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey));
-                var modelId = new ModelId(id);
-                if (normAction == "pause") { await prov.PauseAsync(modelId, ct); }
-                else if (normAction == "resume") { await prov.ResumeAsync(modelId, ct); }
-                else if (normAction is "cancel" or "uninstall") { await prov.UninstallAsync(modelId, ct); }
-                else { return Results.BadRequest($"Unknown transfer action '{action}'."); }
-                return Results.NoContent();
-            }
-
-            case "orchestration":
-            {
-                var orch = brain.Get<IOrchestrator>(new NeuronId(brainId, "ai.orchestrator", "index"));
-                _ = await orch.Steer(id, new OrchestrationSteerRequest(normAction), ct);
-                return Results.NoContent();
-            }
-
-            case "turn":
-            {
-                if (turnDispatcher is not null)
                 {
-                    await turnDispatcher.CancelAsync(brainId, new AgentTurnCancelled(id, string.Empty), ct);
+                    var prov = brain.Get<IModelProvisioner>(new NeuronId(brainId, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey));
+                    var modelId = new ModelId(id);
+                    if (normAction == "pause") { await prov.PauseAsync(modelId, ct); }
+                    else if (normAction == "resume") { await prov.ResumeAsync(modelId, ct); }
+                    else if (normAction is "cancel" or "uninstall") { await prov.UninstallAsync(modelId, ct); }
+                    else { return Results.BadRequest($"Unknown transfer action '{action}'."); }
+                    return Results.NoContent();
                 }
 
-                return Results.NoContent();
-            }
+            case "orchestration":
+                {
+                    var orch = brain.Get<IOrchestrator>(new NeuronId(brainId, "ai.orchestrator", "index"));
+                    _ = await orch.Steer(id, new OrchestrationSteerRequest(normAction), ct);
+                    return Results.NoContent();
+                }
+
+            case "turn":
+                {
+                    if (turnDispatcher is not null)
+                    {
+                        await turnDispatcher.CancelAsync(brainId, new AgentTurnCancelled(id, string.Empty), ct);
+                    }
+
+                    return Results.NoContent();
+                }
 
             default:
                 return Results.BadRequest($"Unknown activity kind '{kind}'.");
