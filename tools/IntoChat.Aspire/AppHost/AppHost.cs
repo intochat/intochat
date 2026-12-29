@@ -93,3 +93,16 @@ static string[] ResolveReplicas(IConfiguration config, out bool isCluster)
             ? KernelGatewayHosting.SovereignClusterInstances
             : ["a"];
 }
+
+static IResourceBuilder<TResource> AttachOptionalReferences<TResource>(
+    IResourceBuilder<TResource> resource,
+    BrainDatabaseHandle? brainDb,
+    IResourceBuilder<QdrantResource>? qdrant,
+    IResourceBuilder<LiveKitResource>? livekit)
+    where TResource : IResourceWithEnvironment, IResourceWithWaitSupport
+{
+    if (brainDb is not null) { resource = resource.AttachBrainDatabase(brainDb); }
+    if (qdrant is not null) { resource = resource.WithReference(qdrant); }
+    if (livekit is not null) { resource = resource.WithReference(livekit); }
+    return resource;
+}
