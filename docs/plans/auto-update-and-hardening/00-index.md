@@ -2,6 +2,7 @@
 
 > **Location:** `docs/plans/auto-update-and-hardening/`
 > **Target Platforms:** Windows (`win-x64`), Linux (`linux-x64`, verified via WSL2 `Ubuntu-24.04`), macOS (`osx-arm64`, CI-built + `eng/verify-macos-update.sh` for Mac verification).
+> **Release Verification:** `v0.45.0` published across all 3 desktop platforms (`win-x64`, `linux-x64`, `osx-arm64`); `v0.45.1` triggers live GitHub Releases delta `.nupkg` generation and end-user auto-update verification.
 > **End-to-End Standard:** Real GitHub Releases (`Release N` → `Release N+1`) produced by `.github/workflows/release.yaml`, installed directly from GitHub on Windows & WSL2 Linux with **zero** local feed overrides, proving autonomous background delta download, UI update proposal, and restart/exit-apply survival with SQLite grain state intact.
 
 ---
