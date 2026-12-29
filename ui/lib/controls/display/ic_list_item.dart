@@ -59,7 +59,9 @@ final class IcListItem extends StatelessWidget {
               : state.isHovered
               ? t.colors.overlayHover
               : const Color(0x00000000),
-          borderRadius: BorderRadius.circular(compact ? t.radii.md : t.radii.card),
+          borderRadius: BorderRadius.circular(
+            compact ? t.radii.md : t.radii.card,
+          ),
           border: Border.all(
             color: selected && !caretIndicator
                 ? t.colors.borderStrong

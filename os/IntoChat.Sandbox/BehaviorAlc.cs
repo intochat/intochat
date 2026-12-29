@@ -27,6 +27,8 @@ public sealed class BehaviorAlc : AssemblyLoadContext
         "IntoChat.Sdk.UI",
         "IntoChat.Sdk.AI",
         "IntoChat.Sdk.Storage",
+        "IntoChat.Sdk.Data",
+        "IntoChat.Sdk.Memory",
         "IntoChat.Sdk.Tools",
         "IntoChat.Sdk.Sandbox",
         "DigitalBrain",

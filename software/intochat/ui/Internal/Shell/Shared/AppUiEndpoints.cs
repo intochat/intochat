@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.UI.Internal.Shell.Screens;
+using IntoChat.Software.UI.Internal.Shell.Screens;
 using IntoChat.Software.UI.Internal;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Access;

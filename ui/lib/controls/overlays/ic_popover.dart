@@ -110,7 +110,7 @@ final class _IcPopoverState extends State<IcPopover> {
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     if (Overlay.maybeOf(context) == null) {
-      final above = widget.placement.toLowerCase() == 'above';
+      final above = widget.placement.toLowerCase().startsWith('above');
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,6 +125,11 @@ final class _IcPopoverState extends State<IcPopover> {
 
     final lower = widget.placement.toLowerCase();
     final (targetAnchor, followerAnchor, offset) = switch (lower) {
+      'above-center' => (
+        Alignment.topCenter,
+        Alignment.bottomCenter,
+        Offset(0, -t.space.p6),
+      ),
       'above' => (
         Alignment.topLeft,
         Alignment.bottomLeft,

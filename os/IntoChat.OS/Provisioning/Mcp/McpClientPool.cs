@@ -366,32 +366,32 @@ public sealed class McpClientPool(
         IReadOnlyDictionary<string, string>? authHeaders,
         IReadOnlyList<string>? allowedEgressSniHosts = null,
         CancellationToken ct = default) => mcp.Transport switch
-    {
-        SoftwareMcpTransport.StreamableHttp or SoftwareMcpTransport.Sse => new HttpClientTransport(
-            new HttpClientTransportOptions
-            {
-                Endpoint = McpTransportSecurity.ValidateHttpEndpoint(mcp.CommandOrEndpoint, allowedEgressSniHosts, AllowStdio),
-                AdditionalHeaders = await McpTransportSecurity.ResolveAuthHeadersAsync(authHeaders, _vaultSecretResolver, ct).ConfigureAwait(false),
-            },
-            _egress.Client(HttpClientName),
-            ownsHttpClient: true),
+        {
+            SoftwareMcpTransport.StreamableHttp or SoftwareMcpTransport.Sse => new HttpClientTransport(
+                new HttpClientTransportOptions
+                {
+                    Endpoint = McpTransportSecurity.ValidateHttpEndpoint(mcp.CommandOrEndpoint, allowedEgressSniHosts, AllowStdio),
+                    AdditionalHeaders = await McpTransportSecurity.ResolveAuthHeadersAsync(authHeaders, _vaultSecretResolver, ct).ConfigureAwait(false),
+                },
+                _egress.Client(HttpClientName),
+                ownsHttpClient: true),
 
-        SoftwareMcpTransport.Stdio when AllowStdio => new StdioClientTransport(
-            new StdioClientTransportOptions
-            {
-                Name = key,
-                Command = mcp.CommandOrEndpoint,
-                Arguments = [.. mcp.Arguments],
-                WorkingDirectory = string.IsNullOrWhiteSpace(mcp.WorkingDirectoryConfigurationKey)
-                    ? null
-                    : configuration?[mcp.WorkingDirectoryConfigurationKey]?.Trim(),
-            }),
+            SoftwareMcpTransport.Stdio when AllowStdio => new StdioClientTransport(
+                new StdioClientTransportOptions
+                {
+                    Name = key,
+                    Command = mcp.CommandOrEndpoint,
+                    Arguments = [.. mcp.Arguments],
+                    WorkingDirectory = string.IsNullOrWhiteSpace(mcp.WorkingDirectoryConfigurationKey)
+                        ? null
+                        : configuration?[mcp.WorkingDirectoryConfigurationKey]?.Trim(),
+                }),
 
-        SoftwareMcpTransport.Stdio => throw new NotSupportedException(
-            $"Stdio MCP transport ('{key}') is disabled in this host."),
+            SoftwareMcpTransport.Stdio => throw new NotSupportedException(
+                $"Stdio MCP transport ('{key}') is disabled in this host."),
 
-        _ => throw new NotSupportedException($"Unsupported MCP transport '{mcp.Transport}'."),
-    };
+            _ => throw new NotSupportedException($"Unsupported MCP transport '{mcp.Transport}'."),
+        };
 
     public async ValueTask DisposeAsync()
     {

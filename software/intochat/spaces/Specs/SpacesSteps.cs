@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.Spaces.Contracts;
+using IntoChat.Software.Spaces.Contracts;
 using System.Text;
 using IntoChat.Access;
 using IntoChat.Sdk.AI.Agents;

@@ -211,7 +211,8 @@ internal sealed class ModelTransfer(
             return;
         }
 
-        if (State.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying
+        if ((State.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying
+            || (State.Phase == TransferPhase.Paused && !string.IsNullOrWhiteSpace(State.Error)))
             && !string.IsNullOrWhiteSpace(State.ModelId.Value))
         {
             await queue.Writer.WriteAsync(
@@ -390,7 +391,8 @@ internal sealed class ModelProvisioner(
         {
             var transfer = GetTransfer(new ModelId(id));
             var snap = await transfer.ReadAsync(ct);
-            if (snap.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying)
+            if (snap.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying
+                || (snap.Phase == TransferPhase.Paused && !string.IsNullOrWhiteSpace(snap.Error)))
             {
                 await transfer.ResumeAsync(ct);
                 resumed++;

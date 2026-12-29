@@ -564,15 +564,8 @@ try {
         if (Test-IsWindowsHost) {
             Unblock-File -LiteralPath $archivePath -ErrorAction SilentlyContinue
         }
-        Write-Step "Running IntoChat Setup installer ($archivePath)"
-        $innoArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$binDir`"")
-        $mergedTasks = @()
-        if ($DesktopShortcut) { $mergedTasks += 'desktopicon' }
-        if ($skipPathUpdate) { $mergedTasks += '!addtopath' }
-        if ($mergedTasks.Count -gt 0) {
-            $innoArgs += "/MERGETASKS=$($mergedTasks -join ',')"
-        }
-        $setupProc = Start-Process -FilePath $archivePath -ArgumentList $innoArgs -Wait -PassThru
+        Write-Step "Running IntoChat Velopack Setup installer ($archivePath)"
+        $setupProc = Start-Process -FilePath $archivePath -ArgumentList @('--silent') -Wait -PassThru
         if ($setupProc.ExitCode -ne 0) {
             throw "IntoChat Setup installer exited with code $($setupProc.ExitCode)."
         }

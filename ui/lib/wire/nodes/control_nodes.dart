@@ -431,7 +431,12 @@ final class ChatComposerUiNode extends UiV8ControlNode {
   final String? value, placeholder, modelLabel, brandAsset, voiceStatus;
   final IcChatComposerMode mode;
   final List<String> attachments;
-  final UiCommand? onSubmit, onStop, onAttach, onSelectModel, onVoice, onDismissPopover;
+  final UiCommand? onSubmit,
+      onStop,
+      onAttach,
+      onSelectModel,
+      onVoice,
+      onDismissPopover;
   final UiNode? popoverContent;
   final bool popoverOpen, enabled, visible;
   final double? maxWidth;

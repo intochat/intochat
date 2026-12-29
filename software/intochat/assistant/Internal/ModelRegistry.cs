@@ -321,11 +321,15 @@ internal sealed class ModelRegistry(
             ? ReadAntigravityOrNullAsync(antigravity, forceRefreshDiscovery, ct)
             : Task.FromResult<AntigravityDiscoverySnapshot?>(null);
 
+        var configuredFlags = await Task.WhenAll(
+            CloudTemplates.Select(tpl => IsCloudProviderConfiguredAsync(tpl, ct)));
+
         var cloudStatuses = new List<ModelProviderStatusDto>(CloudTemplates.Length);
         var openAiConfigured = false;
-        foreach (var tpl in CloudTemplates)
+        for (var i = 0; i < CloudTemplates.Length; i++)
         {
-            var configured = await IsCloudProviderConfiguredAsync(tpl, ct);
+            var tpl = CloudTemplates[i];
+            var configured = configuredFlags[i];
             if (string.Equals(tpl.Id, "openai", StringComparison.OrdinalIgnoreCase))
             {
                 openAiConfigured = configured;
@@ -353,9 +357,9 @@ internal sealed class ModelRegistry(
 
         await Task.WhenAll(localTask, agyTask, openAiModelsTask);
 
-        var local = localTask.Result;
-        var agy = agyTask.Result;
-        var liveOpenAiModels = openAiModelsTask.Result;
+        var local = await localTask;
+        var agy = await agyTask;
+        var liveOpenAiModels = await openAiModelsTask;
         if (liveOpenAiModels is { Length: > 0 })
         {
             var oIdx = cloudStatuses.FindIndex(static p => string.Equals(p.ProviderId, "openai", StringComparison.OrdinalIgnoreCase));

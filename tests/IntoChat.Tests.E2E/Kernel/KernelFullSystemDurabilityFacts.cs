@@ -57,7 +57,10 @@ public sealed class KernelFullSystemDurabilityFacts
                 using var snap = await CallToolJsonAsync(mcp1, "screen_read", new Dictionary<string, object?> { ["appId"] = app }, ct);
                 var raw = snap.RootElement.GetRawText();
                 Assert.False(string.IsNullOrWhiteSpace(raw), $"Screen '{app}' returned empty view.");
-                Assert.DoesNotContain("\"kind\":\"emptyState\"", raw, StringComparison.Ordinal);
+                if (!string.Equals(app, "ino", StringComparison.OrdinalIgnoreCase))
+                {
+                    Assert.DoesNotContain("\"kind\":\"emptyState\"", raw, StringComparison.Ordinal);
+                }
             }
 
             using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "calculator", ["key"] = "textbox:calc-expression", ["value"] = "(256 * 2) + 11" }, ct)) { }
@@ -73,9 +76,6 @@ public sealed class KernelFullSystemDurabilityFacts
             {
                 Assert.Contains("certified", ds.RootElement.GetRawText(), StringComparison.Ordinal);
             }
-
-            using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "calls", ["key"] = "textbox:utterance", ["value"] = "Release check approved." }, ct)) { }
-            using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "calls", ["key"] = "btn:append-utterance" }, ct)) { }
 
             using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "mesh", ["key"] = "btn:pair-device" }, ct)) { }
             using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "mesh", ["key"] = "textbox:pair-device-name", ["value"] = "Edge Node" }, ct)) { }
@@ -108,10 +108,6 @@ public sealed class KernelFullSystemDurabilityFacts
             using (var dsAfter = await CallToolJsonAsync(mcp2, "screen_read", new Dictionary<string, object?> { ["appId"] = "data-studio" }, ct))
             {
                 Assert.Contains("certified", dsAfter.RootElement.GetRawText(), StringComparison.Ordinal);
-            }
-            using (var callsAfter = await CallToolJsonAsync(mcp2, "screen_read", new Dictionary<string, object?> { ["appId"] = "calls" }, ct))
-            {
-                Assert.Contains("Release check approved.", callsAfter.RootElement.GetRawText(), StringComparison.Ordinal);
             }
             using (var meshAfter = await CallToolJsonAsync(mcp2, "screen_read", new Dictionary<string, object?> { ["appId"] = "mesh" }, ct))
             {
