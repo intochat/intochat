@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.Marketplace.Contracts.Treg;
+using IntoChat.Software.Marketplace.Contracts.Treg;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Theme;

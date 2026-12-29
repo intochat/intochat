@@ -16,7 +16,6 @@ final class DesktopAppTile {
     this.icon,
     this.category,
   });
-
   final String id;
   final String title;
   final String? icon;
@@ -29,11 +28,9 @@ final class LeasedFileException implements Exception {
     required this.message,
     this.leaseFolder,
   });
-
   final int statusCode;
   final String message;
   final String? leaseFolder;
-
   @override
   String toString() => message;
 }
@@ -153,7 +150,9 @@ final class KernelClient {
     await ensureAuthenticated();
     final encodedBrain = Uri.encodeComponent(brainId);
     final encodedApp = Uri.encodeComponent(appId);
-    final uri = baseUri.resolve('/brains/$encodedBrain/apps/$encodedApp/events');
+    final uri = baseUri.resolve(
+      '/brains/$encodedBrain/apps/$encodedApp/events',
+    );
     final sse = _sse ??= SseClient(_http);
     await for (final ev in sse.connect(uri, headers: _authHeaders)) {
       if (ev.data.isEmpty) continue;
@@ -268,9 +267,10 @@ final class KernelClient {
     try {
       final decoded = jsonDecode(body);
       if (decoded is Map) {
-        final msg = (decoded['error'] ?? decoded['message'] ?? decoded['detail'])
-            ?.toString()
-            .trim();
+        final msg =
+            (decoded['error'] ?? decoded['message'] ?? decoded['detail'])
+                ?.toString()
+                .trim();
         if (msg != null && msg.isNotEmpty) return msg;
       }
     } catch (_) {}
@@ -302,16 +302,15 @@ final class KernelClient {
   }
 
   Future<bool> grantFolderLease(String folderPath) async {
-    await ensureAuthenticated();
-    final res = await _http
-        .post(
-          baseUri.resolve('/api/artcraft/lease-folder'),
-          headers: {'content-type': 'application/json', ..._authHeaders()},
-          body: jsonEncode({'brain': brainId, 'folder': folderPath}),
-        )
-        .timeout(const Duration(seconds: 15));
-    _captureCookies(res);
-    return res.statusCode >= 200 && res.statusCode < 300;
+    try {
+      await postJson('/api/artcraft/lease-folder', {
+        'brain': brainId,
+        'folder': folderPath,
+      }, timeout: const Duration(seconds: 15));
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   LeasedFileException _parseLeasedFileError(
@@ -320,7 +319,7 @@ final class KernelClient {
     String documentPath,
   ) {
     String? folder;
-    String message =
+    var message =
         'Leased file $action failed with HTTP ${res.statusCode} for $documentPath';
     if (res.body.isNotEmpty) {
       try {
@@ -380,8 +379,19 @@ final class KernelClient {
         : const <String, dynamic>{};
   }
 
-  Future<({Map<String, WindowSpec> windowSpecs, List<DesktopAppTile> tiles})>
+  Future<
+    ({
+      Map<String, WindowSpec> windowSpecs,
+      List<DesktopAppTile> tiles,
+      bool onboardingRequired,
+    })
+  >
   fetchDesktopProjection() async {
+    const empty = (
+      windowSpecs: <String, WindowSpec>{},
+      tiles: <DesktopAppTile>[],
+      onboardingRequired: false,
+    );
     try {
       await ensureAuthenticated();
       final encodedBrain = Uri.encodeComponent(brainId);
@@ -393,23 +403,17 @@ final class KernelClient {
           .timeout(const Duration(seconds: 10));
       _captureCookies(res);
       if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
-        return (
-          windowSpecs: const <String, WindowSpec>{},
-          tiles: const <DesktopAppTile>[],
-        );
+        return empty;
       }
       final decoded = jsonDecode(res.body);
-      if (decoded is! Map) {
-        return (
-          windowSpecs: const <String, WindowSpec>{},
-          tiles: const <DesktopAppTile>[],
-        );
-      }
+      if (decoded is! Map) return empty;
+      final onboardingRequired = decoded['onboardingRequired'] == true;
       final rawTiles = decoded['tiles'];
       if (rawTiles is! List) {
         return (
           windowSpecs: const <String, WindowSpec>{},
           tiles: const <DesktopAppTile>[],
+          onboardingRequired: onboardingRequired,
         );
       }
       final map = <String, WindowSpec>{};
@@ -433,12 +437,13 @@ final class KernelClient {
           map[normId] = WindowSpec.fromJson(Map<String, dynamic>.from(win));
         }
       }
-      return (windowSpecs: map, tiles: tiles);
-    } catch (_) {
       return (
-        windowSpecs: const <String, WindowSpec>{},
-        tiles: const <DesktopAppTile>[],
+        windowSpecs: map,
+        tiles: tiles,
+        onboardingRequired: onboardingRequired,
       );
+    } catch (_) {
+      return empty;
     }
   }
 
@@ -448,57 +453,39 @@ final class KernelClient {
   Map<String, String> wsAuthHeaders() => _authHeaders();
 
   Uri resolveWsUri(String pathOrUrl) {
-    final resolved = baseUri.resolve(pathOrUrl);
-    final scheme = resolved.scheme == 'https'
+    final r = baseUri.resolve(pathOrUrl);
+    final s = r.scheme == 'https'
         ? 'wss'
-        : resolved.scheme == 'http'
+        : r.scheme == 'http'
         ? 'ws'
-        : resolved.scheme;
-    return resolved.replace(scheme: scheme);
+        : r.scheme;
+    return r.replace(scheme: s);
   }
 
   Future<Map<String, dynamic>> postJson(
     String path,
     Map<String, Object?> payload, {
     Duration timeout = const Duration(seconds: 20),
-  }) async {
-    await ensureAuthenticated();
-    final res = await _http
-        .post(
-          baseUri.resolve(path),
-          headers: {'content-type': 'application/json', ..._authHeaders()},
-          body: jsonEncode(payload),
-        )
-        .timeout(timeout);
-    _captureCookies(res);
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      final detail = _extractErrorMessage(res.body);
-      throw StateError(
-        detail == null
-            ? 'POST $path failed with HTTP ${res.statusCode}'
-            : 'POST $path failed with HTTP ${res.statusCode}: $detail',
-      );
-    }
-    if (res.body.isEmpty) {
-      return const <String, dynamic>{};
-    }
-    final decoded = jsonDecode(res.body);
-    return decoded is Map
-        ? Map<String, dynamic>.from(decoded)
-        : const <String, dynamic>{};
-  }
+  }) => _postForJson(path, 'application/json', jsonEncode(payload), timeout);
 
   Future<Map<String, dynamic>> postAudioWav(
     String path,
     Uint8List wavBytes, {
     Duration timeout = const Duration(seconds: 25),
-  }) async {
+  }) => _postForJson(path, 'audio/wav', wavBytes, timeout);
+
+  Future<Map<String, dynamic>> _postForJson(
+    String path,
+    String contentType,
+    Object body,
+    Duration timeout,
+  ) async {
     await ensureAuthenticated();
     final res = await _http
         .post(
           baseUri.resolve(path),
-          headers: {'content-type': 'audio/wav', ..._authHeaders()},
-          body: wavBytes,
+          headers: {'content-type': contentType, ..._authHeaders()},
+          body: body,
         )
         .timeout(timeout);
     _captureCookies(res);
@@ -510,13 +497,9 @@ final class KernelClient {
             : 'POST $path failed with HTTP ${res.statusCode}: $detail',
       );
     }
-    if (res.body.isEmpty) {
-      return const <String, dynamic>{};
-    }
+    if (res.body.isEmpty) return const <String, dynamic>{};
     final decoded = jsonDecode(res.body);
-    return decoded is Map
-        ? Map<String, dynamic>.from(decoded)
-        : const <String, dynamic>{};
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : const {};
   }
 
   Future<void> dispose() async {

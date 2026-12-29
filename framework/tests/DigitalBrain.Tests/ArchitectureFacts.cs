@@ -20,7 +20,6 @@ public sealed class ArchitectureFacts
     [
         "System.Numerics.Tensors",
         "System.Text.Json",
-        "System.Security.Cryptography",
         "DigitalBrain.Engine",
     ];
 

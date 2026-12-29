@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.AI.Ino;
+using IntoChat.Sdk.AI.Ino;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Apps;

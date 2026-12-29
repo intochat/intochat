@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI;
 using IntoChat.Software.UI.Contracts;
 using IntoChat.Sdk.Tools.Confirmation;
 using IntoChat.Sdk.Tools.Approvals;

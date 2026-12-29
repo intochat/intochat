@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;
 using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Sdk.Sandbox.Install;
 using IntoChat.Sdk.UI.Screens;

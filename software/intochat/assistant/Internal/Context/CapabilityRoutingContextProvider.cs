@@ -406,8 +406,34 @@ internal sealed class CapabilityRoutingContextProvider(
                 writer.WriteStartObject();
                 foreach (var (k, v) in arguments)
                 {
-                    if (v is JsonElement el) { writer.WritePropertyName(k); el.WriteTo(writer); }
-                    else { writer.WriteString(k, v?.ToString() ?? string.Empty); }
+                    writer.WritePropertyName(k);
+                    switch (v)
+                    {
+                        case null:
+                            writer.WriteNullValue();
+                            break;
+                        case JsonElement el:
+                            el.WriteTo(writer);
+                            break;
+                        case bool b:
+                            writer.WriteBooleanValue(b);
+                            break;
+                        case int i:
+                            writer.WriteNumberValue(i);
+                            break;
+                        case long l:
+                            writer.WriteNumberValue(l);
+                            break;
+                        case double d:
+                            writer.WriteNumberValue(d);
+                            break;
+                        case decimal m:
+                            writer.WriteNumberValue(m);
+                            break;
+                        default:
+                            writer.WriteStringValue(v.ToString() ?? string.Empty);
+                            break;
+                    }
                 }
 
                 writer.WriteEndObject();
@@ -445,8 +471,34 @@ internal sealed class CapabilityRoutingContextProvider(
                 writer.WriteStartObject();
                 foreach (var (k, v) in arguments)
                 {
-                    if (v is JsonElement el) { writer.WritePropertyName(k); el.WriteTo(writer); }
-                    else { writer.WriteString(k, v?.ToString() ?? string.Empty); }
+                    writer.WritePropertyName(k);
+                    switch (v)
+                    {
+                        case null:
+                            writer.WriteNullValue();
+                            break;
+                        case JsonElement el:
+                            el.WriteTo(writer);
+                            break;
+                        case bool b:
+                            writer.WriteBooleanValue(b);
+                            break;
+                        case int i:
+                            writer.WriteNumberValue(i);
+                            break;
+                        case long l:
+                            writer.WriteNumberValue(l);
+                            break;
+                        case double d:
+                            writer.WriteNumberValue(d);
+                            break;
+                        case decimal m:
+                            writer.WriteNumberValue(m);
+                            break;
+                        default:
+                            writer.WriteStringValue(v.ToString() ?? string.Empty);
+                            break;
+                    }
                 }
 
                 writer.WriteEndObject();

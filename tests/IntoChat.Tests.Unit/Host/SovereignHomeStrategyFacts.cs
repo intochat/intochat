@@ -28,17 +28,19 @@ public sealed class SovereignHomeStrategyFacts
     [Fact]
     public void RemovableDriveResolvesToPortableStatefulWithPortableFido2Custody()
     {
+        var removablePath = Path.Combine(Path.GetTempPath(), "intochat-removable-usb", "state");
+        var normalizedRoot = Path.GetFullPath(removablePath);
         var config = new ConfigurationBuilder()
-            .AddInMemoryCollection([new KeyValuePair<string, string?>(IntoChatOSNames.HomeKey, @"F:\IntoChat\state")])
+            .AddInMemoryCollection([new KeyValuePair<string, string?>(IntoChatOSNames.HomeKey, removablePath)])
             .Build();
 
-        var home = SovereignHome.Resolve(config, isRemovableDriveProbe: path => path.StartsWith(@"F:\", StringComparison.OrdinalIgnoreCase));
+        var home = SovereignHome.Resolve(config, isRemovableDriveProbe: path => path.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase));
 
         Assert.Equal(SovereignPersistenceMode.PortableStateful, home.Mode);
         Assert.False(home.IsInMemory);
         Assert.Equal(MasterKeyCustodyKind.File, home.DefaultCustodyKind);
-        Assert.Equal(@"F:\IntoChat\state\custody.icp2", home.PortableCustodyHeaderPath);
-        Assert.Equal(@"F:\IntoChat\state\brains\main\brain.vault.db", home.BrainVaultDbPath("main"));
+        Assert.Equal(Path.Combine(normalizedRoot, "custody.icp2"), home.PortableCustodyHeaderPath);
+        Assert.Equal(Path.Combine(normalizedRoot, "brains", "main", "brain.vault.db"), home.BrainVaultDbPath("main"));
     }
 
     [Fact]

@@ -77,6 +77,7 @@ jobs:
             -r linux-x64 \
             --self-contained false \
             -p:PublishAot=false \
+            -p:IntoChatOSProductionOnly=true \
             -p:DebugType=none \
             -o artifacts/prebuilt/silo \
             --nologo

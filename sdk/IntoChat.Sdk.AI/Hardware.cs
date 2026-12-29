@@ -1,4 +1,4 @@
-﻿using IntoChat;
+using IntoChat;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Orleans;
 using System.Text.Json.Serialization;

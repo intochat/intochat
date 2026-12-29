@@ -32,9 +32,6 @@
     <CppCompilerAndLinker Condition="'$(CppCompilerAndLinker)' == ''">clang</CppCompilerAndLinker>
     <ObjCopyName Condition="'$(ObjCopyName)' == '' And '$(HostOS)' != 'linux-arm64'">aarch64-linux-gnu-objcopy</ObjCopyName>
   </PropertyGroup>
-  <ItemGroup Condition="'$(PublishAot)' == 'true'">
-    <TrimmerRootAssembly Include="Orleans.Journaling" />
-  </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' == 'true' And '$(RuntimeIdentifier)' == 'linux-arm64'">
     <LinkerArg Include="-Wl,-z,max-page-size=16384" />
   </ItemGroup>
@@ -51,6 +48,8 @@
     <PackageReference Include="Microsoft.Agents.AI.Hosting.OpenAI" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' != 'true' And '$(IntoChatOSProductionOnly)' != 'true'">
     <PackageReference Include="Microsoft.Orleans.DurableJobs" />
   </ItemGroup>
   <ItemGroup Condition="'$(IntoChatOSBundleAzureStorage)' == 'true'">
@@ -58,7 +57,6 @@
     <PackageReference Include="Aspire.Azure.Storage.Blobs" />
     <PackageReference Include="Azure.Extensions.AspNetCore.Configuration.Secrets" />
     <PackageReference Include="Microsoft.Orleans.Clustering.AzureStorage" />
-    <PackageReference Include="Microsoft.Orleans.Journaling.AzureStorage" />
     <PackageReference Include="Microsoft.Orleans.Persistence.AzureStorage" />
     <PackageReference Include="Microsoft.Orleans.Reminders.AzureStorage" />
   </ItemGroup>
@@ -136,7 +134,6 @@
     <PackageReference Include="Grpc.AspNetCore" />
     <PackageReference Include="Grpc.AspNetCore.Web" />
     <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" />
-    <PackageReference Include="Microsoft.Orleans.Journaling" />
     <PackageReference Include="Microsoft.Orleans.Reminders" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Orleans.BroadcastChannel" />
@@ -160,6 +157,17 @@
     <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
     <InternalsVisibleTo Include="IntoChat.Architecture.Tests.Unit" />
   </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <TrimmerRootDescriptor Include="AotRoots.xml" />
+  </ItemGroup>
+  <Target Name="RootOrleansApplicationPartsForAot"
+          BeforeTargets="PrepareForILLink;ComputeManagedAssemblyToLink;WriteIlcRspFileForCompilation"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <TrimmerRootAssembly Include="@(ReferencePath->'%(FileName)')"
+                           Condition="$([System.String]::Copy('%(FileName)').StartsWith('Orleans.'))" />
+    </ItemGroup>
+  </Target>
   <Target Name="UnrollFirstPartyIlcWarnings"
           BeforeTargets="WriteIlcRspFileForCompilation"
           Condition="'$(PublishAot)' == 'true'">
