@@ -12,6 +12,7 @@ using IntoChat.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Orleans;
 
 namespace IntoChat.Software.Assistant.Internal.Provisioning;
@@ -136,8 +137,20 @@ internal static class ProvisionerEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> HandleBridgeOptInAsync(INeuronProxies brain, CancellationToken ct)
+    private static async Task<IResult> HandleBridgeOptInAsync(
+        INeuronProxies brain,
+        IConfiguration configuration,
+        CancellationToken ct)
     {
+        var bridgeEndpoint = configuration["IntoChatOS:Cloud:GuestBridgeEndpoint"];
+        if (string.IsNullOrWhiteSpace(bridgeEndpoint))
+        {
+            return Results.Problem(
+                title: "Guest bridge not configured",
+                detail: "IntoChatOS:Cloud:GuestBridgeEndpoint is not configured on this host.",
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
         IntoChatTelemetry.UiOnboardingBridgeOptedIn.Add(1);
         var brainId = new BrainId(OrleansCallerAmbient.CurrentBrainId());
         var registry = brain.Get<IModelRegistry>(new NeuronId(brainId, IModelRegistry.TypeName, IModelRegistry.DefaultKey));
