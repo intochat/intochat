@@ -66,6 +66,7 @@ jobs:
 
   sovereign-os-nightly:
     name: Sovereign OS Headless KVM & Two-VM NAT Mesh E2E
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/_ci-sovereign-os.yaml
     with:
       run-mesh-vms: true
