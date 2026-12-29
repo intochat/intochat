@@ -76,10 +76,22 @@ final class _IcChatComposerState extends State<IcChatComposer> {
   void didUpdateWidget(IcChatComposer old) {
     super.didUpdateWidget(old);
     if (widget.value != null &&
-        widget.value != old.value &&
-        !_focused &&
-        _controller.text != widget.value) {
-      _controller.text = widget.value!;
+        widget.value!.isNotEmpty &&
+        widget.value != old.value) {
+      final incoming = widget.value!;
+      final current = _controller.text;
+      if (current.trim().isEmpty) {
+        _controller.value = TextEditingValue(
+          text: incoming,
+          selection: TextSelection.collapsed(offset: incoming.length),
+        );
+      } else if (!current.contains(incoming)) {
+        final merged = '${current.trimRight()}\n$incoming';
+        _controller.value = TextEditingValue(
+          text: merged,
+          selection: TextSelection.collapsed(offset: merged.length),
+        );
+      }
     }
     if (old.popoverOpen != widget.popoverOpen ||
         old.popoverContent != widget.popoverContent) {
@@ -186,7 +198,9 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                   ),
                   Text(
                     widget.voiceStatus!,
-                    style: t.type.captionStrong.copyWith(color: t.colors.accent),
+                    style: t.type.captionStrong.copyWith(
+                      color: t.colors.accent,
+                    ),
                   ),
                 ],
               ),

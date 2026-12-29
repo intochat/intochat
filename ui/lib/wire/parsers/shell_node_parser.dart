@@ -19,6 +19,14 @@ abstract final class UiShellNodeParser {
           modelLabel: _strOrNull(json['modelLabel']),
           copyText: _strOrNull(json['copyText']),
           content: _nodes(json['content']),
+          failed: json['failed'] == true,
+          errorText: _strOrNull(json['errorText']),
+          attachments: [
+            if (json['attachments'] is List)
+              for (final item in json['attachments'] as List) '$item',
+          ],
+          onRetry: UiCommand.fromJson(json['onRetry']),
+          onEdit: UiCommand.fromJson(json['onEdit']),
         ),
         'activityCenter' => ActivityCenterUiNode(
           key: _str(json['key']),
@@ -30,7 +38,9 @@ abstract final class UiShellNodeParser {
           onAction: UiCommand.fromJson(json['onAction']),
           onMarkRead: UiCommand.fromJson(json['onMarkRead']),
           onMarkAllRead: UiCommand.fromJson(json['onMarkAllRead']),
-          onClearNotifications: UiCommand.fromJson(json['onClearNotifications']),
+          onClearNotifications: UiCommand.fromJson(
+            json['onClearNotifications'],
+          ),
           onOpenActionUrl: UiCommand.fromJson(json['onOpenActionUrl']),
         ),
         _ => null,

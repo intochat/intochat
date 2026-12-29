@@ -25,6 +25,11 @@ abstract final class IcShellViewHost {
       modelLabel: n.modelLabel,
       copyText: n.copyText,
       content: [for (final c in n.content) child(c)],
+      failed: n.failed,
+      errorText: n.errorText,
+      attachments: n.attachments,
+      onRetry: n.onRetry != null ? () => onDispatch(n.onRetry!) : null,
+      onEdit: n.onEdit != null ? () => onDispatch(n.onEdit!) : null,
     ),
     ActivityCenterUiNode n => _buildActivityCenter(n, onDispatch),
   };

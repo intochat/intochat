@@ -82,6 +82,15 @@ public sealed record ChatScreenAttachFile(string Value = "") : Signal;
 [Signal("chat.screen.toggle-voice")]
 public sealed record ChatScreenToggleVoice : Signal;
 
+[Signal("chat.screen.retry-failed-send")]
+public sealed record ChatScreenRetryFailedSend(string Value = "") : Signal;
+
+[Signal("chat.screen.edit-failed-send")]
+public sealed record ChatScreenEditFailedSend(string Value = "") : Signal;
+
+[Signal("chat.screen.dismiss-error")]
+public sealed record ChatScreenDismissError : Signal;
+
 [GrainType("app.ino")]
 [Screen("app.ino", Title = "Chat", Icon = "messages-square", Category = "System", Dock = 0)]
 internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversationObserver
@@ -105,17 +114,49 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     private string _streamThinking = string.Empty;
     private List<ChatToolCallDto> _streamTools = [];
     private AgentTaskProgressDto? _activeProgress;
+    private sealed record FailedSendEntry(
+        string ClientMessageId,
+        string ThreadId,
+        string Text,
+        string[] Attachments,
+        string ErrorText);
+
+    private readonly List<FailedSendEntry> _failedSends = [];
+    private string? _lastFailedSendId;
+    private string? _composerDraft;
     private string? _errorMessage;
     private string? _subscribedThreadId;
     private IGrainTimer? _subscriptionRenewTimer;
     private IGrainTimer? _flushTimer;
     private bool _flushPending;
 
+    private readonly Func<string, IConversation>? _conversationResolver;
+
     [ActivatorUtilitiesConstructor]
     public ChatScreen(
         [PersistentState("chat-screen", "brain-state")] IPersistentState<ChatScreenState> state)
         : base(state)
     {
+    }
+
+    internal ChatScreen(
+        IPersistentState<ChatScreenState> state,
+        Func<string, IConversation> conversationResolver)
+        : base(state)
+    {
+        _conversationResolver = conversationResolver;
+    }
+
+    private IConversation? TryResolveConversation(string threadId)
+    {
+        if (_conversationResolver is not null)
+        {
+            return _conversationResolver(threadId);
+        }
+
+        return IsAttached
+            ? ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, threadId))
+            : null;
     }
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<ChatScreen>(
@@ -277,13 +318,126 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     public async Task On(ChatScreenSendPrompt msg)
     {
         var prompt = (msg.Value ?? string.Empty).Trim();
-        if (prompt.Length == 0) { return; }
+        var attachments = _attachments.ToArray();
+        if (prompt.Length == 0 && attachments.Length == 0) { return; }
+
         var threadId = string.IsNullOrWhiteSpace(State.ActiveThreadId) ? "main" : State.ActiveThreadId;
+        _attachments.Clear();
+        _composerDraft = null;
         _errorMessage = null;
-        if (IsAttached)
+        _lastFailedSendId = null;
+
+        var clientMessageId = Guid.NewGuid().ToString("N");
+        await SendPromptCoreAsync(threadId, prompt, attachments, clientMessageId);
+    }
+
+    [On]
+    public async Task On(ChatScreenRetryFailedSend msg)
+    {
+        var threadId = string.IsNullOrWhiteSpace(State.ActiveThreadId) ? "main" : State.ActiveThreadId;
+        var targetId = !string.IsNullOrWhiteSpace(msg.Value) ? msg.Value.Trim() : _lastFailedSendId;
+        if (string.IsNullOrWhiteSpace(targetId)) { return; }
+
+        var entry = _failedSends.FirstOrDefault(f =>
+            string.Equals(f.ClientMessageId, targetId, StringComparison.Ordinal)
+            && string.Equals(f.ThreadId, threadId, StringComparison.Ordinal));
+        if (entry is null) { return; }
+
+        _errorMessage = null;
+        _lastFailedSendId = null;
+        await SendPromptCoreAsync(entry.ThreadId, entry.Text, entry.Attachments, entry.ClientMessageId);
+    }
+
+    [On]
+    public Task On(ChatScreenEditFailedSend msg)
+    {
+        var threadId = string.IsNullOrWhiteSpace(State.ActiveThreadId) ? "main" : State.ActiveThreadId;
+        var targetId = (msg.Value ?? string.Empty).Trim();
+        if (targetId.Length == 0) { return Task.CompletedTask; }
+
+        var idx = _failedSends.FindIndex(f =>
+            string.Equals(f.ClientMessageId, targetId, StringComparison.Ordinal)
+            && string.Equals(f.ThreadId, threadId, StringComparison.Ordinal));
+        if (idx < 0) { return Task.CompletedTask; }
+
+        var entry = _failedSends[idx];
+        _failedSends.RemoveAt(idx);
+        if (string.Equals(_lastFailedSendId, entry.ClientMessageId, StringComparison.Ordinal))
         {
-            var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, threadId));
-            _ = await conv.PostUserMessageAsync(new PostMessageCommand(prompt));
+            _lastFailedSendId = null;
+            _errorMessage = null;
+        }
+
+        foreach (var attachment in entry.Attachments)
+        {
+            if (!string.IsNullOrWhiteSpace(attachment)
+                && !_attachments.Any(a => string.Equals(a, attachment, StringComparison.OrdinalIgnoreCase)))
+            {
+                _attachments.Add(attachment);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(entry.Text))
+        {
+            if (string.IsNullOrWhiteSpace(_composerDraft))
+            {
+                _composerDraft = entry.Text;
+            }
+            else if (!_composerDraft.Contains(entry.Text, StringComparison.Ordinal))
+            {
+                _composerDraft = $"{_composerDraft.TrimEnd()}\n{entry.Text}";
+            }
+        }
+
+        return ShowEphemeral(State with { Status = "Restored draft" });
+    }
+
+    [On]
+    public Task On(ChatScreenDismissError _)
+    {
+        _errorMessage = null;
+        _lastFailedSendId = null;
+        return ShowEphemeral(State);
+    }
+
+    private async Task SendPromptCoreAsync(string threadId, string prompt, string[] attachments, string clientMessageId)
+    {
+        var conv = TryResolveConversation(threadId);
+        if (conv is not null)
+        {
+            try
+            {
+                _ = await conv.PostUserMessageAsync(new PostMessageCommand(
+                    prompt,
+                    ClientMessageId: clientMessageId,
+                    AttachmentPaths: attachments.Length > 0 ? attachments : null));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                var errorText = string.IsNullOrWhiteSpace(ex.Message) ? "Failed to send message." : ex.Message.Trim();
+                var failed = new FailedSendEntry(clientMessageId, threadId, prompt, attachments, errorText);
+                var existingIdx = _failedSends.FindIndex(f => string.Equals(f.ClientMessageId, clientMessageId, StringComparison.Ordinal));
+                if (existingIdx >= 0)
+                {
+                    _failedSends[existingIdx] = failed;
+                }
+                else
+                {
+                    _failedSends.Add(failed);
+                }
+
+                _errorMessage = errorText;
+                _lastFailedSendId = clientMessageId;
+                await ShowEphemeral(State with { ActiveThreadId = threadId, Status = "Send failed" });
+                return;
+            }
+        }
+
+        _failedSends.RemoveAll(f => string.Equals(f.ClientMessageId, clientMessageId, StringComparison.Ordinal));
+        if (string.Equals(_lastFailedSendId, clientMessageId, StringComparison.Ordinal))
+        {
+            _lastFailedSendId = null;
+            _errorMessage = null;
         }
 
         await RefreshFromDomainAsync(State with { ActiveThreadId = threadId, Status = "Sent" }, persistState: true);
@@ -316,6 +470,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         }
 
         ClearStreamBuffers();
+        ClearActiveThreadTransientState();
         await RefreshFromDomainAsync(State with { ActiveThreadId = nextId, Status = "Ready" }, persistState: true);
         await EnsureConversationSubscriptionAsync(nextId);
     }
@@ -326,6 +481,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         var id = (msg.Value ?? string.Empty).Trim();
         if (id.Length == 0) { return; }
         ClearStreamBuffers();
+        ClearActiveThreadTransientState();
         await RefreshFromDomainAsync(State with { ActiveThreadId = id }, persistState: true);
         await EnsureConversationSubscriptionAsync(id);
     }
@@ -341,7 +497,13 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             await history.DeleteThreadAsync(id);
         }
 
+        _failedSends.RemoveAll(f => string.Equals(f.ThreadId, id, StringComparison.Ordinal));
         var nextActive = string.Equals(State.ActiveThreadId, id, StringComparison.Ordinal) ? "main" : State.ActiveThreadId;
+        if (string.Equals(State.ActiveThreadId, id, StringComparison.Ordinal))
+        {
+            ClearActiveThreadTransientState();
+        }
+
         await RefreshFromDomainAsync(State with { ActiveThreadId = nextActive }, persistState: true);
         await EnsureConversationSubscriptionAsync(nextActive);
     }
@@ -516,6 +678,54 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         _activeProgress = null;
     }
 
+    private void ClearActiveThreadTransientState()
+    {
+        _errorMessage = null;
+        _lastFailedSendId = null;
+        _composerDraft = null;
+    }
+
+    private void ReconcileFailedSends(string threadId)
+    {
+        if (_failedSends.Count == 0 || _messages.Length == 0) { return; }
+
+        var echoedIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var message in _messages)
+        {
+            if (!string.IsNullOrWhiteSpace(message.ClientMessageId))
+            {
+                echoedIds.Add(message.ClientMessageId);
+            }
+        }
+
+        if (echoedIds.Count == 0) { return; }
+
+        _failedSends.RemoveAll(f =>
+            string.Equals(f.ThreadId, threadId, StringComparison.Ordinal)
+            && echoedIds.Contains(f.ClientMessageId));
+
+        if (_lastFailedSendId is not null && echoedIds.Contains(_lastFailedSendId))
+        {
+            _lastFailedSendId = null;
+            _errorMessage = null;
+        }
+    }
+
+    private List<FailedSendEntry> GetFailedSendsForThread(string? threadId)
+    {
+        var normalized = string.IsNullOrWhiteSpace(threadId) ? "main" : threadId;
+        var results = new List<FailedSendEntry>();
+        foreach (var entry in _failedSends)
+        {
+            if (string.Equals(entry.ThreadId, normalized, StringComparison.Ordinal))
+            {
+                results.Add(entry);
+            }
+        }
+
+        return results;
+    }
+
     private async Task EnsureConversationSubscriptionAsync(string threadId)
     {
         if (!IsAttached || GrainContext is null) { return; }
@@ -621,6 +831,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                     _streamThinking = narrowPage.ActiveThinkingBuffer ?? string.Empty;
                     _streamTools = narrowPage.ActiveToolCalls is { Length: > 0 } ntc ? [.. ntc] : [];
                     _activeProgress = narrowPage.ActiveProgress;
+                    ReconcileFailedSends(threadId);
                 }
             }
             else
@@ -741,10 +952,29 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                     _streamThinking = page.ActiveThinkingBuffer ?? string.Empty;
                     _streamTools = page.ActiveToolCalls is { Length: > 0 } tc ? [.. tc] : [];
                     _activeProgress = page.ActiveProgress;
+                    ReconcileFailedSends(threadId);
                 }
 
                 if (assistantTask.Result is { } an) { _assistantName = an; }
                 if (ownerTask.Result is { } on) { _ownerName = on; }
+            }
+        }
+        else if (_conversationResolver is not null)
+        {
+            try
+            {
+                var page = await _conversationResolver(threadId).ReadPageAsync();
+                _messages = page.Messages;
+                _activeRunId = page.ActiveRunId;
+                _streamText = page.ActiveStreamBuffer ?? string.Empty;
+                _streamThinking = page.ActiveThinkingBuffer ?? string.Empty;
+                _streamTools = page.ActiveToolCalls is { Length: > 0 } tc ? [.. tc] : [];
+                _activeProgress = page.ActiveProgress;
+                ReconcileFailedSends(threadId);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogDomainReadFailed(Logger, "conversation", ex);
             }
         }
 
@@ -763,14 +993,15 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     {
         var sidebar = RenderCleanSidebar(s);
         var header = RenderHeader(s);
-        var isEmpty = _messages.Length == 0 && _activeRunId is null && string.IsNullOrWhiteSpace(_errorMessage);
+        var failedSends = GetFailedSendsForThread(s.ActiveThreadId);
+        var isEmpty = _messages.Length == 0 && _activeRunId is null && failedSends.Count == 0 && string.IsNullOrWhiteSpace(_errorMessage);
         Node center = isEmpty
             ? new EmptyState(
                 Title: "What do you need?",
                 Body: "Ask anything, attach files, or start a voice call.",
                 LottieSource: "assets/lottie/mascots/ino/ino_idle.json",
                 Framed: false)
-            : new ScrollViewer("sv:timeline", RenderTimeline(), MaxContentWidth: 760, Padding: 24);
+            : new ScrollViewer("sv:timeline", RenderTimeline(failedSends), MaxContentWidth: 760, Padding: 24);
         var composer = RenderComposerWithRouter(s);
 
         return new View(
@@ -887,15 +1118,34 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             Bottom: footer);
     }
 
-    private Node RenderTimeline()
+    private Node RenderTimeline(List<FailedSendEntry> failedSends)
     {
         var nodes = new List<Node>();
         if (!string.IsNullOrWhiteSpace(_errorMessage))
         {
-            nodes.Add(new Banner("banner:chat-error", _errorMessage, Tone: "error", Title: "Error"));
+            var retryTarget = _lastFailedSendId is not null
+                && failedSends.Any(f => string.Equals(f.ClientMessageId, _lastFailedSendId, StringComparison.Ordinal))
+                ? _lastFailedSendId
+                : null;
+            Button? bannerAction = retryTarget is not null
+                ? new Button(
+                    "btn:banner-retry",
+                    "Try again",
+                    Variant: ButtonVariant.Secondary,
+                    Icon: "refresh-cw")
+                    .WithSize(ControlSize.Sm)
+                    .Sends(new ChatScreenRetryFailedSend(retryTarget))
+                : null;
+            nodes.Add(new Banner(
+                "banner:chat-error",
+                _errorMessage,
+                Tone: "error",
+                Title: retryTarget is not null ? "Message failed to send" : "Error",
+                Action: bannerAction,
+                OnDismiss: Sends(new ChatScreenDismissError())));
         }
 
-        if (_messages.Length == 0 && _activeRunId is null)
+        if (_messages.Length == 0 && _activeRunId is null && failedSends.Count == 0)
         {
             nodes.Add(new EmptyState(
                 Title: "What do you need?",
@@ -995,6 +1245,19 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                 AuthorName: _assistantName,
                 BrandAsset: "assets/icons/svg/intochat.svg",
                 Content: liveContent.Count > 0 ? liveContent : null));
+        }
+
+        foreach (var failed in failedSends)
+        {
+            nodes.Add(new ChatBubble(
+                Key: $"msg:failed:{failed.ClientMessageId}",
+                Role: "user",
+                Text: failed.Text,
+                Failed: true,
+                ErrorText: failed.ErrorText,
+                Attachments: failed.Attachments.Length > 0 ? failed.Attachments : null,
+                OnRetry: Sends(new ChatScreenRetryFailedSend(failed.ClientMessageId)),
+                OnEdit: Sends(new ChatScreenEditFailedSend(failed.ClientMessageId))));
         }
 
         return Layout.VStack(Space.Lg, [.. nodes]);
@@ -1117,6 +1380,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         return new ChatComposer(
             Key: "composer:chat",
             Mode: _activeRunId is not null ? "streaming" : "idle",
+            Value: _composerDraft,
             Placeholder: $"Ask {_assistantName} anything…",
             ModelLabel: activeModelLabel,
             Attachments: _attachments.Count > 0 ? _attachments.ToArray() : null,
