@@ -1,5 +1,6 @@
 using System.Net;
 using IntoChat.Boot.Contracts;
+using IntoChat.Host.Http;
 using IntoChat.Sdk.Cloud.Boot;
 using IntoChat.Identity.Accounts;
 using IntoChat.Sdk.Identity;
@@ -38,11 +39,48 @@ public static class RuntimeShutdownEndpoints
         _ = group.MapPost("/shutdown", HandleShutdown);
     }
 
+    private static readonly string[] ForwardingHeaders =
+    [
+        "X-Forwarded-For",
+        "Forwarded",
+        "X-Real-IP",
+        "CF-Connecting-IP",
+        "X-Original-For",
+    ];
+
     public static bool IsLoopbackRequest(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
-        var remoteIp = http.Connection.RemoteIpAddress;
-        return remoteIp is null || IPAddress.IsLoopback(remoteIp);
+        if (HasForwardingHeaders(http.Request.Headers))
+        {
+            return false;
+        }
+
+        if (http.Features.Get<IUnixPeerIdentityFeature>() is { IsUnixDomainSocket: true } uds)
+        {
+            return !OperatingSystem.IsLinux() || uds.Peer is not null;
+        }
+
+        if (http.Connection.RemoteIpAddress is not { } remoteIp)
+        {
+            return false;
+        }
+
+        return IPAddress.IsLoopback(remoteIp)
+            || (remoteIp.IsIPv4MappedToIPv6 && IPAddress.IsLoopback(remoteIp.MapToIPv4()));
+    }
+
+    private static bool HasForwardingHeaders(IHeaderDictionary headers)
+    {
+        foreach (var header in ForwardingHeaders)
+        {
+            if (headers.ContainsKey(header))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static bool HasValidPresenceProof(HttpRequest request, IPresenceProof? proof)
