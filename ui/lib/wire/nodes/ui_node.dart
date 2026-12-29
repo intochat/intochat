@@ -66,27 +66,18 @@ final class GridUiNode extends UiCoreNode {
 }
 
 final class ColumnUiNode extends UiCoreNode {
-  const ColumnUiNode({
-    required this.gap,
-    required this.padding,
-    required this.children,
-    this.align,
-    this.maxWidth,
-  });
+  const ColumnUiNode({required this.gap, required this.padding, required this.children, this.extents, this.align, this.maxWidth});
   final double gap, padding;
+  final List<double>? extents;
   final String? align;
   final double? maxWidth;
   final List<UiNode> children;
 }
 
 final class RowUiNode extends UiCoreNode {
-  const RowUiNode({
-    required this.gap,
-    required this.padding,
-    required this.children,
-    this.justify,
-  });
+  const RowUiNode({required this.gap, required this.padding, required this.children, this.extents, this.justify});
   final double gap, padding;
+  final List<double>? extents;
   final String? justify;
   final List<UiNode> children;
 }
@@ -113,12 +104,13 @@ final class TextBoxUiNode extends UiCoreNode {
     this.maxLength,
     this.shortcutHint,
     this.sealed = false,
+    this.autofocus = false,
   });
   final String key, label;
   final IcTextBoxKind kind;
   final String? value, placeholder, helper, error, shortcutHint, tooltip;
   final int? maxLength;
-  final bool liveChange, enabled, visible, sealed;
+  final bool liveChange, enabled, visible, sealed, autofocus;
   final UiCommand? onSubmit;
 }
 
@@ -174,11 +166,12 @@ final class ToggleUiNode extends UiCoreNode {
     this.help,
     required this.enabled,
     this.visible = true,
+    this.tooltip,
     this.onToggle,
   });
   final String key, label;
   final bool isOn, enabled, visible;
-  final String? help;
+  final String? help, tooltip;
   final UiCommand? onToggle;
 }
 
@@ -190,10 +183,12 @@ final class CheckBoxUiNode extends UiCoreNode {
     required this.enabled,
     this.visible = true,
     this.indeterminate = false,
+    this.tooltip,
     this.onToggle,
   });
   final String key, label;
   final bool isOn, enabled, visible, indeterminate;
+  final String? tooltip;
   final UiCommand? onToggle;
 }
 
@@ -206,11 +201,12 @@ final class SelectUiNode extends UiCoreNode {
     this.visible = true,
     this.searchable = false,
     this.showLabel = true,
+    this.tooltip,
     required this.options,
     this.onSelect,
   });
   final String key, label;
-  final String? selectedId;
+  final String? selectedId, tooltip;
   final bool enabled, visible, searchable, showLabel;
   final List<IcSelectOption> options;
   final UiCommand? onSelect;
@@ -226,11 +222,13 @@ final class SliderUiNode extends UiCoreNode {
     required this.step,
     required this.enabled,
     this.visible = true,
+    this.tooltip,
     this.onChange,
   });
   final String key, label;
   final double value, min, max, step;
   final bool enabled, visible;
+  final String? tooltip;
   final UiCommand? onChange;
 }
 
@@ -249,6 +247,7 @@ final class TabsUiNode extends UiCoreNode {
 
 final class DataTableUiNode extends UiCoreNode {
   const DataTableUiNode({
+    this.key = '',
     required this.title,
     required this.columns,
     required this.rows,
@@ -257,7 +256,7 @@ final class DataTableUiNode extends UiCoreNode {
     this.sortAscending = true,
     this.onSortColumn,
   });
-  final String title;
+  final String key, title;
   final List<String> columns;
   final List<List<String>> rows;
   final UiCommand? select, onSortColumn;
@@ -316,13 +315,14 @@ final class CodeBlockUiNode extends UiCoreNode {
     required this.code,
     required this.language,
     this.title,
+    this.showLineNumbers = true,
     required this.allowCopy,
     required this.maxHeight,
     this.isDiff = false,
   });
   final String code, language;
   final String? title;
-  final bool allowCopy, isDiff;
+  final bool showLineNumbers, allowCopy, isDiff;
   final double maxHeight;
 }
 
@@ -334,6 +334,7 @@ final class ApprovalCardUiNode extends UiCoreNode {
     required this.summary,
     required this.status,
     required this.rows,
+    this.icon,
     this.capabilityLabel,
     this.onApprove,
     this.onReject,
@@ -341,7 +342,7 @@ final class ApprovalCardUiNode extends UiCoreNode {
     this.rejectLabel,
   });
   final String key, id, title, summary, status;
-  final String? capabilityLabel, approveLabel, rejectLabel;
+  final String? icon, capabilityLabel, approveLabel, rejectLabel;
   final UiCommand? onApprove, onReject;
   final List<IcApprovalRow> rows;
 }
@@ -417,10 +418,12 @@ final class SettingRowUiNode extends UiCoreNode {
     required this.title,
     this.description,
     this.icon,
+    this.showDivider = true,
     required this.control,
   });
   final String key, title;
   final String? description, icon;
+  final bool showDivider;
   final UiNode control;
 }
 

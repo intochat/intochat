@@ -16,6 +16,7 @@ final class IcCodeBlock extends StatelessWidget {
     this.allowCopy = true,
     this.maxHeight = 360,
     this.isDiff = false,
+    this.showLineNumbers = true,
   });
 
   final String code;
@@ -24,6 +25,7 @@ final class IcCodeBlock extends StatelessWidget {
   final bool allowCopy;
   final double maxHeight;
   final bool isDiff;
+  final bool showLineNumbers;
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +83,40 @@ final class IcCodeBlock extends StatelessWidget {
                       spacing: 3,
                       children: [
                         for (final line in lines) _DiffLine(line: line),
+                      ],
+                    )
+                  : showLineNumbers
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 2,
+                      children: [
+                        for (var i = 0; i < lines.length; i++)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: t.space.p8,
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                child: Text(
+                                  '${i + 1}',
+                                  textAlign: TextAlign.right,
+                                  style: t.type.codeInline.copyWith(
+                                    color: t.colors.inkSubtle,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  lines[i],
+                                  style: t.type.codeInline,
+                                ),
+                              ),
+                            ],
+                          ),
                       ],
                     )
                   : Padding(

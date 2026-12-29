@@ -243,7 +243,7 @@ internal sealed class MeshDevicesScreen(
         rootNodes.Add(new SplitPane(
             Leading: Layout.VStack(Space.Sm, [.. leftNodes]),
             Trailing: rightPanel,
-            Ratio: 0.58));
+            Ratio: 0.58, ShellFrame: true));
 
         if (s.PairModalOpen)
         {

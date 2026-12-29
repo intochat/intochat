@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
@@ -27,49 +28,68 @@ final class IcModalOverlay extends StatelessWidget {
     final surfaceBg = t.brightness == Brightness.dark
         ? t.colors.surfaceElevated
         : t.colors.surface;
-    return Container(
-      padding: EdgeInsets.all(t.space.p16),
-      decoration: BoxDecoration(
-        color: t.colors.scrim,
-        borderRadius: BorderRadius.circular(t.radii.card),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: width),
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          onClose?.call();
+        },
+      },
+      child: Focus(
+        autofocus: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onClose,
           child: Container(
             padding: EdgeInsets.all(t.space.p16),
             decoration: BoxDecoration(
-              color: surfaceBg,
+              color: t.colors.scrim,
               borderRadius: BorderRadius.circular(t.radii.card),
-              border: Border.all(color: t.colors.border),
-              boxShadow: t.elevation.xl,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: t.space.p12,
-              children: [
-                Row(
-                  spacing: t.space.p8,
-                  children: [
-                    Expanded(child: Text(title, style: t.type.bodyStrong)),
-                    if (secureCaptureGuard)
-                      const IcBadge(
-                        label: 'Capture Guard',
-                        icon: 'shield-check',
-                        tone: IcStatusTone.accent,
-                      ),
-                    if (onClose != null)
-                      IcIconButton(
-                        icon: 'x',
-                        tooltip: 'Close',
-                        size: 26,
-                        onPressed: onClose,
-                      ),
-                  ],
+            child: Center(
+              child: GestureDetector(
+                onTap: () {},
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: width),
+                  child: Container(
+                    padding: EdgeInsets.all(t.space.p16),
+                    decoration: BoxDecoration(
+                      color: surfaceBg,
+                      borderRadius: BorderRadius.circular(t.radii.card),
+                      border: Border.all(color: t.colors.border),
+                      boxShadow: t.elevation.xl,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: t.space.p12,
+                      children: [
+                        Row(
+                          spacing: t.space.p8,
+                          children: [
+                            Expanded(
+                              child: Text(title, style: t.type.bodyStrong),
+                            ),
+                            if (secureCaptureGuard)
+                              const IcBadge(
+                                label: 'Capture Guard',
+                                icon: 'shield-check',
+                                tone: IcStatusTone.accent,
+                              ),
+                            if (onClose != null)
+                              IcIconButton(
+                                icon: 'x',
+                                tooltip: 'Close',
+                                size: 26,
+                                onPressed: onClose,
+                              ),
+                          ],
+                        ),
+                        content,
+                      ],
+                    ),
+                  ),
                 ),
-                content,
-              ],
+              ),
             ),
           ),
         ),

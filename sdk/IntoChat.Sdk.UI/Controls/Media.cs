@@ -78,4 +78,5 @@ public sealed record EmbeddedAppCard(
     string? EmbedUrl = null,
     string? Subtitle = null,
     Command? OnExpand = null,
-    Command? OnOpenFull = null) : Node;
+    Command? OnOpenFull = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Node? Content = null) : Node;

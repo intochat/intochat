@@ -276,7 +276,7 @@ internal sealed class NotesScreen(
             Leading: leadingPane,
             Trailing: Layout.VStack(Space.Sm, [.. editorNodes]),
             Ratio: 0.28,
-            LeadingExtent: 264);
+            LeadingExtent: 264, ShellFrame: true);
 
         return new View("Notes", Layout.VStack(Space.Md, topBar, split));
     }

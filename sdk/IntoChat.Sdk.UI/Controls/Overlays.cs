@@ -87,7 +87,9 @@ public sealed record ActivityCenter(
     Command? OnToggle = null,
     Command? OnAction = null,
     Command? OnMarkRead = null,
-    Command? OnMarkAllRead = null) : Node
+    Command? OnMarkAllRead = null,
+    Command? OnClearNotifications = null,
+    Command? OnOpenActionUrl = null) : Node
 {
     public bool Equals(ActivityCenter? other) =>
         other is not null
@@ -98,6 +100,8 @@ public sealed record ActivityCenter(
         && Equals(OnAction, other.OnAction)
         && Equals(OnMarkRead, other.OnMarkRead)
         && Equals(OnMarkAllRead, other.OnMarkAllRead)
+        && Equals(OnClearNotifications, other.OnClearNotifications)
+        && Equals(OnOpenActionUrl, other.OnOpenActionUrl)
         && SequenceHash.Equal(Running, other.Running)
         && SequenceHash.Equal(Notifications, other.Notifications);
 

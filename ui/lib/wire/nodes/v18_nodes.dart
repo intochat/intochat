@@ -82,6 +82,7 @@ final class EmbeddedAppCardUiNode extends UiV18Node {
     this.interactiveByDefault = true,
     this.onExpand,
     this.onOpenFull,
+    this.content,
   });
 
   final String key, appId, title, appKind;
@@ -89,4 +90,5 @@ final class EmbeddedAppCardUiNode extends UiV18Node {
   final double maxHeight;
   final bool interactiveByDefault;
   final UiCommand? onExpand, onOpenFull;
+  final UiNode? content;
 }

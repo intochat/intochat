@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
@@ -12,12 +13,14 @@ final class IcApprovalRow {
     required this.label,
     required this.oldValue,
     required this.newValue,
+    this.amount,
     this.warn = false,
   });
 
   final String label;
   final String oldValue;
   final String newValue;
+  final String? amount;
   final bool warn;
 }
 
@@ -29,6 +32,7 @@ final class IcApprovalCard extends StatelessWidget {
     required this.summary,
     required this.rows,
     required this.status,
+    this.icon,
     this.onApprove,
     this.onReject,
     this.scopeLabel,
@@ -40,6 +44,7 @@ final class IcApprovalCard extends StatelessWidget {
   final String summary;
   final List<IcApprovalRow> rows;
   final String status;
+  final String? icon;
   final VoidCallback? onApprove;
   final VoidCallback? onReject;
   final String? scopeLabel;
@@ -74,6 +79,8 @@ final class IcApprovalCard extends StatelessWidget {
           Row(
             spacing: t.space.p8,
             children: [
+              if (icon != null && icon!.isNotEmpty)
+                IcIcon(name: icon!, size: 16, color: t.colors.accent),
               Expanded(child: Text(title, style: t.type.bodyStrong)),
               if (scopeLabel != null && scopeLabel!.isNotEmpty)
                 IcBadge(label: scopeLabel!, tone: IcStatusTone.accent)
@@ -97,6 +104,14 @@ final class IcApprovalCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (row.amount != null && row.amount!.isNotEmpty)
+                  Text(
+                    row.amount!,
+                    style: t.type.captionStrong.copyWith(
+                      color: row.warn ? t.colors.fault : t.colors.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
               ],
             ),
           if (isPending && (onApprove != null || onReject != null))

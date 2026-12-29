@@ -232,7 +232,7 @@ internal sealed class BrainMemoryScreen(
         rootNodes.Add(new SplitPane(
             Leading: Layout.VStack(Space.Sm, [.. timelineNodes]),
             Trailing: inspector,
-            Ratio: 0.58));
+            Ratio: 0.58, ShellFrame: true));
 
         return new View("Brain Memory", Layout.VStack(Space.Md, [.. rootNodes]));
     }

@@ -210,7 +210,7 @@ internal sealed class SpacesScreen(
         var centerAndRoster = new SplitPane(
             Leading: Layout.VStack(UiSpace.Sm, [.. feedNodes]),
             Trailing: roster,
-            Ratio: 0.74);
+            Ratio: 0.74, ShellFrame: true);
 
         var mainSplit = new SplitPane(
             Leading: serverRail,

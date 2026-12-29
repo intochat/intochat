@@ -216,6 +216,6 @@ internal sealed class CalculatorScreen(
             new SplitPane(
                 Leading: Layout.VStack(Space.Sm, [.. displayNodes]),
                 Trailing: tapePanel,
-                Ratio: 0.58));
+                Ratio: 0.58, ShellFrame: true));
     }
 }

@@ -25,6 +25,7 @@ import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart'
 import 'package:intochat_os_flutter_shell/controls/navigation/ic_tabs.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_toggle.dart';
+import 'package:intochat_os_flutter_shell/controls/overlays/ic_hover_hint.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_web_viewport.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/layout_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/control_view_host.dart';
@@ -187,7 +188,11 @@ final class IcViewHost extends StatelessWidget {
       );
     }
     if (current is UiV18Node) {
-      return IcV8ViewHost.buildV18(node: current, onDispatch: onDispatch);
+      return IcV8ViewHost.buildV18(
+        node: current,
+        child: _child,
+        onDispatch: onDispatch,
+      );
     }
     final t = IcTheme.of(context);
     return switch (current as UiCoreNode) {
@@ -222,7 +227,21 @@ final class IcViewHost extends StatelessWidget {
       ColumnUiNode n => _buildColumn(n),
       RowUiNode n => Padding(
         padding: EdgeInsets.all(n.padding),
-        child: n.justify != null
+        child: n.extents != null && n.extents!.length == n.children.length
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: n.gap,
+                children: [
+                  for (var i = 0; i < n.children.length; i++)
+                    n.extents![i] > 0
+                        ? Expanded(
+                            flex: (n.extents![i] * 100).round().clamp(1, 1000),
+                            child: _child(n.children[i]),
+                          )
+                        : _child(n.children[i]),
+                ],
+              )
+            : n.justify != null
             ? Row(
                 mainAxisAlignment: switch (n.justify!.toLowerCase()) {
                   'between' => MainAxisAlignment.spaceBetween,
@@ -244,7 +263,7 @@ final class IcViewHost extends StatelessWidget {
       DividerUiNode n => IcDivider(label: n.label),
       TextBoxUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcTextBox(
         semanticsId: n.key, label: n.label, kind: n.kind, value: n.value, placeholder: n.placeholder,
-        helper: n.helper, error: n.error, enabled: n.enabled, maxLength: n.maxLength, shortcutHint: n.shortcutHint, sealed: n.sealed,
+        helper: n.helper, error: n.error, enabled: n.enabled, maxLength: n.maxLength, shortcutHint: n.shortcutHint, sealed: n.sealed, autofocus: n.autofocus,
         onChanged: n.liveChange && n.onSubmit != null ? (v) => onDispatch(n.onSubmit!.withValue(v)) : null,
         onSubmitted: n.onSubmit != null ? (v) => onDispatch(n.onSubmit!.withValue(v)) : null,
       )),
@@ -257,23 +276,23 @@ final class IcViewHost extends StatelessWidget {
         size: switch (n.size) { IcControlSize.sm => t.densityTokens.controlHeightSm, IcControlSize.md => t.densityTokens.controlHeightMd, IcControlSize.lg => t.densityTokens.controlHeightLg, null => null },
         onPressed: n.enabled ? () => _triggerAction(n.command, n.intent) : null,
       ),
-      ToggleUiNode n => !n.visible ? const SizedBox.shrink() : IcToggle(
+      ToggleUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcToggle(
         semanticsId: n.key, label: n.label, value: n.isOn, help: n.help, enabled: n.enabled,
         onChanged: n.onToggle != null ? (_) => onDispatch(n.onToggle!) : null,
-      ),
-      CheckBoxUiNode n => !n.visible ? const SizedBox.shrink() : IcCheckBox(
+      )),
+      CheckBoxUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcCheckBox(
         semanticsId: n.key, label: n.label, value: n.isOn, indeterminate: n.indeterminate, enabled: n.enabled,
         onChanged: n.onToggle != null ? (_) => onDispatch(n.onToggle!) : null,
-      ),
-      SelectUiNode n => !n.visible ? const SizedBox.shrink() : IcSelect(
+      )),
+      SelectUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcSelect(
         semanticsId: n.key, label: n.label, selectedId: n.selectedId, options: n.options, enabled: n.enabled,
         searchable: n.searchable, showLabel: n.showLabel,
         onChanged: n.onSelect != null ? (id) => onDispatch(n.onSelect!.withValue(id)) : null,
-      ),
-      SliderUiNode n => !n.visible ? const SizedBox.shrink() : IcSlider(
+      )),
+      SliderUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcSlider(
         semanticsId: n.key, label: n.label, value: n.value, min: n.min, max: n.max, step: n.step, enabled: n.enabled,
         onChanged: n.onChange != null ? (v) => onDispatch(n.onChange!.withValue(v.toString())) : null,
-      ),
+      )),
       TabsUiNode n => IcTabs(
         semanticsId: n.key,
         items: n.items,
@@ -283,6 +302,7 @@ final class IcViewHost extends StatelessWidget {
         },
       ),
       DataTableUiNode n => IcDataTable(
+        key: n.key.isNotEmpty ? ValueKey(n.key) : null,
         title: n.title, columns: n.columns, rows: n.rows,
         sortColumn: n.sortColumn == null ? null : (int.tryParse(n.sortColumn!) ?? (n.columns.contains(n.sortColumn!) ? n.columns.indexOf(n.sortColumn!) : null)),
         sortAscending: n.sortAscending,
@@ -320,9 +340,18 @@ final class IcViewHost extends StatelessWidget {
         ),
       ),
       MarkdownUiNode n => IcMarkdown(text: n.value, editorial: n.editorial),
-      CodeBlockUiNode n => IcCodeBlock(code: n.code, language: n.language, title: n.title, allowCopy: n.allowCopy, maxHeight: n.maxHeight, isDiff: n.isDiff),
+      CodeBlockUiNode n => IcCodeBlock(
+        code: n.code,
+        language: n.language,
+        title: n.title,
+        showLineNumbers: n.showLineNumbers,
+        allowCopy: n.allowCopy,
+        maxHeight: n.maxHeight,
+        isDiff: n.isDiff,
+      ),
       ApprovalCardUiNode n => IcApprovalCard(
         title: n.title, summary: n.summary, rows: n.rows, status: n.status,
+        icon: n.icon,
         scopeLabel: n.capabilityLabel,
         approveLabel: n.approveLabel ?? 'Approve',
         rejectLabel: n.rejectLabel ?? 'Deny',
@@ -379,6 +408,7 @@ final class IcViewHost extends StatelessWidget {
         title: n.title,
         description: n.description,
         icon: n.icon,
+        showDivider: n.showDivider,
         control: _buildSettingControl(n.control),
       ),
       InlineSaveUiNode n => !n.visible ? const SizedBox.shrink() : IcInlineSave(
@@ -403,5 +433,7 @@ final class IcViewHost extends StatelessWidget {
   }
 
   static Widget _withTooltip(String? tip, Widget child) =>
-      tip != null && tip.isNotEmpty ? Semantics(tooltip: tip, child: child) : child;
+      tip != null && tip.isNotEmpty
+      ? IcHoverHint(message: tip, child: child)
+      : child;
 }

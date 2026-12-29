@@ -41,6 +41,7 @@ abstract final class UiNodeParser {
       'column' => ColumnUiNode(
         gap: _num(json['gap'], 12),
         padding: _num(json['padding'], 0),
+        extents: _doubles(json['extents']),
         align: _strOrNull(json['align']),
         maxWidth: json['maxWidth'] is num ? (json['maxWidth'] as num).toDouble() : null,
         children: _nodes(json['children']),
@@ -48,6 +49,7 @@ abstract final class UiNodeParser {
       'row' => RowUiNode(
         gap: _num(json['gap'], 12),
         padding: _num(json['padding'], 0),
+        extents: _doubles(json['extents']),
         justify: _strOrNull(json['justify']),
         children: _nodes(json['children']),
       ),
@@ -70,6 +72,7 @@ abstract final class UiNodeParser {
             : null,
         shortcutHint: _strOrNull(json['shortcutHint']),
         sealed: json['sealed'] == true,
+        autofocus: json['autoFocus'] == true,
       ),
       'button' => ButtonUiNode(
         key: _str(json['key']),
@@ -112,6 +115,7 @@ abstract final class UiNodeParser {
         help: _strOrNull(json['help']),
         enabled: json['enabled'] != false,
         visible: json['visible'] != false,
+        tooltip: _strOrNull(json['tooltip']),
         onToggle: UiCommand.fromJson(json['onToggle']),
       ),
       'checkBox' => CheckBoxUiNode(
@@ -121,6 +125,7 @@ abstract final class UiNodeParser {
         enabled: json['enabled'] != false,
         visible: json['visible'] != false,
         indeterminate: json['indeterminate'] == true,
+        tooltip: _strOrNull(json['tooltip']),
         onToggle: UiCommand.fromJson(json['onToggle']),
       ),
       'select' => SelectUiNode(
@@ -131,10 +136,16 @@ abstract final class UiNodeParser {
         visible: json['visible'] != false,
         searchable: json['searchable'] == true,
         showLabel: json['showLabel'] != false,
+        tooltip: _strOrNull(json['tooltip']),
         options: [
           for (final o in _list(json['options']))
             if (o is Map)
-              IcSelectOption(id: _str(o['id']), label: _str(o['label'])),
+              IcSelectOption(
+                id: _str(o['id']),
+                label: _str(o['label']),
+                icon: _strOrNull(o['icon']),
+                subtitle: _strOrNull(o['subtitle']),
+              ),
         ],
         onSelect: UiCommand.fromJson(json['onSelect']),
       ),
@@ -147,6 +158,7 @@ abstract final class UiNodeParser {
         step: _num(json['step'], 1),
         enabled: json['enabled'] != false,
         visible: json['visible'] != false,
+        tooltip: _strOrNull(json['tooltip']),
         onChange: UiCommand.fromJson(json['onChange']),
       ),
       'tabs' => TabsUiNode(
@@ -159,11 +171,13 @@ abstract final class UiNodeParser {
                 id: _str(item['id']),
                 label: _str(item['label']),
                 icon: _strOrNull(item['icon']),
+                badge: _strOrNull(item['badge']),
               ),
         ],
         onSelect: UiCommand.fromJson(json['onSelect']),
       ),
       'dataTable' => DataTableUiNode(
+        key: _str(json['key']),
         title: _str(json['title']),
         columns: [for (final c in _list(json['columns'])) '$c'],
         rows: [
@@ -206,6 +220,7 @@ abstract final class UiNodeParser {
         code: _str(json['code']),
         language: _str(json['language'], 'text'),
         title: _strOrNull(json['title']),
+        showLineNumbers: json['showLineNumbers'] != false,
         allowCopy: json['allowCopy'] != false,
         maxHeight: _num(json['maxHeight'], 360),
         isDiff: json['isDiff'] == true,
@@ -216,6 +231,7 @@ abstract final class UiNodeParser {
         title: _str(json['title']),
         summary: _str(json['summary']),
         status: _str(json['status'], 'pending'),
+        icon: _strOrNull(json['icon']),
         capabilityLabel: _strOrNull(json['capabilityLabel']),
         onApprove: UiCommand.fromJson(json['onApprove']),
         onReject: UiCommand.fromJson(json['onReject']),
@@ -228,6 +244,7 @@ abstract final class UiNodeParser {
                 label: _str(r['label']),
                 oldValue: _str(r['oldValue']),
                 newValue: _str(r['newValue']),
+                amount: _strOrNull(r['amount']),
                 warn: r['warn'] == true,
               ),
         ],
@@ -276,6 +293,7 @@ abstract final class UiNodeParser {
         title: _str(json['title']),
         description: _strOrNull(json['description']),
         icon: _strOrNull(json['icon']),
+        showDivider: json['showDivider'] != false,
         control: json['control'] is Map
             ? parse(Map<String, dynamic>.from(json['control'] as Map))
             : const EmptyStateUiNode(title: ''),
@@ -336,6 +354,9 @@ List<UiNode> _nodes(Object? v) => [
 ];
 String _str(Object? v, [String fallback = '']) => v?.toString() ?? fallback;
 String? _strOrNull(Object? v) => v?.toString();
+List<double>? _doubles(Object? raw) => raw is List
+    ? [for (final item in raw) if (item is num) item.toDouble()]
+    : null;
 double _num(Object? v, double fallback) => v is num ? v.toDouble() : fallback;
 int _int(Object? v, int fallback) => v is num ? v.toInt() : fallback;
 

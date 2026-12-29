@@ -58,11 +58,11 @@ internal sealed class AppearanceScreen(
         Layout.VStack(
             Space.Lg,
             new Heading("Appearance", 2, "WarmPaper Light/Dark & 7 theme presets."),
-            Layout.Panel(
-                key: "panel:theme",
-                title: "Visual Identity",
-                child: Layout.VStack(
-                    Space.Sm,
+            new SettingSection(
+                Key: "panel:theme",
+                Eyebrow: "Visual Identity",
+                Children:
+                [
                     new SettingRow(
                         Key: "row:style-preset",
                         Title: "WarmPaper Editorial Theme",
@@ -82,7 +82,8 @@ internal sealed class AppearanceScreen(
                         Key: "row:reduced-motion",
                         Title: "Reduce Motion",
                         Description: "Minimizes spring transitions and freezes idle mascot animations.",
-                        Control: new Toggle("toggle:reduced-motion", "Reduce motion", s.ReducedMotion, Sends(new ToggleReducedMotionSignal(!s.ReducedMotion)))))),
+                        Control: new Toggle("toggle:reduced-motion", "Reduce motion", s.ReducedMotion, Sends(new ToggleReducedMotionSignal(!s.ReducedMotion)))),
+                ]),
             s.Status is { Length: > 0 } status ? new StatusPill(StatusKind.Done, status) : null));
 
     [On]

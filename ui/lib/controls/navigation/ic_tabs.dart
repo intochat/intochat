@@ -1,16 +1,24 @@
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 @immutable
 final class IcTabItem {
-  const IcTabItem({required this.id, required this.label, this.icon});
+  const IcTabItem({
+    required this.id,
+    required this.label,
+    this.icon,
+    this.badge,
+  });
 
   final String id;
   final String label;
   final String? icon;
+  final String? badge;
 }
 
 final class IcTabs extends StatelessWidget {
@@ -82,6 +90,13 @@ final class IcTabs extends StatelessWidget {
                             color: active ? t.colors.ink : t.colors.inkMuted,
                           ),
                         ),
+                        if (item.badge != null && item.badge!.isNotEmpty)
+                          IcBadge(
+                            label: item.badge!,
+                            tone: active
+                                ? IcStatusTone.accent
+                                : IcStatusTone.neutral,
+                          ),
                       ],
                     ),
                   );

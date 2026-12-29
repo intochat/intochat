@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_local_image.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
@@ -28,9 +29,6 @@ final class IcImageGalleryCard extends StatelessWidget {
   final List<IcImageGalleryItem> images;
   final String? title;
   final ValueChanged<IcImageGalleryItem>? onOpenLightbox;
-
-  static bool _isNetworkUri(String uri) =>
-      uri.startsWith('http://') || uri.startsWith('https://');
 
   void _openLightbox(BuildContext context, IcImageGalleryItem img) {
     if (onOpenLightbox != null) {
@@ -97,15 +95,13 @@ final class IcImageGalleryCard extends StatelessWidget {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          if (_isNetworkUri(img.uri))
-                            Image.network(
-                              img.uri,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                                  _fallbackTile(t, img.caption ?? img.uri),
-                            )
-                          else
-                            _fallbackTile(t, img.caption ?? img.uri),
+                          buildIcUriImage(
+                                img.uri,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    _fallbackTile(t, img.caption ?? img.uri),
+                              ) ??
+                              _fallbackTile(t, img.caption ?? img.uri),
                           if (img.caption != null && img.caption!.isNotEmpty)
                             Positioned(
                               left: 6,
@@ -226,17 +222,17 @@ final class _IcLightboxOverlay extends StatelessWidget {
                       child: InteractiveViewer(
                         minScale: 0.5,
                         maxScale: 4.0,
-                        child: IcImageGalleryCard._isNetworkUri(item.uri)
-                            ? Image.network(
-                                item.uri,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) => Center(
-                                  child: Text(item.uri, style: t.type.caption),
-                                ),
-                              )
-                            : Center(
+                        child:
+                            buildIcUriImage(
+                              item.uri,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => Center(
                                 child: Text(item.uri, style: t.type.caption),
                               ),
+                            ) ??
+                            Center(
+                              child: Text(item.uri, style: t.type.caption),
+                            ),
                       ),
                     ),
                   ],
