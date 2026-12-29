@@ -12,6 +12,11 @@ namespace Postgres.Software.Postgres.Specs;
 public sealed class PgRustAndPostgresPgVectorSteps
 {
     private string? _resolvedEngine;
+    private string? _resolvedDataDir;
+    private bool _needsInitDbEmpty;
+    private bool _needsInitDbInitialized;
+    private bool _needsInitDbPgRust;
+    private string[] _initDbArgs = [];
     private bool _canConfigure;
     private bool _isRunning;
 
@@ -74,4 +79,58 @@ public sealed class PgRustAndPostgresPgVectorSteps
     [Then("LocalPostgresHost is not running a child process")]
     public void ThenLocalPostgresHostNotRunning()
         => Assert.False(_isRunning);
+
+    [When("LocalPostgresHost resolves the default data directory for the current OS engine")]
+    public void WhenLocalPostgresHostResolvesDefaultDataDir()
+    {
+        _resolvedEngine = PostgresModuleOptions.DefaultEngineForCurrentOs();
+        _resolvedDataDir = LocalPostgresHost.ResolveDefaultDataDirectory(_resolvedEngine);
+    }
+
+    [Then("the resolved data directory is outside the system Temp path and ends with pgdata and engine")]
+    public void ThenResolvedDataDirIsPersistent()
+    {
+        Assert.False(string.IsNullOrWhiteSpace(_resolvedDataDir));
+        var tempRoot = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var fullDataDir = Path.GetFullPath(_resolvedDataDir!);
+        Assert.False(
+            fullDataDir.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase),
+            $"Expected persistent pgdata path outside Temp ('{tempRoot}'), got '{fullDataDir}'.");
+        Assert.EndsWith(
+            Path.Combine("pgdata", _resolvedEngine!),
+            fullDataDir,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [When("LocalPostgresHost evaluates initdb requirements on an empty directory and an initialized directory")]
+    public void WhenEvaluatesInitDbRequirements()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("intochat-pg-initdb-test-").FullName;
+        try
+        {
+            _needsInitDbEmpty = LocalPostgresHost.NeedsInitDb(PostgresModuleOptions.EnginePostgres18, tempDir);
+            _needsInitDbPgRust = LocalPostgresHost.NeedsInitDb(PostgresModuleOptions.EnginePgRust, tempDir);
+            _initDbArgs = LocalPostgresHost.BuildInitDbArguments(tempDir);
+
+            File.WriteAllText(Path.Combine(tempDir, "PG_VERSION"), "18\n");
+            _needsInitDbInitialized = LocalPostgresHost.NeedsInitDb(PostgresModuleOptions.EnginePostgres18, tempDir);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Then("initdb is required when PG_VERSION is missing, skipped when PG_VERSION exists, and uses UTF8 trust arguments")]
+    public void ThenInitDbGuardAndArgumentsWork()
+    {
+        Assert.True(_needsInitDbEmpty);
+        Assert.False(_needsInitDbInitialized);
+        Assert.False(_needsInitDbPgRust);
+        Assert.Contains("-D", _initDbArgs);
+        Assert.Contains("-U", _initDbArgs);
+        Assert.Contains("postgres", _initDbArgs);
+        Assert.Contains("--auth=trust", _initDbArgs);
+        Assert.Contains("--encoding=UTF8", _initDbArgs);
+    }
 }

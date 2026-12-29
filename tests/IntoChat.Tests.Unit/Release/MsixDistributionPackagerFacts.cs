@@ -50,4 +50,48 @@ public sealed class MsixDistributionPackagerFacts
             msixCacheRoot,
             StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void StageCompanionRuntimeBinariesAndStrictBundleValidationEnforcePresenceAndBudget()
+    {
+        var fakeRepo = Directory.CreateTempSubdirectory("intochat-strict-repo-").FullName;
+        var bundleDir = Directory.CreateTempSubdirectory("intochat-strict-bundle-").FullName;
+        try
+        {
+            const string rid = "win-x64";
+            var nativeDir = Path.Combine(fakeRepo, "native", "intochat_net", "target", "release");
+            var binDir = Path.Combine(fakeRepo, "artifacts", "runtime-bin", rid);
+            Directory.CreateDirectory(nativeDir);
+            Directory.CreateDirectory(binDir);
+
+            File.WriteAllBytes(Path.Combine(nativeDir, "intochat_net.dll"), [1, 2, 3, 4]);
+            File.WriteAllBytes(Path.Combine(binDir, "llama-server.exe"), [5, 6, 7, 8]);
+            File.WriteAllBytes(Path.Combine(binDir, "postgres.exe"), [9, 10, 11, 12]);
+            File.WriteAllBytes(Path.Combine(binDir, "initdb.exe"), [13, 14, 15, 16]);
+
+            var layout = OsBundleStage.PrepareLayoutSkeleton(bundleDir, ClientPlatform.WinX64);
+
+            // Missing required binaries must fail StrictBundle validation.
+            Assert.Throws<InvalidOperationException>(() => MsixDistributionPackager.AssertStrictRuntimeBinaries(layout));
+
+            OsBundleStage.StageCompanionRuntimeBinariesIfPresent(fakeRepo, rid, layout);
+
+            Assert.True(File.Exists(Path.Combine(layout.RuntimeBinDir, "intochat_net.dll")));
+            Assert.True(File.Exists(Path.Combine(layout.RuntimeBinDir, "llama-server.exe")));
+            Assert.True(File.Exists(Path.Combine(layout.RuntimeBinDir, "postgres.exe")));
+            Assert.True(File.Exists(Path.Combine(layout.RuntimeBinDir, "initdb.exe")));
+
+            // All required binaries present and non-zero within <220 MiB budget must pass.
+            MsixDistributionPackager.AssertStrictRuntimeBinaries(layout);
+
+            // Zero-length binary must fail StrictBundle validation.
+            File.WriteAllBytes(Path.Combine(layout.RuntimeBinDir, "llama-server.exe"), []);
+            Assert.Throws<InvalidOperationException>(() => MsixDistributionPackager.AssertStrictRuntimeBinaries(layout));
+        }
+        finally
+        {
+            Directory.Delete(fakeRepo, recursive: true);
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
 }

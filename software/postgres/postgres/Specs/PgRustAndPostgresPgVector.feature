@@ -13,3 +13,11 @@ Feature: Unified Postgres-Wire Persistence (pgrust & PostgreSQL 18)
   Scenario: LocalPostgresHost starts and stops cleanly when AutoStartLocalSidecar is false
     When LocalPostgresHost starts with AutoStartLocalSidecar disabled
     Then LocalPostgresHost is not running a child process
+
+  Scenario: LocalPostgresHost resolves persistent pgdata directory outside Temp
+    When LocalPostgresHost resolves the default data directory for the current OS engine
+    Then the resolved data directory is outside the system Temp path and ends with pgdata and engine
+
+  Scenario: LocalPostgresHost initdb argument builder and PG_VERSION skip guard work idempotently
+    When LocalPostgresHost evaluates initdb requirements on an empty directory and an initialized directory
+    Then initdb is required when PG_VERSION is missing, skipped when PG_VERSION exists, and uses UTF8 trust arguments

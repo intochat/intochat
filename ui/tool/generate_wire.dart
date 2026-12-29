@@ -49,7 +49,20 @@ List<String> _verifyWireSync() {
   _verifyRpcs(protoText, grpcText, errors);
   _verifyMessages(protoText, pbText, errors);
   _verifyNodeDiscriminators(errors);
+  _verifyDesignTokens(errors);
   return errors;
+}
+
+void _verifyDesignTokens(List<String> errors) {
+  final result = Process.runSync('dart', [
+    'run',
+    'tool/sync_tokens.dart',
+    '--verify',
+  ], runInShell: true);
+  if (result.exitCode != 0) {
+    final msg = '${result.stderr}'.trim();
+    errors.add(msg.isEmpty ? 'Design token parity verification failed.' : msg);
+  }
 }
 
 void _verifyNodeDiscriminators(List<String> errors) {

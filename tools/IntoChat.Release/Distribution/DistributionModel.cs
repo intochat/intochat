@@ -48,6 +48,7 @@ public sealed record DistributionOptions
     public required ClientPlatform Platform { get; init; }
     public string Configuration { get; init; } = "Release";
     public bool SkipFlutter { get; init; }
+    public bool StrictBundle { get; init; }
     public string? BundleDir { get; init; }
     public string? OutputDir { get; init; }
     public string? Profile { get; init; }
