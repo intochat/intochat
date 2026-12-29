@@ -152,6 +152,7 @@ internal sealed partial class TurnPipeline(
                 PersistPartialMessagesOnCancellation = true,
                 ChatOptions = new ChatOptions
                 {
+                    Instructions = string.IsNullOrWhiteSpace(req.SystemDirective) ? null : req.SystemDirective.Trim(),
                     MaxOutputTokens = options.Value.MaxOutputTokens,
                 },
                 AIContextProviders = contextProviders,

@@ -1,14 +1,12 @@
 using System.Numerics.Tensors;
 using Microsoft.Extensions.AI;
-using OllamaSharp;
 
 namespace IntoChat.Software.Assistant.Internal.Capabilities;
 
 /// <summary>
 /// Honest embedding chain:
 /// 1. Local CPU ONNX <see cref="IEmbeddingGenerator{TInput, TEmbedding}"/> when hydrated with model + tokenizer.
-/// 2. Local Ollama embedding model via <see cref="OllamaApiClient"/> when available.
-/// 3. Zero-vector fallback so hybrid search cleanly switches to lexical scoring (no fake FNV-1a hashes).
+/// 2. Zero-vector fallback so hybrid search cleanly switches to lexical scoring (no fake FNV-1a hashes).
 /// </summary>
 internal sealed class CompositeEmbeddingGenerator(
     IEmbeddingGenerator<string, Embedding<float>>? primaryOnnx = null)

@@ -140,7 +140,8 @@ public sealed record AgentTurnRequested(
     [property: Id(5)] NeuronId? ReplySink = null,
     [property: Id(6)] ModelRole Role = ModelRole.Medium,
     [property: Id(7)] ModelId? ExplicitModel = null,
-    [property: Id(8)] string[]? AttachmentPaths = null) : Signal;
+    [property: Id(8)] string[]? AttachmentPaths = null,
+    [property: Id(9)] string? SystemDirective = null) : Signal;
 
 [GenerateSerializer, Signal("os.ai.turn.cancelled")]
 public sealed record AgentTurnCancelled(

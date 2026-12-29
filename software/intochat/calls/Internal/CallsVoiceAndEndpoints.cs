@@ -967,19 +967,21 @@ internal sealed class SdkVoiceClients(
         return null;
     }
 
-    private sealed class VoiceScopedChatClient(IChatClient inner, string conversationId, string instructions) : IChatClient
+    private sealed class VoiceScopedChatClient(IChatClient inner, string conversationId, string instructions)
+        : DelegatingChatClient(inner)
     {
-        public Task<ChatResponse> GetResponseAsync(
+        public override Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-            => inner.GetResponseAsync(messages, MergeOptions(options), cancellationToken);
+            => base.GetResponseAsync(messages, MergeOptions(options), cancellationToken);
 
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-            => inner.GetStreamingResponseAsync(messages, MergeOptions(options), cancellationToken);
+            => base.GetStreamingResponseAsync(messages, MergeOptions(options), cancellationToken);
 
-        public object? GetService(Type serviceType, object? serviceKey = null) => inner.GetService(serviceType, serviceKey);
-
-        public void Dispose() { }
+        protected override void Dispose(bool disposing)
+        {
+            // Do not dispose shared DI assistant chat client.
+        }
 
         private ChatOptions MergeOptions(ChatOptions? options)
         {
