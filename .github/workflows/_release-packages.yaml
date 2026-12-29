@@ -68,14 +68,19 @@ jobs:
       packages: write
       id-token: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          dotnet-cache: 'false'
+
       - uses: actions/download-artifact@v8
         with:
           name: release-packages
           path: artifacts
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
 
       - name: Attach packages to GitHub Release
         env:
