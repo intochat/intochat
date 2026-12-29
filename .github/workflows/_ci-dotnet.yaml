@@ -63,7 +63,7 @@ jobs:
         run: cargo build --release --manifest-path native/intochat_net/Cargo.toml
       - name: Restore, build solution & verify OpenAPI contract
         run: |
-          dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
+          dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true -p:IntoChatOSProductionOnly=true
           opt_flag=""
           if [ "${{ inputs.packaging }}" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
             opt_flag="-p:Optimize=false"
