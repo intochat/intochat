@@ -7,7 +7,22 @@ using IntoChat.Sdk.Cloud.Boot;
 using IntoChat.Sdk.Connectors.Http;
 using Velopack;
 
-VelopackApp.Build().Run();
+var velopackApp = VelopackApp.Build();
+if (OperatingSystem.IsWindows())
+{
+    velopackApp
+        .OnAfterInstallFastCallback(_ => PlatformIntegration.RegisterProtocolHandler(AppContext.BaseDirectory))
+        .OnAfterUpdateFastCallback(_ => PlatformIntegration.RegisterProtocolHandler(AppContext.BaseDirectory))
+        .OnBeforeUninstallFastCallback(_ =>
+        {
+            PlatformIntegration.StopProcessesUnderInstallRoot(AppContext.BaseDirectory);
+            PlatformIntegration.UnregisterProtocolHandler(AppContext.BaseDirectory);
+        });
+}
+
+velopackApp.Run();
+
+PlatformIntegration.AttachParentConsoleIfCli(args);
 
 if (args.Any(static a => string.Equals(a, "--version", StringComparison.OrdinalIgnoreCase)))
 {
@@ -36,6 +51,12 @@ if (args.Any(static a => string.Equals(a, "--status", StringComparison.OrdinalIg
 var baseDir = AppContext.BaseDirectory;
 var kernelExe = ResolveBundledKernelPath(baseDir);
 if (kernelExe is null)
+{
+    return 0;
+}
+
+using var instanceLock = isPid1 ? null : PlatformIntegration.TryAcquireSingleInstanceLock(home);
+if (!isPid1 && instanceLock is null)
 {
     return 0;
 }
@@ -96,6 +117,7 @@ try
     {
         WorkingDirectory = Path.GetDirectoryName(kernelExe) ?? baseDir,
         UseShellExecute = false,
+        CreateNoWindow = true,
     };
     kernelStart.Environment[PresenceProof.TokenHashEnvironmentVariable] = presenceHash;
     kernelStart.Environment[VelopackAppUpdater.UpdaterUrlEnvironmentVariable] = ipcUrl;

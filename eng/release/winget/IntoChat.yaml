@@ -27,7 +27,7 @@ Installers:
   - Architecture: x64
     InstallerType: exe
     Scope: user
-    InstallerUrl: https://github.com/intochat/intochat/releases/download/vPENDING_RELEASE_VERSION/IntoChat-Setup-PENDING_RELEASE_VERSION-win-x64.exe
+    InstallerUrl: https://github.com/intochat/intochat/releases/download/vPENDING_RELEASE_VERSION/IntoChat-Setup-win-x64.exe
     InstallerSha256: PENDING_RELEASE_SHA256_WIN_X64
     InstallerSwitches:
       Silent: --silent
@@ -35,7 +35,7 @@ Installers:
   - Architecture: arm64
     InstallerType: exe
     Scope: user
-    InstallerUrl: https://github.com/intochat/intochat/releases/download/vPENDING_RELEASE_VERSION/IntoChat-Setup-PENDING_RELEASE_VERSION-win-arm64.exe
+    InstallerUrl: https://github.com/intochat/intochat/releases/download/vPENDING_RELEASE_VERSION/IntoChat-Setup-win-arm64.exe
     InstallerSha256: PENDING_RELEASE_SHA256_WIN_ARM64
     InstallerSwitches:
       Silent: --silent

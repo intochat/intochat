@@ -156,7 +156,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             resilience: HttpResilienceProfile.Streaming,
             configure: static c => c.BaseAddress = new Uri("https://api.intochat.io/compute/v1/"));
 
-        services.AddHttpClient<OllamaHttpClient>();
+        services.AddHttpClient<OllamaHttpClient>(static c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.AddHttpClient<LocalLlamaCppHttpClient>(static c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.AddHttpClient<ArtifactDownloadHttpClient>(static c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.TryAddSingleton<HardwareProbeService>();
@@ -167,6 +167,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.AddHostedService(static sp => sp.GetRequiredService<LocalMemoryGovernor>());
         services.AddHostedService<ModelTransferWorker>();
         services.TryAddSingleton<AgentTurnWorkQueue>();
+        services.TryAddSingleton<ActiveTurnRegistry>();
         services.AddHostedService<AgentTurnWorker>();
         services.TryAddSingleton<ActivityEventBroker>();
         services.TryAddSingleton<OrchestrationExecutionQueue>();

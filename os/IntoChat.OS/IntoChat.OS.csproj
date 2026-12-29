@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <OutputType Condition="'$(IntoChatOSWinGui)' == 'true'">WinExe</OutputType>
+    <OutputType Condition="'$(IntoChatOSWinGui)' != 'true'">Exe</OutputType>
     <AssemblyName>IntoChat.OS</AssemblyName>
     <RootNamespace>IntoChat.OS.Supervisor</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

@@ -12,6 +12,7 @@ using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Software.Assistant.Internal.Capabilities;
 using IntoChat.Software.Assistant.Internal.Context;
 using IntoChat.Software.Assistant.Internal.Providers;
+using IntoChat.Software.Assistant.Internal.Sessions;
 using IntoChat.Software.Assistant.Internal.Tools;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
@@ -145,11 +146,23 @@ internal sealed partial class TurnPipeline(
                     neuronProxies: neuronProxies),
             };
 
+            var persistSession = !string.IsNullOrWhiteSpace(req.ConversationId)
+                && !string.Equals(req.ConversationId, "direct", StringComparison.OrdinalIgnoreCase);
+            var sessionKey = persistSession ? $"{req.AgentHandle}:{req.ConversationId}" : null;
+            var historyProvider = new OrleansChatHistoryProvider(
+                MaxSessionMessages,
+                sessionKey is not null
+                    ? (json, token) => SaveSessionJsonAsync(brain, sessionKey, json, token)
+                    : null,
+                _logger);
+
             var baseAgent = new ChatClientAgent(rawClient, new ChatClientAgentOptions
             {
                 Name = liveBrainProvider.ResolvedAssistantName,
                 AllowConcurrentInvocation = true,
                 PersistPartialMessagesOnCancellation = true,
+                RequirePerServiceCallChatHistoryPersistence = true,
+                ChatHistoryProvider = historyProvider,
                 ChatOptions = new ChatOptions
                 {
                     Instructions = string.IsNullOrWhiteSpace(req.SystemDirective) ? null : req.SystemDirective.Trim(),
@@ -162,9 +175,6 @@ internal sealed partial class TurnPipeline(
                 MaxAutoApprovalIterations = 10,
             });
 
-            var persistSession = !string.IsNullOrWhiteSpace(req.ConversationId)
-                && !string.Equals(req.ConversationId, "direct", StringComparison.OrdinalIgnoreCase);
-            var sessionKey = persistSession ? $"{req.AgentHandle}:{req.ConversationId}" : null;
             var session = await LoadOrCreateSessionAsync(agent, brain, sessionKey, ct);
             var hasPersistedHistory = session.TryGetInMemoryChatHistory(out var existingHistory)
                 && existingHistory is { Count: > 0 };
@@ -307,11 +317,6 @@ internal sealed partial class TurnPipeline(
             }
 
             var fullText = buffer.ToString();
-            if (sessionKey is not null)
-            {
-                await PersistSessionAsync(agent, session, brain, sessionKey, ct);
-            }
-
             if (sink is not null && replyId is not null)
             {
                 await sink.CompleteReplyAsync(
@@ -418,24 +423,14 @@ internal sealed partial class TurnPipeline(
         return await agent.CreateSessionAsync(ct);
     }
 
-    private async Task PersistSessionAsync(
-        AIAgent agent,
-        AgentSession session,
+    private async Task SaveSessionJsonAsync(
         BrainId brain,
         string sessionKey,
+        string json,
         CancellationToken ct)
     {
         try
         {
-            if (session.TryGetInMemoryChatHistory(out var finalHistory)
-                && finalHistory is { Count: > MaxSessionMessages })
-            {
-                session.SetInMemoryChatHistory(
-                    finalHistory.GetRange(finalHistory.Count - MaxSessionMessages, MaxSessionMessages));
-            }
-
-            var serialized = await agent.SerializeSessionAsync(session, cancellationToken: ct);
-            var json = serialized.GetRawText();
             if (neuronProxies is not null)
             {
                 var sessionGrain = neuronProxies.Get<IAgentThreadSession>(

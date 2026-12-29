@@ -13,10 +13,12 @@ namespace IntoChat.Software.Assistant.Internal;
 
 [StatelessWorker]
 [GrainType(IAiAsk.TypeName)]
-internal sealed class Assistant(TurnPipeline pipeline, AgentTurnWorkQueue? workQueue = null) : Neuron, IAiAsk
+internal sealed class Assistant(
+    TurnPipeline pipeline,
+    AgentTurnWorkQueue? workQueue = null,
+    ActiveTurnRegistry? activeTurns = null) : Neuron, IAiAsk
 {
-    private string? _activeRunId;
-    private CancellationTokenSource? _activeCts;
+    private readonly ActiveTurnRegistry _activeTurns = activeTurns ?? new ActiveTurnRegistry();
 
     public static string KeyFor(string agentHandle, string conversationId)
         => $"{(string.IsNullOrWhiteSpace(agentHandle) ? ChatDefaults.DefaultAgentId : agentHandle.Trim())}:{conversationId}";
@@ -39,46 +41,28 @@ internal sealed class Assistant(TurnPipeline pipeline, AgentTurnWorkQueue? workQ
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        _activeCts = linked;
-        _activeRunId = request.UserEntryId;
+        using var lease = _activeTurns.Register(Id.Brain, request.UserEntryId, ct);
 
-        try
-        {
-            var sink = request.ReplySink is { } sinkId ? Get<IAgentTurnSink>(sinkId) : null;
-            var gate = TryGetPeer<IDecisionGate>(IDecisionGate.DefaultKey);
-            var memory = TryGetPeer<IMemory>(IMemory.DefaultKey);
-            var models = TryGetPeer<IModelRegistry>(IModelRegistry.DefaultKey);
-            return await pipeline.ExecuteTurnAsync(
-                Id.Brain,
-                () => gate ?? throw new ArgumentException("IDecisionGate is not hosted in this silo."),
-                () => memory ?? throw new ArgumentException("IMemory is not hosted in this silo."),
-                request,
-                history ?? [],
-                sink,
-                onReplyStarted: runId => _activeRunId = runId,
-                getModels: models is not null ? () => models : null,
-                ct: linked.Token);
-        }
-        finally
-        {
-            if (ReferenceEquals(_activeCts, linked))
-            {
-                _activeCts = null;
-                _activeRunId = null;
-            }
-        }
+        var sink = request.ReplySink is { } sinkId ? Get<IAgentTurnSink>(sinkId) : null;
+        var gate = TryGetPeer<IDecisionGate>(IDecisionGate.DefaultKey);
+        var memory = TryGetPeer<IMemory>(IMemory.DefaultKey);
+        var models = TryGetPeer<IModelRegistry>(IModelRegistry.DefaultKey);
+        return await pipeline.ExecuteTurnAsync(
+            Id.Brain,
+            () => gate ?? throw new ArgumentException("IDecisionGate is not hosted in this silo."),
+            () => memory ?? throw new ArgumentException("IMemory is not hosted in this silo."),
+            request,
+            history ?? [],
+            sink,
+            onReplyStarted: lease.BindRunId,
+            getModels: models is not null ? () => models : null,
+            ct: lease.Token);
     }
 
     public Task CancelTurnAsync(string runId, CancellationToken ct = default)
     {
         _ = workQueue?.TryCancel(Id.Brain, string.Empty, runId);
-        if (_activeCts is { } cts
-            && (string.IsNullOrWhiteSpace(runId) || string.Equals(_activeRunId, runId, StringComparison.Ordinal)))
-        {
-            cts.Cancel();
-        }
-
+        _ = _activeTurns.TryCancel(Id.Brain, runId);
         return Task.CompletedTask;
     }
 
