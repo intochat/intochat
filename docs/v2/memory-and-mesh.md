@@ -56,6 +56,7 @@ flowchart TD
 
 - Private prompts with personal `Memory` are **hard-blocked** from non-TEE strangers and route strictly to peers passing fail-closed `DualSiliconAttestationVerifier`.
 - Untrusted consumer GPUs (`Tier 3B`) receive only Ring-0 redacted public subtasks or speculative draft tokens verified mathematically by the local model, with randomized spot-check slashing.
+- **Post-Silicon Horizon:** For supply-chain chokepoints and future photonic/memristive/phononic accelerator alignment, see [docs/research/hardware-and-alternative-compute.md](../research/hardware-and-alternative-compute.md).
 
 ---
 
