@@ -41,7 +41,6 @@ public sealed class AutoUpdateAndHygieneRatchetFacts
     public void DirectoryPackagesProps_ContainsZeroUnusedOrleansAlphaPackages()
     {
         var source = File.ReadAllText(Path.Combine(RepoRoot, "Directory.Packages.props"));
-        Assert.DoesNotContain("Microsoft.Orleans.DurableJobs", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Microsoft.Orleans.Journaling", source, StringComparison.Ordinal);
     }
 

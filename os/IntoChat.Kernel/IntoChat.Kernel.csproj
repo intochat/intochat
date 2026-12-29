@@ -49,6 +49,9 @@
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
   </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' != 'true' And '$(IntoChatOSProductionOnly)' != 'true'">
+    <PackageReference Include="Microsoft.Orleans.DurableJobs" />
+  </ItemGroup>
   <ItemGroup Condition="'$(IntoChatOSBundleAzureStorage)' == 'true'">
     <PackageReference Include="Aspire.Azure.Data.Tables" />
     <PackageReference Include="Aspire.Azure.Storage.Blobs" />
