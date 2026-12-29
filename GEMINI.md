@@ -21,7 +21,7 @@ description: IntoChat workspace architecture, invariants, tooling, and verificat
 
 ## Non-Negotiable Architectural Invariants
 
-1. **Canonical Config Grammar**: Bind strictly to `IntoChatOS:Software:<owner>:<name>` (env: `IntoChatOS__Software__<owner>__<name>__*`). Never introduce `LegacyModuleKey`, `ModuleConfiguration`, or `IntoChatOS:Modules:*`.
+1. **Canonical Config Grammar**: Bind strictly to `IntoChatOS:Software:<owner>:<name>` (env: `IntoChatOS__Software__<owner>__<name>__*`). Never introduce `LegacyModuleKey`, `ModuleConfiguration`, or legacy `Modules:*` config keys.
 2. **Pure `*.Contracts`**: Every `*.Contracts` assembly sets `<IntoChatOSContractsHost>true</IntoChatOSContractsHost>` and `IsAotCompatible=true`, exposes `[NeuronAlias]`/`[Signal]`/`[GenerateSerializer]` DTOs and `: IGrainWithStringKey` domain contracts, and has **zero** implementation references. Never copy-paste `Contracts/External/**` or fake `*HostShims*`.
 3. **Orleans + DigitalBrain Separation & Naming**:
    - Stateful domain aggregates are native Orleans `Grain`s (`IPersistentState<TState>`, native timers/reminders) hosted via `software/microsoft/orleans` (`OrleansSoftware : ISoftware`).

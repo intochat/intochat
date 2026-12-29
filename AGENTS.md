@@ -3,10 +3,10 @@
 This file is the canonical engineering contract for **all autonomous coding agents** (Google Stitch Loop, Jules, Antigravity, Codex, Claude, Cursor) working in `intochat/intochat`.
 
 > **Start here for context:**
-> - Product Vision (v1.0 & v2.0): [VISION.md](VISION.md) · [docs/v2/README.md](docs/v2/README.md) · [docs/general-intelligence.md](docs/general-intelligence.md)
+> - Product Vision (v1.0 & v2.0): [VISION.md](VISION.md) · [docs/v2/README.md](docs/v2/README.md) · [docs/research/general-intelligence.md](docs/research/general-intelligence.md)
 > - Specs, ADRs & Research: [docs/specs/product-spec.md](docs/specs/product-spec.md) · [docs/adr/README.md](docs/adr/README.md) · [docs/research/benchmarks.md](docs/research/benchmarks.md)
 > - Design System: [design/DESIGN.md](design/DESIGN.md) · [design/EXPORT.md](design/EXPORT.md)
-> - Autonomous Workflow: [docs/development-workflow.md](docs/development-workflow.md)
+> - Autonomous Workflow: [docs/guides/development-workflow.md](docs/guides/development-workflow.md)
 
 ---
 
@@ -22,7 +22,7 @@ This file is the canonical engineering contract for **all autonomous coding agen
 
 ## 2. Non-Negotiable Architectural Invariants
 
-1. **Canonical Config Grammar:** Bind strictly to `IntoChatOS:Software:<owner>:<name>` (env: `IntoChatOS__Software__<owner>__<name>__*`). Never introduce `LegacyModuleKey`, `ModuleConfiguration`, or `IntoChatOS:Modules:*`.
+1. **Canonical Config Grammar:** Bind strictly to `IntoChatOS:Software:<owner>:<name>` (env: `IntoChatOS__Software__<owner>__<name>__*`). Never introduce `LegacyModuleKey`, `ModuleConfiguration`, or legacy `Modules:*` config keys.
 2. **Pure `*.Contracts`:** Every `*.Contracts` assembly sets `<IntoChatOSContractsHost>true</IntoChatOSContractsHost>` and `IsAotCompatible=true`, exposes `[NeuronAlias]`/`[Signal]`/`[GenerateSerializer]` DTOs and `: IGrainWithStringKey` contracts, and has **zero** implementation references.
 3. **Orleans + `DigitalBrain` Separation & Naming:**
    - Stateful domain aggregates are native Orleans `Grain`s (`Entity<TState>` in `IntoChat.Sdk.Orleans`, `Screen<TState>` in `IntoChat.Sdk.UI`). **Never** add a `Grain` or `Neuron` suffix to domain classes.

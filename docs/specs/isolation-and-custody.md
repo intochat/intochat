@@ -35,3 +35,18 @@
 1. **Atomic Lockfile Boot:** Stage-0 reads a signed, atomic local lockfile (`~/.intochat/state/software.lock`, updated via temp-file + `fsync` + atomic rename), boots `hanzhad/pin-vault` and local storage, runs versioned migrations, starts the single-node Orleans micro-silo, and only then mounts higher-level `ISoftware` packages.
 2. **OS-Native Parent-Death Binding:** Every spawned child process is bound to a Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), Linux `PR_SET_PDEATHSIG(SIGKILL)`, or macOS parent-pipe EOF watchdog so crashes never leave orphan daemons holding database locks.
 3. **Ring-0 Secret Law:** Plaintext secrets never enter `DigitalBrain` `Signal`s, environment variables of untrusted processes, or `/tmp` files (`DB0052`).
+
+---
+
+## 4. Out-of-Process Sandbox & `.pe` Live Behaviors (`os/IntoChat.Sandbox`)
+
+- Runtime C# skill/app scripts are compiled and executed out-of-process by `os/IntoChat.Sandbox` (`POST /compiler/compile`, `/apps/{deploy,dispatch,unload}`, `/rules/evaluate`, `/skills/verify`).
+- Before accepting any compiled `.pe` assembly, `os/IntoChat.Kernel` verifies it via pure BCL `System.Reflection.Metadata` (`PeMetadataSafetyVerifier`): `SHA-256` source hash match, `1 MiB` size cap, zero P/Invoke (`PinvokeImpl`) or overlapping explicit layouts, and allowlisted `*.Contracts` references only.
+- Scripts interact exclusively via `Brain.On<TSignal>()` and `Brain.Get<TContract>()` behind `AccessGate` and run in OS-confined workers (`bwrap --unshare-net` + `seccomp` on Linux; Job Object + scrubbed environment on Windows).
+
+---
+
+## 5. Native AOT Architecture (`PublishAot=true`)
+
+- `os/IntoChat.OS` and `os/IntoChat.Kernel` compile as **`.NET 11` Native AOT** (`-p:IntoChatOSAot=true`) with **zero** `Microsoft.CodeAnalysis.*`, `Microsoft.Build.*`, or collectible `AssemblyLoadContext` references inside Kernel.
+- All wire DTOs, persisted state records, `Signal`s, and MCP payloads use source-generated `JsonSerializerContext`s and `[OptionsValidator]` with zero `IL2xxx`/`IL3xxx` reflection suppressions (verified by `OrleansAotRegistrationCompletenessFacts`).

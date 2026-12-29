@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
+
 namespace IntoChat.Architecture.Tests.Unit;
 
-public sealed class DocHygieneFacts
+public sealed partial class DocHygieneFacts
 {
     private static readonly string[] ForbiddenTokens =
     [
@@ -12,6 +14,18 @@ public sealed class DocHygieneFacts
         @"E:\intochat\RND",
         "Nordlys AS",
         "design/SPEC.md",
+        "IntoChatOS:Modules:",
+        "IntoChatOS__Modules__",
+        "IntoChat.OS.Modules.",
+        "IntoChat.OS.Core",
+        "IntoChat.OS.AppHost",
+        "os/IntoChat.OS/Contexts/",
+        "software/AI/",
+        "software/Workspace/",
+        "software/intochat/ino",
+        "InoAgentRuntime",
+        "@Ino",
+        "docs/ino-",
     ];
 
     private static readonly string[] RequiredCanonicalDocs =
@@ -20,10 +34,21 @@ public sealed class DocHygieneFacts
         "AGENTS.md",
         "design/DESIGN.md",
         "design/EXPORT.md",
+        "docs/README.md",
         "docs/specs/product-spec.md",
+        "docs/specs/software-sdk-standard.md",
+        "docs/specs/assistant-and-memory.md",
+        "docs/guides/getting-started.md",
+        "docs/guides/development-workflow.md",
         "docs/adr/README.md",
         "docs/v2/README.md",
     ];
+
+    [GeneratedRegex(@"```[\s\S]*?```", RegexOptions.Compiled)]
+    private static partial Regex FencedCodeBlockRegex();
+
+    [GeneratedRegex(@"\[[^\]]+\]\(([^)\s]+)\)", RegexOptions.Compiled)]
+    private static partial Regex MarkdownLinkRegex();
 
     private static string FindRepoRoot()
     {
@@ -41,9 +66,11 @@ public sealed class DocHygieneFacts
         throw new InvalidOperationException("Could not locate IntoChat.slnx above " + AppContext.BaseDirectory);
     }
 
-    private static IEnumerable<string> EnumerateActiveDocs(string root)
+    private static IEnumerable<string> EnumerateActiveDocs(string root, bool includeReadme = false)
     {
-        string[] rootDocs = ["VISION.md", "AGENTS.md", "GEMINI.md", "CONTRIBUTING.md"];
+        string[] rootDocs = includeReadme
+            ? ["README.md", "VISION.md", "AGENTS.md", "GEMINI.md", "CONTRIBUTING.md"]
+            : ["VISION.md", "AGENTS.md", "GEMINI.md", "CONTRIBUTING.md"];
         foreach (var file in rootDocs)
         {
             var fullPath = Path.Combine(root, file);
@@ -84,12 +111,25 @@ public sealed class DocHygieneFacts
     }
 
     [Fact]
+    public void DocsRootContainsOnlyReadmeIndex()
+    {
+        var root = FindRepoRoot();
+        var docsDir = Path.Combine(root, "docs");
+        var topLevel = Directory.EnumerateFiles(docsDir, "*.md", SearchOption.TopDirectoryOnly)
+            .Select(Path.GetFileName)
+            .OrderBy(static x => x, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        Assert.Equal(["README.md"], topLevel);
+    }
+
+    [Fact]
     public void ActiveDocumentationContainsZeroStaleLegacyOrLeakedPaths()
     {
         var root = FindRepoRoot();
         var violations = new List<string>();
 
-        foreach (var file in EnumerateActiveDocs(root))
+        foreach (var file in EnumerateActiveDocs(root, includeReadme: true))
         {
             var content = File.ReadAllText(file);
             var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
@@ -103,5 +143,39 @@ public sealed class DocHygieneFacts
         }
 
         Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void ActiveDocumentationHasZeroBrokenRelativeMarkdownLinks()
+    {
+        var root = FindRepoRoot();
+        var broken = new List<string>();
+
+        foreach (var file in EnumerateActiveDocs(root, includeReadme: true))
+        {
+            var stripped = FencedCodeBlockRegex().Replace(File.ReadAllText(file), string.Empty);
+            var dir = Path.GetDirectoryName(file)!;
+            var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+
+            foreach (Match match in MarkdownLinkRegex().Matches(stripped))
+            {
+                var target = match.Groups[1].Value.Split('#')[0];
+                if (!target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
+                    target.Contains("://", StringComparison.Ordinal) ||
+                    target.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
+                    target.Contains('<', StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var resolved = Path.GetFullPath(Path.Combine(dir, target.Replace('/', Path.DirectorySeparatorChar)));
+                if (!File.Exists(resolved))
+                {
+                    broken.Add($"{rel} -> {target}");
+                }
+            }
+        }
+
+        Assert.Empty(broken);
     }
 }

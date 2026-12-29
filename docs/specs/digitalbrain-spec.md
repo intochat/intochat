@@ -2,7 +2,7 @@
 
 - **Status:** Active
 - **Owner / Area:** `area:framework`
-- **Related:** [VISION.md](../../VISION.md) · [docs/general-intelligence.md](../general-intelligence.md) · [docs/research/general-intelligence-math.md](../research/general-intelligence-math.md)
+- **Related:** [VISION.md](../../VISION.md) · [docs/research/general-intelligence.md](../research/general-intelligence.md) · [docs/research/general-intelligence-math.md](../research/general-intelligence-math.md)
 
 ---
 
@@ -36,7 +36,18 @@
 
 ---
 
-## 4. 4-Layer Hybrid Memory & `DevContainer` SWE Loop
+## 4. Turn Receipt Telemetry & Closed-Loop Venn Recompilation
+
+Every Assistant turn emits an immutable **`GiTurnReceipt`** recording:
+- **Routing & latency:** `TurnId`, `UsedSystemOneFastPath`, `ExecutionPath` (`system-1-fast-path` vs `system-2-assisted`), `DecisionGateMode`, `ActiveVennHeadId`, `SelectedRoute`, `Confidence`, and `GateLatencyMs`.
+- **Memory & offload:** `WokenZettelCount`, `EstimatedTokensOffloaded`, and `ActiveSkillIds`.
+- **Closed-loop compilation:** `OutcomeStatus`, `TriggeredRecompile`, and `AutoCompileVersion`.
+
+Every `+1.0` or `-1.0` verdict flows through `IDecisionGate.RecordOutcomeWithReceiptAsync` and `IResonanceField`:
+- Positive feedback (`+1.0`) records a `KnotObservation` via `IResonanceField.Observe`; negative feedback (`-1.0`) writes a `-1.0f` `KnotInhibition` via `IResonanceField.Inhibit`.
+- Automatic Venn head recompilation (`CompileHeadAsync`) triggers at the cold-start threshold (`3` outcomes without a personal head) and every `8` outcomes thereafter.
+
+## 5. 4-Layer Hybrid Memory & `DevContainer` SWE Loop
 
 | Layer | Substrate | Invariant |
 | :--- | :--- | :--- |
@@ -45,6 +56,6 @@
 | **3. `Knowledge`** | `PortableKnowledgeGraph` + `KnowledgeMerger` | Observer-invariant signed topology (`BaseWeight + PersonalDelta`, Venn heads, external `groundingCids`); zero PII or CLR types |
 | **4. `Operators`** | `os/IntoChat.Sandbox` `.pe` scripts, `Presets` (`<= 3`), `IToolExecutionGate`, `ISoftware` | Bound strictly to abstract `[NeuronAlias]` contracts; Ring-0 `SlotProxyAuthBridge` injects secrets only at SNI-allowlisted TLS edges |
 
-## 5. Verification Gates
+## 6. Verification Gates
 - `dotnet test --project framework/tests/DigitalBrain.Tests/DigitalBrain.Tests.csproj -c Release`
 - `dotnet test --project tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj -c Release`

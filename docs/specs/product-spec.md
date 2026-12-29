@@ -25,17 +25,19 @@
 
 ## 3. Unified Chat, Voice/Video Calling & Co-Presence
 
+> **Product Persona Note:** The built-in **Assistant** (`software/intochat/assistant`) ships with the default user-facing persona name **`Ino`** (customizable by the user). Engineering specs and docs refer to it simply as **Assistant**.
+
 ### 5 Unified Messaging Modes with Explicit `ThreadTrustPosture`
 Every thread displays an immutable trust badge (**`OwnerTrusted`** vs. **`CrossBrainShared · E2EE`**):
-1. **Direct `@Ino` (`OwnerTrusted`):** Sovereign assistant with `@` file/image attachments, `VoiceClipCard`, right-side live artifact drawer, and keyboard-docked interactive cards (`Choice`, `Approval` with inline-editable pre-filled fields, `Change Preview`, `Table`, `Chart`, `Job Progress`, `Credential Request`, `App Install`).
+1. **Direct **Assistant** (`OwnerTrusted`):** Sovereign assistant with `@` file/image attachments, `VoiceClipCard`, right-side live artifact drawer, and keyboard-docked interactive cards (`Choice`, `Approval` with inline-editable pre-filled fields, `Change Preview`, `Table`, `Chart`, `Job Progress`, `Credential Request`, `App Install`).
 2. **Custom `@Specialist` Bots (`OwnerTrusted`):** Purpose-built assistants (`+ New Specialist / Import SKILL.md`) with scoped tool permissions and isolated `memory/bots/{handle}` overlays.
-3. **Multi-Agent Squad Rooms (`OwnerTrusted`):** Collaborative rooms seating `@Ino` Lead with specialist agents, `@mention` pills, parallel `JobCard` progress bars, and a Squad Plan drawer.
+3. **Multi-Agent Squad Rooms (`OwnerTrusted`):** Collaborative rooms seating **Assistant** Lead with specialist agents, `@mention` pills, parallel `JobCard` progress bars, and a Squad Plan drawer.
 4. **1:1 Friend DMs (`CrossBrainShared · E2EE`):** End-to-end encrypted messaging with 24h tabular Friend Codes, `@handle` lookup, voice clips, attachments, replies, and reactions.
-5. **Encrypted Group Rooms & Native `Spaces` (`CrossBrainShared · E2EE`):** Multi-human rooms and community/team Spaces (`#text`, threads, `Posts`, LiveKit voice/screen-share) where `SharedRoomAgentPolicy` confines `@Ino` strictly to room-only tools — never exposing the host's private Memory, files, or Vault.
+5. **Encrypted Group Rooms & Native `Spaces` (`CrossBrainShared · E2EE`):** Multi-human rooms and community/team Spaces (`#text`, threads, `Posts`, LiveKit voice/screen-share) where `SharedRoomAgentPolicy` confines **Assistant** strictly to room-only tools — never exposing the host's private Memory, files, or Vault.
 
 ### Full-Duplex Voice Mode, Calling & Notes Recorder
-- **Live 1:1 Voice Mode:** Sub-400ms full-duplex voice with `<150ms` barge-in, supporting cloud realtime (`ModelRole.Talk`) and 100% offline local cascaded voice (`Silero VAD` → `Whisper` STT → `@Ino` → `Kokoro 82M` / `Supertonic 3` TTS).
-- **Multi-Party Calls (`intochat/calls` + LiveKit):** WebRTC rooms, shareable invite codes, per-participant live captions, speaker-attributed `@Ino` tool authority, and idempotent per-participant memory sync.
+- **Live 1:1 Voice Mode:** Sub-400ms full-duplex voice with `<150ms` barge-in, supporting cloud realtime (`ModelRole.Talk`) and 100% offline local cascaded voice (`Silero VAD` → `Whisper` STT → **Assistant** → `Kokoro 82M` / `Supertonic 3` TTS).
+- **Multi-Party Calls (`intochat/calls` + LiveKit):** WebRTC rooms, shareable invite codes, per-participant live captions, speaker-attributed **Assistant** tool authority, and idempotent per-participant memory sync.
 - **Notes & Meeting Recorder:** 1-click live local transcription; recordings `> 20s` auto-save structured notes to Memory (`source: recorder`), while `< 20s` act as ephemeral dictation.
 
 ---
@@ -52,4 +54,4 @@ Every thread displays an immutable trust badge (**`OwnerTrusted`** vs. **`CrossB
 
 - **Outbound MCP Supervisor:** Unified `McpClientPool` supporting `stdio`, Streamable-HTTP/SSE, and zero-Docker WebView loopback RPC with auto-wake handshakes (`WindowMounted`/`WebBridgeReady`) and granular `McpConfirmationGate` policies.
 - **Inbound `IntoChat MCP` Server:** Production Streamable-HTTP `POST /mcp` and `/brains/{brainId}/mcp` exposing `NeuronSurface` (`neurons_list`, `neurons_search`, `neurons_get`, `neurons_call`), signal watches, memory, orchestration, and mounted `ISoftware` contracts with strict `CallerAuthority` isolation.
-- **Clean-Room `ArtCraft` Studios (Zero Docker Required):** `GridCraft`, `PhotoCraft`, `FigCraft`, `FilmCraft`, `VectorCraft`, `LightCraft`, `EffectCraft`, `DesignCraft`, `PdfCraft`, `WordCraft`, `DeckCraft`, `SoundCraft`, `SolidCraft`, `Sculta`, and `Passenger` IDE — each opening in split-pane or native windows and exposing typed contracts + MCP tools to `@Ino`.
+- **Clean-Room `ArtCraft` Studios (Zero Docker Required):** `GridCraft`, `PhotoCraft`, `FigCraft`, `FilmCraft`, `VectorCraft`, `LightCraft`, `EffectCraft`, `DesignCraft`, `PdfCraft`, `WordCraft`, `DeckCraft`, `SoundCraft`, `SolidCraft`, `Sculta`, and `Passenger` IDE — each opening in split-pane or native windows and exposing typed contracts + MCP tools to **Assistant**.

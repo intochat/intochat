@@ -1,6 +1,6 @@
 # Knot-Based General Intelligence — Mathematical Basis & Hardware Compute Partition
 
-- **Related:** [docs/general-intelligence.md](../general-intelligence.md) · [docs/specs/digitalbrain-spec.md](../specs/digitalbrain-spec.md) · [benchmarks.md](benchmarks.md)
+- **Related:** [general-intelligence.md](general-intelligence.md) · [docs/specs/digitalbrain-spec.md](../specs/digitalbrain-spec.md) · [benchmarks.md](benchmarks.md)
 
 ---
 

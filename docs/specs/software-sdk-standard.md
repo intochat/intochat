@@ -21,7 +21,7 @@ software/<owner>/<name>/
 ### Non-Negotiable Package Rules
 1. **Zero Ring-0 `os/` References:** No project under `software/*` may reference `os/IntoChat.OS` or `os/IntoChat.Kernel`. Consume all capabilities strictly through `sdk/IntoChat*`.
 2. **Zero Peer Implementation References:** `software/a` may reference `software/b`'s `*.Contracts` only — never `software/b`'s implementation assembly.
-3. **Canonical Config Grammar:** Bind strictly to `IntoChatOS:Software:<owner>:<name>` with `[OptionsValidator]` + `.ValidateOnStart()`. Never introduce `LegacyModuleKey` or `IntoChatOS:Modules:*`.
+3. **Canonical Config Grammar:** Bind strictly to `IntoChatOS:Software:<owner>:<name>` with `[OptionsValidator]` + `.ValidateOnStart()`. Never introduce `LegacyModuleKey` or legacy `Modules:*` config keys.
 4. **Domain Naming:** Stateful aggregates are native Orleans `Grain`s (`Entity<TState>` / `Screen<TState>`) with **no `Grain` or `Neuron` suffix** on domain class names, and **no `.ConfigureAwait(false)`** inside grains/neurons (`DB0050`).
 5. **Neuron-First UI:** Screens inherit `Screen<TState>` in `IntoChat.Sdk.UI` and compose `Ic*` controls rendered via `NeuronWindowScreen` → `IcViewHost`.
 

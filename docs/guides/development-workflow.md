@@ -42,7 +42,7 @@ flowchart LR
 | **Best-Fit Work** | Multi-software refactors, Orleans/DigitalBrain changes, Windows desktop UI & screenshot parity, live FigCraft token exports, Cloud cross-repo parity | Security (CodeMender), Latency, Accessibility, Linux-testable bugs, test coverage, docs hygiene, small self-contained `agent:loop` tasks |
 
 ### Stitch Loop Linux Sandbox Bootstrap
-Mirror [.devcontainer/Dockerfile](../.devcontainer/Dockerfile) in Stitch Loop's environment setup:
+Mirror [.devcontainer/Dockerfile](../../.devcontainer/Dockerfile) in Stitch Loop's environment setup:
 - **.NET 11 SDK** (`11.0.100`, pinned in `global.json`)
 - **Flutter `3.47.6`** (`flutter precache --web`)
 - **Playwright Chromium** (for Flutter Web visual checks)
@@ -54,7 +54,7 @@ Mirror [.devcontainer/Dockerfile](../.devcontainer/Dockerfile) in Stitch Loop's 
 1. Edit `design/IntoChat.figcraft` (Git LFS tracked) via local `figcraft` MCP.
 2. Export `IcFoundation`, `IcDensity`, `IcSemantic`, `IcTypography` into `ui/lib/theme/figcraft_tokens.g.dart` and `sdk/IntoChat.Sdk.UI/Theme/figcraft_variables.json`.
 3. Run `dart run tool/sync_tokens.dart` and `dart run tool/generate_wire.dart --verify` inside `ui/`.
-4. See [design/EXPORT.md](../design/EXPORT.md) for the complete command reference.
+4. See [design/EXPORT.md](../../design/EXPORT.md) for the complete command reference.
 
 ---
 

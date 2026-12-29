@@ -20,6 +20,8 @@
   <a href="#what-you-see-on-screen"><strong>Workspace</strong></a> &nbsp;·&nbsp;
   <a href="#how-intochat-works-under-the-hood"><strong>Architecture</strong></a> &nbsp;·&nbsp;
   <a href="#developer-workflow"><strong>Build Software</strong></a> &nbsp;·&nbsp;
+  <a href="VISION.md"><strong>Vision</strong></a> &nbsp;·&nbsp;
+  <a href="docs/README.md"><strong>Docs</strong></a> &nbsp;·&nbsp;
   <a href="CONTRIBUTING.md"><strong>Contributing</strong></a>
 </p>
 
@@ -35,12 +37,12 @@
 
 ## What You See on Screen
 
-IntoChat opens as a chat-first desktop or web window (`software/intochat/ui`, rendered by `ui/` over the Flutter toolchain `software/flutter/flutter`) with a conversation pane on one side and an interactive canvas dock on the other. When you or **Ino** (`software/intochat/ino`) open a tool—such as Tasks, GridCraft, Data Studio, Markdraw, or Calculator—its declarative `IntoChat.UI` screen (`SoftwareScreenSpec` / `SoftwareAppPackage`) renders in that split-pane dock while staying live-bound to chat signals.
+IntoChat opens as a chat-first desktop or web window (`software/intochat/ui`, rendered by `ui/` over the Flutter toolchain `software/flutter/flutter`) with a conversation pane on one side and an interactive canvas dock on the other. When you or the **Assistant** (`software/intochat/assistant`) open a tool—such as Tasks, GridCraft, Data Studio, Markdraw, or Calculator—its declarative `IntoChat.UI` screen (`SoftwareScreenSpec` / `SoftwareAppPackage`) renders in that split-pane dock while staying live-bound to chat signals.
 
 - **Bring Your Own AI Providers + Local Models**: Connect your existing **Claude**, **Codex**, **Gemini**, or **OpenRouter** credentials, or run offline with local **Ollama** models.
 - **Swappable State & Private Memory**: Local state runs out of the box on embedded SQLite (`software/sqlite/sqlite`) or native embedded PostgreSQL 17 (`software/postgres/postgres`) alongside the `RelateDB` property graph (`software/relatedb/relate`), with optional sovereign device-to-device sync (`software/intochat/mesh`).
 - **Hardware-Backed Secret Custody**: API keys, Git tokens, and signing keys stay inside `hanzhad/pin-vault` and the `IntoChat.OS` custody supervisor. Sandboxed software, MCP tools, and containers never receive raw secrets; outbound requests pass through `SlotProxyAuthBridge`, which injects credentials only for allowlisted TLS SNI hostnames.
-- **Everything Is `ISoftware`**: First-party apps (`intochat/chat`, `intochat/ino`, `intochat/memory`, `intochat/calls`, `intochat/tasks`, `intochat/marketplace`, `intochat/settings`, `intochat/ui`), storage providers (`sqlite/sqlite`, `postgres/postgres`, `relatedb/relate`), creative studios (`artcraft/gridcraft`, `artcraft/figcraft`, `artcraft/photocraft`, `artcraft/filmcraft`), and developer toolchains (`zaneris/passenger`, `flutter/flutter`, `hanzhad/devcontainers`) all share one `ISoftware` model under `software/<owner>/<name>/`.
+- **Everything Is `ISoftware`**: First-party apps (`intochat/chat`, `intochat/assistant`, `intochat/memory`, `intochat/calls`, `intochat/tasks`, `intochat/marketplace`, `intochat/settings`, `intochat/ui`), storage providers (`sqlite/sqlite`, `postgres/postgres`, `relatedb/relate`), creative studios (`artcraft/gridcraft`, `artcraft/figcraft`, `artcraft/photocraft`, `artcraft/filmcraft`), and developer toolchains (`zaneris/passenger`, `flutter/flutter`, `hanzhad/devcontainers`) all share one `ISoftware` model under `software/<owner>/<name>/`.
 
 ---
 
@@ -100,7 +102,7 @@ software/<owner>/<name>/           # Layer 4 — 37 owner-namespaced ISoftware p
 ├── hanzhad/{pin-vault,devcontainers,ci-runners}
 ├── zaneris/passenger              # Passenger IDE MCP + semantic engineering neuron & synapses
 ├── artcraft/{gridcraft,figcraft,photocraft,filmcraft}
-├── intochat/{ui,chat,ino,memory,calls,tasks,marketplace,settings,mesh,cloud,browser,markdraw,data-studio,calculator}
+├── intochat/{ui,chat,assistant,memory,calls,tasks,marketplace,settings,mesh,cloud,browser,markdraw,data-studio,calculator}
 ├── searxng/searxng                # Local private metasearch container descriptor & settings.yml
 ├── vaultwarden/server             # Local Vaultwarden container descriptor
 ├── livekit/livekit                # WebRTC SFU media server descriptor
@@ -126,7 +128,7 @@ tests/                             # Architecture ratchets, TestOS unit conforma
 
 | Isolation Tier | Process & Filesystem Rights | Network & Secret Rights | Primary Use Cases |
 | :--- | :--- | :--- | :--- |
-| **`SandboxScript`** *(Default)* | Isolated worker with zero direct `System.IO` or process-spawn rights; interacts only via `IBrain` signals and granted `[NeuronAlias]` capability ports. | No raw sockets; outbound HTTP only via declared connector contracts. | `intochat/calculator`, `intochat/tasks`, `intochat/memory`, `intochat/chat`, `intochat/ino`, UI apps, `SoftwareSkillPackage` overlays. |
+| **`SandboxScript`** *(Default)* | Isolated worker with zero direct `System.IO` or process-spawn rights; interacts only via `IBrain` signals and granted `[NeuronAlias]` capability ports. | No raw sockets; outbound HTTP only via declared connector contracts. | `intochat/calculator`, `intochat/tasks`, `intochat/memory`, `intochat/chat`, `intochat/assistant`, UI apps, `SoftwareSkillPackage` overlays. |
 | **`OsNativeSandbox`** *(Zero-Docker Default)* | Confined child process via Windows `AppContainer` + `JobObject`, macOS Seatbelt, or Linux `Landlock` + namespaces, scoped to the active worktree. | Loopback to `SlotProxyAuthBridge` only; no access to `~/.ssh`, `~/.aws`, or `~/.intochat/custody`. | `zaneris/passenger`, `artcraft/*`, `intochat/browser` on laptops without Docker. |
 | **`DevContainer`** *(Full Rootfs Isolation)* | OCI container slot managed by `hanzhad/devcontainers` with pinned Linux rootfs and worktree bind-mount. | Egress strictly via `SlotProxyAuthBridge` with per-secret TLS SNI allowlisting. | Autonomous multi-branch coding, `hanzhad/ci-runners`, `qdrant/qdrant`. |
 | **`HostReadOnly`** | Read-only filesystem access to an explicitly selected folder; write/exec MCP tools rejected at the dispatcher. | Loopback MCP transport only. | Fallback code inspection when neither `DevContainer` nor `OsNativeSandbox` is available. |

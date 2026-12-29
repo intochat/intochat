@@ -47,7 +47,7 @@ Systematic Reed-Solomon erasure coding cuts naive 3-copy mirroring (`3.0x`) in h
 
 ```mermaid
 flowchart TD
-    REQ["User / @Ino Compute Request"] --> T0["Tier 0 (< 1 ms, 0 GPU W)<br/>Local DigitalBrain System-1 CSR + Compiled C# Skills"]
+    REQ["User / Assistant Compute Request"] --> T0["Tier 0 (< 1 ms, 0 GPU W)<br/>Local DigitalBrain System-1 CSR + Compiled C# Skills"]
     T0 -->|"Novel / System-2 needed"| T1["Tier 1: Local Silicon<br/>llama.cpp / MLX / SherpaOnnx / RTX / GB10 (Air-Gapped netns=none)"]
     T1 -->|"Model too large / mobile battery"| T2["Tier 2: Trusted Circle Compute Pool<br/>Family & Friends GB10 / RTX Boxes (E2EE QUIC / WireGuard)"]
     T2 -->|"Circle busy / burst needed"| T3A["Tier 3A (Private Prompts): Confidential TEEs<br/>AMD SEV-SNP / Intel TDX + NVIDIA SPDM (Fail-Closed Attestation)"]

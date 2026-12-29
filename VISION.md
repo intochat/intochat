@@ -15,7 +15,7 @@ IntoChat separates **reasoning** from **experience**:
 
 - **System 2 (Stateless Reasoning):** Handles genuinely novel synthesis using the user's choice of frontier cloud subscriptions (**Claude CLI**, **Codex**, **Antigravity**, **OpenRouter**) or local models (**Ollama** / `llama.cpp` / hardware-gated **Muse Glimmer 1.5**), with zero token markup.
 - **System 1 (Crystallized Experience):** Captures verified solutions — and verified dead ends — inside a local, product-agnostic **`DigitalBrain`** cognitive runtime (`framework/src/DigitalBrain`, 11 files, 307 LOC). Compiled CSR resonance weights, calibrated Venn decision heads, and sandboxed C# `ISkill` scripts execute known workflows locally in **`< 1 ms` at `0` LLM token cost**.
-- **Compounded General Intelligence:** Every user grows a personal expertise graph from daily work, can export clean, privacy-scanned `.intochatskill` bundles (`80 KB – 20 MB`, zero PII), and can install verified mastery from other builders or SaaS vendors so any local brain upgrades on Turn 1. See [docs/general-intelligence.md](docs/general-intelligence.md).
+- **Compounded General Intelligence:** Every user grows a personal expertise graph from daily work, can export clean, privacy-scanned `.intochatskill` bundles (`80 KB – 20 MB`, zero PII), and can install verified mastery from other builders or SaaS vendors so any local brain upgrades on Turn 1. See [docs/research/general-intelligence.md](docs/research/general-intelligence.md).
 
 ---
 
@@ -77,6 +77,6 @@ Building directly on v1.0's `DigitalBrain` kernel, `Orleans` single-node micro-s
 | [docs/research/general-intelligence-math.md](docs/research/general-intelligence-math.md) | Knot-based GI mathematical basis, Laplacian eigenbasis, and hardware compute partition |
 | [docs/adr/README.md](docs/adr/README.md) | Settled Architecture Decision Records (ADRs) & explicitly rejected alternatives |
 | [docs/v2/README.md](docs/v2/README.md) | Complete v2.0 Sovereign Decentralized Ecosystem Manifesto, Replacement Matrix & P0–P4 Roadmap |
-| [docs/development-workflow.md](docs/development-workflow.md) | Autonomous Agent Workflow (Antigravity + Stitch Loop), GitHub Milestones/Epics/Sub-issues, and GitHub Packages |
+| [docs/guides/development-workflow.md](docs/guides/development-workflow.md) | Autonomous Agent Workflow (Antigravity + Stitch Loop), GitHub Milestones/Epics/Sub-issues, and GitHub Packages |
 | [AGENTS.md](AGENTS.md) | Universal engineering invariants, 5-layer repo topology, and verification commands for all coding agents |
 | [design/DESIGN.md](design/DESIGN.md) & [design/EXPORT.md](design/EXPORT.md) | Canonical V8 `WarmPaper` design language, UI voice, and FigCraft token export runbook |

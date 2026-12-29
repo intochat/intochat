@@ -8,7 +8,7 @@
 Maintaining a bespoke in-house Roslyn workspace and `CodeGraph` engine inside IntoChat duplicated full IDE semantics (symbol resolution, usages, call hierarchies, diagnostics, refactoring, test execution) and created heavy maintenance burden.
 
 ## Decision
-Adopt **Passenger IDE MCP** (`software/zaneris/passenger`) as the canonical semantic engineering backend for `@Ino` and autonomous coding agents, retiring custom in-house `IntoChat.Roslyn` / `CodeGraph` maintenance.
+Adopt **Passenger IDE MCP** (`software/zaneris/passenger`) as the canonical semantic engineering backend for **Assistant** and autonomous coding agents, retiring custom in-house `IntoChat.Roslyn` / `CodeGraph` maintenance.
 
 ## Rejected Alternatives
 - **Maintaining custom `IntoChat.Roslyn` & `CodeGraph`:** Rejected due to high maintenance cost and inferior fidelity compared to a dedicated IDE MCP server.

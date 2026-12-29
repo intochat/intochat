@@ -4,7 +4,7 @@ Welcome to **IntoChat**. Before opening an issue or pull request, read:
 
 - **[VISION.md](VISION.md)** — Product thesis, 4 orthogonal invariants, v1.0 rollout, and v2.0 sovereign roadmap
 - **[AGENTS.md](AGENTS.md)** — Universal architectural invariants, C#/AOT/Flutter hygiene laws, and verification gates
-- **[docs/development-workflow.md](docs/development-workflow.md)** — GitHub Milestones, Epics, Sub-issues, and Antigravity + Stitch Loop workflow
+- **[docs/guides/development-workflow.md](docs/guides/development-workflow.md)** — GitHub Milestones, Epics, Sub-issues, and Antigravity + Stitch Loop workflow
 - **[docs/specs/product-spec.md](docs/specs/product-spec.md)** & **[docs/adr/README.md](docs/adr/README.md)** — Normative product/SDK specs and settled Architecture Decision Records
 - **[design/DESIGN.md](design/DESIGN.md)** & **[design/EXPORT.md](design/EXPORT.md)** — Canonical V8 `WarmPaper` design system and FigCraft export runbook
 

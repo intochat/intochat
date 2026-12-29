@@ -19,7 +19,7 @@ IntoChat OS v2.0 uses **Three Orthogonal Cryptographic Barriers** delivering `< 
 
 ```mermaid
 sequenceDiagram
-    participant Agent as @Ino (Ring-2 / Ring-3)
+    participant Agent as Assistant (Ring-2 / Ring-3)
     participant R0 as Ring-0 Kernel Interceptor + TPM2
     participant Wit as 3-of-5 Mesh Witness Peers<br/>(Phone + Friend/Mesh Nodes)
     participant L1 as Public Decentralized L1<br/>(Taproot / Monero / Anchor)
@@ -33,7 +33,7 @@ sequenceDiagram
 ```
 
 ### Barrier 1 — Ring-0 Structural Non-Reachability & Hardware `TPM2` Monotonic Sealing
-- `@Ino`, `ISoftware` packages, and `.pe` scripts run in Ring-2/3 with **zero capability handle** to `brain.audit.wal`.
+- **Assistant**, `ISoftware` packages, and `.pe` scripts run in Ring-2/3 with **zero capability handle** to `brain.audit.wal`.
 - Every `Impulse<TSignal>`, `IToolExecutionGate` decision, outbound socket connect, and file mutation crosses Ring-0 `BrainCallInterceptor`, chaining:
   $$H_n = \text{BLAKE3}\bigl(H_{n-1} \parallel C_{\text{TPM2}}(n) \parallel \text{CauseId} \parallel \text{ActorDid} \parallel \text{PayloadCid}\bigr)$$
 - Signed by a non-exportable TPM2 / Secure Enclave Audit Key bound to a hardware forward-only NV monotonic counter $C_{\text{TPM2}}(n)$.
@@ -52,4 +52,4 @@ sequenceDiagram
 
 - **Offline Mode (`OfflineTpmOnly`):** On an airplane with 0 witnesses reachable, Ring-0 continues sealing against the local TPM2 monotonic counter while gating high-risk irreversible actions behind physical confirmation on the Ring-0 Hardware Trust Bar. Reconnecting verifies an unbroken monotonic sequence.
 - **Anti-Flooding Backpressure:** Ring-0 enforces a strict per-minute causal action token bucket; runaway agents freeze before saturating disk or witness bandwidth.
-- **Forensic Time-Travel Inspector:** Built into Settings/Console so users can scrub backward through `@Ino`'s causal timeline with plain-language tool diffs and green **Witness-Verified / L1-Anchored** badges.
+- **Forensic Time-Travel Inspector:** Built into Settings/Console so users can scrub backward through **Assistant**'s causal timeline with plain-language tool diffs and green **Witness-Verified / L1-Anchored** badges.

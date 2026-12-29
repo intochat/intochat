@@ -1,6 +1,6 @@
 # Empirical Benchmarks & Live Hardware Proofs
 
-- **Related:** [docs/general-intelligence.md](../general-intelligence.md) · [general-intelligence-math.md](general-intelligence-math.md)
+- **Related:** [general-intelligence.md](general-intelligence.md) · [general-intelligence-math.md](general-intelligence-math.md)
 
 ---
 

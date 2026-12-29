@@ -63,7 +63,7 @@ flowchart TB
         A2["Commons & Truth"]
         A3["Wallet (XMR/GHOST)"]
         A4["ArtCraft Studios"]
-        A5["@Ino & DigitalBrain"]
+        A5["Assistant & DigitalBrain"]
     end
 
     subgraph R3["RING 3 — Ephemeral Zero-Trust Sandboxes (Out-of-Process)"]

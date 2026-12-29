@@ -15,7 +15,7 @@
 ## 2. The 7 Sovereign Ecosystem Pillars
 
 1. **Sovereign Messenger (`IntoChat.Chat` v2):** Hybrid post-quantum **PQXDH + Double Ratchet** (1:1) and **IETF MLS (TreeKEM)** (groups), zero phone-number KYC, encrypted blind store-and-forward mesh mailboxes, and sovereign mesh backups.
-2. **Anonymous Communities & Calls (`IntoChat.Spaces` + `IntoChat.Calls` v2):** Cryptographically unlinkable per-Space `PersonaDid`s, deduplicated CRDT channels (`MeshRef` `1x` storage), and `SFrame` E2EE voice/video calls with `SharedRoomOnly` `@Ino` authority for guests.
+2. **Anonymous Communities & Calls (`IntoChat.Spaces` + `IntoChat.Calls` v2):** Cryptographically unlinkable per-Space `PersonaDid`s, deduplicated CRDT channels (`MeshRef` `1x` storage), and `SFrame` E2EE voice/video calls with `SharedRoomOnly` **Assistant** authority for guests.
 3. **Uncensorable Social, Video & Forums (`IntoChat.Commons`):** Signed `PublicCommons` `MeshRef` DAGs streamed over `SwarmEdgeCache`, **Bring-Your-Own Local Algorithm** (`DigitalBrain` Feed Lenses), and subjective **2-Stage `EigenTrust`** anti-spam without central censorship czars.
 4. **Private Sovereign Money (`IntoChat.Wallet`):** Native Ring-0 **Monero (`FCMP++`) + GHOST** wallet with non-exportable hardware spend keys, PIR/local pruned balance scanning, in-chat stealth subaddress payments gated by the **Ring-0 Hardware Trust Bar**, and trustless atomic swaps.
 5. **Zero-Telemetry Anonymous Browser (`IntoChat.Browser` v2):** Per-tab network compartments (`Direct`, `WireGuard`, `ParanoidMixnet`), deterministic fingerprint uniformity, and opt-in local `RelateDB` memory capture.

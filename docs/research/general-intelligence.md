@@ -1,7 +1,7 @@
 # Compounded General Intelligence & `DigitalBrain` Architecture
 
 <p align="center">
-  <img src="assets/general-intelligence-loop.svg" alt="General Intelligence by IntoChat — Users grow personal skill graphs, combine into General Intelligence, and share back via Marketplace" width="100%" />
+  <img src="../assets/general-intelligence-loop.svg" alt="General Intelligence by IntoChat — Users grow personal skill graphs, combine into General Intelligence, and share back via Marketplace" width="100%" />
 </p>
 
 ---
