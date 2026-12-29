@@ -35,7 +35,7 @@ jobs:
       - name: Check no Orleans Runtime/Server in core framework packages
         run: |
           status=0
-          for name in DigitalBrain DigitalBrain.Engine DigitalBrain.Testing DigitalBrain.Analyzers; do
+          for name in DigitalBrain DigitalBrain.Engine DigitalBrain.Testing; do
             if dotnet list "framework/src/$name/$name.csproj" package --include-transitive | grep -iE 'Microsoft\.Orleans\.(Runtime|Server|Persistence|Reminders|Clustering|Streaming)'; then
               echo "::error::$name references Orleans runtime/server packages"
               status=1
@@ -83,7 +83,7 @@ jobs:
           if [ "${{ inputs.packaging }}" = "true" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
             dotnet pack IntoChat.slnx -c Release --no-build -o artifacts/packages -p:DebugType=none -p:IncludeSymbols=false -p:IntoChatOSNightly=false
           else
-            for pkg in DigitalBrain DigitalBrain.Engine DigitalBrain.Testing DigitalBrain.Runtime.Orleans DigitalBrain.Analyzers; do
+            for pkg in DigitalBrain DigitalBrain.Engine DigitalBrain.Testing DigitalBrain.Runtime.Orleans; do
               dotnet pack "framework/src/$pkg/$pkg.csproj" -c Release --no-build -o artifacts/packages -p:DebugType=none -p:IncludeSymbols=false
             done
           fi
