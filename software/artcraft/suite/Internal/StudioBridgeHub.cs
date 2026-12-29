@@ -75,7 +75,10 @@ internal sealed class StudioBridgeHub
     }
 
     private readonly ConcurrentDictionary<string, StudioSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, ConcurrentBag<TaskCompletionSource<bool>>> _readyWaiters = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, TaskCompletionSource<bool>>> _readyWaiters = new(StringComparer.OrdinalIgnoreCase);
+
+    internal int PendingReadyWaiterCount(BrainId brain, string studioId)
+        => _readyWaiters.TryGetValue(SessionKey(brain, studioId), out var waiters) ? waiters.Count : 0;
 
     private static string SessionKey(BrainId brain, string studioId)
         => $"{brain.Value}:{studioId.Trim().ToLowerInvariant()}";
@@ -92,19 +95,30 @@ internal sealed class StudioBridgeHub
         }
 
         var key = SessionKey(brain, studioId);
+        var waiterId = Guid.NewGuid();
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var bag = _readyWaiters.GetOrAdd(key, static _ => []);
-        bag.Add(tcs);
+        var waiters = _readyWaiters.GetOrAdd(key, static _ => new ConcurrentDictionary<Guid, TaskCompletionSource<bool>>());
+        waiters[waiterId] = tcs;
 
-        if (HasActiveSession(brain, studioId))
+        try
         {
-            return true;
-        }
+            if (HasActiveSession(brain, studioId))
+            {
+                return true;
+            }
 
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(timeout);
-        using var reg = cts.Token.Register(static state => ((TaskCompletionSource<bool>)state!).TrySetResult(false), tcs);
-        return await tcs.Task.ConfigureAwait(false);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(timeout);
+            using var reg = cts.Token.Register(static state => ((TaskCompletionSource<bool>)state!).TrySetResult(false), tcs);
+            return await tcs.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            if (_readyWaiters.TryGetValue(key, out var current))
+            {
+                current.TryRemove(waiterId, out _);
+            }
+        }
     }
 
     public async Task AcceptWebSocketAsync(BrainId brain, string studioId, WebSocket socket, CancellationToken ct)
@@ -119,7 +133,7 @@ internal sealed class StudioBridgeHub
         _sessions[key] = session;
         if (_readyWaiters.TryRemove(key, out var waiters))
         {
-            foreach (var waiter in waiters)
+            foreach (var (_, waiter) in waiters)
             {
                 waiter.TrySetResult(true);
             }

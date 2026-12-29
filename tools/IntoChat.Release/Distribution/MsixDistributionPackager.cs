@@ -187,12 +187,25 @@ public static class MsixDistributionPackager
             return;
         }
 
-        var manifestXml = GenerateAppxManifestXml(options.Stamp, options.Platform, options.Platform.FlutterExecutableName());
+        var mainExe = File.Exists(Path.Combine(bundleDir, options.Platform.OsLauncherExecutableName()))
+            ? options.Platform.OsLauncherExecutableName()
+            : options.Platform.FlutterExecutableName();
+        var manifestXml = GenerateAppxManifestXml(options.Stamp, options.Platform, mainExe);
         var manifestPath = Path.Combine(bundleDir, "AppxManifest.xml");
         await File.WriteAllTextAsync(manifestPath, manifestXml, Utf8NoBom, ct).ConfigureAwait(false);
 
-        var makeAppx = ExecutableLocator.Resolve("makeappx.exe");
-        if (string.IsNullOrWhiteSpace(makeAppx))
+        var iconSrc = Path.Combine(options.RepoRoot, "ui", "web", "icons", "Icon-512.png");
+        if (File.Exists(iconSrc))
+        {
+            var assetsDir = Path.Combine(bundleDir, "Assets");
+            Directory.CreateDirectory(assetsDir);
+            foreach (var assetName in new[] { "StoreLogo.png", "Square150x150Logo.png", "Square44x44Logo.png" })
+            {
+                File.Copy(iconSrc, Path.Combine(assetsDir, assetName), overwrite: true);
+            }
+        }
+
+        if (!ExecutableLocator.TryResolve("makeappx.exe", out var makeAppx) || string.IsNullOrWhiteSpace(makeAppx))
         {
             return;
         }

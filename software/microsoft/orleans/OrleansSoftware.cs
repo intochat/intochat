@@ -136,7 +136,11 @@ public sealed class OrleansSoftware : ISoftware<OrleansOptions, OrleansOptionsVa
         var options = endpoints.ServiceProvider.GetService<IOptions<OrleansOptions>>()?.Value;
         if (options?.DashboardEnabled == true)
         {
-            _ = DashboardExtensions.MapOrleansDashboard(endpoints, options.DashboardBasePath);
+            _ = DashboardExtensions.MapOrleansDashboard(endpoints, options.DashboardBasePath)
+                .AddEndpointFilter(static (context, next) =>
+                    context.HttpContext.RequestServices.GetService<IntoChat.Sdk.Identity.Access.ICallerAmbient>()?.Current is not null
+                        ? next(context)
+                        : ValueTask.FromResult<object?>(Results.Unauthorized()));
         }
 #endif
     }

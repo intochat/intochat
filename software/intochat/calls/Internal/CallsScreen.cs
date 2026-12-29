@@ -425,7 +425,7 @@ internal sealed class CallsScreen(
                     Anchor: dock,
                     Content: devicePickerContent,
                     Open: s.DevicePickerOpen,
-                    Placement: "above",
+                    Placement: "above-center",
                     Title: "Audio & Camera Devices",
                     OnDismiss: Sends(new CallsToggleDevicePicker())),
             ])
@@ -438,7 +438,7 @@ internal sealed class CallsScreen(
             "calls:stage-dock",
             Center: stageCenter,
             Top: topBar,
-            Bottom: dockWithPopover);
+            Bottom: inCall ? dockWithPopover : null);
 
         var lines = s.TranscriptLines is { Length: > 0 } existing ? existing : DefaultTranscript;
         var transcriptHeader = new Column(

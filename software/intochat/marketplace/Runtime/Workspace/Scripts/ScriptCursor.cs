@@ -1,4 +1,4 @@
-﻿using IntoChat.Kernel;
+using IntoChat.Kernel;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.UI;

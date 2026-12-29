@@ -14,7 +14,8 @@ namespace ArtCraft.Software.Suite.Internal;
 internal sealed class GridCraftToolContributor(
     IStorageMounts? storageMounts = null,
     IGrainSignalSink? signalSink = null,
-    ILocalFolderLeaseBroker? leaseBroker = null) : ISoftwareToolContributor
+    ILocalFolderLeaseBroker? leaseBroker = null,
+    StudioBridgeHub? bridgeHub = null) : ISoftwareToolContributor
 {
     public const string ToolName = "gridcraft_calculate_and_save_xlsx";
     public const string OpenAndRecalculateToolName = "gridcraft_open_and_recalculate_xlsx";
@@ -23,12 +24,12 @@ internal sealed class GridCraftToolContributor(
     [
         new SoftwareToolDescriptor(
             Name: ToolName,
-            Description: "Load a CSV file, apply spreadsheet formulas, save an OpenXML .xlsx workbook to disk, and open it in GridCraft.",
+            Description: "Headless batch tool: load a CSV file, apply spreadsheet formulas, save an OpenXML .xlsx workbook to disk, and open/reload it in GridCraft.",
             RequiresApproval: false,
             ParametersSchemaJson: """{"type":"object","properties":{"csvPath":{"type":"string","description":"Source CSV file path"},"xlsxPath":{"type":"string","description":"Destination .xlsx file path"},"cells":{"type":"object","description":"Map of cell address (e.g. B13) to value or formula (e.g. =SUM(B2:B12))"}},"required":["csvPath","xlsxPath"]}"""),
         new SoftwareToolDescriptor(
             Name: OpenAndRecalculateToolName,
-            Description: "Open an existing .xlsx or .csv workbook from a leased folder or path in GridCraft, apply cell formulas (e.g., =SUM(B2:B12)), and save atomically back to disk.",
+            Description: "Headless batch tool: open an existing .xlsx or .csv workbook from a leased folder or path, apply cell formulas (e.g., =SUM(B2:B12)), save atomically back to disk, and open/reload it in GridCraft. Prefer artcraft_execute + artcraft_save when editing an already-open live GridCraft window.",
             RequiresApproval: false,
             ParametersSchemaJson: """{"type":"object","properties":{"workbookPath":{"type":"string","description":"Full or leased path to the .xlsx or .csv workbook"},"cells":{"type":"object","description":"Optional map of cell address (e.g. B13) to value or formula"}},"required":["workbookPath"]}"""),
     ];
@@ -197,6 +198,11 @@ internal sealed class GridCraftToolContributor(
 
     private async Task NotifyWindowOpenAsync(BrainId brain, string path, CancellationToken ct)
     {
+        if (bridgeHub is not null && bridgeHub.HasActiveSession(brain, "gridcraft"))
+        {
+            await bridgeHub.NotifyReloadAsync(brain, "gridcraft", path, ct);
+        }
+
         if (signalSink is not null)
         {
             await signalSink.PublishAsync(

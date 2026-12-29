@@ -54,12 +54,34 @@ public sealed class GridCraftExcelSteps
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
         var sheetEntry = zip.GetEntry("xl/worksheets/sheet1.xml");
         Assert.NotNull(sheetEntry);
-        using var stream = sheetEntry.Open();
-        var doc = XDocument.Load(stream);
-        var xml = doc.ToString();
-        Assert.Contains($">{formula1}<", xml, StringComparison.Ordinal);
-        Assert.Contains($">{formula2}<", xml, StringComparison.Ordinal);
-        Assert.Contains($">{value1}<", xml, StringComparison.Ordinal);
-        Assert.Contains($">{value2}<", xml, StringComparison.Ordinal);
+        using (var stream = sheetEntry.Open())
+        {
+            var doc = XDocument.Load(stream);
+            var xml = doc.ToString();
+            Assert.Contains($">{formula1}<", xml, StringComparison.Ordinal);
+            Assert.Contains($">{formula2}<", xml, StringComparison.Ordinal);
+            Assert.Contains($">{value1}<", xml, StringComparison.Ordinal);
+            Assert.Contains($">{value2}<", xml, StringComparison.Ordinal);
+        }
+
+        var stylesEntry = zip.GetEntry("xl/styles.xml");
+        Assert.NotNull(stylesEntry);
+        using (var stylesStream = stylesEntry.Open())
+        {
+            var stylesDoc = XDocument.Load(stylesStream);
+            Assert.Equal("styleSheet", stylesDoc.Root?.Name.LocalName);
+        }
+
+        var contentTypesEntry = zip.GetEntry("[Content_Types].xml");
+        Assert.NotNull(contentTypesEntry);
+        using (var ctStream = contentTypesEntry.Open())
+        {
+            Assert.Contains("/xl/styles.xml", XDocument.Load(ctStream).ToString(), StringComparison.Ordinal);
+        }
+
+        var relsEntry = zip.GetEntry("xl/_rels/workbook.xml.rels");
+        Assert.NotNull(relsEntry);
+        using var relsStream = relsEntry.Open();
+        Assert.Contains("styles.xml", XDocument.Load(relsStream).ToString(), StringComparison.Ordinal);
     }
 }

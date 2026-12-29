@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Sdk.Cloud.Mesh;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;

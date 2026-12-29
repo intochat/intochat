@@ -1,4 +1,4 @@
-﻿using ArtCraft.Software.Suite.Contracts;
+using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Sdk.Tools;
 using System.Buffers.Binary;
 using System.Text;

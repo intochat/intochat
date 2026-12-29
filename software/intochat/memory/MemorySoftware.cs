@@ -1,4 +1,4 @@
-﻿using IntoChat.Invocation;
+using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Sandbox.Apps;

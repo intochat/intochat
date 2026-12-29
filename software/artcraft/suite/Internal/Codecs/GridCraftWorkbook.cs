@@ -8,6 +8,7 @@ namespace ArtCraft.Software.Suite.Internal.Codecs;
 internal sealed class GridCraftWorkbook
 {
     private readonly Dictionary<string, string> _rawCells = new(StringComparer.OrdinalIgnoreCase);
+    private byte[]? _stylesXmlBytes;
 
     public int RowCount { get; private set; }
     public int ColumnCount { get; private set; }
@@ -18,6 +19,15 @@ internal sealed class GridCraftWorkbook
         var wb = new GridCraftWorkbook();
         using var ms = new MemoryStream(xlsxBytes);
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: false);
+
+        var stylesEntry = zip.GetEntry("xl/styles.xml");
+        if (stylesEntry is not null)
+        {
+            using var stylesStream = stylesEntry.Open();
+            using var stylesMs = new MemoryStream();
+            stylesStream.CopyTo(stylesMs);
+            wb._stylesXmlBytes = stylesMs.ToArray();
+        }
 
         var sharedStrings = new List<string>();
         var ssEntry = zip.GetEntry("xl/sharedStrings.xml");
@@ -364,7 +374,10 @@ internal sealed class GridCraftWorkbook
                         new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")),
                     new XElement(XName.Get("Override", "http://schemas.openxmlformats.org/package/2006/content-types"),
                         new XAttribute("PartName", "/xl/worksheets/sheet1.xml"),
-                        new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"))));
+                        new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml")),
+                    new XElement(XName.Get("Override", "http://schemas.openxmlformats.org/package/2006/content-types"),
+                        new XAttribute("PartName", "/xl/styles.xml"),
+                        new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"))));
 
             WriteXmlEntry(zip, "_rels/.rels",
                 new XElement(XName.Get("Relationships", "http://schemas.openxmlformats.org/package/2006/relationships"),
@@ -390,7 +403,13 @@ internal sealed class GridCraftWorkbook
                     new XElement(XName.Get("Relationship", "http://schemas.openxmlformats.org/package/2006/relationships"),
                         new XAttribute("Id", "rId1"),
                         new XAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"),
-                        new XAttribute("Target", "worksheets/sheet1.xml"))));
+                        new XAttribute("Target", "worksheets/sheet1.xml")),
+                    new XElement(XName.Get("Relationship", "http://schemas.openxmlformats.org/package/2006/relationships"),
+                        new XAttribute("Id", "rId2"),
+                        new XAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"),
+                        new XAttribute("Target", "styles.xml"))));
+
+            WriteStylesEntry(zip, mainNs, _stylesXmlBytes);
 
             var sheetData = new XElement(mainNs + "sheetData");
             for (var r = 1; r <= RowCount; r++)
@@ -448,13 +467,86 @@ internal sealed class GridCraftWorkbook
         doc.Save(stream);
     }
 
-    private static string CellAddress(int colIndex, int rowNumber) => $"{(char)('A' + colIndex)}{rowNumber}";
+    private static void WriteStylesEntry(ZipArchive zip, XNamespace mainNs, byte[]? preservedStylesBytes)
+    {
+        if (preservedStylesBytes is { Length: > 0 })
+        {
+            var entry = zip.CreateEntry("xl/styles.xml", CompressionLevel.Optimal);
+            using var stream = entry.Open();
+            stream.Write(preservedStylesBytes, 0, preservedStylesBytes.Length);
+            return;
+        }
+
+        WriteXmlEntry(zip, "xl/styles.xml",
+            new XElement(mainNs + "styleSheet",
+                new XElement(mainNs + "fonts",
+                    new XAttribute("count", "1"),
+                    new XElement(mainNs + "font",
+                        new XElement(mainNs + "sz", new XAttribute("val", "11")),
+                        new XElement(mainNs + "name", new XAttribute("val", "Calibri")))),
+                new XElement(mainNs + "fills",
+                    new XAttribute("count", "2"),
+                    new XElement(mainNs + "fill",
+                        new XElement(mainNs + "patternFill", new XAttribute("patternType", "none"))),
+                    new XElement(mainNs + "fill",
+                        new XElement(mainNs + "patternFill", new XAttribute("patternType", "gray125")))),
+                new XElement(mainNs + "borders",
+                    new XAttribute("count", "1"),
+                    new XElement(mainNs + "border",
+                        new XElement(mainNs + "left"),
+                        new XElement(mainNs + "right"),
+                        new XElement(mainNs + "top"),
+                        new XElement(mainNs + "bottom"),
+                        new XElement(mainNs + "diagonal"))),
+                new XElement(mainNs + "cellStyleXfs",
+                    new XAttribute("count", "1"),
+                    new XElement(mainNs + "xf",
+                        new XAttribute("numFmtId", "0"),
+                        new XAttribute("fontId", "0"),
+                        new XAttribute("fillId", "0"),
+                        new XAttribute("borderId", "0"))),
+                new XElement(mainNs + "cellXfs",
+                    new XAttribute("count", "1"),
+                    new XElement(mainNs + "xf",
+                        new XAttribute("numFmtId", "0"),
+                        new XAttribute("fontId", "0"),
+                        new XAttribute("fillId", "0"),
+                        new XAttribute("borderId", "0"),
+                        new XAttribute("xfId", "0"))),
+                new XElement(mainNs + "cellStyles",
+                    new XAttribute("count", "1"),
+                    new XElement(mainNs + "cellStyle",
+                        new XAttribute("name", "Normal"),
+                        new XAttribute("xfId", "0"),
+                        new XAttribute("builtinId", "0")))));
+    }
+
+    private static string CellAddress(int colIndex, int rowNumber)
+    {
+        var sb = new StringBuilder();
+        var n = colIndex;
+        while (n >= 0)
+        {
+            sb.Insert(0, (char)('A' + (n % 26)));
+            n = (n / 26) - 1;
+        }
+
+        sb.Append(rowNumber.ToString(CultureInfo.InvariantCulture));
+        return sb.ToString();
+    }
 
     private static (int Col, int Row) ParseAddress(string addr)
     {
-        var col = char.ToUpperInvariant(addr[0]) - 'A';
-        var row = int.Parse(addr[1..], CultureInfo.InvariantCulture);
-        return (col, row);
+        var i = 0;
+        var col = 0;
+        while (i < addr.Length && char.IsAsciiLetter(addr[i]))
+        {
+            col = col * 26 + char.ToUpperInvariant(addr[i]) - 'A' + 1;
+            i++;
+        }
+
+        var row = int.Parse(addr[i..], CultureInfo.InvariantCulture);
+        return (col - 1, row);
     }
 
     private static List<string> ParseCsvLine(string line)
