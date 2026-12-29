@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: IntoChat Vision (v1.0 & v2.0)
+    url: https://github.com/intochat/intochat/blob/master/VISION.md
+    about: Read the canonical product North Star before proposing new epics or architecture changes.
+  - name: Autonomous Development Workflow
+    url: https://github.com/intochat/intochat/blob/master/docs/development-workflow.md
+    about: Learn how Milestones, Epics, Sub-issues, Antigravity, and Stitch Loop work together.

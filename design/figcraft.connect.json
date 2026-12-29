@@ -1,0 +1,551 @@
+{
+  "version": 1,
+  "links": [
+    {
+      "component": "Control/Button",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcButton",
+      "template": "// C# SDK: new Button(\"key\", \"{Label}\", Variant: ButtonVariant.{Variant}).WithSize(ControlSize.{Size}).Sends(signal)\nIcButton(label: \"{Label}\", tone: IcButtonTone.{Variant}, size: IcControlSize.{Size}, onPressed: onPressed)"
+    },
+    {
+      "component": "Control/IconButton",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcIconButton",
+      "template": "// C# SDK: new IconButton(\"key\", Icons.{Icon}, \"{Tooltip}\", Variant: ButtonVariant.{Variant}).Sends(signal)\nIcIconButton(icon: \"{Icon}\", tooltip: \"{Tooltip}\", tone: IcButtonTone.{Variant}, onPressed: onPressed)"
+    },
+    {
+      "component": "Control/ToggleButton",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcToggleButton",
+      "template": "// C# SDK: new ToggleButton(\"key\", \"{Label}\", IsPressed: isPressed, OnToggle: Sends(signal))\nIcToggleButton(label: \"{Label}\", isPressed: isPressed, onChanged: onChanged)"
+    },
+    {
+      "component": "Control/SplitButton",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcSplitButton",
+      "template": "// C# SDK: new SplitButton(\"key\", \"{Label}\", items, Variant: ButtonVariant.{Variant}, Command: Sends(primary), OnSelectItem: Sends(pick))\nIcSplitButton(label: \"{Label}\", items: items, tone: IcButtonTone.{Variant}, onPressed: onPressed, onSelected: onSelected)"
+    },
+    {
+      "component": "Control/DropDownButton",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcDropDownButton",
+      "template": "// C# SDK: new DropDownButton(\"key\", \"{Label}\", items, Variant: ButtonVariant.{Variant}, OnSelectItem: Sends(pick))\nIcDropDownButton(label: \"{Label}\", items: items, tone: IcButtonTone.{Variant}, onSelected: onSelected)"
+    },
+    {
+      "component": "Control/ButtonGroup",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcButtonGroup",
+      "template": "// C# SDK: new ButtonGroup(\"key\", items, SelectedId: selectedId, OnSelect: Sends(pick))\nIcButtonGroup(items: items, selectedId: selectedId, onSelect: onSelect)"
+    },
+    {
+      "component": "Control/MenuFlyout",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcMenuFlyout",
+      "template": "// C# SDK: new MenuFlyout(\"key\", items, OnSelect: Sends(pick))\nIcMenuFlyout(items: items, onSelect: onSelect)"
+    },
+    {
+      "component": "Control/HyperlinkPill",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcHyperlinkPill",
+      "template": "// C# SDK: new HyperlinkPill(\"key\", \"{Label}\", Command: Sends(signal))\nIcHyperlinkPill(label: \"{Label}\", onPressed: onPressed)"
+    },
+    {
+      "component": "Control/TextBox",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcTextBox",
+      "template": "// C# SDK: new TextBox(\"key\", \"{Label}\", Value: value, Placeholder: \"{Placeholder}\").Sends(signal)\nIcTextBox(label: \"{Label}\", value: value, placeholder: \"{Placeholder}\", onSubmitted: onSubmitted)"
+    },
+    {
+      "component": "Control/SearchBox",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcSearchBox",
+      "template": "// C# SDK: new SearchBox(\"key\", Value: query, Placeholder: \"{Placeholder}\", OnChange: Sends(signal))\nIcSearchBox(value: query, placeholder: \"{Placeholder}\", onChanged: onChanged)"
+    },
+    {
+      "component": "Control/PasswordBox",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcPasswordBox",
+      "template": "// C# SDK: new PasswordBox(\"key\", \"{Label}\", Value: value, Revealable: true, OnSubmit: Sends(signal))\nIcPasswordBox(label: \"{Label}\", value: value, onSubmitted: onSubmitted)"
+    },
+    {
+      "component": "Control/PinInput",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcPinInput",
+      "template": "// C# SDK: new PinInput(\"key\", Length: 6, Masked: true, OnSubmit: Sends(signal))\nIcPinInput(length: 6, masked: true, onCompleted: onCompleted)"
+    },
+    {
+      "component": "Control/TextArea",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcTextArea",
+      "template": "// C# SDK: new TextArea(\"key\", \"{Label}\", Value: value, Placeholder: \"{Placeholder}\", OnSubmit: Sends(signal))\nIcTextArea(label: \"{Label}\", value: value, placeholder: \"{Placeholder}\", onSubmitted: onSubmitted)"
+    },
+    {
+      "component": "Control/NumberBox",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcNumberBox",
+      "template": "// C# SDK: new NumberBox(\"key\", Value: value, Label: \"{Label}\", Min: min, Max: max, Step: step, OnChange: Sends(signal))\nIcNumberBox(value: value, label: \"{Label}\", min: min, max: max, step: step, onChanged: onChanged)"
+    },
+    {
+      "component": "Control/TagInput",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcTagInput",
+      "template": "// C# SDK: new TagInput(\"key\", tags, Label: \"{Label}\", OnChange: Sends(signal))\nIcTagInput(tags: tags, label: \"{Label}\", onChanged: onChanged)"
+    },
+    {
+      "component": "Control/FileDropZone",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcFileDropZone",
+      "template": "// C# SDK: new FileDropZone(\"key\", \"{Label}\", AcceptHint: \"{AcceptHint}\", OnSelect: Sends(signal))\nIcFileDropZone(label: \"{Label}\", acceptHint: \"{AcceptHint}\", onSelect: onSelect)"
+    },
+    {
+      "component": "Control/Toggle",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcToggle",
+      "template": "// C# SDK: new Toggle(\"key\", \"{Label}\", isOn, Sends(signal))\nIcToggle(label: \"{Label}\", value: isOn, onChanged: onToggle)"
+    },
+    {
+      "component": "Control/CheckBox",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcCheckBox",
+      "template": "// C# SDK: new CheckBox(\"key\", \"{Label}\", isChecked, Sends(signal))\nIcCheckBox(label: \"{Label}\", value: isChecked, onChanged: onToggle)"
+    },
+    {
+      "component": "Control/RadioGroup",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcRadioGroup",
+      "template": "// C# SDK: new RadioGroup(\"key\", options, Label: \"{Label}\", SelectedId: selectedId, OnSelect: Sends(signal))\nIcRadioGroup(options: options, label: \"{Label}\", selectedId: selectedId, onSelect: onSelect)"
+    },
+    {
+      "component": "Control/SegmentedControl",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcSegmentedControl",
+      "template": "// C# SDK: new SegmentedControl(\"key\", options, SelectedId: selectedId, OnSelect: Sends(signal))\nIcSegmentedControl(options: options, selectedId: selectedId, onSelect: onSelect)"
+    },
+    {
+      "component": "Control/Slider",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcSlider",
+      "template": "// C# SDK: new Slider(\"key\", \"{Label}\", value, min, max, Sends(signal))\nIcSlider(label: \"{Label}\", value: value, min: min, max: max, onChanged: onChanged)"
+    },
+    {
+      "component": "Control/RangeSlider",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcRangeSlider",
+      "template": "// C# SDK: new RangeSlider(\"key\", Start: start, End: end, Min: min, Max: max, Label: \"{Label}\", OnChange: Sends(signal))\nIcRangeSlider(start: start, end: end, min: min, max: max, label: \"{Label}\", onChanged: onChanged)"
+    },
+    {
+      "component": "Control/Select",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcSelect",
+      "template": "// C# SDK: new Select(\"key\", \"{Label}\", selectedId, options, Sends(signal))\nIcSelect(label: \"{Label}\", selectedId: selectedId, options: options, onSelect: onSelect)"
+    },
+    {
+      "component": "Control/DatePicker",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcDatePicker",
+      "template": "// C# SDK: new DatePicker(\"key\", Label: \"{Label}\", ValueIso: valueIso, OnSelect: Sends(signal))\nIcDatePicker(label: \"{Label}\", valueIso: valueIso, onSelect: onSelect)"
+    },
+    {
+      "component": "Control/TimePicker",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcTimePicker",
+      "template": "// C# SDK: new TimePicker(\"key\", Label: \"{Label}\", Value: value, OnSelect: Sends(signal))\nIcTimePicker(label: \"{Label}\", value: value, onSelect: onSelect)"
+    },
+    {
+      "component": "Control/ColorPicker",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcColorPicker",
+      "template": "// C# SDK: new ColorPicker(\"key\", Label: \"{Label}\", ValueHex: valueHex, OnSelect: Sends(signal))\nIcColorPicker(label: \"{Label}\", valueHex: valueHex, onSelect: onSelect)"
+    },
+    {
+      "component": "Control/ChatComposer",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcChatComposer",
+      "template": "// C# SDK: new ChatComposer(\"key\", Value: value, Placeholder: \"{Placeholder}\", OnSubmit: Sends(signal))\nIcChatComposer(value: value, placeholder: \"{Placeholder}\", onSubmit: onSubmit)"
+    },
+    {
+      "component": "Control/InlineSave",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcInlineSave",
+      "template": "// C# SDK: new InlineSave(\"key\", \"{Label}\", Value: value, OnSave: Sends(signal))\nIcInlineSave(label: \"{Label}\", value: value, onSave: onSave)"
+    },
+    {
+      "component": "Layout/Panel",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcPanel",
+      "template": "// C# SDK: Layout.Panel(\"key\", title: \"{Title}\", subtitle: \"{Subtitle}\", children: ...)\nIcPanel(title: \"{Title}\", subtitle: \"{Subtitle}\", child: child)"
+    },
+    {
+      "component": "Layout/MasterDetail",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcMasterDetail",
+      "template": "// C# SDK: new MasterDetail(\"key\", master, detail)\nIcMasterDetail(master: master, detail: detail)"
+    },
+    {
+      "component": "Layout/SettingRow",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcSettingRow",
+      "template": "// C# SDK: new SettingRow(\"key\", \"{Title}\", control, Description: \"{Description}\")\nIcSettingRow(title: \"{Title}\", description: \"{Description}\", control: control)"
+    },
+    {
+      "component": "Navigation/NavigationView",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcNavigationView",
+      "template": "// C# SDK: new NavigationView(\"key\", items, content, OnSelect: Sends(signal))\nIcNavigationView(items: items, content: content, onSelectItem: onSelectItem)"
+    },
+    {
+      "component": "Navigation/Tabs",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcTabs",
+      "template": "// C# SDK: new Tabs(\"key\", selectedId, items, Sends(signal))\nIcTabs(items: items, selectedId: selectedId, onSelect: onSelect)"
+    },
+    {
+      "component": "Navigation/BreadcrumbBar",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcBreadcrumbBar",
+      "template": "// C# SDK: new BreadcrumbBar(\"key\", items, Sends(signal))\nIcBreadcrumbBar(items: items, onSelect: onSelect)"
+    },
+    {
+      "component": "Display/Badge",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcBadge",
+      "template": "// C# SDK: new Badge(\"{Label}\", Tone: UiTone.{Tone})\nIcBadge(label: \"{Label}\", tone: IcStatusTone.{Tone})"
+    },
+    {
+      "component": "Display/StatusPill",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcStatusPill",
+      "template": "// C# SDK: new StatusPill(StatusKind.{Status}, \"{Label}\")\nIcStatusPill(status: StatusKind.{Status}, label: \"{Label}\")"
+    },
+    {
+      "component": "Display/KeyCap",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcKeyCap",
+      "template": "// C# SDK: new KeyCap(\"{Label}\", Flat: {Flat})\nIcKeyCap(label: \"{Label}\", flat: {Flat})"
+    },
+    {
+      "component": "Display/Banner",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcBanner",
+      "template": "// C# SDK: new Banner(\"key\", \"{Body}\", Tone: UiTone.{Tone}, Title: \"{Title}\")\nIcBanner(title: \"{Title}\", message: \"{Body}\", tone: IcStatusTone.{Tone})"
+    },
+    {
+      "component": "Display/ListItem",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcListItem",
+      "template": "// C# SDK: new ListItem(\"key\", \"{Title}\", Subtitle: \"{Subtitle}\", OnSelect: Sends(signal))\nIcListItem(title: \"{Title}\", subtitle: \"{Subtitle}\", onTap: onTap)"
+    },
+    {
+      "component": "Display/MetricCard",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcMetricCard",
+      "template": "// C# SDK: new MetricCard(\"key\", \"{Label}\", \"{Value}\", Delta: \"{Delta}\")\nIcMetricCard(label: \"{Label}\", value: \"{Value}\", delta: \"{Delta}\")"
+    },
+    {
+      "component": "Data/DataTable",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcDataTable",
+      "template": "// C# SDK: new DataTable(\"key\", columns, rows, Select: Sends(signal))\nIcDataTable(columns: columns, rows: rows, onSelect: onSelect)"
+    },
+    {
+      "component": "Overlay/ModalOverlay",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcModalOverlay",
+      "template": "// C# SDK: new ModalOverlay(\"key\", \"{Title}\", content, OnClose: Sends(signal))\nIcModalOverlay(title: \"{Title}\", content: content, onClose: onClose)"
+    },
+    {
+      "component": "Overlay/Drawer",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcDrawer",
+      "template": "// C# SDK: new Drawer(\"key\", \"{Title}\", content, OnClose: Sends(signal))\nIcDrawer(title: \"{Title}\", content: content, onClose: onClose)"
+    },
+    {
+      "component": "Overlay/Popover",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcPopover",
+      "template": "// C# SDK: new Popover(\"key\", anchor, content, Open: open, OnDismiss: Sends(signal))\nIcPopover(anchor: anchor, content: content, open: open, onDismiss: onDismiss)"
+    },
+    {
+      "component": "Control/MemoryMeter",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcMemoryMeter",
+      "template": "// C# SDK: new MemoryMeter(\"meter:vram\", \"{Label}\", usedGb, totalGb, Accent: \"{Accent}\")\nIcMemoryMeter(label: \"{Label}\", usedGb: usedGb, totalGb: totalGb, accent: \"{Accent}\")"
+    },
+    {
+      "component": "Control/DownloadProgressRow",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcDownloadProgressRow",
+      "template": "// C# SDK: new DownloadProgressRow(\"row:download:{ModelId}\", \"{ModelId}\", \"{DisplayName}\", \"{Phase}\", bytesReceived, totalBytes)\nIcDownloadProgressRow(modelId: \"{ModelId}\", displayName: \"{DisplayName}\", phase: \"{Phase}\", bytesReceived: bytesReceived, totalBytes: totalBytes)"
+    },
+    {
+      "component": "Control/HydrationBanner",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcHydrationBanner",
+      "template": "// C# SDK: new HydrationBanner(\"hb:1\", modelName, progress, SpeedLabel: speedLabel, EtaLabel: etaLabel, OnInstantBridge: Sends(signal))\nIcHydrationBanner(modelName: modelName, progress: progress, speedLabel: speedLabel, etaLabel: etaLabel, onInstantBridge: onInstantBridge)"
+    },
+    {
+      "component": "Overlay/ProviderModelPicker",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcProviderModelPicker",
+      "template": "// C# SDK: new ProviderModelPicker(\"picker:models\", providers, selectedModelId, OnSelectModel: Sends(signal), OnClose: Sends(close))\nIcProviderModelPicker(providers: providers, selectedModelId: selectedModelId, onSelectModel: onSelectModel, onClose: onClose)"
+    },
+    {
+      "component": "Overlay/ActivityCenter",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcActivityCenterPopover",
+      "template": "// C# SDK: new ActivityCenter(\"activity:header\", Running: running, Notifications: notifications, Open: open, OnToggle: Sends(toggle), OnAction: Sends(act))\nIcActivityCenterPopover(running: running, notifications: notifications, onAction: onAction, onClose: onClose)"
+    },
+    {
+      "component": "Layout/HeaderBar",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcHeaderBar",
+      "template": "// C# SDK: new HeaderBar(\"header:app\", Title: \"{Title}\", Actions: [...])\nIcHeaderBar(title: \"{Title}\", actions: actions)"
+    },
+    {
+      "component": "Display/ChatBubble",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcChatBubble",
+      "template": "// C# SDK: new ChatBubble(\"msg:1\", Role: \"assistant\", Text: text, AuthorName: author, ModelLabel: model)\nIcChatBubble(role: role, text: text, authorName: author, modelLabel: model)"
+    },
+    {
+      "component": "Feedback/ProgressBar",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcProgressBar",
+      "template": "// C# SDK: new ProgressBar(\"pb:1\", Value: progress, Label: label)\nIcProgressBar(value: progress, label: label)"
+    },
+    {
+      "component": "Feedback/ProgressRing",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcProgressRing",
+      "template": "// C# SDK: new ProgressRing(\"pr:1\", Size: 24, Value: progress)\nIcProgressRing(size: 24, value: progress)"
+    },
+    {
+      "component": "Feedback/Toast",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcToast",
+      "template": "// C# SDK: new Toast(\"toast:1\", Message: message, ActionLabel: \"Undo\", OnAction: Sends(undo))\nIcToast(message: message, actionLabel: \"Undo\", onAction: onAction)"
+    },
+    {
+      "component": "Layout/SettingSection",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcSettingSection",
+      "template": "// C# SDK: new SettingSection(\"sec:1\", children, Eyebrow: \"{Eyebrow}\")\nIcSettingSection(eyebrow: \"{Eyebrow}\", children: children)"
+    },
+    {
+      "component": "Overlay/ContentDialog",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcContentDialog",
+      "template": "// C# SDK: new ContentDialog(\"dlg:1\", Title: \"{Title}\", Body: \"{Body}\", Actions: actions)\nIcContentDialog(title: \"{Title}\", body: \"{Body}\", actions: actions)"
+    },
+    {
+      "component": "Display/InfoBadge",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcInfoBadge",
+      "template": "// C# SDK: new InfoBadge(Count: count)\nIcInfoBadge(count: count)"
+    },
+    {
+      "component": "Display/BrandAvatar",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcBrandAvatar",
+      "template": "// C# SDK: new BrandAvatar(Monogram: \"IC|\", Size: 32)\nIcBrandAvatar(monogram: \"IC|\", size: 32)"
+    },
+    {
+      "component": "Action/MenuAnchor",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcMenuAnchor",
+      "template": "// C# SDK: new MenuAnchor(\"menu:1\", trigger, items, OnSelect: Sends(pick))\nIcMenuAnchor(items: items, onSelected: onSelected, builder: builder)"
+    },
+    {
+      "component": "Layout/SplitPane",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcSplitPane",
+      "template": "// C# SDK: new SplitPane(leading, trailing, LeadingExtent: 264, ShellFrame: true)\nIcSplitPane(leading: leading, trailing: trailing, leadingExtent: 264, shellFrame: true)"
+    },
+    {
+      "component": "Layout/DockPanel",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcDockPanel",
+      "template": "// C# SDK: new DockPanel(\"dock:1\", Top: top, Center: center, Bottom: bottom)\nIcDockPanel(top: top, center: center, bottom: bottom)"
+    },
+    {
+      "component": "Layout/ScrollViewer",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcScrollViewer",
+      "template": "// C# SDK: new ScrollViewer(\"sv:1\", child, MaxContentWidth: 760, Padding: 24)\nIcScrollViewer(maxContentWidth: 760, padding: 24, child: child)"
+    },
+    {
+      "component": "Layout/Expander",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcExpander",
+      "template": "// C# SDK: new Expander(\"exp:1\", \"{Title}\", content, Expanded: expanded, OnToggle: Sends(toggle))\nIcExpander(title: \"{Title}\", content: content, expanded: expanded, onToggle: onToggle)"
+    },
+    {
+      "component": "Navigation/StatusBar",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcStatusBar",
+      "template": "// C# SDK: new StatusBar(\"sb:1\", leading, trailing, Framed: true)\nIcStatusBar(leading: leading, trailing: trailing, framed: true)"
+    },
+    {
+      "component": "Data/TreeView",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcTreeView",
+      "template": "// C# SDK: new TreeView(\"tree:1\", items, SelectedId: selectedId, OnSelect: Sends(select))\nIcTreeView(items: items, selectedId: selectedId, onSelect: onSelect)"
+    },
+    {
+      "component": "Data/PropertyGrid",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcPropertyGrid",
+      "template": "// C# SDK: new PropertyGrid(\"pg:1\", entries, Title: \"{Title}\")\nIcPropertyGrid(title: \"{Title}\", entries: entries)"
+    },
+    {
+      "component": "Data/GraphCanvas",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcGraphCanvas",
+      "template": "// C# SDK: new GraphCanvas(\"graph:1\", queryText, nodes, edges)\nIcGraphCanvas(queryText: queryText, nodes: nodes, edges: edges)"
+    },
+    {
+      "component": "Data/ChartCard",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcChartCard",
+      "template": "// C# SDK: new ChartCard(\"chart:1\", \"{Title}\", \"bar\", series)\nIcChartCard(title: \"{Title}\", chartKind: \"bar\", series: series)"
+    },
+    {
+      "component": "Media/VoiceClipCard",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcVoiceClipCard",
+      "template": "// C# SDK: new VoiceClipCard(\"voice:1\", clipId, \"0:42\", transcript, OnPlay: Sends(play))\nIcVoiceClipCard(durationLabel: \"0:42\", transcriptExcerpt: transcript, onPlay: onPlay)"
+    },
+    {
+      "component": "Media/MarkdrawCard",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcMarkdrawCard",
+      "template": "// C# SDK: new MarkdrawCard(\"md:1\", diagramId, revision, svgMarkup)\nIcMarkdrawCard(diagramId: diagramId, revision: revision, svgMarkup: svgMarkup)"
+    },
+    {
+      "component": "Media/MediaGrid",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcMediaGrid",
+      "template": "// C# SDK: new MediaGrid(\"mg:1\", items, Columns: 3)\nIcMediaGrid(items: items, columns: 3)"
+    },
+    {
+      "component": "Media/CallDock",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcCallDock",
+      "template": "// C# SDK: new CallDock(\"call:1\", actions)\nIcCallDock(actions: actions)"
+    },
+    {
+      "component": "Workflow/TaskProgressCard",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcTaskProgressCard",
+      "template": "// C# SDK: new TaskProgressCard(\"tp:1\", \"{Title}\", steps)\nIcTaskProgressCard(title: \"{Title}\", steps: steps)"
+    },
+    {
+      "component": "Media/Viewport",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcWebViewport",
+      "template": "// C# SDK: new Viewport(\"vp:1\", studioId, embedUrl)\nIcWebViewport(title: studioId, url: embedUrl)"
+    },
+    {
+      "component": "Display/TurnActivity",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcTurnActivity",
+      "template": "// C# SDK: new TurnActivity(\"activity:turn\", thinkingText, thinkingDurationMs, steps)\nIcTurnActivity(thinkingText: thinkingText, thinkingDurationMs: thinkingDurationMs, steps: steps)"
+    },
+    {
+      "component": "Media/ImageGalleryCard",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcImageGalleryCard",
+      "template": "// C# SDK: new ImageGalleryCard(\"media:images\", images)\nIcImageGalleryCard(images: images, onOpenLightbox: onOpenLightbox)"
+    },
+    {
+      "component": "Media/VideoCard",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcVideoCard",
+      "template": "// C# SDK: new VideoCard(\"media:video\", src, title, durationLabel)\nIcVideoCard(src: src, title: title, durationLabel: durationLabel)"
+    },
+    {
+      "component": "Media/InlineAppCard",
+      "importPath": "package:intochat_os_flutter_shell/controls.dart",
+      "language": "flutter",
+      "name": "IcInlineAppCard",
+      "template": "// C# SDK: new EmbeddedAppCard(\"app:inline\", appId, title, kind, documentPath)\nIcInlineAppCard(appId: appId, title: title, kind: kind, documentPath: documentPath)"
+    }
+  ]
+}

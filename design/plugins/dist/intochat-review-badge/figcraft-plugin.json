@@ -1,0 +1,15 @@
+{
+  "id": "io.intochat.review-badge",
+  "name": "IntoChat Review Sign-Off",
+  "version": "1.3.0",
+  "description": "Interactive on-canvas design review status card (Draft / Ready for Review / Approved for Dev).",
+  "author": "IntoChat OS",
+  "main": "intochat_review_badge.wasm",
+  "color": "#1F5EFF",
+  "api": 4,
+  "widget": true,
+  "permissions": {
+    "access": "write",
+    "commands": []
+  }
+}

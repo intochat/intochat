@@ -32,3 +32,6 @@ deploy/** text eol=lf
 
 # The committed HTTP contract is compared byte for byte (after CR stripping) with the build-time document.
 openapi/*.json text eol=lf
+
+# FigCraft binary design files live on Git LFS to prevent repository history bloat.
+*.figcraft filter=lfs diff=lfs merge=lfs -text

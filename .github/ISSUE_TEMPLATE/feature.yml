@@ -1,0 +1,31 @@
+name: Feature
+description: User-facing or architectural capability (linked as a Sub-issue under an Epic).
+title: "feat: "
+labels: ["triage", "needs-grill"]
+body:
+  - type: input
+    id: parent
+    attributes:
+      label: Parent Epic
+      description: Reference the parent Epic issue (e.g. #1060) and link as a Sub-issue.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem & Value
+      description: What problem does this solve, and how does it align with VISION.md or design/SPEC.md?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: In Scope / Out of Scope
+      description: Clear boundaries so leaf tasks stay small and reviewable.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Observable behaviors, UI parity with design/IntoChat.figcraft, or contract invariants.
+    validations:
+      required: true

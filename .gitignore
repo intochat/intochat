@@ -69,3 +69,7 @@ src/IntoChat.OS.Kernel/wwwroot/artcraft/
 
 # Rust native build outputs
 native/**/target/
+
+# FigCraft design plugin build outputs and transient PNG previews
+design/plugins/target/
+design/exports/previews/

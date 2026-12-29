@@ -1,0 +1,43 @@
+name: Bug Report
+description: Report a defect, regression, build failure, or runtime error.
+title: "fix: "
+labels: ["triage"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - area:framework
+        - area:sdk
+        - area:os
+        - area:software
+        - area:ui
+        - area:design
+        - area:cloud
+        - area:docs
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS (Windows/macOS/Linux), .NET SDK / Flutter version, or Cloud/Sandbox context.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Steps
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Diagnostics / Screenshots

@@ -4,6 +4,8 @@ description: IntoChat workspace architecture, invariants, tooling, and verificat
 
 # IntoChat — Antigravity Engineering & Refactoring Harness
 
+> **Shared Contract:** Always follow [AGENTS.md](AGENTS.md) (universal agent invariants), [VISION.md](VISION.md) (v1.0 & v2.0 North Star), [design/EXPORT.md](design/EXPORT.md) (FigCraft sync), and [.agents/skills/intochat-issue/SKILL.md](.agents/skills/intochat-issue/SKILL.md) (GitHub Issue `INTAKE` / `GRILL` / `EXECUTE` workflow).
+
 ## Stack & Repository Topology
 
 - **Stack**: `.NET 11` (`net11.0`, `TreatWarningsAsErrors=true`, `PublishAot=true` for Kernel, `EnableConfigurationBindingGenerator`), `Microsoft.Orleans.* 10.4.2`, frozen `DigitalBrain` kernel (`framework/src/DigitalBrain`, 0 NuGet deps), `xunit.v3.mtp-v2` + `Reqnroll.xunit.v3`, Flutter (`ui/`).

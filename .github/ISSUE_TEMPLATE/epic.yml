@@ -1,0 +1,34 @@
+name: Epic
+description: Multi-feature initiative tied to an active Milestone (decomposed into native Sub-issues).
+title: "[Epic] "
+labels: ["triage", "needs-grill"]
+body:
+  - type: dropdown
+    id: horizon
+    attributes:
+      label: Vision Horizon
+      options:
+        - v1.0 GoLive (M11)
+        - v1.0 AfterGoLive & Cloud (M12)
+        - v2.0 Sovereign Ecosystem (M13)
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Outcome & Strategic Fit
+      description: Link to VISION.md, docs/v2/, or design/SPEC.md and state the measurable outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: exit_gates
+    attributes:
+      label: Exit Gates / Verification Criteria
+      description: Concrete proof required before closing this Epic.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Initial Breakdown Notes
+      description: Draft child Features/Tasks (link actual child issues as native GitHub Sub-issues after triage).

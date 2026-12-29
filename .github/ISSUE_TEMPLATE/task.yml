@@ -1,0 +1,50 @@
+name: Agent-Ready Task
+description: Atomic, unblocked leaf work item ready for Antigravity or Stitch Loop.
+title: "task: "
+labels: ["triage"]
+body:
+  - type: input
+    id: parent
+    attributes:
+      label: Parent Feature / Epic
+      description: Link this task as a native Sub-issue of its parent (e.g. #1060).
+  - type: input
+    id: blocked_by
+    attributes:
+      label: Blocked By
+      description: List prerequisite issue numbers (also link via native GitHub 'blocked by' dependencies).
+  - type: dropdown
+    id: executor
+    attributes:
+      label: Target Executor
+      options:
+        - agent:antigravity
+        - agent:loop
+        - human-only
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: In Scope & Out of Scope
+      description: Exact files/projects in scope and explicit exclusions.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Concrete, testable outcomes.
+    validations:
+      required: true
+  - type: checkboxes
+    id: gates
+    attributes:
+      label: Required Verification Gates
+      options:
+        - label: dotnet build IntoChat.slnx -c Release (0 warnings/errors)
+        - label: IntoChat.Architecture.Tests.Unit passes
+        - label: Affected *.Tests.{Unit,Integration} pass
+        - label: Native AOT publish (IntoChatOSAot=true) passes
+        - label: Flutter wire/token parity & tests pass (ui/)
+        - label: Cross-repo intochat/cloud unit tests pass
