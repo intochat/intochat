@@ -1,9 +1,9 @@
-﻿using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
+using System.Text.Json.Serialization;
+using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
-using System.Text.Json.Serialization;
+using IntoChat.Sdk.UI.Theme;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace;
 

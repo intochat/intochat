@@ -1,11 +1,11 @@
 using IntoChat.Access;
+using IntoChat.Host.Orleans;
+using IntoChat.Host.Vault;
+using IntoChat.Provisioning.Mcp;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Host.Orleans;
-using IntoChat.Host.Vault;
 using IntoChat.Sdk.Secrets;
-using IntoChat.Provisioning.Mcp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;

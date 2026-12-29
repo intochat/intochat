@@ -1,9 +1,9 @@
+using IntoChat.Capabilities;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
-using IntoChat.Capabilities;
-using IntoChat.Sdk.Identity.Access;
 
 namespace IntoChat.Sdk.Sandbox.Apps;
 

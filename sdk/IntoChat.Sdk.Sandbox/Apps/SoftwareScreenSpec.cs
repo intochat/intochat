@@ -1,13 +1,13 @@
-using IntoChat.Sdk.Settings;
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
-using System.Text.Json.Serialization;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
 using IntoChat.Sdk.UI.Theme;
-using IntoChat.Sdk.UI.Controls;
 
 namespace IntoChat.Sdk.Sandbox.Apps;
 

@@ -1,4 +1,4 @@
-﻿using Hanzhad.Software.DevTools.Contracts;
+using Hanzhad.Software.DevTools.Contracts;
 using Hanzhad.Software.DevTools.Internal;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Connectors;

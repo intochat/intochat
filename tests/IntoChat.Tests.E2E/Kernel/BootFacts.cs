@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
-using IntoChat.Sdk.AI.Agents;
 using IntoChat.Client;
+using IntoChat.Sdk.AI.Agents;
 using IntoChat.Tests.Support;
 
 namespace IntoChat.Tests.E2E.Kernel;

@@ -1,11 +1,11 @@
 using System.Net;
 using System.Text;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Provisioning.Http;
+using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Software.Browser;
 using IntoChat.Software.Browser.Contracts;
-using IntoChat.Sdk.Connectors.Http;
-using IntoChat.Capabilities.Secrets;
-using IntoChat.Sdk.Secrets;
-using IntoChat.Provisioning.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

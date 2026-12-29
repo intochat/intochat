@@ -1,7 +1,7 @@
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Tools;
 
 namespace IntoChat.Sdk.Cloud.Link;

@@ -1,9 +1,9 @@
-using GiTurnReceipt = IntoChat.Sdk.AI.Knowledge.GiTurnReceipt;
 using System.Text.Json.Serialization;
 using IntoChat.Sdk.AI.Inference;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.AI.Resonance;
+using GiTurnReceipt = IntoChat.Sdk.AI.Knowledge.GiTurnReceipt;
 
 namespace IntoChat.Sdk.AI.Agents;
 

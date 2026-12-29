@@ -1,10 +1,10 @@
 using IntoChat.Access;
+using IntoChat.Host;
+using IntoChat.Neurons;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Host;
 using IntoChat.Sdk.Identity.Devices;
-using IntoChat.Neurons;
+using IntoChat.Sdk.Identity.Friends;
 
 namespace IntoChat.Identity.Devices;
 

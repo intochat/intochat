@@ -1,8 +1,8 @@
-using IntoChat.Capabilities;
 using System.Reflection;
+using IntoChat.Capabilities;
 using IntoChat.Neurons;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Software;
 
 namespace IntoChat.Sdk.Connectors.Connections;
 

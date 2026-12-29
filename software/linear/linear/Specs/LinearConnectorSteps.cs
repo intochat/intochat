@@ -1,8 +1,8 @@
-using Linear.Software.Linear.Contracts;
 using System.Net;
 using System.Text;
-using Linear.Software.Linear.Internal;
 using IntoChat.Testing;
+using Linear.Software.Linear.Contracts;
+using Linear.Software.Linear.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;

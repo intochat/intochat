@@ -1,10 +1,10 @@
-using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
-using Orleans.Concurrency;
-using IntoChat.Sdk.AI.Knowledge;
 using System.ComponentModel;
 using IntoChat.Contracts;
+using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Tools;
+using Orleans.Concurrency;
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
 
 namespace IntoChat.Sdk.AI.Resonance;
 

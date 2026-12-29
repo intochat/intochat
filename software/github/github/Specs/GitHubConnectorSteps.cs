@@ -1,6 +1,6 @@
-using GitHub.Software.GitHub.Contracts;
 using System.Net;
 using System.Text;
+using GitHub.Software.GitHub.Contracts;
 using GitHub.Software.GitHub.Internal;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;

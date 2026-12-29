@@ -1,7 +1,7 @@
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
+using IntoChat.Software;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Provisioning.Software;

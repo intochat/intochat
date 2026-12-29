@@ -1,13 +1,13 @@
-using Orleans;
-using Orleans.Concurrency;
 using System.Text.Json.Serialization;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Orleans;
 using IntoChat.Contracts;
-using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Tools;
+using Orleans;
+using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.AI.Connections;
 

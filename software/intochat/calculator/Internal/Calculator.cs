@@ -1,8 +1,8 @@
-using IntoChat.Software.Calculator.Contracts;
 using System.Globalization;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Software.Calculator.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;

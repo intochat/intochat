@@ -1,8 +1,8 @@
-using IntoChat;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat;
 
 namespace IntoChat.Sdk.Identity;
 

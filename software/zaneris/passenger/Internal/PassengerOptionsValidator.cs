@@ -1,5 +1,5 @@
-using Zaneris.Software.Passenger.Contracts;
 using Microsoft.Extensions.Options;
+using Zaneris.Software.Passenger.Contracts;
 
 namespace Zaneris.Software.Passenger.Internal;
 

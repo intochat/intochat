@@ -1,8 +1,8 @@
+using System.Text.RegularExpressions;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Resonance;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
-using System.Text.RegularExpressions;
-using IntoChat.Sdk.AI.Resonance;
-using IntoChat.Sdk.AI.Knowledge;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 

@@ -1,6 +1,6 @@
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Tools;
+using IntoChat.Software;
 
 namespace IntoChat.Sdk.Settings;
 

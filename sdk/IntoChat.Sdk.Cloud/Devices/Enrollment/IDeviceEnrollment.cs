@@ -1,12 +1,12 @@
-using IntoChat.Sdk.Cloud.Devices;
-using IntoChat.Sdk.Cloud.Devices.Routing;
 using System.Security.Cryptography;
 using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Routing;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Contracts;
-using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Tools;
 
 namespace IntoChat.Sdk.Cloud.Devices.Enrollment;

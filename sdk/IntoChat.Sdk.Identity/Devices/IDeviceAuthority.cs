@@ -1,5 +1,5 @@
-using Orleans.Concurrency;
 using IntoChat.Contracts;
+using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.Identity.Devices;
 

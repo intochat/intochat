@@ -2,8 +2,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Host;
-using IntoChat.Sdk.Identity;
 using IntoChat.Rules;
+using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Sandbox.Rules;
 using Microsoft.Extensions.Configuration;
 

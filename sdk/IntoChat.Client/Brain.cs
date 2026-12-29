@@ -1,19 +1,19 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DigitalBrain;
+using Grpc.Core;
 using IntoChat.Contracts;
+using IntoChat.Invocation;
 using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
-using IntoChat.Invocation;
-using IntoChat.Sdk.Identity.Keys;
-using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
 using IntoChat.Sdk.UI.Theme;
-using IntoChat.Sdk.UI.Controls;
-using Grpc.Core;
 using Polly;
 using ProtoSignalEnvelope = IntoChat.Kernel.Platform.Proto.SignalEnvelope;
 

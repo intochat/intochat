@@ -1,25 +1,24 @@
 using System.Text.Json;
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Modules;
+using IntoChat.Identity.Accounts;
+using IntoChat.Identity.Edge;
+using IntoChat.Kernel.Platform;
+using IntoChat.Neurons;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Neurons;
-using IntoChat.Host.Http;
 using IntoChat.Sdk.Identity.Http;
-using IntoChat.Host.Http.Surface;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Signals.Watch;
-using IntoChat.Host.Modules;
-using Microsoft.Software.Orleans.Kernel;
-using IntoChat.Identity.Accounts;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Identity.Edge;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using ModelContextProtocol;
-
-using IntoChat.Kernel.Platform;
 using Microsoft.Extensions.Options;
+using Microsoft.Software.Orleans.Kernel;
+using ModelContextProtocol;
 namespace IntoChat.Kernel.Mcp;
 
 public static class McpHosting

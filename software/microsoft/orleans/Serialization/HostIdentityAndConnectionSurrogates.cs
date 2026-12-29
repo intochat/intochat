@@ -1,9 +1,9 @@
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Orleans;
 using Orleans;
 using Orleans.Concurrency;
 using Orleans.Runtime;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Orleans;
 
 namespace Microsoft.Software.Orleans.Serialization;
 
@@ -42,8 +42,14 @@ internal sealed class ConnectionViewSurrogateConverter : IConverter<ConnectionVi
 
     public ConnectionViewSurrogate ConvertToSurrogate(in ConnectionView v) => new()
     {
-        ConnectorId = v.ConnectorId, ConnectionId = v.ConnectionId, AuthMethodId = v.AuthMethodId, Status = v.Status,
-        Account = v.Account, ExpiresAt = v.ExpiresAt, LastProbedAt = v.LastProbedAt, Detail = v.Detail,
+        ConnectorId = v.ConnectorId,
+        ConnectionId = v.ConnectionId,
+        AuthMethodId = v.AuthMethodId,
+        Status = v.Status,
+        Account = v.Account,
+        ExpiresAt = v.ExpiresAt,
+        LastProbedAt = v.LastProbedAt,
+        Detail = v.Detail,
     };
 }
 
@@ -67,8 +73,13 @@ internal sealed class OAuthGrantSurrogateConverter : IConverter<OAuthGrant, OAut
 
     public OAuthGrantSurrogate ConvertToSurrogate(in OAuthGrant v) => new()
     {
-        AuthMethodId = v.AuthMethodId, AccessToken = v.AccessToken, RefreshToken = v.RefreshToken,
-        ExpiresAt = v.ExpiresAt, Scopes = v.Scopes, Target = v.Target, Response = v.Response,
+        AuthMethodId = v.AuthMethodId,
+        AccessToken = v.AccessToken,
+        RefreshToken = v.RefreshToken,
+        ExpiresAt = v.ExpiresAt,
+        Scopes = v.Scopes,
+        Target = v.Target,
+        Response = v.Response,
     };
 }
 
@@ -101,13 +112,20 @@ internal sealed class IntegrationSnapshotSurrogateConverter : IConverter<Integra
 {
     public IntegrationSnapshot ConvertFromSurrogate(in IntegrationSnapshotSurrogate s) => new()
     {
-        IntegrationId = s.IntegrationId ?? string.Empty, Status = s.Status,
-        MissingFields = s.MissingFields ?? [], Settings = s.Settings ?? [], Revision = s.Revision,
+        IntegrationId = s.IntegrationId ?? string.Empty,
+        Status = s.Status,
+        MissingFields = s.MissingFields ?? [],
+        Settings = s.Settings ?? [],
+        Revision = s.Revision,
     };
 
     public IntegrationSnapshotSurrogate ConvertToSurrogate(in IntegrationSnapshot v) => new()
     {
-        IntegrationId = v.IntegrationId, Status = v.Status, MissingFields = v.MissingFields, Settings = v.Settings, Revision = v.Revision,
+        IntegrationId = v.IntegrationId,
+        Status = v.Status,
+        MissingFields = v.MissingFields,
+        Settings = v.Settings,
+        Revision = v.Revision,
     };
 }
 

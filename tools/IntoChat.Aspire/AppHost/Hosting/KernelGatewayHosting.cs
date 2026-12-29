@@ -1,16 +1,16 @@
 using System.Globalization;
 using Aspire.Hosting.Yarp;
 using Aspire.Hosting.Yarp.Transforms;
-using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Host.Configuration;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
-using AspireSdk = Aspire;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using AspireSdk = Aspire;
 
 namespace IntoChat.Aspire.Hosting;
 

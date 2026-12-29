@@ -1,8 +1,8 @@
-using IntoChat.Software.Cloud.Contracts;
-using IntoChat.Software.Cloud.Internal;
 using System.Text;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Storage;
+using IntoChat.Software.Cloud.Contracts;
+using IntoChat.Software.Cloud.Internal;
 using IntoChat.Testing;
 using Reqnroll;
 using Xunit;

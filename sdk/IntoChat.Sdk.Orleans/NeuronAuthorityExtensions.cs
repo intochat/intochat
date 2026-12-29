@@ -1,15 +1,15 @@
 using System.Reflection;
-using IntoChat;
-using IntoChat.Contracts;
-using IntoChat.Sdk.Identity;
 using System.Runtime.CompilerServices;
+using IntoChat;
 using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
+using IntoChat.Rules;
+using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
-using IntoChat.Rules;
 
 namespace IntoChat.Sdk.Orleans;
 

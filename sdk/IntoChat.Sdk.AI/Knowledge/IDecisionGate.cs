@@ -1,6 +1,6 @@
+using IntoChat.Contracts;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Models;
-using IntoChat.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Tools;
 using Orleans.Concurrency;

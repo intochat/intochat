@@ -1,9 +1,9 @@
 using Google.Software.Gmail.Contracts;
+using Google.Software.Gmail.Internal;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools;
-using Google.Software.Gmail.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,6 +1,6 @@
-﻿using IntoChat.Rules;
-using IntoChat.Sdk.UI.Theme;
+using IntoChat.Rules;
 using IntoChat.Sdk.UI.Controls;
+using IntoChat.Sdk.UI.Theme;
 
 namespace IntoChat.Tests.Unit.UI;
 

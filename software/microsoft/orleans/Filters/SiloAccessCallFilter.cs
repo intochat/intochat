@@ -1,6 +1,3 @@
-using Orleans;
-using Orleans.Concurrency;
-using Orleans.Runtime;
 using System.Collections.Concurrent;
 using System.Reflection;
 using DigitalBrain.Runtime.Orleans.Hosting;
@@ -9,6 +6,9 @@ using IntoChat.Neurons;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 
 namespace Microsoft.Software.Orleans.Filters;
 

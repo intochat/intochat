@@ -1,8 +1,8 @@
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Access;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Friends;
 
 namespace IntoChat.Sdk.Identity.Access;
 

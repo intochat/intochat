@@ -1,12 +1,12 @@
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Identity.Accounts;
+using IntoChat.Invocation;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
-using IntoChat.Identity.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;

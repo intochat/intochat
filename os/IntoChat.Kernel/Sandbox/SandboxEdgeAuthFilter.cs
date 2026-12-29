@@ -1,11 +1,11 @@
+using IntoChat.Capabilities.Identity;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
 
 namespace IntoChat.Kernel.Sandbox;
 

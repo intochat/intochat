@@ -1,10 +1,10 @@
 using IntoChat.Access;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
 using IntoChat.Identity.Accounts;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;

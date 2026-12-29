@@ -1,18 +1,18 @@
-﻿using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
+using System.Text.Json;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Kernel;
+using IntoChat.Kernel;
+using IntoChat.Kernel.Platform;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Orleans.Runtime;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
-using System.Text.Json;
-using IntoChat.Kernel;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Sandbox;
-using IntoChat.Host.Http.Surface;
-using IntoChat.Sdk.Identity.Http;
-using IntoChat.Sdk.Sandbox.Hosting;
-using IntoChat.Host.Kernel;
-using IntoChat.Kernel.Platform;
-using IntoChat.Sdk.Orleans.Runtime;
+using IntoChat.Sdk.UI.Theme;
 
 namespace IntoChat.Authority;
 

@@ -1,6 +1,6 @@
+using System.Security.Cryptography;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
-using System.Security.Cryptography;
 
 namespace IntoChat.Invocation;
 

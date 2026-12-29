@@ -1,11 +1,11 @@
 using System.Reflection;
-using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Sandbox.Hosting;
-using IntoChat.Software;
-using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Tools;
+using IntoChat.Software;
 
 namespace IntoChat.Host.Modules;
 

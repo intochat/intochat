@@ -1,9 +1,9 @@
-using Orleans.Concurrency;
 using System.Text.Json.Serialization;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Tools;
 using Orleans;
+using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.Settings;
 

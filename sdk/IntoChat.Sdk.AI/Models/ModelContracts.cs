@@ -1,6 +1,6 @@
-using Orleans;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
+using Orleans;
 namespace IntoChat.Sdk.AI.Models
 {
     public static class ModelAddress

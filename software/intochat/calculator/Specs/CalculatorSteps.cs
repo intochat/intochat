@@ -1,9 +1,9 @@
-﻿using IntoChat.Sdk.UI;
+using System.Diagnostics.Metrics;
+using IntoChat.Sdk.UI;
 using IntoChat.Software.Calculator.Contracts;
 using IntoChat.Software.Calculator.Internal;
 using IntoChat.Telemetry;
 using IntoChat.Testing;
-using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;

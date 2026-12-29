@@ -1,5 +1,5 @@
-using Zaneris.Software.Passenger.Contracts;
 using Orleans.Runtime;
+using Zaneris.Software.Passenger.Contracts;
 
 namespace Zaneris.Software.Passenger.Internal;
 

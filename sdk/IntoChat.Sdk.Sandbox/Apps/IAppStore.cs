@@ -1,8 +1,8 @@
-using Orleans.Concurrency;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
+using Orleans.Concurrency;
 namespace IntoChat.Sdk.Sandbox.Apps;
 
 public sealed record GalleryEntry(

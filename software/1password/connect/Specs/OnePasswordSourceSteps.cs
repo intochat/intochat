@@ -1,12 +1,12 @@
-using OnePassword.Software.Connect.Contracts;
 using System.Net;
 using System.Text;
-using OnePassword.Software.Connect.Internal;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using OnePassword.Software.Connect.Contracts;
+using OnePassword.Software.Connect.Internal;
 using Reqnroll;
 using Xunit;
 

@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.Spaces.Contracts;
+using System.Diagnostics.Metrics;
 using System.Text;
 using IntoChat.Access;
 using IntoChat.Sdk.AI.Agents;
@@ -7,10 +7,10 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.UI;
+using IntoChat.Software.Spaces.Contracts;
 using IntoChat.Software.Spaces.Internal;
 using IntoChat.Telemetry;
 using IntoChat.Testing;
-using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 using Reqnroll;

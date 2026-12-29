@@ -1,5 +1,5 @@
-using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Relay;
 namespace IntoChat.Sdk.Identity.Keys;
 
 public sealed record FriendCodeBundle(

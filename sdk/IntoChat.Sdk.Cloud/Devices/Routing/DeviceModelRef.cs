@@ -1,9 +1,9 @@
 using IntoChat.Sdk.AI;
-using IntoChat.Sdk.Cloud.Devices;
-using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
 
 namespace IntoChat.Sdk.Cloud.Devices.Routing;
 

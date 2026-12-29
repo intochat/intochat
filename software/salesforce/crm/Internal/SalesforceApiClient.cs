@@ -1,5 +1,5 @@
-using Salesforce.Software.Crm.Contracts;
 using System.Text.Json;
+using Salesforce.Software.Crm.Contracts;
 
 namespace Salesforce.Software.Crm.Internal;
 

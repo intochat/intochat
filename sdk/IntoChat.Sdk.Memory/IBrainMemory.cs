@@ -1,12 +1,12 @@
-using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
-using Orleans.Concurrency;
 using System.ComponentModel;
 using IntoChat.Access;
+using IntoChat.Contracts;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Contracts;
 using IntoChat.Sdk.Tools;
+using Orleans.Concurrency;
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
 
 namespace IntoChat.Sdk.Memory;
 

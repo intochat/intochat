@@ -1,8 +1,8 @@
+using System.Collections.Frozen;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
-using System.Collections.Frozen;
 
 namespace IntoChat.Sdk.Sandbox.Apps;
 

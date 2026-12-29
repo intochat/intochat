@@ -1,11 +1,11 @@
-using PostgresModuleOptions = Postgres.Software.Postgres.Contracts.PostgresModuleOptions;
 using IntoChat.Data;
-using Postgres.Software.Postgres;
-using Postgres.Software.Postgres.Contracts;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
+using IntoChat.Software;
+using Postgres.Software.Postgres;
+using Postgres.Software.Postgres.Contracts;
+using PostgresModuleOptions = Postgres.Software.Postgres.Contracts.PostgresModuleOptions;
 
 namespace IntoChat.Aspire.Hosting;
 

@@ -1,11 +1,11 @@
 using IntoChat.Capabilities.Connections;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Orleans;
-using IntoChat.Host.Http;
-using IntoChat.Sdk.Identity.Http;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Orleans;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

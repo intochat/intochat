@@ -1,7 +1,7 @@
-using IntoChat.Sdk.Tools.Agents;
-using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.Tools.Agents;
+using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Software.Assistant.Contracts;
 using Microsoft.Extensions.Options;
 

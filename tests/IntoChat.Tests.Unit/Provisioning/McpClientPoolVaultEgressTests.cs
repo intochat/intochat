@@ -1,9 +1,9 @@
-using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Provisioning.Mcp;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
+using IntoChat.Software;
 using ModelContextProtocol.Client;
 using Xunit;
 

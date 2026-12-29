@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.Metrics;
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Invocation;
 using IntoChat.Sdk.AI.Knowledge;
@@ -6,10 +6,10 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.UI;
 using IntoChat.Software.Marketplace.Contracts.Marketplace;
 using IntoChat.Software.Marketplace.Internal;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
-using IntoChat.Sdk.UI;
 using IntoChat.Telemetry;
 using Reqnroll;
 using Xunit;

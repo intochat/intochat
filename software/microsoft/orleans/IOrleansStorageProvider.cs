@@ -1,9 +1,9 @@
-using Orleans;
-using Orleans.Concurrency;
-using Orleans.Runtime;
 using IntoChat.Host.Configuration;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 
 namespace Microsoft.Software.Orleans;
 

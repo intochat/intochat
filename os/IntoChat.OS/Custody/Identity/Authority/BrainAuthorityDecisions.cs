@@ -1,13 +1,13 @@
 using IntoChat.Access;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Directory;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Capabilities;
-using IntoChat.Capabilities.Connections;
-using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Orleans;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Host.Directory;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.Identity.Authority;

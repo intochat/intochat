@@ -1,8 +1,8 @@
 using IntoChat.Access;
+using IntoChat.Host.Configuration;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Host.Configuration;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;

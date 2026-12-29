@@ -1,11 +1,11 @@
+using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http;
-using IntoChat.Sdk.Identity.Http;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Identity.Accounts;
 using IntoChat.Sdk.Identity;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

@@ -1,5 +1,5 @@
-using Salesforce.Software.Crm.Contracts;
 using Microsoft.Extensions.Options;
+using Salesforce.Software.Crm.Contracts;
 
 namespace Salesforce.Software.Crm.Internal;
 

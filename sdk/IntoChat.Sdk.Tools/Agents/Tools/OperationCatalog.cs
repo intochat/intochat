@@ -1,5 +1,5 @@
-using IntoChat.Sdk.Tools.Agents;
 using System.Collections.Concurrent;
+using IntoChat.Sdk.Tools.Agents;
 
 namespace IntoChat.Sdk.Tools.Agents.Tools;
 

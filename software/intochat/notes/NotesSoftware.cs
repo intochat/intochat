@@ -1,4 +1,3 @@
-﻿using IntoChat.Software.Notes.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
@@ -6,6 +5,7 @@ using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Software.Notes.Contracts;
 using IntoChat.Software.Notes.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

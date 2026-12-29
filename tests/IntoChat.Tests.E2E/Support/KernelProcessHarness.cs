@@ -6,12 +6,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using IntoChat.Testing.Orleans;
+using IntoChat.Boot.Contracts;
 using IntoChat.Host.Configuration;
 using IntoChat.Identity.Accounts;
-using IntoChat.Sdk.Identity;
-using IntoChat.Boot.Contracts;
 using IntoChat.Sdk.Cloud.Boot;
+using IntoChat.Sdk.Identity;
+using IntoChat.Testing.Orleans;
 
 namespace IntoChat.Tests.Support;
 

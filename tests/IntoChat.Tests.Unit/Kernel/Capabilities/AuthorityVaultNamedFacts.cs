@@ -1,13 +1,13 @@
 using System.Text;
 using IntoChat.Access;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Vault;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Capabilities.Secrets;
-using IntoChat.Sdk.Secrets;
-using IntoChat.Host.Custody;
 using IntoChat.Sdk.Sandbox.Hosting;
-using IntoChat.Host.Vault;
+using IntoChat.Sdk.Secrets;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Kernel.Tests.Unit.Capabilities;

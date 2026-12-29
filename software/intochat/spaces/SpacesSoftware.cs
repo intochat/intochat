@@ -1,4 +1,5 @@
-﻿using IntoChat.Invocation;
+using System.ComponentModel.DataAnnotations;
+using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Orleans;
@@ -8,7 +9,6 @@ using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Spaces.Contracts;
-using System.ComponentModel.DataAnnotations;
 using IntoChat.Software.Spaces.Internal;
 using IntoChat.Software.Spaces.Internal.Friends;
 using Microsoft.Extensions.Configuration;

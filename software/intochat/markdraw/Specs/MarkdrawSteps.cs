@@ -1,11 +1,11 @@
-﻿using IntoChat.Software.Markdraw.Contracts;
-using IntoChat.Software.Markdraw.Internal;
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Sdk.UI;
+using IntoChat.Software.Markdraw.Contracts;
+using IntoChat.Software.Markdraw.Internal;
 using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;

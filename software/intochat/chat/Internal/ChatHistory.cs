@@ -1,9 +1,9 @@
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Software.Chat.Options;

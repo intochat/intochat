@@ -1,14 +1,14 @@
-using RelateDb.Software.Relate.Contracts;
 using IntoChat.Capabilities;
-using IntoChat.Sdk.Identity.Access;
-using RelateDb.Software.Relate.Internal;
 using IntoChat.Sdk.Data;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Settings;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using RelateDb.Software.Relate.Contracts;
+using RelateDb.Software.Relate.Internal;
 
 namespace RelateDb.Software.Relate;
 

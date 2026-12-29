@@ -1,5 +1,9 @@
 using System.ComponentModel;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Neurons;
 using IntoChat.Sdk.AI.Ino;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Apps;
@@ -9,12 +13,8 @@ using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Neurons;
-using IntoChat.Software.UI.Internal;
 using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Internal;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

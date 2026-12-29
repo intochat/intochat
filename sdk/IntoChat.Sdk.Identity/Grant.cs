@@ -1,7 +1,7 @@
-using IntoChat.Sdk.Identity.Access;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
+using IntoChat.Sdk.Identity.Access;
 
 namespace IntoChat.Sdk.Identity;
 

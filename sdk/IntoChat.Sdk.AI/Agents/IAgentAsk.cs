@@ -1,11 +1,11 @@
-using Orleans;
-using GiTurnReceipt = IntoChat.Sdk.AI.Knowledge.GiTurnReceipt;
 using System.ComponentModel;
 using IntoChat.Contracts;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
+using Orleans;
+using GiTurnReceipt = IntoChat.Sdk.AI.Knowledge.GiTurnReceipt;
 
 namespace IntoChat.Sdk.AI.Agents;
 

@@ -1,5 +1,5 @@
-using IntoChat.Software.UI.Internal.Shell.Shared;
 using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Internal.Shell.Shared;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

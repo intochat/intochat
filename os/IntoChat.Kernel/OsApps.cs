@@ -1,11 +1,11 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
+using IntoChat.Neurons;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Neurons;
-using IntoChat.Host.Http;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.UI;

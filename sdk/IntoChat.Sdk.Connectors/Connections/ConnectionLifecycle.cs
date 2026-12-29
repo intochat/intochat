@@ -1,5 +1,5 @@
-using IntoChat.Sdk.Secrets;
 using IntoChat.Rules;
+using IntoChat.Sdk.Secrets;
 
 namespace IntoChat.Sdk.Connectors.Connections;
 

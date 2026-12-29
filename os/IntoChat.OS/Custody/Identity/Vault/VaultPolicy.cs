@@ -1,8 +1,8 @@
 using IntoChat.Access;
+using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Capabilities;
 
 namespace IntoChat.Host.Vault;
 

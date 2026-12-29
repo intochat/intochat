@@ -1,12 +1,12 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
-using IntoChat.Software.Assistant;
-using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Runtime.Hosting;
 using IntoChat.Sdk.Orleans.Serialization;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Wire;
+using IntoChat.Software.Assistant;
+using IntoChat.Software.Assistant.Contracts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

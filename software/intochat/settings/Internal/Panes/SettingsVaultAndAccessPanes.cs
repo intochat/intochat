@@ -1,8 +1,8 @@
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Theme;
 using IntoChat.Software.Settings.Contracts;
 
 namespace IntoChat.Software.Settings.Internal.Panes;

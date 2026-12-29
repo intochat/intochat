@@ -1,7 +1,7 @@
+using System.Collections.Concurrent;
+using IntoChat.Access;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Access;
-using System.Collections.Concurrent;
 
 namespace IntoChat.Sdk.Identity;
 

@@ -1,7 +1,7 @@
-using Zaneris.Software.Passenger.Contracts;
 using IntoChat.Testing;
 using Reqnroll;
 using Xunit;
+using Zaneris.Software.Passenger.Contracts;
 
 namespace Zaneris.Software.Passenger.Specs;
 

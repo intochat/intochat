@@ -1,10 +1,10 @@
 using IntoChat.Capabilities.Connections.Catalog;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Secrets;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host;
 using IntoChat.Rules;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Sandbox.Rules;
+using IntoChat.Sdk.Secrets;
 
 namespace IntoChat.Capabilities.Connections;
 

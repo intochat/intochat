@@ -1,13 +1,13 @@
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Packages;
-using IntoChat.Access;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Contracts;
-using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
 

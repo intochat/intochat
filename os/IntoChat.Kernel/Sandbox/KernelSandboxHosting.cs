@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+using System.Text.Json;
+using IntoChat.Kernel.Mcp;
 using IntoChat.Sdk.AI.Ino;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Sandbox;
@@ -6,11 +7,10 @@ using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
+using IntoChat.Sdk.Sandbox.Wire;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Kernel.Mcp;
-using IntoChat.Sdk.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 

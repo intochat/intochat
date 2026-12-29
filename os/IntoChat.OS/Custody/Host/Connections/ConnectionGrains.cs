@@ -1,8 +1,8 @@
 using IntoChat.Capabilities.Connections;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Orleans;
 using IntoChat.Host.Orleans;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Connections;

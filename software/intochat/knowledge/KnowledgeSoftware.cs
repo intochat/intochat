@@ -1,11 +1,11 @@
-using IntoChat.Software.Knowledge.Contracts;
 using IntoChat.Capabilities;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Software.Knowledge.Internal;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Settings;
+using IntoChat.Software.Knowledge.Contracts;
+using IntoChat.Software.Knowledge.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

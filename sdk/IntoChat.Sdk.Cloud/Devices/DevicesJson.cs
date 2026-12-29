@@ -1,9 +1,9 @@
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.AI;
-using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.Cloud.Devices.Routing;
-using System.Text.Json.Serialization;
 
 namespace IntoChat.Sdk.Cloud.Devices;
 

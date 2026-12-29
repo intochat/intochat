@@ -1,10 +1,10 @@
-using IntoChat.Sdk.Tools.Confirmation;
 using IntoChat.Access;
+using IntoChat.Host;
+using IntoChat.Neurons;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Host;
-using IntoChat.Neurons;
+using IntoChat.Sdk.Tools.Confirmation;
 
 namespace IntoChat.Confirmation;
 

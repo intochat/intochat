@@ -1,6 +1,6 @@
+using System.Security.Cryptography;
 using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.Cloud.Devices.Routing;
-using System.Security.Cryptography;
 
 namespace IntoChat.Sdk.Cloud.Devices;
 

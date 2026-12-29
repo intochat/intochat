@@ -1,7 +1,7 @@
-using Linear.Software.Linear.Contracts;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Linear.Software.Linear.Contracts;
 
 namespace Linear.Software.Linear.Internal;
 

@@ -1,6 +1,6 @@
-using IntoChat.Sdk.AI;
 using System.Runtime.InteropServices;
 using IntoChat.Host.Devices;
+using IntoChat.Sdk.AI;
 
 namespace IntoChat.Provisioning;
 

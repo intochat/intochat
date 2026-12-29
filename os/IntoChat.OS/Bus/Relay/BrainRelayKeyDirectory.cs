@@ -1,13 +1,15 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using IntoChat.Access;
+using IntoChat.Identity;
+using IntoChat.Invocation;
+using IntoChat.Neurons;
+using IntoChat.Sdk.AI.Ino;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
-using IntoChat.Sdk.AI.Ino;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Catalog;
@@ -16,8 +18,6 @@ using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Identity;
-using IntoChat.Neurons;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Runtime.Relay;

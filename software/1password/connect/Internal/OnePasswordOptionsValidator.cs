@@ -1,5 +1,5 @@
-using OnePassword.Software.Connect.Contracts;
 using Microsoft.Extensions.Options;
+using OnePassword.Software.Connect.Contracts;
 
 namespace OnePassword.Software.Connect.Internal;
 

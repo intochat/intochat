@@ -1,19 +1,19 @@
 using IntoChat.Access;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Sdk.Storage.Confinement;
+using IntoChat.Devices;
 using IntoChat.Host;
 using IntoChat.Host.Machine;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Strategies;
-using IntoChat.Sdk.Sandbox.Hosting;
-using IntoChat.Devices;
+using IntoChat.Neurons;
 using IntoChat.Sdk.AI.Devices;
 using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.Cloud.Devices.Routing;
-using IntoChat.Neurons;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Storage.Confinement;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Host.Execution;

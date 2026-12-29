@@ -1,12 +1,12 @@
 using IntoChat.Capabilities.Identity;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Http;
-using IntoChat.Sdk.Identity.Http;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Identity.Directory;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;

@@ -1,12 +1,12 @@
-using Orleans.Concurrency;
 using IntoChat.Contracts;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 using Orleans;
+using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.Settings;
 

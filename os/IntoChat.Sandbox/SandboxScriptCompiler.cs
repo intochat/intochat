@@ -6,8 +6,8 @@ using IntoChat.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Software;
-using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.Sandbox.Wire;
+using IntoChat.Sdk.Tools;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 

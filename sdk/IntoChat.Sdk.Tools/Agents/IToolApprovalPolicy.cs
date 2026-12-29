@@ -1,6 +1,6 @@
-using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.Tools.Agents.Tools;
 
 namespace IntoChat.Sdk.Tools.Agents;
 

@@ -1,13 +1,13 @@
-﻿using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
-using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
-using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Access;
+using IntoChat.Kernel;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Kernel;
 using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Catalog;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 

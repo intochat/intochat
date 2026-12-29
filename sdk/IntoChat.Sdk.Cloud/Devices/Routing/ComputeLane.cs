@@ -1,6 +1,6 @@
+using System.Text.Json.Serialization.Metadata;
 using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Sdk.Cloud.Devices.Enrollment;
-using System.Text.Json.Serialization.Metadata;
 using IntoChat.Sdk.Cloud.Link;
 
 namespace IntoChat.Sdk.Cloud.Devices.Routing;

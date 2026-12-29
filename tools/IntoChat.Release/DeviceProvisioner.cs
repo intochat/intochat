@@ -1,5 +1,5 @@
-using IntoChat.Sdk.UI;
 using IntoChat.Release.Devices;
+using IntoChat.Sdk.UI;
 
 namespace IntoChat.Release;
 

@@ -1,11 +1,11 @@
 using System.Reflection;
 using System.Text.Json;
+using IntoChat.Identity.Codes;
 using IntoChat.Neurons;
 using IntoChat.Rules;
+using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Testing;
-using IntoChat.Identity.Codes;
-using IntoChat.Sdk.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

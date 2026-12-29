@@ -1,15 +1,15 @@
-using Orleans;
-using Orleans.Concurrency;
-using Orleans.Runtime;
-using Microsoft.Software.Orleans;
-using Microsoft.Software.Orleans.Contracts;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Software.Orleans;
+using Microsoft.Software.Orleans.Contracts;
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using Xunit;
 
 namespace Microsoft.Software.Orleans.Specs;

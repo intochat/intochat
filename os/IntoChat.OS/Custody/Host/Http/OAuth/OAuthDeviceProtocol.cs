@@ -3,8 +3,8 @@ using System.Net;
 using System.Text.Json;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Orleans;
 
 namespace IntoChat.Host.Http.OAuth;
 

@@ -1,10 +1,10 @@
 using IntoChat.Host.Configuration;
 using IntoChat.OS.Supervisor;
 using IntoChat.Provisioning.Software;
-using IntoChat.Sdk.Sandbox.Hosting;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
+using IntoChat.Software;
 
 namespace IntoChat.LocalSetup;
 

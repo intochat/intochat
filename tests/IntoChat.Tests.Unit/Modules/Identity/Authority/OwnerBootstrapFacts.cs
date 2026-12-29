@@ -1,13 +1,13 @@
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
 using IntoChat.Identity.Accounts;
 using IntoChat.Identity.Authority;
 using IntoChat.Identity.Directory;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Testing;
 using Microsoft.Extensions.Options;
 

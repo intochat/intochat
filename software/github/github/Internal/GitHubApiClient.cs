@@ -1,7 +1,7 @@
-using GitHub.Software.GitHub.Contracts;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GitHub.Software.GitHub.Contracts;
 
 namespace GitHub.Software.GitHub.Internal;
 

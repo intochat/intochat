@@ -1,7 +1,7 @@
-using IntoChat.Sdk.Secrets;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.Secrets;
 
 namespace IntoChat.Host.Custody;
 

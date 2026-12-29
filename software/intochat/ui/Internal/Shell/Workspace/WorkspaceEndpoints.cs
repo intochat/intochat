@@ -1,6 +1,6 @@
-using IntoChat.Software.UI.Internal.Shell.Shared;
-using IntoChat.Software.UI.Contracts;
 using IntoChat.Sdk.Identity.Http;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Internal.Shell.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

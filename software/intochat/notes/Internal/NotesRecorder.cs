@@ -1,12 +1,12 @@
-using IntoChat.Sdk.Orleans;
-using IntoChat.Software.Notes.Contracts;
 using System.Text;
-using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.AI;
-using IntoChat.Sdk.AI.Models;
-using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Memory;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Storage;
+using IntoChat.Software.Notes.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;

@@ -1,6 +1,6 @@
-﻿using IntoChat.Sdk.UI;
-using IntoChat.Software.UI.Contracts;
+using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Software.UI.Contracts;
 
 namespace IntoChat.Software.UI.Internal.Shell.Screens;
 

@@ -1,11 +1,11 @@
-﻿using IntoChat.Invocation;
+using System.ComponentModel.DataAnnotations;
+using IntoChat.Invocation;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Gallery.Contracts;
 using IntoChat.Software.Gallery.Internal;
-using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

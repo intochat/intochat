@@ -1,7 +1,7 @@
 using Orleans;
 using Orleans.Concurrency;
-using Orleans.Runtime;
 using Orleans.Configuration;
+using Orleans.Runtime;
 using Orleans.Serialization;
 
 namespace Microsoft.Software.Orleans.Boot;

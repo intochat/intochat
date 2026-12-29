@@ -1,12 +1,12 @@
 using System.Reflection;
-using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Identity;
-using IntoChat.Sdk.Identity;
+using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Provisioning;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
+using IntoChat.Software;
 
 [assembly: ComposeSoftwareCatalog]
 

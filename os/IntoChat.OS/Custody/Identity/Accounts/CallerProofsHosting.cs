@@ -1,12 +1,12 @@
 using IntoChat.Capabilities.Identity;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Sdk.Identity.Http;
-using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Identity.Edge;
 using IntoChat.Identity.Edge.Proofs;
 using IntoChat.Identity.External;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;

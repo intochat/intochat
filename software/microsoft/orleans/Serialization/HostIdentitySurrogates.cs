@@ -1,10 +1,10 @@
-using Orleans;
-using Orleans.Concurrency;
-using Orleans.Runtime;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using IdentityBrainEntry = IntoChat.Sdk.Identity.BrainEntry;
 
 namespace Microsoft.Software.Orleans.Serialization;
@@ -23,7 +23,10 @@ internal sealed class AccountSurrogateConverter : IConverter<Account, AccountSur
 {
     public Account ConvertFromSurrogate(in AccountSurrogate s) => new()
     {
-        AccountId = s.AccountId ?? string.Empty, Name = s.Name ?? string.Empty, OwnerPrincipalId = s.OwnerPrincipalId ?? string.Empty, CreatedAt = s.CreatedAt,
+        AccountId = s.AccountId ?? string.Empty,
+        Name = s.Name ?? string.Empty,
+        OwnerPrincipalId = s.OwnerPrincipalId ?? string.Empty,
+        CreatedAt = s.CreatedAt,
     };
     public AccountSurrogate ConvertToSurrogate(in Account v) => new() { AccountId = v.AccountId, Name = v.Name, OwnerPrincipalId = v.OwnerPrincipalId, CreatedAt = v.CreatedAt };
 }
@@ -44,12 +47,21 @@ internal sealed class MemberSurrogateConverter : IConverter<Member, MemberSurrog
 {
     public Member ConvertFromSurrogate(in MemberSurrogate s) => new()
     {
-        PrincipalId = s.PrincipalId ?? string.Empty, AccountId = s.AccountId ?? string.Empty, BrainId = s.BrainId ?? string.Empty,
-        Role = s.Role, DisplayName = s.DisplayName ?? string.Empty, JoinedAt = s.JoinedAt,
+        PrincipalId = s.PrincipalId ?? string.Empty,
+        AccountId = s.AccountId ?? string.Empty,
+        BrainId = s.BrainId ?? string.Empty,
+        Role = s.Role,
+        DisplayName = s.DisplayName ?? string.Empty,
+        JoinedAt = s.JoinedAt,
     };
     public MemberSurrogate ConvertToSurrogate(in Member v) => new()
     {
-        PrincipalId = v.PrincipalId, AccountId = v.AccountId, BrainId = v.BrainId, Role = v.Role, DisplayName = v.DisplayName, JoinedAt = v.JoinedAt,
+        PrincipalId = v.PrincipalId,
+        AccountId = v.AccountId,
+        BrainId = v.BrainId,
+        Role = v.Role,
+        DisplayName = v.DisplayName,
+        JoinedAt = v.JoinedAt,
     };
 }
 
@@ -95,11 +107,17 @@ internal sealed class CallDecisionSurrogateConverter : IConverter<CallDecision, 
 {
     public CallDecision ConvertFromSurrogate(in CallDecisionSurrogate s) => new()
     {
-        Allowed = s.Allowed, Denial = s.Denial, Explanation = s.Explanation, ConsumesOnce = s.ConsumesOnce,
+        Allowed = s.Allowed,
+        Denial = s.Denial,
+        Explanation = s.Explanation,
+        ConsumesOnce = s.ConsumesOnce,
     };
     public CallDecisionSurrogate ConvertToSurrogate(in CallDecision v) => new()
     {
-        Allowed = v.Allowed, Denial = v.Denial, Explanation = v.Explanation, ConsumesOnce = v.ConsumesOnce,
+        Allowed = v.Allowed,
+        Denial = v.Denial,
+        Explanation = v.Explanation,
+        ConsumesOnce = v.ConsumesOnce,
     };
 }
 
@@ -128,16 +146,39 @@ internal sealed class GrantSurrogateConverter : IConverter<Grant, GrantSurrogate
 {
     public Grant ConvertFromSurrogate(in GrantSurrogate s) => new()
     {
-        AppId = s.AppId ?? string.Empty, SemanticTypeId = s.SemanticTypeId ?? string.Empty, Mode = s.Mode, WorkspaceId = s.WorkspaceId ?? string.Empty,
-        ConversationId = s.ConversationId, GrantedAt = s.GrantedAt, Revoked = s.Revoked, TargetNeuronKey = s.TargetNeuronKey,
-        Id = s.Id ?? string.Empty, Owner = s.Owner ?? string.Empty, Grantee = s.Grantee ?? string.Empty, Target = s.Target ?? string.Empty,
-        Scope = s.Scope ?? string.Empty, Expires = s.Expires, Delegable = s.Delegable,
+        AppId = s.AppId ?? string.Empty,
+        SemanticTypeId = s.SemanticTypeId ?? string.Empty,
+        Mode = s.Mode,
+        WorkspaceId = s.WorkspaceId ?? string.Empty,
+        ConversationId = s.ConversationId,
+        GrantedAt = s.GrantedAt,
+        Revoked = s.Revoked,
+        TargetNeuronKey = s.TargetNeuronKey,
+        Id = s.Id ?? string.Empty,
+        Owner = s.Owner ?? string.Empty,
+        Grantee = s.Grantee ?? string.Empty,
+        Target = s.Target ?? string.Empty,
+        Scope = s.Scope ?? string.Empty,
+        Expires = s.Expires,
+        Delegable = s.Delegable,
     };
     public GrantSurrogate ConvertToSurrogate(in Grant v) => new()
     {
-        AppId = v.AppId, SemanticTypeId = v.SemanticTypeId, Mode = v.Mode, WorkspaceId = v.WorkspaceId,
-        ConversationId = v.ConversationId, GrantedAt = v.GrantedAt, Revoked = v.Revoked, TargetNeuronKey = v.TargetNeuronKey,
-        Id = v.Id, Owner = v.Owner, Grantee = v.Grantee, Target = v.Target, Scope = v.Scope, Expires = v.Expires, Delegable = v.Delegable,
+        AppId = v.AppId,
+        SemanticTypeId = v.SemanticTypeId,
+        Mode = v.Mode,
+        WorkspaceId = v.WorkspaceId,
+        ConversationId = v.ConversationId,
+        GrantedAt = v.GrantedAt,
+        Revoked = v.Revoked,
+        TargetNeuronKey = v.TargetNeuronKey,
+        Id = v.Id,
+        Owner = v.Owner,
+        Grantee = v.Grantee,
+        Target = v.Target,
+        Scope = v.Scope,
+        Expires = v.Expires,
+        Delegable = v.Delegable,
     };
 }
 

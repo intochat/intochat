@@ -1,8 +1,8 @@
-using IntoChat.Secrets;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
+using IntoChat.Secrets;
+using IntoChat.Software;
 
 namespace IntoChat.Capabilities;
 

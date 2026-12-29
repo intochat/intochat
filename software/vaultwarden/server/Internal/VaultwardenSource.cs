@@ -1,6 +1,6 @@
-using Vaultwarden.Software.Server.Contracts;
 using IntoChat.Sdk.Secrets;
 using Orleans.Runtime;
+using Vaultwarden.Software.Server.Contracts;
 
 namespace Vaultwarden.Software.Server.Internal;
 

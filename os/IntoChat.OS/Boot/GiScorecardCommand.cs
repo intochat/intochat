@@ -2,10 +2,10 @@ using System.Globalization;
 using System.Text.Json;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Strategies;
-using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.LocalSetup;

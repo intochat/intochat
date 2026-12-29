@@ -1,7 +1,7 @@
-using Orleans.Concurrency;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Tools;
+using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.AI.Ino;
 

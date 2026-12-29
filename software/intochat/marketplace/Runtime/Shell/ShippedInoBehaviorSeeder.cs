@@ -1,8 +1,5 @@
-﻿using IntoChat.Software.Marketplace.Runtime.Shell.Skills;
-using IntoChat.Software.Marketplace.Runtime.Workspace.Scripts;
 using IntoChat.Sdk.AI.Ino;
 using IntoChat.Sdk.Identity.Friends;
-using ISkill = IntoChat.Sdk.Sandbox.ISkill;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Catalog;
@@ -12,7 +9,10 @@ using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
 using IntoChat.Software.Marketplace.Contracts.Behaviors;
+using IntoChat.Software.Marketplace.Runtime.Shell.Skills;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Scripts;
 using Microsoft.Extensions.Logging;
+using ISkill = IntoChat.Sdk.Sandbox.ISkill;
 
 namespace IntoChat.Software.Marketplace.Runtime.Shell;
 

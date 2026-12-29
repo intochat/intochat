@@ -1,11 +1,11 @@
-using Vaultwarden.Software.Server.Contracts;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Settings;
 using IntoChat.Secrets;
-using Vaultwarden.Software.Server.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Vaultwarden.Software.Server.Contracts;
+using Vaultwarden.Software.Server.Internal;
 
 namespace Vaultwarden.Software.Server;
 

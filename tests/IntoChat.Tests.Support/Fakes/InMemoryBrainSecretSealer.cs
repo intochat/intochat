@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Sdk.Secrets;
 using IntoChat.Capabilities.Secrets;
+using IntoChat.Sdk.Secrets;
 
 namespace IntoChat.Tests.Support.Fakes;
 

@@ -2,9 +2,9 @@ using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Contracts;
 using IntoChat.Testing;
-using IntoChat.Software.UI.Contracts;
-using IntoChat.Software.UI.Contracts;
 using Reqnroll;
 using Xunit;
 

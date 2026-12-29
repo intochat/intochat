@@ -1,5 +1,5 @@
-using OnePassword.Software.Connect.Contracts;
 using IntoChat.Sdk.Secrets;
+using OnePassword.Software.Connect.Contracts;
 using Orleans.Runtime;
 
 namespace OnePassword.Software.Connect.Internal;

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Invocation;
@@ -6,9 +6,9 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Theme;
 using IntoChat.Software.Memory.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;

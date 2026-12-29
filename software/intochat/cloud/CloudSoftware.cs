@@ -1,7 +1,7 @@
-using IntoChat.Software.Cloud.Contracts;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.Software.Cloud.Internal;
 using IntoChat.Secrets;
+using IntoChat.Software.Cloud.Contracts;
+using IntoChat.Software.Cloud.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

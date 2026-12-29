@@ -1,12 +1,12 @@
-using Orleans;
+using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
-using IntoChat.Contracts;
-using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
+using Orleans;
 
 namespace IntoChat.Sdk.Sandbox.Apps;
 

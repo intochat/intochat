@@ -1,9 +1,9 @@
-using Salesforce.Software.Crm.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
+using Salesforce.Software.Crm.Contracts;
 
 namespace Salesforce.Software.Crm.Internal;
 

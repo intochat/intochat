@@ -1,11 +1,11 @@
-using IntoChat.Software.Chat.Contracts;
+using IntoChat.Capabilities;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Settings;
-using IntoChat.Capabilities;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Software.Chat.Internal;
 using IntoChat.Sdk.Settings.Notifications;
+using IntoChat.Software.Chat.Contracts;
+using IntoChat.Software.Chat.Internal;
 using IntoChat.Software.Chat.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

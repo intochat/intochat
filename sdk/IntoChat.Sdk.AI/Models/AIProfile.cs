@@ -1,6 +1,6 @@
+using System.Collections.ObjectModel;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
-using System.Collections.ObjectModel;
 
 namespace IntoChat.Sdk.AI.Models;
 

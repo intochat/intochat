@@ -1,7 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
+using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Access;
-using System.Diagnostics.CodeAnalysis;
 
 namespace IntoChat.Sdk.Identity.Access;
 

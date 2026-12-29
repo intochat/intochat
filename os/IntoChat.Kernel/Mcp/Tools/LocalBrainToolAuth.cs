@@ -1,11 +1,11 @@
 using System.Net;
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Identity.Accounts;
+using IntoChat.Identity.Edge;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Identity.Accounts;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Identity.Edge;
 
 namespace IntoChat.Kernel.Mcp.Tools;
 

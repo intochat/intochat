@@ -1,10 +1,10 @@
 using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Identity.Accounts;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Host.Http.Surface;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Sandbox.Hosting;
-using IntoChat.Identity.Accounts;
 
 namespace IntoChat.Identity.Directory;
 

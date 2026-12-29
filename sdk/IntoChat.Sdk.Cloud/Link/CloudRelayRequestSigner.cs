@@ -1,6 +1,6 @@
-using IntoChat.Sdk.Cloud.Devices;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 

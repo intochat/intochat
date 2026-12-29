@@ -1,8 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using Microsoft.Software.Orleans.Boot;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Software.Orleans.Boot;
 using Orleans.Serialization.Activators;
 using Orleans.Serialization.Cloning;
 using Orleans.Serialization.Codecs;

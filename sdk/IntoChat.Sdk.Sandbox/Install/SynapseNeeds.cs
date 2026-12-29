@@ -1,7 +1,7 @@
-using IntoChat.Sdk.Sandbox.Host;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using IntoChat.Sdk.Sandbox.Host;
 
 namespace IntoChat.Sdk.Sandbox.Install;
 

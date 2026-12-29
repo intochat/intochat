@@ -1,9 +1,9 @@
-using IntoChat.Sdk.Settings;
-using IntoChat.Sdk.Settings.Notifications;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Settings.Notifications;
 using IntoChat.Sdk.Tools;
+using IntoChat.Software;
 
 namespace IntoChat.Kernel;
 

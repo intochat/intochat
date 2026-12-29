@@ -1,6 +1,6 @@
-using Google.Software.Gmail.Contracts;
 using System.Net;
 using System.Text;
+using Google.Software.Gmail.Contracts;
 using Google.Software.Gmail.Internal;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;

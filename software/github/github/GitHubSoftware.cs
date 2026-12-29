@@ -1,9 +1,9 @@
 using GitHub.Software.GitHub.Contracts;
+using GitHub.Software.GitHub.Internal;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools;
-using GitHub.Software.GitHub.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

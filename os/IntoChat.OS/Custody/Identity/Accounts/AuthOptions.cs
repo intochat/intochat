@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Identity;
+using IntoChat.Identity.Directory;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Identity.Directory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

@@ -1,8 +1,8 @@
 using System.Reflection;
+using IntoChat.Host.Cluster;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
-using IntoChat.Host.Cluster;
 
 namespace IntoChat.Tests.Unit.Orleans;
 

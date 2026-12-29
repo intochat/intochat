@@ -1,12 +1,12 @@
 using System.Text.Json;
 using IntoChat.Access;
+using IntoChat.Confirmation;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Confirmation;
+using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.Tools.Confirmation;
 using IntoChat.Tools;
-using IntoChat.Sdk.Tools;
 
 namespace IntoChat.Mcp;
 

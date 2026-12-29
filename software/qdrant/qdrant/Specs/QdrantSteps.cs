@@ -1,5 +1,5 @@
-using Qdrant.Software.Qdrant.Contracts;
 using Microsoft.Extensions.Options;
+using Qdrant.Software.Qdrant.Contracts;
 using Reqnroll;
 using Xunit;
 

@@ -2,12 +2,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using IntoChat.Access;
+using IntoChat.Neurons;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Sdk.AI.Knowledge;
-using IntoChat.Sdk.AI.Models;
-using IntoChat.Neurons;
 using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Sdk.AI.Agents;

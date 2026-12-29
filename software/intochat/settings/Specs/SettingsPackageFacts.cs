@@ -1,5 +1,5 @@
-using Xunit;
 using System.Reflection;
+using Xunit;
 
 namespace IntoChat.Software.Settings.Specs;
 

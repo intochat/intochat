@@ -1,8 +1,8 @@
-using IntoChat.Software.Memory.Contracts;
 using System.Text;
 using IntoChat.Sdk.Memory;
-using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Cas;
+using IntoChat.Software.Memory.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;

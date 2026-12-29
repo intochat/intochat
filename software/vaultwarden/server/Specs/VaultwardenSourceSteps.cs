@@ -1,13 +1,13 @@
-using Vaultwarden.Software.Server.Contracts;
 using System.Net;
 using System.Text;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
 using IntoChat.Testing;
-using Vaultwarden.Software.Server.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
+using Vaultwarden.Software.Server.Contracts;
+using Vaultwarden.Software.Server.Internal;
 using Xunit;
 
 namespace Vaultwarden.Software.Server.Specs;

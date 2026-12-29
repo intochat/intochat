@@ -1,5 +1,5 @@
-using Google.Software.Gmail.Contracts;
 using System.Text.Json;
+using Google.Software.Gmail.Contracts;
 
 namespace Google.Software.Gmail.Internal;
 

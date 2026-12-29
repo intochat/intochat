@@ -1,5 +1,5 @@
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Sdk.Connectors.Connections;

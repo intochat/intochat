@@ -1,6 +1,6 @@
+using IntoChat.Host.Http.Surface;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.Host.Http.Surface;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.Extensions.Configuration;

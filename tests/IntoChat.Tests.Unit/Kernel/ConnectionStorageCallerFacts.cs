@@ -1,10 +1,10 @@
 using IntoChat.Access;
+using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Testing;
 using IntoChat.Testing.Conformance.Storage;
-using IntoChat.Kernel.Composition.Capabilities;
 
 namespace IntoChat.Tests.Unit.Kernel;
 

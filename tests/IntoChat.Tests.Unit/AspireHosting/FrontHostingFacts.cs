@@ -1,7 +1,7 @@
 using Aspire.Hosting;
 using Aspire.Hosting.Yarp;
-using Microsoft.Extensions.Configuration;
 using IntoChat.Host.Configuration;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
 

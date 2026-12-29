@@ -1,6 +1,6 @@
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Models;
-using System.Text.Json.Serialization;
 
 namespace IntoChat.Sdk.AI.Knowledge;
 

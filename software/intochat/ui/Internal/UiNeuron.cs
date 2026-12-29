@@ -1,10 +1,10 @@
-using IntoChat.Software.UI.Contracts;
-using IntoChat.Software.UI.Internal;
-using IntoChat.Sdk.UI;
 using IntoChat.Invocation;
+using IntoChat.Neurons;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
-using IntoChat.Neurons;
+using IntoChat.Sdk.UI;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 

@@ -1,5 +1,5 @@
-using IntoChat.Software.Browser.Contracts;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Software.Browser.Contracts;
 using Orleans;
 
 namespace IntoChat.Software.Browser.Internal;

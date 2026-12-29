@@ -1,15 +1,15 @@
 using System.Globalization;
 using Aspire.Hosting.Azure;
-using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Host.Configuration;
+using IntoChat.Provisioning.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Tools;
+using IntoChat.Software;
 using IntoChat.Software.Assistant;
 using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Software.Browser.Contracts;
-using IntoChat.Provisioning.Software;
-using IntoChat.Sdk.Sandbox.Hosting;
-using IntoChat.Software;
-using IntoChat.Sdk.Connectors;
-using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;

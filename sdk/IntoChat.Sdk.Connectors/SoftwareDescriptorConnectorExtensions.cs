@@ -1,6 +1,6 @@
-using IntoChat.Software;
 using System.Runtime.CompilerServices;
 using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Software;
 
 namespace IntoChat.Sdk.Connectors;
 

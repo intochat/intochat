@@ -1,8 +1,8 @@
 using ClickHouse.Software.ClickHouse.Contracts;
+using ClickHouse.Software.ClickHouse.Internal;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Settings;
-using ClickHouse.Software.ClickHouse.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

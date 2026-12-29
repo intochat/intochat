@@ -1,14 +1,14 @@
-using Qdrant.Software.Qdrant.Contracts;
 using IntoChat.Capabilities;
-using IntoChat.Sdk.Identity.Access;
-using Qdrant.Software.Qdrant.Internal;
 using IntoChat.Sdk.Data;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Qdrant.Software.Qdrant.Contracts;
+using Qdrant.Software.Qdrant.Internal;
 
 namespace Qdrant.Software.Qdrant;
 

@@ -1,5 +1,5 @@
-using IntoChat.Sdk.AI.Knowledge;
 using System.Text.Json.Serialization;
+using IntoChat.Sdk.AI.Knowledge;
 
 namespace IntoChat.Sdk.AI.Resonance;
 

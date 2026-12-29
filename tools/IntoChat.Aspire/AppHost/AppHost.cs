@@ -1,5 +1,5 @@
-using IntoChat.Aspire.Hosting;
 using IntoChat.AppHost;
+using IntoChat.Aspire.Hosting;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using Microsoft.Extensions.Configuration;
@@ -92,17 +92,4 @@ static string[] ResolveReplicas(IConfiguration config, out bool isCluster)
         : isCluster
             ? KernelGatewayHosting.SovereignClusterInstances
             : ["a"];
-}
-
-static IResourceBuilder<TResource> AttachOptionalReferences<TResource>(
-    IResourceBuilder<TResource> resource,
-    BrainDatabaseHandle? brainDb,
-    IResourceBuilder<QdrantResource>? qdrant,
-    IResourceBuilder<LiveKitResource>? livekit)
-    where TResource : IResourceWithEnvironment, IResourceWithWaitSupport
-{
-    if (brainDb is not null) { resource = resource.AttachBrainDatabase(brainDb); }
-    if (qdrant is not null) { resource = resource.WithReference(qdrant); }
-    if (livekit is not null) { resource = resource.WithReference(livekit); }
-    return resource;
 }

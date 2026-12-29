@@ -1,8 +1,8 @@
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
-using System.Text.Json.Serialization;
 
 namespace IntoChat.Sdk.Sandbox.Apps;
 

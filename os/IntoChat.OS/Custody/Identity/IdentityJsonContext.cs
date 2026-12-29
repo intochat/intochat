@@ -1,16 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Orleans;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Sdk.Secrets;
+using IntoChat.Host.Vault;
 using IntoChat.Identity.Accounts;
 using IntoChat.Identity.Connections;
-using IntoChat.Host.Vault;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Secrets;
 
 namespace IntoChat.Identity;
 

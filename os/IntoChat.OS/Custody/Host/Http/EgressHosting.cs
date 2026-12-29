@@ -1,5 +1,5 @@
-using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Host.Configuration;
+using IntoChat.Sdk.Connectors.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

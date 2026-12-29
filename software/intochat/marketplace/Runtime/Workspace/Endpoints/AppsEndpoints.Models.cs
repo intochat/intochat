@@ -1,11 +1,11 @@
-﻿using IntoChat.Sdk.Sandbox.Apps;
+using System.Text.Json.Serialization;
+using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
-using System.Text.Json.Serialization;
+using IntoChat.Sdk.UI.Theme;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
 

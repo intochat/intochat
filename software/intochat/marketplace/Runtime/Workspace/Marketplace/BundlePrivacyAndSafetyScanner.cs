@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
-using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Telemetry;
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 

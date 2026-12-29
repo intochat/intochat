@@ -1,9 +1,9 @@
+using System.Reflection;
+using IntoChat.Neurons;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
-using System.Reflection;
-using IntoChat.Neurons;
 
 namespace IntoChat.Sdk.Sandbox.Apps;
 

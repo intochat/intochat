@@ -1,12 +1,12 @@
-using Orleans.Concurrency;
 using System.Text;
 using System.Text.Json.Serialization;
 using IntoChat.Access;
+using IntoChat.Contracts;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Secrets;
-using IntoChat.Contracts;
+using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.Connectors.Connections;
 

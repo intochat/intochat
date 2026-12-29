@@ -1,8 +1,8 @@
+using IntoChat.Host.Configuration;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Sandbox.Marketplace;
-using IntoChat.Host.Configuration;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;

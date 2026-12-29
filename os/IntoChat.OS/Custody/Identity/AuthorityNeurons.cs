@@ -1,16 +1,16 @@
 using IntoChat.Access;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Orleans;
 using IntoChat.Capabilities.Connections.Catalog;
 using IntoChat.Host.Connections;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
-using IntoChat.Sdk.Secrets;
 using IntoChat.Identity.Accounts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Secrets;
 
 namespace IntoChat.Identity;
 

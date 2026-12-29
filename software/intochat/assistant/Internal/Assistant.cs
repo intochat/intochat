@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Sdk.AI;
-using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Assistant.Internal.Work;

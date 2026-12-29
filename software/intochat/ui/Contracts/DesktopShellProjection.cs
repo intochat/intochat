@@ -1,12 +1,12 @@
-using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.Signals;
-using IntoChat.Software.UI.Internal;
-using IntoChat.Sdk.UI;
-using IntoChat.Software.UI.Contracts;
 using System.Text.Json.Serialization;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.Sandbox.Catalog;
+using IntoChat.Sdk.Tools.Diagnostics;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Internal;
 
 namespace IntoChat.Software.UI.Contracts;
 

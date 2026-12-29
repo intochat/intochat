@@ -1,6 +1,6 @@
 using Aspire.Hosting.Pipelines;
-using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Host.Http;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Identity.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,7 +1,7 @@
-﻿using IntoChat;
+using System.Text.Json.Serialization;
+using IntoChat;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Orleans;
-using System.Text.Json.Serialization;
 
 namespace IntoChat.Sdk.AI;
 

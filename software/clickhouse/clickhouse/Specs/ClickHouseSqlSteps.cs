@@ -1,6 +1,6 @@
-using ClickHouse.Software.ClickHouse.Contracts;
 using System.Net;
 using System.Text;
+using ClickHouse.Software.ClickHouse.Contracts;
 using ClickHouse.Software.ClickHouse.Internal;
 using IntoChat.Sdk.Data;
 using IntoChat.Testing;

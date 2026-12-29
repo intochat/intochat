@@ -1,6 +1,6 @@
-using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Host;
 using IntoChat.Neurons;
+using IntoChat.Sdk.Connectors.Connections;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Capabilities.Connections.Catalog;

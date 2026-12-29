@@ -1,6 +1,6 @@
-using IntoChat.Sdk.AI.Models;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.Sdk.AI.Models;
 
 namespace IntoChat.Sdk.AI;
 

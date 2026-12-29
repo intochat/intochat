@@ -1,6 +1,6 @@
 using IntoChat.Sdk.AI.Clients;
-using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Connectors.Connections;
 
 namespace IntoChat.Sdk.AI;
 

@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Software;
 
 namespace IntoChat.Sdk.Connectors.Connections;
 

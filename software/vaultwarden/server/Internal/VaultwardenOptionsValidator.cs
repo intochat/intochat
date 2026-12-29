@@ -1,5 +1,5 @@
-using Vaultwarden.Software.Server.Contracts;
 using Microsoft.Extensions.Options;
+using Vaultwarden.Software.Server.Contracts;
 
 namespace Vaultwarden.Software.Server.Internal;
 

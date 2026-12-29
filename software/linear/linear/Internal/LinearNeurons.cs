@@ -1,7 +1,7 @@
-using Linear.Software.Linear.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
+using Linear.Software.Linear.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 

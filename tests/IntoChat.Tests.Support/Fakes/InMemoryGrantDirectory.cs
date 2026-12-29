@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
 using IntoChat.Identity.Authority;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 
 namespace IntoChat.Tests.Support.Fakes;
 

@@ -1,10 +1,10 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using IntoChat.Invocation;
 using IntoChat.Rules;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
-using IntoChat.Sdk.UI.Signals;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Sdk.UI.Theme;
 
 namespace IntoChat.Tests.Unit.UI;

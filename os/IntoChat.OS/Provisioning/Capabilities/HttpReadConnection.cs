@@ -1,20 +1,20 @@
 using System.Text.Json;
 using IntoChat.Capabilities;
-using IntoChat.Sdk.Identity.Access;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Orleans;
-using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Host.Connections;
 using IntoChat.Host.Orleans;
 using IntoChat.Neurons;
-using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using IntoChat.Host.Connections;
 
 namespace IntoChat.Kernel.Composition.Capabilities;
 

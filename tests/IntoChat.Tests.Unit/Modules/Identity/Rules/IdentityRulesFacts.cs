@@ -1,11 +1,11 @@
 using IntoChat.Capabilities.Identity;
+using IntoChat.Identity.Authority;
+using IntoChat.Rules;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using IntoChat.Identity.Authority;
 
 namespace IntoChat.Authority.Rules;
 

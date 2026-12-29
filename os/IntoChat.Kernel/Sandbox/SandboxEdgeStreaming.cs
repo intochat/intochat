@@ -2,11 +2,11 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.Sandbox.Wire;
+using IntoChat.Sdk.Storage.Confinement;
 
 namespace IntoChat.Kernel.Sandbox;
 

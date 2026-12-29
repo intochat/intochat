@@ -1,12 +1,12 @@
-using Orleans;
-using Orleans.Concurrency;
-using Orleans.Runtime;
 using IntoChat.Contracts;
+using IntoChat.Neurons;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
-using IntoChat.Neurons;
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 
 namespace Microsoft.Software.Orleans.Contracts;
 

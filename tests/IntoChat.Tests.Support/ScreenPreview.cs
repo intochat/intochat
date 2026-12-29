@@ -1,8 +1,8 @@
-﻿using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.Theme;
 
 namespace IntoChat.Tests.Support;
 

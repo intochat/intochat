@@ -1,13 +1,13 @@
+using System.ComponentModel.DataAnnotations;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Software.Calculator.Contracts;
-using IntoChat.Software.Calculator.Internal;
 using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Settings.Notifications;
 using IntoChat.Sdk.Tools.Agents.Tools;
-using System.ComponentModel.DataAnnotations;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.Settings.Notifications;
+using IntoChat.Software.Calculator.Contracts;
+using IntoChat.Software.Calculator.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

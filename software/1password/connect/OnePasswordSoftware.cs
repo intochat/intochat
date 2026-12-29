@@ -1,11 +1,11 @@
-using OnePassword.Software.Connect.Contracts;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Settings;
-using OnePassword.Software.Connect.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using OnePassword.Software.Connect.Contracts;
+using OnePassword.Software.Connect.Internal;
 
 namespace OnePassword.Software.Connect;
 

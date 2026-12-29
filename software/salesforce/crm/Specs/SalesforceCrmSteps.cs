@@ -1,10 +1,10 @@
-using Salesforce.Software.Crm.Contracts;
 using System.Net;
 using System.Text;
-using Salesforce.Software.Crm.Internal;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
+using Salesforce.Software.Crm.Contracts;
+using Salesforce.Software.Crm.Internal;
 using Xunit;
 
 namespace Salesforce.Software.Crm.Specs;

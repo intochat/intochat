@@ -1,10 +1,10 @@
-using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
-using IntoChat.Sdk.Settings;
-using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.Settings;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
