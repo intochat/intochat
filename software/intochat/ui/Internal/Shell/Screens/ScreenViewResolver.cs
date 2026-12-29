@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.UI.Internal;
+using IntoChat.Software.UI.Internal;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;

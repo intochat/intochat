@@ -1,6 +1,7 @@
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
@@ -182,6 +183,7 @@ internal sealed class OnboardingScreen(
 
         IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "local_download"));
         IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "local_download"));
+        await MarkUserSettingsOnboardingCompletedAsync();
 
         await Show(State with
         {
@@ -217,6 +219,7 @@ internal sealed class OnboardingScreen(
 
         IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "existing_runtime"));
         IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "existing_runtime"));
+        await MarkUserSettingsOnboardingCompletedAsync();
 
         await Show(State with
         {
@@ -249,6 +252,7 @@ internal sealed class OnboardingScreen(
 
         IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "cloud_byok"));
         IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "cloud_byok"));
+        await MarkUserSettingsOnboardingCompletedAsync();
 
         await Show(State with
         {
@@ -256,6 +260,24 @@ internal sealed class OnboardingScreen(
             Completed = true,
             StatusMessage = "Opened PIN-Vault for Cloud / BYOK setup.",
         });
+    }
+
+    private async Task MarkUserSettingsOnboardingCompletedAsync()
+    {
+        if (!IsAttached)
+        {
+            return;
+        }
+
+        try
+        {
+            await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey))
+                .SetOnboardingCompleted(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
     }
 
     private async Task HydrateFromRuntimeAsync(CancellationToken ct)

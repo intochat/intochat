@@ -103,6 +103,9 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         _handleWorkspaceEvent,
         onError: (_) {},
       );
+      if (projection.onboardingRequired) {
+        unawaited(_openApp('onboarding'));
+      }
     }
   }
 

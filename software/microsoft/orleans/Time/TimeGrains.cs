@@ -1,4 +1,4 @@
-﻿using Orleans.Concurrency;
+using Orleans.Concurrency;
 using ITimer = Microsoft.Software.Orleans.Contracts.ITimer;
 using Microsoft.Software.Orleans.Contracts;
 using IntoChat.Sdk.UI;

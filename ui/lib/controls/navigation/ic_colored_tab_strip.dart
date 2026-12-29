@@ -132,7 +132,8 @@ final class _IcColoredTabStripState extends State<IcColoredTabStrip> {
                               bindings: {
                                 const SingleActivator(
                                   LogicalKeyboardKey.escape,
-                                ): () => setState(() => _editingId = null),
+                                ): () =>
+                                    setState(() => _editingId = null),
                               },
                               child: EditableText(
                                 controller: _editController,

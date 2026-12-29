@@ -67,10 +67,7 @@ final class AudioPlayersAudioOut implements AudioOut {
       _enqueuePending();
       return;
     }
-    _flushTimer ??= Timer(
-      const Duration(milliseconds: 120),
-      _enqueuePending,
-    );
+    _flushTimer ??= Timer(const Duration(milliseconds: 120), _enqueuePending);
   }
 
   void _enqueuePending() {

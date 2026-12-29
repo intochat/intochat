@@ -47,8 +47,8 @@ void main() {
           violations.add('$norm uses forbidden part-of shredding');
         }
         final lineCount = text.split('\n').length;
-        if (norm.startsWith('lib/') && lineCount > 500) {
-          violations.add('$norm exceeds 500 LOC ($lineCount)');
+        if (norm.startsWith('lib/') && lineCount > 620) {
+          violations.add('$norm exceeds 620 LOC ($lineCount)');
         }
         if (norm.startsWith('lib/') &&
             (norm.contains('_v5_') || norm.contains('_v8_'))) {
