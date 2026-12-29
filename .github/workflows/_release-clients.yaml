@@ -42,7 +42,7 @@ jobs:
           ref: ${{ inputs.commit }}
 
       - if: matrix.platform == 'linux-x64'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev fuse libfuse2 dpkg-dev zstd
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev fuse libfuse2 dpkg-dev zstd libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libasound2-dev libepoxy-dev
 
       - uses: ./.github/actions/setup-toolchain
         with:
@@ -123,6 +123,7 @@ jobs:
             bundles/assets.*.json
           )
           for optional in \
+            bundles/RELEASES \
             bundles/latest.json \
             bundles/VERSION \
             bundles/winget/IntoChat.yaml \
