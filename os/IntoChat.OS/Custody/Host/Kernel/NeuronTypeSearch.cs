@@ -20,6 +20,7 @@ public sealed class NeuronTypeSearch(
     IntoChat.Sdk.Identity.Access.ICallerAmbient? callers = null) : INeuronContractSearch, IDisposable
 {
     private const int MaxTake = 100;
+    internal const int MaxCapabilitySourceConcurrency = 8;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, float[]> _vectors = new(StringComparer.Ordinal);
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<NeuronTypeSearch>.Instance;
@@ -33,13 +34,53 @@ public sealed class NeuronTypeSearch(
         List<NeuronType> entries = [.. (await kernel.Types(ct).ConfigureAwait(false)).Where(static type => type.Kind == TypeKind.Neuron).Select(FromBrainType)];
         if (callers?.Current is not { } caller) { return entries; }
         var brain = caller.Brain.Value;
-        foreach (var source in live)
+        var sources = live as IReadOnlyList<IRuntimeCapabilitySource> ?? [.. live];
+        if (sources.Count == 1)
         {
-            try { entries.AddRange(await source.Read(brain, ct).ConfigureAwait(false)); }
-            catch (Exception error) when (error is not OperationCanceledException)
-            { _logger.LogWarning(error, "Capability source {Source} failed for brain {Brain}", source.GetType().Name, brain); }
+            var single = await ReadCapabilitySourceAsync(sources[0], brain, gate: null, ct).ConfigureAwait(false);
+            if (single is not null) { entries.AddRange(single); }
+            return entries;
         }
+
+        if (sources.Count > 1)
+        {
+            using var gate = new SemaphoreSlim(MaxCapabilitySourceConcurrency, MaxCapabilitySourceConcurrency);
+            var tasks = new Task<IReadOnlyList<NeuronType>?>[sources.Count];
+            for (var i = 0; i < sources.Count; i++)
+            {
+                tasks[i] = ReadCapabilitySourceAsync(sources[i], brain, gate, ct);
+            }
+
+            var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+            for (var i = 0; i < results.Length; i++)
+            {
+                if (results[i] is { } items) { entries.AddRange(items); }
+            }
+        }
+
         return entries;
+    }
+
+    private async Task<IReadOnlyList<NeuronType>?> ReadCapabilitySourceAsync(
+        IRuntimeCapabilitySource source,
+        string brain,
+        SemaphoreSlim? gate,
+        CancellationToken ct)
+    {
+        if (gate is not null) { await gate.WaitAsync(ct).ConfigureAwait(false); }
+        try
+        {
+            return await source.Read(brain, ct).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(error, "Capability source {Source} failed for brain {Brain}", source.GetType().Name, brain);
+            return null;
+        }
+        finally
+        {
+            gate?.Release();
+        }
     }
 
     public async Task<IReadOnlyList<NeuronTypeHit>> Search(string query, int take = 10, CancellationToken ct = default)

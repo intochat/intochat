@@ -17,6 +17,8 @@ internal sealed class CapabilityIndex(
     ISoftwareMcpToolProvider? mcpToolProvider = null,
     INeuronProxies? neuronProxies = null) : Grain, ICapabilityIndex
 {
+    internal const int MaxMcpDiscoveryConcurrency = 8;
+
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "for", "from",
@@ -69,11 +71,26 @@ internal sealed class CapabilityIndex(
 
         if (mcpToolProvider is not null)
         {
-            foreach (var software in mcpToolProvider.ListMcpSoftware())
+            var mcpSoftware = mcpToolProvider.ListMcpSoftware();
+            if (mcpSoftware.Count > 0)
             {
-                try
+                using var gate = new SemaphoreSlim(MaxMcpDiscoveryConcurrency, MaxMcpDiscoveryConcurrency);
+                var tasks = new Task<IReadOnlyList<SoftwareMcpToolInfo>?>[mcpSoftware.Count];
+                for (var i = 0; i < mcpSoftware.Count; i++)
                 {
-                    var tools = await mcpToolProvider.ListToolsAsync(software.Id, ct: ct);
+                    var softwareId = mcpSoftware[i].Id;
+                    tasks[i] = ListMcpToolsBoundedAsync(mcpToolProvider, softwareId, gate, ct);
+                }
+
+                var mcpResults = await Task.WhenAll(tasks);
+                for (var i = 0; i < mcpSoftware.Count; i++)
+                {
+                    if (mcpResults[i] is not { } tools)
+                    {
+                        continue;
+                    }
+
+                    var softwareIdString = mcpSoftware[i].Id.ToString();
                     foreach (var tool in tools)
                     {
                         if (seen.Add(tool.Name))
@@ -85,13 +102,9 @@ internal sealed class CapabilityIndex(
                                 Description: tool.Description,
                                 Capabilities: ExtractKeywords(tool.Name),
                                 RoutingExamples: [],
-                                SoftwareId: software.Id.ToString()));
+                                SoftwareId: softwareIdString));
                         }
                     }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _ = ex;
                 }
             }
         }
@@ -226,6 +239,28 @@ internal sealed class CapabilityIndex(
     }
 
     internal static CapabilityDescriptor[] GetBuiltInDescriptors() => BuiltInCapabilities;
+
+    private static async Task<IReadOnlyList<SoftwareMcpToolInfo>?> ListMcpToolsBoundedAsync(
+        ISoftwareMcpToolProvider provider,
+        SoftwareId softwareId,
+        SemaphoreSlim gate,
+        CancellationToken ct)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            return await provider.ListToolsAsync(softwareId, ct: ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _ = ex;
+            return null;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
 
     private async ValueTask<float[]> GetOrEmbedAsync(CapabilityDescriptor cap, CancellationToken ct)
     {

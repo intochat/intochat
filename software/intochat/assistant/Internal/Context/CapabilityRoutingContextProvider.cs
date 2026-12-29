@@ -39,6 +39,7 @@ internal sealed class CapabilityRoutingContextProvider(
     public const float MinSimilarityThreshold = 0.25f;
     public const int EstimatedTokensPerToolSchema = 165;
     public const string DiscoveredToolsStateKey = "intochat.capability.discovered-tools";
+    internal const int MaxMcpDiscoveryConcurrency = 8;
 
     private readonly HashSet<string> _sessionDiscoveredToolNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly AsyncLocal<AgentSession?> _activeSession = new();
@@ -178,20 +179,31 @@ internal sealed class CapabilityRoutingContextProvider(
 
         if (mcpToolProvider is not null)
         {
-            foreach (var software in mcpToolProvider.ListMcpSoftware())
+            var mcpSoftware = mcpToolProvider.ListMcpSoftware();
+            if (mcpSoftware.Count > 0)
             {
-                try
+                using var gate = new SemaphoreSlim(MaxMcpDiscoveryConcurrency, MaxMcpDiscoveryConcurrency);
+                var tasks = new Task<IReadOnlyList<SoftwareMcpToolInfo>?>[mcpSoftware.Count];
+                for (var i = 0; i < mcpSoftware.Count; i++)
                 {
-                    var mcpTools = await mcpToolProvider.ListToolsAsync(software.Id, ct: ct);
+                    var softwareId = mcpSoftware[i].Id;
+                    tasks[i] = ListMcpToolsBoundedAsync(mcpToolProvider, softwareId, gate, ct);
+                }
+
+                var mcpResults = await Task.WhenAll(tasks);
+                for (var i = 0; i < mcpSoftware.Count; i++)
+                {
+                    if (mcpResults[i] is not { } mcpTools)
+                    {
+                        continue;
+                    }
+
+                    var softwareId = mcpSoftware[i].Id;
                     foreach (var toolInfo in mcpTools)
                     {
-                        var fn = new RedactingTelemetryAIFunction(new McpSoftwareAIFunction(mcpToolProvider, software.Id, toolInfo), brain);
+                        var fn = new RedactingTelemetryAIFunction(new McpSoftwareAIFunction(mcpToolProvider, softwareId, toolInfo), brain);
                         TryAdd(fn);
                     }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _ = ex;
                 }
             }
         }
@@ -206,6 +218,28 @@ internal sealed class CapabilityRoutingContextProvider(
 
         _toolCatalog = map;
         return map;
+    }
+
+    private static async Task<IReadOnlyList<SoftwareMcpToolInfo>?> ListMcpToolsBoundedAsync(
+        ISoftwareMcpToolProvider provider,
+        SoftwareId softwareId,
+        SemaphoreSlim gate,
+        CancellationToken ct)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            return await provider.ListToolsAsync(softwareId, ct: ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _ = ex;
+            return null;
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     private static List<CapabilityDescriptor> BuildDescriptors(Dictionary<string, AITool> catalog)
