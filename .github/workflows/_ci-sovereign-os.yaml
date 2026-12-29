@@ -76,8 +76,6 @@ jobs:
           ctest --test-dir /tmp/intochat_halium_build --output-on-failure
           readelf -l /tmp/intochat_halium_build/intochat_halium_shell | grep -q '0x4000'
 
-      - run: dotnet tool restore
-
       - name: Build & Verify Sovereign OS Image (<45s Headless OVMF + swtpm Gate)
         run: |
           dotnet run intochat.cs verify-os-iso --require-all-invariants
