@@ -28,15 +28,17 @@ on:
         value: ${{ jobs.manifest.outputs.devbox_image }}
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
 
 jobs:
   build-image:
     name: image-${{ matrix.name }}
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -166,6 +168,8 @@ jobs:
     needs: [build-image]
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
+    permissions:
+      contents: write
     outputs:
       os_image: ${{ steps.manifest.outputs.os_image }}
       sandbox_image: ${{ steps.manifest.outputs.sandbox_image }}

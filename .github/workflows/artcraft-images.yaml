@@ -15,8 +15,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 jobs:
   suite:
@@ -24,6 +22,10 @@ jobs:
     if: hashFiles('software/artcraft/**/craft-mcp.Dockerfile') != ''
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
@@ -81,6 +83,8 @@ jobs:
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     if: vars.AZURE_STORAGE_ACCOUNT != ''
     timeout-minutes: 20
+    permissions:
+      id-token: write
     steps:
       - name: Log in to Azure
         if: env.AZURE_CLIENT_ID != ''
