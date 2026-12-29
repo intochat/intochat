@@ -10,6 +10,9 @@ public interface ISettingsScreen : IScreen;
 [NeuronAlias("app.vault-prompt"), DefaultNeuronType("app.vault-prompt")]
 public interface ISecureVaultWindowScreen : IScreen;
 
+[NeuronAlias("app.onboarding"), DefaultNeuronType("app.onboarding")]
+public interface IOnboardingScreen : IScreen;
+
 [NeuronAlias("settings.general"), DefaultNeuronType("settings.general")]
 public interface IGeneralSettingsScreen : IScreen;
 
