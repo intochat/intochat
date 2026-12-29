@@ -42,10 +42,11 @@ flowchart LR
 | **Best-Fit Work** | Multi-software refactors, Orleans/DigitalBrain changes, Windows desktop UI & screenshot parity, live FigCraft token exports, Cloud cross-repo parity | Security (CodeMender), Latency, Accessibility, Linux-testable bugs, test coverage, docs hygiene, small self-contained `agent:loop` tasks |
 
 ### Stitch Loop Linux Sandbox Bootstrap
-Mirror [.devcontainer/Dockerfile](../../.devcontainer/Dockerfile) in Stitch Loop's environment setup:
+Run `bash eng/loop/setup-sandbox.sh` (mirroring [.devcontainer/Dockerfile](../../.devcontainer/Dockerfile)) in Stitch Loop's environment setup to install:
 - **.NET 11 SDK** (`11.0.100`, pinned in `global.json`)
 - **Flutter `3.47.6`** (`flutter precache --web`)
-- **Playwright Chromium** (for Flutter Web visual checks)
+
+See [Google Stitch Loop Playbook](stitch-loop-playbook.md) for the complete Built-In Loop, Custom Loop, and Stitch Loop Skills configuration.
 
 ---
 

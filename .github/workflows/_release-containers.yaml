@@ -43,15 +43,15 @@ jobs:
         include:
           - name: os
             context: .
-            file: src/IntoChat.Kernel/Dockerfile
+            file: os/IntoChat.Kernel/Dockerfile
             prebuild_os: true
           - name: sandbox
             context: .
-            file: src/IntoChat.Sandbox/Dockerfile
+            file: os/IntoChat.Sandbox/Dockerfile
             prebuild_os: false
           - name: devbox
             context: .
-            file: src/IntoChat.DevBox.Agent/Dockerfile
+            file: .devcontainer/Dockerfile
             prebuild_os: false
     steps:
       - uses: actions/checkout@v7
@@ -71,7 +71,7 @@ jobs:
         if: matrix.prebuild_os
         run: |
           (cd ui && flutter build web --release --base-href "/" --no-tree-shake-icons --no-pub --no-wasm-dry-run)
-          dotnet publish src/IntoChat.Kernel/IntoChat.Kernel.csproj \
+          dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj \
             --configfile nuget.config \
             -c Release \
             -r linux-x64 \
@@ -80,7 +80,7 @@ jobs:
             -p:DebugType=none \
             -o artifacts/prebuilt/silo \
             --nologo
-          dotnet publish src/IntoChat.Sandbox/IntoChat.Sandbox.csproj \
+          dotnet publish os/IntoChat.Sandbox/IntoChat.Sandbox.csproj \
             --configfile nuget.config \
             -c Release \
             -r linux-x64 \

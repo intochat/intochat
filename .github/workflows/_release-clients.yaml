@@ -68,7 +68,7 @@ jobs:
         run: >
           dotnet tool run aspire --
           do ${{ matrix.step }}
-          --apphost src/IntoChat.AppHost/IntoChat.AppHost.csproj
+          --apphost tools/IntoChat.Aspire/IntoChat.Aspire.csproj
           --non-interactive --nologo --
           --Release:Platform=${{ matrix.platform }}
           --Release:Version=${{ inputs.version }}

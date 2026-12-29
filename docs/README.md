@@ -19,6 +19,7 @@ IntoChat is an AI-native Operating System built on the frozen, product-agnostic 
 
 - [Getting Started](guides/getting-started.md) — Prerequisites, `intochat.cs` CLI profiles, and `IntoChatOS:Software:*` config.
 - [Autonomous Development Workflow](guides/development-workflow.md) — GitHub Milestones/Epics/Sub-issues, Antigravity + Stitch Loop division of labor, and GitHub Packages.
+- [Google Stitch Loop Playbook](guides/stitch-loop-playbook.md) — Cloud sandbox setup (`eng/loop/setup-sandbox.sh`), Built-In & Custom Loop prompts, Skills config, and PR review checklist.
 - [Hosting, Aspire Projection & Deployment](guides/hosting-and-deployment.md) — `tools/IntoChat.Aspire`, `os/IntoChat.Sandbox` modes, Pulumi, and GitHub Packages.
 - [Go-Public Launch Checklist](guides/launch-checklist.md) — Pre-release automated and external gates.
 

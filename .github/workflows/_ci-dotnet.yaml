@@ -203,7 +203,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld zlib1g-dev
       - name: Publish Native AOT IntoChat.Kernel (linux-x64)
         run: |
-          dotnet publish src/IntoChat.Kernel/IntoChat.Kernel.csproj \
+          dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj \
             -c Release -r linux-x64 -p:IntoChatOSAot=true \
             -p:LinkerFlavor=lld
       - uses: actions/download-artifact@v8
@@ -229,7 +229,7 @@ jobs:
       - run: dotnet tool restore
       - name: Dry-run Aspire client distribution pipeline
         run: |
-          dotnet build src/IntoChat.AppHost/IntoChat.AppHost.csproj
+          dotnet build tools/IntoChat.Aspire/IntoChat.Aspire.csproj
           for p in win-x64 linux-x64 osx-arm64 android ios; do
-            dotnet tool run aspire -- do package-dry-run --apphost src/IntoChat.AppHost/IntoChat.AppHost.csproj --no-build --non-interactive --nologo -- --Release:Platform="$p"
+            dotnet tool run aspire -- do package-dry-run --apphost tools/IntoChat.Aspire/IntoChat.Aspire.csproj --no-build --non-interactive --nologo -- --Release:Platform="$p"
           done

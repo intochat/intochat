@@ -53,10 +53,11 @@ jobs:
             architecture:
               - 'ui/lib/**'
             sovereign_os:
-              - 'src/IntoChat.Kernel/**'
-              - 'src/IntoChat.Host/**'
-              - 'src/IntoChat.AppHost/**'
-              - 'src/Components/**'
+              - 'os/IntoChat.Kernel/**'
+              - 'os/IntoChat.OS/**'
+              - 'os/IntoChat.Sandbox/**'
+              - 'tools/IntoChat.Aspire/**'
+              - 'tools/IntoChat.Release/**'
               - 'ui/drm/**'
               - 'ui/halium/**'
               - 'eng/os-image/**'
