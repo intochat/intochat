@@ -53,6 +53,30 @@ public static class McpHosting
             return Results.Content(json, "application/json");
         }).AllowAnonymous();
 
+        app.Use(async (http, next) =>
+        {
+            if (http.Request.Path.StartsWithSegments("/brains", out var rest)
+                && rest.Value is { Length: > 1 } rawTail)
+            {
+                var tail = rawTail.TrimEnd('/');
+                if (tail.EndsWith("/mcp", StringComparison.OrdinalIgnoreCase) && tail.Length > 5)
+                {
+                    var brainSegment = tail[1..^4];
+                    if (!brainSegment.Contains('/', StringComparison.Ordinal) && BrainId.IsValid(brainSegment))
+                    {
+                        http.Request.RouteValues["brainId"] = brainSegment;
+                        if (await RequireExistingBrainAsync(http).ConfigureAwait(false) is { } refused)
+                        {
+                            await refused.ExecuteAsync(http).ConfigureAwait(false);
+                            return;
+                        }
+                    }
+                }
+            }
+
+            await next(http).ConfigureAwait(false);
+        });
+
         app.MapMcp("/mcp")
             .RequireAuthorization(IntoChatAuthSchemes.Policy)
             .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: true));
@@ -131,7 +155,10 @@ public static class McpHosting
     private static async ValueTask<bool> TryAutoWakeAuthorizedBrainAsync(HttpContext http, string brainId)
     {
         var session = ResolveSession(http);
-        if (session is null || GuestSurface.Is(session.Caller) || !string.Equals(session.Caller.Brain.Value, brainId, StringComparison.Ordinal))
+        if (session is null
+            || GuestSurface.Is(session.Caller)
+            || session.Caller.For is not { } person
+            || !string.Equals(person.Account, brainId, StringComparison.Ordinal))
         {
             return false;
         }

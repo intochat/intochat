@@ -32,9 +32,10 @@ internal sealed class HttpBehaviorScriptCompiler(
         var bytes = string.IsNullOrEmpty(wire.AssemblyBase64) ? [] : Convert.FromBase64String(wire.AssemblyBase64);
         var peErrors = wire.Succeeded && bytes.Length > 0 ? PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(bytes) : [];
         var allErrors = wire.Errors.Concat(peErrors).ToArray();
+        var sourceSha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(csharpSource ?? string.Empty)));
         var caps = new BehaviorCapabilities(
             scriptId,
-            wire.Sha256,
+            sourceSha256,
             wire.ScopedContracts,
             wire.SubscribedSignals,
             wire.PersonOnlyCalls,

@@ -6,6 +6,7 @@ using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Theme;
 using IntoChat.Software.Settings.Contracts;
+using IntoChat.Updates;
 using Orleans;
 using Orleans.Runtime;
 
@@ -22,9 +23,13 @@ internal sealed record GeneralSettingsState(
     [property: Id(6)] bool LaunchOnStartup = true,
     [property: Id(7)] string Language = "en-US",
     [property: Id(8)] bool AutoUpdates = true,
-    [property: Id(9)] string AssistantName = "Ino")
+    [property: Id(9)] string AssistantName = "Ino",
+    [property: Id(10)] string CurrentVersion = "0.0.0-dev",
+    [property: Id(11)] string UpdatePhase = "Idle",
+    [property: Id(12)] string? AvailableVersion = null,
+    [property: Id(13)] int DownloadProgress = 0)
 {
-    public GeneralSettingsState() : this("Owner", "owner", "", true, "ino", null, true, "en-US", true, "Ino") { }
+    public GeneralSettingsState() : this("Owner", "owner", "", true, "ino", null, true, "en-US", true, "Ino", "0.0.0-dev", "Idle", null, 0) { }
 }
 
 [Signal("settings.general.set-assistant-name")]
@@ -54,11 +59,27 @@ public sealed record SetDisplayLanguageSignal(string Value = "en-US") : Signal;
 [Signal("settings.general.set-auto-updates")]
 public sealed record SetAutoUpdatesSignal(bool Enabled) : Signal;
 
+[Signal("settings.general.check-updates")]
+public sealed record CheckForUpdatesSignal() : Signal;
+
+[Signal("settings.general.apply-update")]
+public sealed record ApplyUpdateAndRestartSignal() : Signal;
+
 [GrainType("settings.general")]
 internal sealed class GeneralSettingsScreen(
-    [PersistentState("settings-general", "brain-state")] IPersistentState<GeneralSettingsState> state)
+    [PersistentState("settings-general", "brain-state")] IPersistentState<GeneralSettingsState> state,
+    IAppUpdater? appUpdater = null)
     : Screen<GeneralSettingsState>(state), IGeneralSettingsScreen
 {
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    {
+        await base.OnActivateAsync(cancellationToken);
+        if (appUpdater is not null)
+        {
+            var status = await appUpdater.GetStatusAsync(cancellationToken);
+            await Show(ApplyUpdateStatus(State, status));
+        }
+    }
     private static readonly ComboBoxOption[] Languages =
     [
         new("en-US", "English — US"),
@@ -88,9 +109,21 @@ internal sealed class GeneralSettingsScreen(
                         Control: new Select("select:language", "Language", s.Language, Languages, Sends(new SetDisplayLanguageSignal()))),
                     new SettingRow(
                         Key: "row:auto-updates",
-                        Title: "Automatic Updates (Stable Channel)",
-                        Description: "Downloads signed IntoChat OS updates in the background.",
+                        Title: $"Automatic Updates (v{s.CurrentVersion})",
+                        Description: FormatUpdateDescription(s),
                         Control: new Toggle("toggle:auto-updates", "Auto Updates", s.AutoUpdates, Sends(new SetAutoUpdatesSignal(!s.AutoUpdates)))),
+                    new SettingRow(
+                        Key: "row:update-actions",
+                        Title: "Software Updates",
+                        Description: s.UpdatePhase == nameof(AppUpdatePhase.ReadyToApply) && !string.IsNullOrWhiteSpace(s.AvailableVersion)
+                            ? $"IntoChat OS v{s.AvailableVersion} is downloaded and ready. It installs automatically on quit, or restart now."
+                            : "Check GitHub Releases for signed delta updates.",
+                        Control: Layout.HStack(
+                            Space.Sm,
+                            new Button("btn:check-updates", "Check for Updates", Variant: ButtonVariant.Secondary).Sends(new CheckForUpdatesSignal()),
+                            s.UpdatePhase == nameof(AppUpdatePhase.ReadyToApply)
+                                ? new Button("btn:apply-update", "Restart to Update", Variant: ButtonVariant.Primary).Sends(new ApplyUpdateAndRestartSignal())
+                                : null)),
                 ]),
             Layout.Panel(
                 key: "panel:profile",
@@ -174,8 +207,71 @@ internal sealed class GeneralSettingsScreen(
     }
 
     [On]
-    public Task On(SetAutoUpdatesSignal msg)
-        => Show(State with { AutoUpdates = msg.Enabled, Status = msg.Enabled ? "Automatic updates enabled." : "Automatic updates paused." });
+    public async Task On(SetAutoUpdatesSignal msg)
+    {
+        var next = State with { AutoUpdates = msg.Enabled, Status = msg.Enabled ? "Automatic updates enabled." : "Automatic updates paused." };
+        if (appUpdater is not null)
+        {
+            var status = await appUpdater.SetAutoUpdatesAsync(msg.Enabled);
+            next = ApplyUpdateStatus(next, status);
+        }
+
+        await Show(next);
+    }
+
+    [On]
+    public async Task On(CheckForUpdatesSignal msg)
+    {
+        _ = msg;
+        if (appUpdater is null)
+        {
+            await Show(State with { Status = "Update service unavailable in this session." });
+            return;
+        }
+
+        var status = await appUpdater.CheckForUpdatesAsync();
+        var summary = status.Phase switch
+        {
+            AppUpdatePhase.ReadyToApply => $"Update v{status.AvailableVersion} downloaded and ready to install.",
+            AppUpdatePhase.UpToDate => $"IntoChat OS v{status.CurrentVersion} is up to date.",
+            AppUpdatePhase.NotInstalled => $"Running v{status.CurrentVersion} (portable/dev mode).",
+            AppUpdatePhase.Error => $"Update check failed: {status.Error}",
+            _ => $"Update status: {status.Phase}.",
+        };
+        await Show(ApplyUpdateStatus(State, status) with { Status = summary });
+    }
+
+    [On]
+    public async Task On(ApplyUpdateAndRestartSignal msg)
+    {
+        _ = msg;
+        if (appUpdater is null)
+        {
+            await Show(State with { Status = "Update service unavailable in this session." });
+            return;
+        }
+
+        var status = await appUpdater.ApplyUpdateAsync(restart: true);
+        await Show(ApplyUpdateStatus(State, status) with { Status = "Applying update and restarting IntoChat OS…" });
+    }
+
+    private static GeneralSettingsState ApplyUpdateStatus(GeneralSettingsState current, AppUpdateStatus status) => current with
+    {
+        AutoUpdates = status.AutoUpdatesEnabled,
+        CurrentVersion = string.IsNullOrWhiteSpace(status.CurrentVersion) ? current.CurrentVersion : status.CurrentVersion,
+        UpdatePhase = status.Phase.ToString(),
+        AvailableVersion = status.AvailableVersion,
+        DownloadProgress = status.DownloadProgress,
+    };
+
+    private static string FormatUpdateDescription(GeneralSettingsState s) => s.UpdatePhase switch
+    {
+        nameof(AppUpdatePhase.Downloading) => $"Downloading v{s.AvailableVersion} ({s.DownloadProgress}%)…",
+        nameof(AppUpdatePhase.ReadyToApply) => $"v{s.AvailableVersion} ready — installs automatically on quit or click Restart to Update.",
+        nameof(AppUpdatePhase.UpToDate) => "Up to date. Signed delta updates download automatically in the background.",
+        nameof(AppUpdatePhase.Checking) => "Checking GitHub Releases for updates…",
+        _ => "Downloads signed IntoChat OS delta updates in the background.",
+    };
 
     private async Task TryUpdateSettingsAsync(Func<IUserSettings, Task> action)
     {

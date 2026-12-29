@@ -113,83 +113,89 @@ void main() {
     expect(launched, '/open notes');
   });
 
-  testWidgets('NeuronWindowScreen shows dismissible banner on dispatch error without unloading view', (
-    tester,
-  ) async {
-    const initial = PublishedScreenView(
-      title: 'IntoChat',
-      generation: 1,
-      root: ColumnUiNode(
-        children: [
-          HeadingUiNode(value: 'Loaded Chat', level: 2),
-          ButtonUiNode(
-            key: 'btn:send',
-            label: 'Send',
-            tone: IcButtonTone.primary,
-            enabled: true,
-            loading: false,
-            command: UiCommand(target: '.', signal: 'chat.screen.send'),
-          ),
-        ],
-        gap: 8,
-        padding: 8,
-      ),
-    );
-    final repo = _FailingDispatchRepo(initial);
-
-    await tester.pumpWidget(
-      IcRootApp(
-        title: 'Test',
-        home: NeuronWindowScreen(appId: 'ino', repository: repo),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Loaded Chat'), findsOneWidget);
-
-    await tester.tap(find.text('Send'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Loaded Chat'), findsOneWidget);
-    expect(find.text('Could not load ino'), findsNothing);
-    expect(find.byType(IcBanner), findsOneWidget);
-    expect(find.text('Action failed'), findsOneWidget);
-    expect(
-      find.textContaining('Act chat.screen.send failed with HTTP 400: bad value'),
-      findsOneWidget,
-    );
-  });
-
-  test('KernelClient.dispatchScreenAct includes server JSON error detail', () async {
-    final mockHttp = MockClient(
-      (request) async => http.Response(
-        jsonEncode({'error': 'A view command already declares value.'}),
-        400,
-        headers: {'content-type': 'application/json'},
-      ),
-    );
-    final client = KernelClient(
-      baseUri: Uri.parse('http://localhost:5310'),
-      httpClient: mockHttp,
-      autoAuthenticate: false,
-    );
-    addTearDown(client.dispose);
-
-    await expectLater(
-      () => client.dispatchScreenAct(
-        appId: 'ino',
-        target: '.',
-        signal: 'chat.screen.send',
-        value: 'hello',
-      ),
-      throwsA(
-        isA<StateError>().having(
-          (e) => e.message,
-          'message',
-          'Act chat.screen.send failed with HTTP 400: A view command already declares value.',
+  testWidgets(
+    'NeuronWindowScreen shows dismissible banner on dispatch error without unloading view',
+    (tester) async {
+      const initial = PublishedScreenView(
+        title: 'IntoChat',
+        generation: 1,
+        root: ColumnUiNode(
+          children: [
+            HeadingUiNode(value: 'Loaded Chat', level: 2),
+            ButtonUiNode(
+              key: 'btn:send',
+              label: 'Send',
+              tone: IcButtonTone.primary,
+              enabled: true,
+              loading: false,
+              command: UiCommand(target: '.', signal: 'chat.screen.send'),
+            ),
+          ],
+          gap: 8,
+          padding: 8,
         ),
-      ),
-    );
-  });
+      );
+      final repo = _FailingDispatchRepo(initial);
+
+      await tester.pumpWidget(
+        IcRootApp(
+          title: 'Test',
+          home: NeuronWindowScreen(appId: 'ino', repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Loaded Chat'), findsOneWidget);
+
+      await tester.tap(find.text('Send'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Loaded Chat'), findsOneWidget);
+      expect(find.text('Could not load ino'), findsNothing);
+      expect(find.byType(IcBanner), findsOneWidget);
+      expect(find.text('Action failed'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Act chat.screen.send failed with HTTP 400: bad value',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  test(
+    'KernelClient.dispatchScreenAct includes server JSON error detail',
+    () async {
+      final mockHttp = MockClient(
+        (request) async => http.Response(
+          jsonEncode({'error': 'A view command already declares value.'}),
+          400,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
+      final client = KernelClient(
+        baseUri: Uri.parse('http://localhost:5310'),
+        httpClient: mockHttp,
+        autoAuthenticate: false,
+      );
+      addTearDown(client.dispose);
+
+      await expectLater(
+        () => client.dispatchScreenAct(
+          appId: 'ino',
+          target: '.',
+          signal: 'chat.screen.send',
+          value: 'hello',
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'Act chat.screen.send failed with HTTP 400: A view command already declares value.',
+          ),
+        ),
+      );
+    },
+  );
 
   test('KernelClient.watchWorkspaceEvents yields window-open SSE events', () async {
     final mockHttp = MockClient.streaming((request, _) async {

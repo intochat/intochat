@@ -1,29 +1,28 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics.Tensors;
-using System.Runtime.CompilerServices;
 using System.Text;
 using IntoChat.Sdk.Memory;
 using IntoChat.Telemetry;
-using Microsoft.Extensions.VectorData;
 using Npgsql;
 
 namespace IntoChat.Software.Memory.Internal;
 
 /// <summary>
-/// MEVD (<see cref="VectorStore"/>) + <see cref="IVectorIndex"/> implementation backed by
-/// PostgreSQL (<c>memory_vectors</c> with <c>pgvector</c> HNSW + <c>pg_trgm</c> when installed,
-/// and <c>REAL[]</c> SIMD cosine fallback on vanilla PostgreSQL 18 / <c>pgrust</c>).
+/// <see cref="IVectorIndex"/> implementation backed by PostgreSQL (<c>memory_vectors</c> with
+/// <c>pgvector</c> HNSW + <c>pg_trgm</c> when installed, and bounded <c>REAL[]</c> SIMD cosine
+/// fallback on vanilla PostgreSQL 18 / <c>pgrust</c>).
 /// Falls back to in-memory storage when no <see cref="NpgsqlDataSource"/> is configured.
 /// </summary>
 internal sealed class PgVectorHybridStore(
     NpgsqlDataSource? dataSource = null,
-    TimeProvider? clock = null) : VectorStore, IVectorIndex
+    TimeProvider? clock = null) : IVectorIndex
 {
     public const int Dimensions = 256;
     public const string TableName = "memory_vectors";
+    public const int MaxFallbackScanRows = 4096;
+    public const float DefaultMinSimilarityScore = 0.0f;
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, VectorPointerEntry> _entries = new(StringComparer.Ordinal);
@@ -107,7 +106,7 @@ internal sealed class PgVectorHybridStore(
             }
 
             var score = CosineSimilarity(normalizedQuery, entry.Vector256);
-            if (!float.IsNaN(score) && !float.IsInfinity(score))
+            if (!float.IsNaN(score) && !float.IsInfinity(score) && score >= DefaultMinSimilarityScore)
             {
                 hits.Add(new VectorPointerHit(entry.MemoryId, entry.ScopeKey, score));
             }
@@ -164,29 +163,6 @@ internal sealed class PgVectorHybridStore(
         return L2Normalize(result);
     }
 
-    [RequiresDynamicCode("VectorStore.GetCollection is not used; call IVectorIndex methods directly.")]
-    [RequiresUnreferencedCode("VectorStore.GetCollection is not used; call IVectorIndex methods directly.")]
-    public override VectorStoreCollection<TKey, TRecord> GetCollection<TKey, TRecord>(string name, VectorStoreCollectionDefinition? definition = null)
-        => throw new NotSupportedException("Use IVectorIndex methods on PgVectorHybridStore.");
-
-    public override VectorStoreCollection<object, Dictionary<string, object?>> GetDynamicCollection(string name, VectorStoreCollectionDefinition definition)
-        => throw new NotSupportedException("Use IVectorIndex methods on PgVectorHybridStore.");
-
-    public override async IAsyncEnumerable<string> ListCollectionNamesAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        await Task.CompletedTask;
-        yield return TableName;
-    }
-
-    public override Task<bool> CollectionExistsAsync(string name, CancellationToken cancellationToken = default)
-        => Task.FromResult(string.Equals(name, TableName, StringComparison.OrdinalIgnoreCase));
-
-    public override Task EnsureCollectionDeletedAsync(string name, CancellationToken cancellationToken = default)
-        => Task.CompletedTask;
-
-    public override object? GetService(Type serviceType, object? serviceKey = null)
-        => serviceType == typeof(PgVectorHybridStore) || serviceType == typeof(IVectorIndex) ? this : null;
-
     private async Task<VectorPointerHit[]> SearchPostgresAsync(
         float[] queryVector,
         string[] allowedScopes,
@@ -232,8 +208,8 @@ internal sealed class PgVectorHybridStore(
         else
         {
             cmd.CommandText = hasScopes
-                ? "SELECT memory_id, scope_key, vector_data FROM memory_vectors WHERE scope_key = ANY(@scopes)"
-                : "SELECT memory_id, scope_key, vector_data FROM memory_vectors";
+                ? $"SELECT memory_id, scope_key, vector_data FROM memory_vectors WHERE scope_key = ANY(@scopes) ORDER BY updated_utc DESC LIMIT {MaxFallbackScanRows}"
+                : $"SELECT memory_id, scope_key, vector_data FROM memory_vectors ORDER BY updated_utc DESC LIMIT {MaxFallbackScanRows}";
             if (hasScopes)
             {
                 cmd.Parameters.AddWithValue("scopes", allowedScopes);

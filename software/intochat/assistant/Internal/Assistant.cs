@@ -11,6 +11,7 @@ using Orleans.Concurrency;
 
 namespace IntoChat.Software.Assistant.Internal;
 
+[StatelessWorker]
 [GrainType(IAiAsk.TypeName)]
 internal sealed class Assistant(TurnPipeline pipeline, AgentTurnWorkQueue? workQueue = null) : Neuron, IAiAsk
 {

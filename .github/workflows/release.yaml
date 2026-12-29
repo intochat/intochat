@@ -73,44 +73,6 @@ jobs:
       commit: ${{ needs.gate.outputs.commit }}
     secrets: inherit
 
-  publish-sovereign-os:
-    name: publish-sovereign-os
-    needs: [gate, build-and-verify-sovereign-os]
-    if: ${{ !inputs.release_tag && !inputs.skip_clients && needs.gate.outputs.tag != '' }}
-    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-24.04"') }}
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: sovereign-os-verified-release
-          path: sovereign-release
-
-      - name: Verify Receipt Matches Built Sovereign OS Image & Publish to GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA256: ${{ needs.build-and-verify-sovereign-os.outputs.image_sha256 }}
-          RELEASE_TAG: ${{ needs.gate.outputs.tag }}
-        run: |
-          set -euo pipefail
-          test -s sovereign-release/unbreakable-verification-receipt.json
-          grep -q '"AllPassed": true' sovereign-release/unbreakable-verification-receipt.json || grep -q '"TamperedUkiRejectedByUefiFirmware": true' sovereign-release/unbreakable-verification-receipt.json
-          actual_sha="$(sha256sum sovereign-release/intochat-os-x86_64.img.zst | awk '{print $1}')"
-          if [ "${actual_sha}" != "${EXPECTED_SHA256}" ]; then
-            echo "::error::Sovereign OS image SHA-256 mismatch against verified build job output!"
-            exit 1
-          fi
-          gh release upload "${RELEASE_TAG}" \
-            sovereign-release/intochat-os-x86_64.img.zst \
-            sovereign-release/intochat-os-x86_64.iso \
-            sovereign-release/intochat-os-x86_64.manifest.json \
-            sovereign-release/intochat-os-x86_64.sbom.cdx.json \
-            sovereign-release/intochat-os-x86_64.slsa.intoto.jsonl \
-            sovereign-release/unbreakable-verification-receipt.json \
-            sovereign-release/SHA256SUMS.sovereign-os \
-            --repo "${{ github.repository }}" --clobber
-
   deploy-cloud:
     name: trigger-cloud-release
     needs: [gate, containers, packages]

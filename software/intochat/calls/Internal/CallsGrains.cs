@@ -175,16 +175,19 @@ namespace IntoChat.Software.Calls.Infrastructure
         private static readonly CallAuthority UnrosteredAuthority = new();
         private readonly CallAuthority? _authority;
         private readonly CallerAuthority? _callerAuthority;
+        private readonly IGrainBrainResolver? _brains;
 
         [ActivatorUtilitiesConstructor]
         public CallRoom(
             [PersistentState("call-room", "brain-state")] IPersistentState<CallRoomPersistedState> state,
             CallAuthority? authority = null,
-            CallerAuthority? callerAuthority = null)
+            CallerAuthority? callerAuthority = null,
+            IGrainBrainResolver? brains = null)
             : base(state)
         {
             _authority = authority;
             _callerAuthority = callerAuthority;
+            _brains = brains;
         }
 
         private CallAuthority Authority => _authority ?? UnrosteredAuthority;
@@ -238,7 +241,7 @@ namespace IntoChat.Software.Calls.Infrastructure
             var sameBrain = IsHostBrainCaller();
             if (!sameBrain)
             {
-                await RequireAsync(CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value), CallAct.Join, inviteCode, ct).ConfigureAwait(true);
+                await RequireAsync(CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value), CallAct.Join, inviteCode, ct);
             }
 
             var wasEmpty = State.Participants.Count(static p => p.IsHuman) == 0;
@@ -263,7 +266,7 @@ namespace IntoChat.Software.Calls.Infrastructure
         {
             if (!State.Initialized) { return; }
             var sameBrain = IsHostBrainCaller();
-            if (!sameBrain) { await RequireAsync(CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value), CallAct.Leave, null, ct).ConfigureAwait(true); }
+            if (!sameBrain) { await RequireAsync(CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value), CallAct.Leave, null, ct); }
 
             var room = CallRoomState.FromState(State, Id.Key, Id.Brain.Value);
             room.Leave(ParticipantId.From(participantId));
@@ -272,7 +275,7 @@ namespace IntoChat.Software.Calls.Infrastructure
 
             var hadHumans = State.Participants.Any(static p => p.IsHuman);
             using var module = sameBrain ? null : OwnModule();
-            await Store(CallRoomState.Persist(room)).ConfigureAwait(true);
+            await Store(CallRoomState.Persist(room));
             if (hadHumans && resetDispatch)
             {
                 await Emit(new CallRoomStateChanged(room.Id.Value, room.ConversationId, false, room.Media == CallMedia.Video), ct);
@@ -309,7 +312,7 @@ namespace IntoChat.Software.Calls.Infrastructure
             string conversationId, string code, DateTimeOffset expiresAtUtc, CancellationToken ct = default)
         {
             var sameBrain = IsHostBrainCaller();
-            if (!sameBrain) { await RequireAsync(CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value), CallAct.Invite, null, ct).ConfigureAwait(true); }
+            if (!sameBrain) { await RequireAsync(CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value), CallAct.Invite, null, ct); }
 
             ArgumentException.ThrowIfNullOrWhiteSpace(code);
             var invite = new CallRoomInvite(code.Trim(), expiresAtUtc);
@@ -343,11 +346,12 @@ namespace IntoChat.Software.Calls.Infrastructure
         {
             if (!State.Initialized) { return []; }
             var sameBrain = IsHostBrainCaller();
-            if (!sameBrain) { await RequireAsync(CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value), CallAct.Read, null, ct).ConfigureAwait(true); }
+            if (!sameBrain) { await RequireAsync(CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value), CallAct.Read, null, ct); }
 
             using var module = sameBrain ? null : OwnModule();
             var transcriptKey = string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId;
-            return await Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<ICallTranscript>(transcriptKey).Read(skip, take, ct).ConfigureAwait(true);
+            var resolver = _brains ?? Services.GetRequiredService<IGrainBrainResolver>();
+            return await resolver.ResolveBrain(Id.Brain).Get<ICallTranscript>(transcriptKey).Read(skip, take, ct);
         }
 
         private Task RequireAsync(CallRoomSnapshot? snapshot, CallAct act, string? inviteCode, CancellationToken ct)
@@ -594,7 +598,7 @@ namespace IntoChat.Software.Calls.Infrastructure
             var next = CallTranscriptLedger.Apply(State.Lines, lines, ICallTranscript.MaxLines);
             if (next.AsSpan().SequenceEqual(State.Lines)) { return 0; }
 
-            await Store(State with { Lines = next }).ConfigureAwait(true);
+            await Store(State with { Lines = next });
             return lines.Length;
         }
 

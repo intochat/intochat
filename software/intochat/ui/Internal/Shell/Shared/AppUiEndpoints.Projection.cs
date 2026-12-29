@@ -53,9 +53,10 @@ internal static partial class AppUiEndpoints
         var appearance = settings is not null ? AppearanceSettingsMapping.From(settings) : null;
         var density = appearance?.Density ?? "comfortable";
         var reducedMotion = string.Equals(appearance?.Motion, "reduced", StringComparison.OrdinalIgnoreCase);
+        var onboardingRequired = settings is not null && !settings.OnboardingCompleted;
 
         return OkJson(
-            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, CompanionMascotId: companionMascotId, CompanionOrbEnabled: companionOrbEnabled, Density: density, ReducedMotion: reducedMotion),
+            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, CompanionMascotId: companionMascotId, CompanionOrbEnabled: companionOrbEnabled, Density: density, ReducedMotion: reducedMotion, OnboardingRequired: onboardingRequired),
             UiShellJsonContext.Default.DesktopShellProjection);
     }
 

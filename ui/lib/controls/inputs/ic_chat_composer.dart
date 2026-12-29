@@ -186,7 +186,9 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                   ),
                   Text(
                     widget.voiceStatus!,
-                    style: t.type.captionStrong.copyWith(color: t.colors.accent),
+                    style: t.type.captionStrong.copyWith(
+                      color: t.colors.accent,
+                    ),
                   ),
                 ],
               ),

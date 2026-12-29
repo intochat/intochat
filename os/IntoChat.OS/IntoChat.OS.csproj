@@ -69,6 +69,7 @@
     <PackageReference Include="Polly.Core" />
     <PackageReference Include="System.Numerics.Tensors" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <PackageReference Include="Velopack" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.Kernel" />

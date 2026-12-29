@@ -56,23 +56,43 @@ internal sealed class ModelTransferWorker(
 
     private async Task ReconcileStartupTransfersAsync(CancellationToken ct)
     {
-        try
+        var pendingBrains = new HashSet<string>(["local", "owner"], StringComparer.Ordinal);
+        var totalResumed = 0;
+
+        for (var attempt = 1; attempt <= 20 && pendingBrains.Count > 0 && !ct.IsCancellationRequested; attempt++)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(350), clock, ct);
-            using var callerScope = OrleansCallerAmbient.Instance.Enter(Caller.OfKernel(new BrainId("owner")));
-            var provisionerId = new NeuronId(new BrainId("owner"), IModelProvisioner.TypeName, IModelProvisioner.DefaultKey);
-            var provisioner = neuronProxies is not null
-                ? neuronProxies.Get<IModelProvisioner>(provisionerId)
-                : grains.GetGrain<IModelProvisioner>(provisionerId.ToString());
-            var resumed = await provisioner.ReconcileTransfersAsync(ct);
-            if (resumed > 0)
+            try
             {
-                logger?.LogInformation("ModelTransferWorker reconciled and resumed {Count} incomplete model transfer(s) after startup.", resumed);
+                await Task.Delay(TimeSpan.FromMilliseconds(500), clock, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            foreach (var brainName in pendingBrains.ToArray())
+            {
+                try
+                {
+                    var brainId = new BrainId(brainName);
+                    using var callerScope = OrleansCallerAmbient.Instance.Enter(Caller.OfKernel(brainId));
+                    var provisionerId = new NeuronId(brainId, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey);
+                    var provisioner = neuronProxies is not null
+                        ? neuronProxies.Get<IModelProvisioner>(provisionerId)
+                        : grains.GetGrain<IModelProvisioner>($"{brainId.Value}/{IModelProvisioner.DefaultKey}");
+                    totalResumed += await provisioner.ReconcileTransfersAsync(ct);
+                    pendingBrains.Remove(brainName);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogDebug(ex, "Startup transfer reconciliation attempt {Attempt} for brain '{Brain}' deferred.", attempt, brainName);
+                }
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+
+        if (totalResumed > 0)
         {
-            logger?.LogDebug(ex, "Startup transfer reconciliation skipped.");
+            logger?.LogInformation("ModelTransferWorker reconciled and resumed {Count} incomplete model transfer(s) after startup.", totalResumed);
         }
     }
 
@@ -172,7 +192,7 @@ internal sealed class ModelTransferWorker(
         {
             logger?.LogInformation("Transfer paused or cancelled for '{ModelId}'.", cmd.ModelId.Value);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
             logger?.LogWarning(ex, "Transient network interruption during download of '{ModelId}'.", cmd.ModelId.Value);
             var snap = await transfer.ReadAsync(CancellationToken.None);
