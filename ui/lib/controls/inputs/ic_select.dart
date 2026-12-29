@@ -234,8 +234,9 @@ final class _IcSelectState extends State<IcSelect> {
                                                           TextOverflow.ellipsis,
                                                       style: t.type.caption
                                                           .copyWith(
-                                                            color:
-                                                                t.colors.inkMuted,
+                                                            color: t
+                                                                .colors
+                                                                .inkMuted,
                                                           ),
                                                     ),
                                                 ],

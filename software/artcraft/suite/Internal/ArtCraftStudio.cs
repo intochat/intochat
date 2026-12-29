@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Sdk.Tools;
 using ArtCraft.Software.Suite.Internal.Codecs;
@@ -38,6 +38,16 @@ internal sealed class ArtCraftStudio(
     ILocalFolderLeaseBroker? leaseBroker = null)
     : Neuron<ArtCraftStudioState>(state), IArtCraftStudio
 {
+    private const int MaxRollbackHistory = 32;
+
+    private void RecordRollbackCid(string cid)
+    {
+        State.RollbackShardCids.Add(cid);
+        if (State.RollbackShardCids.Count > MaxRollbackHistory)
+        {
+            State.RollbackShardCids.RemoveRange(0, State.RollbackShardCids.Count - MaxRollbackHistory);
+        }
+    }
     public async Task<StudioSnapshot> OpenDocumentAsync(StorageRef documentRef, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(documentRef);
@@ -89,7 +99,7 @@ internal sealed class ArtCraftStudio(
             var existingBytes = await File.ReadAllBytesAsync(fullPath, ct);
             var rollback = await casStore.PutAsync(existingBytes, "application/octet-stream", ct);
             rollbackCid = rollback.Manifest.RootCid.Value;
-            State.RollbackShardCids.Add(rollbackCid);
+            RecordRollbackCid(rollbackCid);
         }
 
         var dir = Path.GetDirectoryName(fullPath);
@@ -173,7 +183,7 @@ internal sealed class ArtCraftStudio(
                 var content = await workspace.Read(existingItem.Id, null, ct);
                 existingBytes = content.Bytes;
                 var rollback = await casStore.PutAsync(existingBytes, "application/octet-stream", ct);
-                State.RollbackShardCids.Add(rollback.Manifest.RootCid.Value);
+                RecordRollbackCid(rollback.Manifest.RootCid.Value);
             }
         }
 

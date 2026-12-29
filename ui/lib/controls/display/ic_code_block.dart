@@ -110,10 +110,7 @@ final class IcCodeBlock extends StatelessWidget {
                                 ),
                               ),
                               Expanded(
-                                child: Text(
-                                  lines[i],
-                                  style: t.type.codeInline,
-                                ),
+                                child: Text(lines[i], style: t.type.codeInline),
                               ),
                             ],
                           ),

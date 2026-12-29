@@ -42,7 +42,7 @@ jobs:
           ref: ${{ inputs.commit }}
 
       - if: matrix.platform == 'linux-x64'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev fuse libfuse2 dpkg-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev fuse libfuse2 dpkg-dev zstd libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libasound2-dev libepoxy-dev
 
       - uses: ./.github/actions/setup-toolchain
         with:
@@ -86,7 +86,7 @@ jobs:
     needs: [package-client]
     if: always() && inputs.tag != ''
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -111,6 +111,7 @@ jobs:
           assets=(
             bundles/*.zip
             bundles/*.exe
+            bundles/*.msix
             bundles/*.nupkg
             bundles/*.tar.gz
             bundles/*.deb
@@ -124,6 +125,7 @@ jobs:
             bundles/assets.*.json
           )
           for optional in \
+            bundles/RELEASES \
             bundles/latest.json \
             bundles/VERSION \
             bundles/winget/IntoChat.yaml \

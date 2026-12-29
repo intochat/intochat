@@ -23,17 +23,24 @@ internal sealed class ArcticEmbedOnnxProvider : IEmbeddingGenerator<string, Embe
     private readonly PerceptionOptions _options;
     private readonly InferenceSession? _session;
     private readonly Tokenizer? _tokenizer;
+    private readonly Func<string, float[]>? _testRawEncoder;
 
-    public ArcticEmbedOnnxProvider(IOptions<PerceptionOptions>? options = null)
+    public ArcticEmbedOnnxProvider(
+        IOptions<PerceptionOptions>? options = null,
+        Func<string, float[]>? testRawEncoder = null)
     {
         _options = options?.Value ?? new PerceptionOptions();
-        var modelDir = OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory);
-        var modelPath = Path.Combine(modelDir, "arctic_embed_m_v2_int8.onnx");
-        if (File.Exists(modelPath))
+        _testRawEncoder = testRawEncoder;
+        if (_testRawEncoder is null)
         {
-            using var sessionOpts = OnnxCpuSessionFactory.CreateCpuOnly(_options.IntraOpNumThreads);
-            _session = new InferenceSession(modelPath, sessionOpts);
-            _tokenizer = TryLoadTokenizer(modelDir);
+            var modelDir = OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory);
+            var modelPath = Path.Combine(modelDir, "arctic_embed_m_v2_int8.onnx");
+            if (File.Exists(modelPath))
+            {
+                using var sessionOpts = OnnxCpuSessionFactory.CreateCpuOnly(_options.IntraOpNumThreads);
+                _session = new InferenceSession(modelPath, sessionOpts);
+                _tokenizer = TryLoadTokenizer(modelDir);
+            }
         }
     }
 
@@ -85,7 +92,27 @@ internal sealed class ArcticEmbedOnnxProvider : IEmbeddingGenerator<string, Embe
 
     private float[] EmbedSingleCpu(string text, int targetDims)
     {
-        if (_session is null || _tokenizer is null || string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new float[targetDims];
+        }
+
+        if (_testRawEncoder is not null)
+        {
+            var raw = _testRawEncoder(text);
+            var sliced = new float[targetDims];
+            var copyLen = Math.Min(raw.Length, targetDims);
+            raw.AsSpan(0, copyLen).CopyTo(sliced);
+            var testNorm = TensorPrimitives.Norm(sliced);
+            if (testNorm > 1e-6f)
+            {
+                TensorPrimitives.Divide(sliced, testNorm, sliced);
+            }
+
+            return sliced;
+        }
+
+        if (_session is null || _tokenizer is null)
         {
             // Honest zero-vector fallback when ONNX model or tokenizer is not hydrated.
             return new float[targetDims];

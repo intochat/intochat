@@ -275,6 +275,15 @@ internal sealed partial class UserSettings(
         return next;
     }
 
+    public async Task<UserSettingsState> SetOnboardingCompleted(bool completed = true)
+    {
+        this.RequireSameBrain();
+        if (State.OnboardingCompleted == completed) { return State; }
+        var next = State with { OnboardingCompleted = completed };
+        await Save(next, []);
+        return next;
+    }
+
     private T ResolveContract<T>(NeuronId id) where T : class
         => ContractGrainBridge.TryResolve(Services, typeof(T), id, out var resolved) && resolved is T typed
             ? typed

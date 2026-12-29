@@ -285,6 +285,8 @@ public sealed class SandboxScriptCompiler
             "IntoChat.Sdk.UI.dll",
             "IntoChat.Sdk.AI.dll",
             "IntoChat.Sdk.Storage.dll",
+            "IntoChat.Sdk.Data.dll",
+            "IntoChat.Sdk.Memory.dll",
             "IntoChat.Sdk.Tools.dll",
             "IntoChat.Sdk.Sandbox.dll",
             "Microsoft.Extensions.Logging.Abstractions.dll",
