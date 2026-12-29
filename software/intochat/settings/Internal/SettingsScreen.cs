@@ -733,7 +733,7 @@ internal sealed class SettingsScreen(
     private static string NormalizePane(string? raw) => (raw ?? string.Empty).Trim().ToLowerInvariant() switch
     {
         "appearance" or "theme" or "style" or "desktop" or "companion" or "mascot" or "orb" => "appearance",
-        "ai" or "models" or "routing" or "providers" => "ai",
+        "ai" or "models" or "routing" or "providers" or "billing" or "subscription" => "ai",
         "vault" or "secrets" or "keys" or "api-keys" or "apps" or "access" or "permissions" => "vault",
         "connections" or "connectors" or "mcp" or "people" or "friends" or "invites" => "connections",
         "files" or "custody" or "storage" or "artcraft" or "studios" => "files",
