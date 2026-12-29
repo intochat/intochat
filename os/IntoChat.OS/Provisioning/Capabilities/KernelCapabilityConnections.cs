@@ -110,27 +110,27 @@ public sealed class KernelCapabilityConnections(IServiceProvider plain, IService
         }
     }
 
-    public Task<TCapability> Bind<TCapability>(BrainId brain, string key, string callerApp, CancellationToken ct) where TCapability : class
+    public async Task<TCapability> Bind<TCapability>(BrainId brain, string key, string callerApp, CancellationToken ct) where TCapability : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         var badge = IsSandboxCaller(callerApp) ? SandboxCredentialsBadge : null;
         if (TryBindBuiltInStorage<TCapability>(brain, key, badge, out var builtInStorage))
         {
-            return Task.FromResult(builtInStorage!);
+            return builtInStorage!;
         }
 
         var (owner, connector, connectionId) = ConnectionKeys.Parse(key);
-        EnsureAuthorizedOwnerOrBinding(brain, owner, key, ct);
+        await EnsureAuthorizedOwnerOrBindingAsync(brain, owner, key, ct).ConfigureAwait(false);
         if ((string.Equals(connectionId, SandboxConnectionId, StringComparison.Ordinal) || IsSandboxCaller(callerApp))
             && typeof(TCapability) == typeof(StorageV1)
             && services.GetService<ConnectionNeuronTypes>()?.NeuronOf(connector) is null)
         {
-            return Task.FromResult((TCapability)(object)BindIsolatedSandboxStorage(brain, key, connector));
+            return (TCapability)(object)BindIsolatedSandboxStorage(brain, key, connector);
         }
 
         _logger.LogDebug("Binding {Capability} of connection {Connection} for {App}", typeof(TCapability).Name, key, callerApp);
         object bound = typeof(TCapability) == typeof(StorageV1) ? BindStorage(key, connector, badge) : plain.GetNeuron<TCapability>(services, key);
-        return Task.FromResult((TCapability)bound);
+        return (TCapability)bound;
     }
 
     private bool TryBindBuiltInStorage<TCapability>(BrainId brain, string key, string? badge, out TCapability? capability) where TCapability : class
@@ -153,11 +153,23 @@ public sealed class KernelCapabilityConnections(IServiceProvider plain, IService
         return false;
     }
 
-    private void EnsureAuthorizedOwnerOrBinding(BrainId brain, string owner, string key, CancellationToken ct)
+    private ValueTask EnsureAuthorizedOwnerOrBindingAsync(BrainId brain, string owner, string key, CancellationToken ct)
+    {
+        if (string.Equals(owner, brain.Value, StringComparison.Ordinal))
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        return EnsureCrossBrainBindingAsync(key, ct);
+    }
+
+    private async ValueTask EnsureCrossBrainBindingAsync(string key, CancellationToken ct)
     {
         var bindings = services.GetService<IConnectionBindings>();
-        var isBound = owner != brain.Value && bindings is not null && bindings.IsBound(key, ct).AsTask().GetAwaiter().GetResult();
-        if (owner != brain.Value && !isBound) { throw new ArgumentException("The connection belongs to another brain.", nameof(key)); }
+        if (bindings is null || !await bindings.IsBound(key, ct).ConfigureAwait(false))
+        {
+            throw new ArgumentException("The connection belongs to another brain.", nameof(key));
+        }
     }
 
     private ConnectionStorage BindIsolatedSandboxStorage(BrainId brain, string key, string connector)
