@@ -5,6 +5,7 @@ using IntoChat.Sdk.AI;
 using IntoChat.Software.Perception.Contracts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
+using SherpaOnnx;
 
 namespace IntoChat.Software.Perception.Internal;
 
@@ -13,11 +14,28 @@ namespace IntoChat.Software.Perception.Internal;
 /// <see cref="ITextToSpeechClient"/> with a strictly permissive non-GPL grapheme-to-phoneme
 /// frontend (0 MB GPU VRAM, zero GPL native libraries).
 /// </summary>
-internal sealed class KokoroSherpaTtsProvider(IOptions<PerceptionOptions>? options = null) : ITextToSpeechClient
+internal sealed class KokoroSherpaTtsProvider : ITextToSpeechClient
 {
     public const int DefaultSampleRateHz = 24_000;
     private const int ChunkDurationMs = 20;
-    private readonly PerceptionOptions _options = options?.Value ?? new PerceptionOptions();
+    private readonly PerceptionOptions _options;
+    private readonly OfflineTts? _tts;
+    private readonly Func<string, float, float[]>? _testSynthesizer;
+
+    public KokoroSherpaTtsProvider(
+        IOptions<PerceptionOptions>? options = null,
+        Func<string, float, float[]>? testSynthesizer = null)
+    {
+        _options = options?.Value ?? new PerceptionOptions();
+        _testSynthesizer = testSynthesizer;
+        if (testSynthesizer is null)
+        {
+            var baseDir = OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory);
+            _tts = TryCreateOfflineTts(baseDir, _options.IntraOpNumThreads);
+        }
+    }
+
+    public bool IsModelLoaded => _tts is not null || _testSynthesizer is not null;
 
     public TextToSpeechClientMetadata Metadata { get; } =
         new("IntoChat.Perception.Kokoro", null, "kokoro-82m");
@@ -28,7 +46,7 @@ internal sealed class KokoroSherpaTtsProvider(IOptions<PerceptionOptions>? optio
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        var sampleRate = DefaultSampleRateHz;
+        var sampleRate = _tts?.SampleRate > 0 ? _tts.SampleRate : DefaultSampleRateHz;
         using var pcm = new MemoryStream();
         await foreach (var chunk in StreamPcm16Async(text, new TtsOptions(options?.VoiceId, options?.Speed ?? 1.0f, sampleRate), cancellationToken))
         {
@@ -48,7 +66,8 @@ internal sealed class KokoroSherpaTtsProvider(IOptions<PerceptionOptions>? optio
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        var ttsOptions = new TtsOptions(options?.VoiceId, options?.Speed ?? 1.0f, DefaultSampleRateHz);
+        var sampleRate = _tts?.SampleRate > 0 ? _tts.SampleRate : DefaultSampleRateHz;
+        var ttsOptions = new TtsOptions(options?.VoiceId, options?.Speed ?? 1.0f, sampleRate);
         await foreach (var chunk in StreamPcm16Async(text, ttsOptions, cancellationToken))
         {
             var wavChunk = WrapWav(chunk.Pcm16Bytes, chunk.SampleRateHz);
@@ -66,31 +85,61 @@ internal sealed class KokoroSherpaTtsProvider(IOptions<PerceptionOptions>? optio
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        var sampleRate = Math.Clamp(options?.SampleRateHz ?? DefaultSampleRateHz, 8_000, 48_000);
         var speed = Math.Clamp(options?.Speed ?? 1.0f, 0.5f, 2.0f);
-        var phonemes = PermissiveG2P(text);
-        var samplesPerChunk = sampleRate * ChunkDurationMs / 1000;
-        var totalChunks = Math.Clamp((int)Math.Ceiling(phonemes.Length / speed), 2, 120);
+        var sampleRate = _tts?.SampleRate > 0
+            ? _tts.SampleRate
+            : Math.Clamp(options?.SampleRateHz ?? DefaultSampleRateHz, 8_000, 48_000);
 
-        for (var c = 0; c < totalChunks; c++)
+        float[] samples;
+        if (_testSynthesizer is not null)
+        {
+            samples = _testSynthesizer(text, speed);
+        }
+        else if (_tts is not null)
+        {
+            var speakerId = int.TryParse(options?.VoiceId, out var sid) && sid >= 0 ? sid : 0;
+            samples = await Task.Run(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+                var generated = _tts.Generate(text, speed, speakerId);
+                return generated?.Samples ?? [];
+            }, ct);
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                "Local Kokoro TTS model files are not downloaded yet. Configure an OpenAI API key in Settings -> AI Providers or download Voice Models in Settings -> Voice & Calls.");
+        }
+
+        if (samples.Length == 0)
+        {
+            yield break;
+        }
+
+        var samplesPerChunk = Math.Max(1, sampleRate * ChunkDurationMs / 1000);
+        for (var offset = 0; offset < samples.Length; offset += samplesPerChunk)
         {
             ct.ThrowIfCancellationRequested();
-            var pcm = new byte[samplesPerChunk * 2];
-            var baseFreq = 180.0 + (phonemes[c % phonemes.Length] % 12 * 18.0);
-            for (var s = 0; s < samplesPerChunk; s++)
+            var count = Math.Min(samplesPerChunk, samples.Length - offset);
+            var pcm = new byte[count * 2];
+            for (var i = 0; i < count; i++)
             {
-                var t = (c * samplesPerChunk + s) / (double)sampleRate;
-                var val = (short)(Math.Sin(2.0 * Math.PI * baseFreq * t) * 4200.0);
-                BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(s * 2, 2), val);
+                var val = (short)Math.Clamp(Math.Round(samples[offset + i] * 32767f), short.MinValue, short.MaxValue);
+                BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i * 2, 2), val);
             }
 
             await Task.Yield();
-            yield return new AudioChunk(pcm, sampleRate, IsFinal: c == totalChunks - 1);
+            yield return new AudioChunk(pcm, sampleRate, IsFinal: offset + count >= samples.Length);
         }
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null)
     {
+        if (serviceKey is null && serviceType == typeof(bool))
+        {
+            return IsModelLoaded;
+        }
+
         if (serviceKey is null && serviceType == typeof(TextToSpeechClientMetadata))
         {
             return Metadata;
@@ -99,8 +148,64 @@ internal sealed class KokoroSherpaTtsProvider(IOptions<PerceptionOptions>? optio
         return serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
     }
 
-    public void Dispose()
+    public void Dispose() => _tts?.Dispose();
+
+    private static OfflineTts? TryCreateOfflineTts(string baseDir, int threads)
     {
+        var dir = Directory.Exists(Path.Combine(baseDir, "kokoro"))
+            ? Path.Combine(baseDir, "kokoro")
+            : baseDir;
+        if (!Directory.Exists(dir))
+        {
+            return null;
+        }
+
+        var tokens = Path.Combine(dir, "tokens.txt");
+        if (!File.Exists(tokens))
+        {
+            return null;
+        }
+
+        var kokoroModel = Path.Combine(dir, "model.int8.onnx");
+        if (!File.Exists(kokoroModel))
+        {
+            kokoroModel = Path.Combine(dir, "model.onnx");
+        }
+
+        var voices = Path.Combine(dir, "voices.bin");
+        var config = new OfflineTtsConfig();
+        config.Model.NumThreads = Math.Clamp(threads, 1, 8);
+        config.Model.Provider = "cpu";
+
+        if (File.Exists(kokoroModel) && File.Exists(voices))
+        {
+            config.Model.Kokoro.Model = kokoroModel;
+            config.Model.Kokoro.Voices = voices;
+            config.Model.Kokoro.Tokens = tokens;
+            var lexicon = Path.Combine(dir, "lexicon.txt");
+            if (File.Exists(lexicon))
+            {
+                config.Model.Kokoro.Lexicon = lexicon;
+            }
+
+            return new OfflineTts(config);
+        }
+
+        var vitsModel = Directory.EnumerateFiles(dir, "*.onnx", SearchOption.TopDirectoryOnly).FirstOrDefault();
+        if (vitsModel is null)
+        {
+            return null;
+        }
+
+        config.Model.Vits.Model = vitsModel;
+        config.Model.Vits.Tokens = tokens;
+        var vitsLexicon = Path.Combine(dir, "lexicon.txt");
+        if (File.Exists(vitsLexicon))
+        {
+            config.Model.Vits.Lexicon = vitsLexicon;
+        }
+
+        return new OfflineTts(config);
     }
 
     /// <summary>

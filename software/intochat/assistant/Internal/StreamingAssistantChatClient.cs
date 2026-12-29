@@ -45,12 +45,22 @@ internal sealed class StreamingAssistantChatClient(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var list = messages as IList<ChatMessage> ?? [.. messages];
-        var prompt = list.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? string.Empty;
+        var rawPrompt = list.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? string.Empty;
+        var instructions = options?.Instructions;
+        if (string.IsNullOrWhiteSpace(instructions))
+        {
+            instructions = list.FirstOrDefault(static m => m.Role == ChatRole.System)?.Text;
+        }
+
+        var prompt = !string.IsNullOrWhiteSpace(instructions) && !string.IsNullOrWhiteSpace(rawPrompt)
+            ? $"[Voice/Mode Directive: {instructions.Trim()}]\n{rawPrompt}"
+            : rawPrompt;
+
         var history = list
-            .Where(static m => !string.IsNullOrWhiteSpace(m.Text))
+            .Where(static m => m.Role != ChatRole.System && !string.IsNullOrWhiteSpace(m.Text))
             .Select(static m => new ChatTurnMessage(
                 m.Role == ChatRole.Assistant ? "assistant" : "user",
-                m.AuthorName ?? (m.Role == ChatRole.Assistant ? "Ino" : "owner"),
+                m.AuthorName ?? (m.Role == ChatRole.Assistant ? "Assistant" : "owner"),
                 m.Text))
             .ToArray();
 

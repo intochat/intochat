@@ -2,9 +2,11 @@ using System.Runtime.CompilerServices;
 using IntoChat.Sdk.AI;
 using Microsoft.Extensions.AI;
 using Orleans;
+using Orleans.Concurrency;
 
 namespace IntoChat.Software.Perception.Internal;
 
+[StatelessWorker]
 [GrainType(IHearModel.TypeName)]
 internal sealed class HearModel(ISpeechToTextClient sttClient) : Neuron, IHearModel
 {
@@ -33,6 +35,7 @@ internal sealed class HearModel(ISpeechToTextClient sttClient) : Neuron, IHearMo
     }
 }
 
+[StatelessWorker]
 [GrainType(ISpeakModel.TypeName)]
 internal sealed class SpeakModel(KokoroSherpaTtsProvider tts) : Neuron, ISpeakModel
 {
@@ -56,6 +59,7 @@ internal sealed class TalkModel(CascadedTalkPipeline pipeline) : Neuron, ITalkMo
         => Task.FromResult(pipeline.OpenSession(config));
 }
 
+[StatelessWorker]
 [GrainType(IEmbedModel.TypeName)]
 internal sealed class EmbedModel(IEmbeddingGenerator<string, Embedding<float>> embedder) : Neuron, IEmbedModel
 {

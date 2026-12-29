@@ -408,7 +408,17 @@ public sealed class ZeroTrashArchitectureFacts
     public void ZeroWireframeAnnotationsOrMockLeaksInProductionScreens()
     {
         var root = FindRepoRoot();
-        string[] forbiddenMocks = ["AutoFocus [0]", "NORD-4821", "Book1.xlsx", "dark_tokens.json"];
+        string[] forbiddenMocks =
+        [
+            "AutoFocus [0]",
+            "NORD-4821",
+            "Book1.xlsx",
+            "dark_tokens.json",
+            "Zero Unicode emoji vector dock",
+            "Studio Condenser USB",
+            "Spatial Headphones",
+            "Captured speech (",
+        ];
         var violations = new List<string>();
 
         foreach (var top in new[] { "software", "sdk", "os", Path.Combine("ui", "lib") })

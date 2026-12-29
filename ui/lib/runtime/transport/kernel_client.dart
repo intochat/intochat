@@ -428,36 +428,42 @@ final class KernelClient {
   Future<Map<String, WindowSpec>> fetchWindowSpecs() async =>
       (await fetchDesktopProjection()).windowSpecs;
 
-  Future<({String text, String? error})> transcribeWavBase64(
-    String wavBase64,
-  ) async {
-    try {
-      await ensureAuthenticated();
-      final res = await _http
-          .post(
-            baseUri.resolve('/ai/transcribe'),
-            headers: {'content-type': 'application/json', ..._authHeaders()},
-            body: jsonEncode({'wavBase64': wavBase64}),
-          )
-          .timeout(const Duration(seconds: 25));
-      _captureCookies(res);
-      if (res.body.isEmpty) {
-        return (
-          text: '',
-          error: 'Empty transcription response (HTTP ${res.statusCode}).',
-        );
+  Map<String, String> wsAuthHeaders() => _authHeaders();
+
+  Uri resolveWsUri(String pathOrUrl) {
+    final resolved = baseUri.resolve(pathOrUrl);
+    final scheme = resolved.scheme == 'https'
+        ? 'wss'
+        : resolved.scheme == 'http'
+        ? 'ws'
+        : resolved.scheme;
+    return resolved.replace(scheme: scheme);
+  }
+
+  Future<Map<String, dynamic>> postJson(
+    String path,
+    Map<String, Object?> payload, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    await ensureAuthenticated();
+    final res = await _http
+        .post(
+          baseUri.resolve(path),
+          headers: {'content-type': 'application/json', ..._authHeaders()},
+          body: jsonEncode(payload),
+        )
+        .timeout(timeout);
+    _captureCookies(res);
+    if (res.body.isEmpty) {
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw StateError('POST $path failed with HTTP ${res.statusCode}');
       }
-      final decoded = jsonDecode(res.body);
-      if (decoded is Map) {
-        return (
-          text: (decoded['text'] ?? '').toString().trim(),
-          error: decoded['error']?.toString(),
-        );
-      }
-      return (text: '', error: 'Unexpected transcription payload.');
-    } catch (e) {
-      return (text: '', error: e.toString());
+      return const <String, dynamic>{};
     }
+    final decoded = jsonDecode(res.body);
+    return decoded is Map
+        ? Map<String, dynamic>.from(decoded)
+        : const <String, dynamic>{};
   }
 
   Future<void> dispose() async {

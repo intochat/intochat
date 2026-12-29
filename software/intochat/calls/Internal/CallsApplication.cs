@@ -915,6 +915,7 @@ using IntoChat.Software.Calls.Presentation;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.AI.Voice;
+using IntoChat.Sdk.Secrets;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -927,7 +928,8 @@ internal sealed partial class StartCallHandler(
     IMediaRoomPort? mediaRoom = null,
     ICredentialResolver? credentials = null,
     ILogger<StartCallHandler>? logger = null,
-    ICallTransportResolver? transportResolver = null)
+    ICallTransportResolver? transportResolver = null,
+    ISecretVaultPort? secretVault = null)
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(8);
 
@@ -981,12 +983,15 @@ internal sealed partial class StartCallHandler(
         bool videoEnabled,
         bool liveKitConfigured)
     {
-        var isSovereign = IntoChatOSNames.IsSovereignTopology(configuration[IntoChatOSNames.TopologyKey]);
-        var useDirectSovereignVoice = isSovereign && isConversationHost && includeIno && !videoEnabled
-            && preference is VoiceModePreference.Auto or VoiceModePreference.LocalPipeline;
-        return !useDirectSovereignVoice
-            && (!isConversationHost || preference == VoiceModePreference.PeerRoom || !includeIno || videoEnabled
-                || (preference != VoiceModePreference.LocalPipeline && liveKitConfigured));
+        var isSoloAssistantVoice = isConversationHost && includeIno && !videoEnabled
+            && preference is VoiceModePreference.Auto or VoiceModePreference.LocalPipeline or VoiceModePreference.CloudWebRtc;
+        if (isSoloAssistantVoice)
+        {
+            return false;
+        }
+
+        return !isConversationHost || preference == VoiceModePreference.PeerRoom || !includeIno || videoEnabled
+            || (preference != VoiceModePreference.LocalPipeline && liveKitConfigured);
     }
 
     private async Task<CallLaunchPlan> StartPeerRoomAsync(
@@ -1065,9 +1070,32 @@ internal sealed partial class StartCallHandler(
     {
         if (credentials is not null)
         {
-            return await HasProviderKeyAsync(credentials, brainId, AiProvider.AzureFoundry, ct).ConfigureAwait(false)
+            if (await HasProviderKeyAsync(credentials, brainId, AiProvider.AzureFoundry, ct).ConfigureAwait(false)
                 || await HasProviderKeyAsync(credentials, brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
-                || await HasProviderKeyAsync(credentials, brainId, AiProvider.Google, ct).ConfigureAwait(false);
+                || await HasProviderKeyAsync(credentials, brainId, AiProvider.Google, ct).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        if (secretVault is not null)
+        {
+            try
+            {
+                var found = await secretVault.Named("provider.openai.api_key", ct).ConfigureAwait(false);
+                if (found.Status == SecretVaultStatus.Ok && found.Secret is { } secretRef)
+                {
+                    var resolved = await secretVault.Resolve(secretRef, ct).ConfigureAwait(false);
+                    if (resolved.Status == SecretVaultStatus.Ok && !string.IsNullOrWhiteSpace(resolved.Value))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (logger is not null) { LogCredentialReadinessWarning(logger, ex); }
+            }
         }
 
         return false;
@@ -1109,7 +1137,13 @@ internal sealed partial class StartCallHandler(
 
     private async Task<(CallLaunchPlan? Plan, string? UnavailableReason)> TryStartLocalTalkAsync(Caller caller, string conversationId, CancellationToken ct)
     {
-        if (!ConversationId.TryParse(conversationId, out var parsedConv)) { return (null, null); }
+        var raw = string.IsNullOrWhiteSpace(conversationId) || string.Equals(conversationId.Trim(), "main", StringComparison.OrdinalIgnoreCase)
+            ? ConversationId.New().Value
+            : conversationId.Trim();
+        if (!ConversationId.TryParse(raw, out var parsedConv))
+        {
+            parsedConv = ConversationId.New();
+        }
 
         var talk = await voiceClients.Talk(caller.Brain.Value, parsedConv, ct).ConfigureAwait(false);
         if (talk.Client is null && talk.Cascaded is null) { return (null, talk.Unavailable); }
@@ -1117,7 +1151,7 @@ internal sealed partial class StartCallHandler(
         talk.Client?.Dispose();
         talk.Cascaded?.Dispose();
         var (wsTicket, _) = tickets.Issue(caller, parsedConv);
-        return (CallLaunchPlan.ForWebSocketTalk($"/ai/talk?conversation={Uri.EscapeDataString(conversationId)}&ticket={Uri.EscapeDataString(wsTicket)}"), null);
+        return (CallLaunchPlan.ForWebSocketTalk($"/ai/talk?conversation={Uri.EscapeDataString(parsedConv.Value)}&ticket={Uri.EscapeDataString(wsTicket)}"), null);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Speech-to-text readiness probe failed for brain {BrainId}.")]

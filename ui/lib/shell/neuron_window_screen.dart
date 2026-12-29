@@ -24,6 +24,7 @@ final class NeuronWindowScreen extends StatefulWidget {
     this.initialPane,
     this.onClose,
     this.onIntent,
+    this.onCommandDispatched,
     this.showHeader = false,
   });
 
@@ -33,6 +34,7 @@ final class NeuronWindowScreen extends StatefulWidget {
   final String? initialPane;
   final VoidCallback? onClose;
   final UiIntentHandler? onIntent;
+  final void Function(String appId, UiCommand command)? onCommandDispatched;
   final bool showHeader;
 
   @override
@@ -183,7 +185,10 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
           repository: widget.repository,
           refreshEpoch: _vm.refreshEpoch,
           onIntent: widget.onIntent,
-          onDispatch: (cmd) => unawaited(_vm.dispatch(cmd)),
+          onDispatch: (cmd) {
+            unawaited(_vm.dispatch(cmd));
+            widget.onCommandDispatched?.call(_normApp, cmd);
+          },
         );
         final root = view.root;
         if (root is ColumnUiNode) {

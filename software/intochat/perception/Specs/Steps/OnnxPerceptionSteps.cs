@@ -67,7 +67,7 @@ public sealed class OnnxPerceptionSteps : IDisposable
         var moonshine = new MoonshineSttProvider();
         var parakeet = new ParakeetSherpaSttProvider();
         var stt = new CompositeOnnxSttClient(moonshine, parakeet);
-        var tts = new KokoroSherpaTtsProvider();
+        var tts = new KokoroSherpaTtsProvider(testSynthesizer: static (text, _) => new float[Math.Max(4800, text.Length * 240)]);
         var preemption = new OwnerVoicePreemptionTracker();
         _pipeline = new CascadedTalkPipeline(_vad, stt, tts, preemption);
 

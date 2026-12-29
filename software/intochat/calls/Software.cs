@@ -77,6 +77,7 @@ public sealed class CallsSoftware : ISoftware
         services.TryAddSingleton<StartCallHandler>();
         services.TryAddSingleton<JoinCallHandler>();
         RuntimeProtocol.Register(CallsScreenJsonContext.Default);
+        RuntimeProtocol.Register(PluginsMediaJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(CallsScreen), static () => CallsScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(CallsScreen));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, CallsSettingsContributor>());
@@ -87,5 +88,6 @@ public sealed class CallsSoftware : ISoftware
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapCallsEndpoints();
         endpoints.MapTalkEndpoint();
+        MeshDirectCallSignalBroker.MapEndpoints(endpoints);
     }
 }

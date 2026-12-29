@@ -621,27 +621,259 @@ internal sealed record TalkVoice(
 // Source: Infrastructure/Voice/SdkVoiceClients.cs
 namespace IntoChat.Software.Calls.Infrastructure.Voice
 {
+using System.Buffers.Binary;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Devices.Voice;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Secrets;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using OpenAI;
+
+internal sealed class EnergyVoiceActivityDetector(float speechThreshold = 0.018f, int endSilenceMs = 280) : IVoiceActivityDetector
+{
+    public bool Ready => true;
+
+    public IVoiceActivity Open(int sampleRate = 16_000)
+        => new EnergySession(Math.Max(8_000, sampleRate), speechThreshold, endSilenceMs);
+
+    private sealed class EnergySession(int sampleRate, float threshold, int silenceMs) : IVoiceActivity
+    {
+        private readonly MemoryStream _utterance = new();
+        private bool _speaking;
+        private TimeSpan _speakingFor;
+        private TimeSpan _silenceFor;
+
+        public VoiceActivity Push(ReadOnlySpan<byte> pcm16)
+        {
+            if (pcm16.Length < 2) { return new VoiceActivity(_speaking, _speakingFor, []); }
+            var sampleCount = pcm16.Length / 2;
+            var frameDuration = TimeSpan.FromSeconds((double)sampleCount / sampleRate);
+            double sumSq = 0;
+            for (var i = 0; i < sampleCount; i++)
+            {
+                var s = BinaryPrimitives.ReadInt16LittleEndian(pcm16.Slice(i * 2, 2)) / 32768.0;
+                sumSq += s * s;
+            }
+
+            var isSpeech = Math.Sqrt(sumSq / sampleCount) >= threshold;
+            var ended = new List<ReadOnlyMemory<byte>>();
+            if (isSpeech)
+            {
+                if (!_speaking)
+                {
+                    _speaking = true;
+                    _speakingFor = TimeSpan.Zero;
+                    _silenceFor = TimeSpan.Zero;
+                    _utterance.SetLength(0);
+                }
+
+                _speakingFor += frameDuration;
+                _silenceFor = TimeSpan.Zero;
+                _utterance.Write(pcm16);
+            }
+            else if (_speaking)
+            {
+                _utterance.Write(pcm16);
+                _silenceFor += frameDuration;
+                if (_silenceFor.TotalMilliseconds >= silenceMs)
+                {
+                    ended.Add(_utterance.ToArray());
+                    _utterance.SetLength(0);
+                    _speaking = false;
+                    _speakingFor = TimeSpan.Zero;
+                    _silenceFor = TimeSpan.Zero;
+                }
+            }
+
+            return new VoiceActivity(_speaking, _speakingFor, [.. ended]);
+        }
+
+        public void Dispose() => _utterance.Dispose();
+    }
+}
 
 internal sealed class SdkVoiceClients(
     ISpeechToTextClient? stt = null,
-    ITextToSpeechClient? tts = null) : IVoiceClients
+    ITextToSpeechClient? tts = null,
+    IVoiceActivityDetector? vad = null,
+    [FromKeyedServices("intochat.assistant")] IChatClient? assistantChat = null,
+    IConfiguration? configuration = null,
+    ISecretVaultPort? secretVault = null,
+    ICredentialResolver? credentials = null,
+    ILogger<SdkVoiceClients>? logger = null) : IVoiceClients
 {
-    public Task<Voice<ISpeechToTextClient>> Hear(string brain, CancellationToken ct)
-        => Task.FromResult(stt is not null
-            ? new Voice<ISpeechToTextClient>(stt, new ModelId("moonshine-tiny"), null)
-            : new Voice<ISpeechToTextClient>(null, null, "No speech-to-text provider is configured for this brain."));
+    private const string VoiceDirective =
+        "You are Assistant in a live voice call. Reply in concise, natural spoken sentences (1 to 3 sentences unless asked for detail). Avoid markdown tables or code blocks unless requested.";
 
-    public Task<Voice<ITextToSpeechClient>> Speak(string brain, CancellationToken ct)
-        => Task.FromResult(tts is not null
-            ? new Voice<ITextToSpeechClient>(tts, new ModelId("kokoro-82m"), null)
-            : new Voice<ITextToSpeechClient>(null, null, "No text-to-speech provider is configured for this brain."));
+    public async Task<Voice<ISpeechToTextClient>> Hear(string brain, CancellationToken ct)
+    {
+        if (IsLocalClientLoaded(stt))
+        {
+            return new Voice<ISpeechToTextClient>(stt, new ModelId("moonshine-tiny"), null);
+        }
 
-    public Task<TalkVoice> Talk(string brain, ConversationId conversation, CancellationToken ct)
-        => Task.FromResult(new TalkVoice(null, null, false, 24_000, "No realtime duplex voice provider is configured for this brain."));
+        var openAiKey = await TryResolveOpenAiKeyAsync(brain, ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(openAiKey))
+        {
+            var model = configuration?["OpenAI:SttModel"]?.Trim();
+            if (string.IsNullOrWhiteSpace(model)) { model = "gpt-4o-mini-transcribe"; }
+            var client = new OpenAIClient(openAiKey).GetAudioClient(model).AsISpeechToTextClient();
+            return new Voice<ISpeechToTextClient>(client, new ModelId(model), null);
+        }
+
+        return new Voice<ISpeechToTextClient>(
+            null,
+            null,
+            "No speech-to-text model is ready. Add an OpenAI API key in Settings -> AI Providers or download local Voice Models in Settings -> Voice & Calls.");
+    }
+
+    public async Task<Voice<ITextToSpeechClient>> Speak(string brain, CancellationToken ct)
+    {
+        if (IsLocalClientLoaded(tts))
+        {
+            return new Voice<ITextToSpeechClient>(tts, new ModelId("kokoro-82m"), null);
+        }
+
+        var openAiKey = await TryResolveOpenAiKeyAsync(brain, ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(openAiKey))
+        {
+            var model = configuration?["OpenAI:TtsModel"]?.Trim();
+            if (string.IsNullOrWhiteSpace(model)) { model = "gpt-4o-mini-tts"; }
+            var client = new OpenAIClient(openAiKey).GetAudioClient(model).AsITextToSpeechClient();
+            return new Voice<ITextToSpeechClient>(client, new ModelId(model), null);
+        }
+
+        return new Voice<ITextToSpeechClient>(
+            null,
+            null,
+            "No text-to-speech model is ready. Add an OpenAI API key in Settings -> AI Providers or download local Voice Models in Settings -> Voice & Calls.");
+    }
+
+    public async Task<TalkVoice> Talk(string brain, ConversationId conversation, CancellationToken ct)
+    {
+        var openAiKey = await TryResolveOpenAiKeyAsync(brain, ct).ConfigureAwait(false);
+        var localHearReady = IsLocalClientLoaded(stt);
+        var localSpeakReady = IsLocalClientLoaded(tts);
+
+        if (!string.IsNullOrWhiteSpace(openAiKey) && (!localHearReady || !localSpeakReady))
+        {
+            var realtimeModel = configuration?["OpenAI:RealtimeModel"]?.Trim();
+            if (string.IsNullOrWhiteSpace(realtimeModel)) { realtimeModel = "gpt-4o-realtime-preview"; }
+            try
+            {
+                IRealtimeClient rtClient = new OpenAIRealtimeClient(openAiKey, realtimeModel);
+                return new TalkVoice(rtClient, new ModelId(realtimeModel), RecordsItself: false, InputRate: 24_000, Unavailable: null);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogWarning(ex, "OpenAIRealtimeClient initialization failed; falling back to cascaded voice pipeline.");
+            }
+        }
+
+        var hear = await Hear(brain, ct).ConfigureAwait(false);
+        if (hear.Client is null)
+        {
+            return new TalkVoice(null, null, true, 16_000, hear.Unavailable);
+        }
+
+        var speak = await Speak(brain, ct).ConfigureAwait(false);
+        if (speak.Client is null)
+        {
+            hear.Client.Dispose();
+            return new TalkVoice(null, null, true, 16_000, speak.Unavailable);
+        }
+
+        if (assistantChat is null)
+        {
+            hear.Client.Dispose();
+            speak.Client.Dispose();
+            return new TalkVoice(null, null, true, 16_000, "Assistant chat runtime is not registered for voice turns.");
+        }
+
+        var activeVad = vad is { Ready: true } ? vad : new EnergyVoiceActivityDetector();
+        var cascaded = new CascadedVoicePipeline(
+            hear.Client,
+            speak.Client,
+            activeVad,
+            (_, _) => Task.FromResult<IChatClient>(new VoiceScopedChatClient(assistantChat, conversation.Value, VoiceDirective)));
+        return new TalkVoice(null, hear.Model, RecordsItself: true, InputRate: 16_000, Unavailable: null, Cascaded: cascaded);
+    }
+
+    private static bool IsLocalClientLoaded(ISpeechToTextClient? client)
+        => client is not null && client.GetService(typeof(bool)) is not false;
+
+    private static bool IsLocalClientLoaded(ITextToSpeechClient? client)
+        => client is not null && client.GetService(typeof(bool)) is not false;
+
+    private async Task<string?> TryResolveOpenAiKeyAsync(string brain, CancellationToken ct)
+    {
+        if (credentials is not null)
+        {
+            try
+            {
+                BrainId? bid = BrainId.IsValid(brain) ? new BrainId(brain) : null;
+                var resolved = await credentials.ResolveAsync(bid, AiProvider.OpenAI, ct).ConfigureAwait(false);
+                if (resolved.IsConfigured) { return resolved.ApiKey!.Trim(); }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogDebug(ex, "Credential resolver check for OpenAI failed.");
+            }
+        }
+
+        if (secretVault is not null)
+        {
+            try
+            {
+                var found = await secretVault.Named("provider.openai.api_key", ct).ConfigureAwait(false);
+                if (found.Status == SecretVaultStatus.Ok && found.Secret is { } secretRef)
+                {
+                    var val = await secretVault.Resolve(secretRef, ct).ConfigureAwait(false);
+                    if (val.Status == SecretVaultStatus.Ok && !string.IsNullOrWhiteSpace(val.Value))
+                    {
+                        return val.Value.Trim();
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogDebug(ex, "Secret vault lookup for provider.openai.api_key failed.");
+            }
+        }
+
+        var cfg = configuration?["OpenAI:ApiKey"]?.Trim();
+        if (!string.IsNullOrWhiteSpace(cfg)) { return cfg; }
+
+        var env = Environment.GetEnvironmentVariable("OPENAI_API_KEY")?.Trim();
+        return string.IsNullOrWhiteSpace(env) ? null : env;
+    }
+
+    private sealed class VoiceScopedChatClient(IChatClient inner, string conversationId, string instructions) : IChatClient
+    {
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+            => inner.GetResponseAsync(messages, MergeOptions(options), cancellationToken);
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+            => inner.GetStreamingResponseAsync(messages, MergeOptions(options), cancellationToken);
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => inner.GetService(serviceType, serviceKey);
+
+        public void Dispose() { }
+
+        private ChatOptions MergeOptions(ChatOptions? options)
+        {
+            var merged = options?.Clone() ?? new ChatOptions();
+            if (string.IsNullOrWhiteSpace(merged.ConversationId)) { merged.ConversationId = $"calls:{conversationId}"; }
+            if (string.IsNullOrWhiteSpace(merged.Instructions)) { merged.Instructions = instructions; }
+            return merged;
+        }
+    }
 }
 }
 
@@ -1305,7 +1537,8 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
     internal sealed class ConversationChatClient(
         ChatThreadHandle conversation,
         object? brain = null,
-        Func<ConversationToolEvent, CancellationToken, Task>? onTool = null) : IChatClient
+        Func<ConversationToolEvent, CancellationToken, Task>? onTool = null,
+        IChatClient? assistantChat = null) : IChatClient
     {
         public const string SystemInstructionMetadataKey = "intochat.system_instruction";
         public const string VoiceTurnMetadataKey = "intochat.voice_turn";
@@ -1316,7 +1549,13 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
         {
             _ = brain;
             _ = onTool;
-            _ = options;
+            if (assistantChat is not null)
+            {
+                var merged = options?.Clone() ?? new ChatOptions();
+                if (string.IsNullOrWhiteSpace(merged.ConversationId)) { merged.ConversationId = conversation.ThreadKey; }
+                return await assistantChat.GetResponseAsync(messages, merged, cancellationToken).ConfigureAwait(false);
+            }
+
             var prompt = messages.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(prompt))
             {
@@ -1328,6 +1567,17 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            if (assistantChat is not null)
+            {
+                var merged = options?.Clone() ?? new ChatOptions();
+                if (string.IsNullOrWhiteSpace(merged.ConversationId)) { merged.ConversationId = conversation.ThreadKey; }
+                await foreach (var update in assistantChat.GetStreamingResponseAsync(messages, merged, cancellationToken).ConfigureAwait(false))
+                {
+                    yield return update;
+                }
+                yield break;
+            }
+
             var response = await GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrEmpty(response.Text))
             {
@@ -1335,7 +1585,7 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             }
         }
 
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public object? GetService(Type serviceType, object? serviceKey = null) => assistantChat?.GetService(serviceType, serviceKey);
 
         public void Dispose() { }
     }
@@ -2491,11 +2741,15 @@ internal static class CallTargetResolver
 namespace IntoChat.Software.Calls.Presentation
 {
 using IntoChat.Sdk.AI.Agents;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Domain;
 using IntoChat.Software.Calls.Infrastructure.Wire;
 using IntoChat.Software.Calls.Infrastructure.Voice;
 using System.Net;
 using System.Net.WebSockets;
 using System.Text;
+using System.Threading.Channels;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -2508,23 +2762,87 @@ using IntoChat.Sdk.AI.Voice;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 internal static class TalkWebSocketEndpoint
 {
     internal const string Route = "/ai/talk";
-    private const int MaxMessageBytes = 64 * 1024;
+    private const int MaxMessageBytes = 256 * 1024;
+    private const int MaxTranscribeBytes = 10 * 1024 * 1024;
+    private static readonly TimeSpan BargeInDuration = TimeSpan.FromMilliseconds(110);
 
     public static void MapTalkEndpoint(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet(Route, HandleAsync);
+        endpoints.MapPost("/ai/talk/ticket", HandleMintTicketAsync);
         endpoints.MapPost("/ai/transcribe", HandleTranscribeAsync);
+    }
+
+    internal static async Task<IResult> HandleMintTicketAsync(
+        HttpContext http,
+        TalkTicketStore tickets,
+        CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var caller = http.GetStampedCaller()
+            ?? (http.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
+                ? Caller.OfPerson(new BrainId(IntoChatOSNames.DefaultOwnerBrainId), IntoChatOSNames.DefaultOwnerBrainId)
+                : null);
+        if (caller is null) { return Results.Unauthorized(); }
+
+        string? rawConv = null;
+        if (http.Request.ContentLength is > 0 || http.Request.HasJsonContentType())
+        {
+            try
+            {
+                var req = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.TalkTicketRequest, ct).ConfigureAwait(false);
+                rawConv = req?.Conversation;
+            }
+            catch (JsonException)
+            {
+                return CallsEndpoints.BadError("Invalid JSON body for /ai/talk/ticket.");
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(rawConv))
+        {
+            rawConv = http.Request.Query["conversation"].FirstOrDefault();
+        }
+
+        ConversationId convId;
+        if (string.IsNullOrWhiteSpace(rawConv) || string.Equals(rawConv.Trim(), "main", StringComparison.OrdinalIgnoreCase))
+        {
+            convId = ConversationId.New();
+        }
+        else if (!ConversationId.TryParse(rawConv.Trim(), out convId))
+        {
+            convId = ConversationId.New();
+        }
+
+        try
+        {
+            var (ticket, expiresIn) = tickets.Issue(caller, convId);
+            return Results.Json(new TalkTicketResponse(ticket, expiresIn), PluginsMediaJsonContext.Default.TalkTicketResponse);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.Problem(ex.Message, statusCode: StatusCodes.Status429TooManyRequests);
+        }
     }
 
     internal static async Task<IResult> HandleTranscribeAsync(
         HttpContext http,
+        IVoiceClients voiceClients,
         CancellationToken ct)
     {
+        if (http.Request.ContentLength is > MaxTranscribeBytes)
+        {
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
         byte[] wavBytes;
         var contentType = http.Request.ContentType ?? string.Empty;
         if (contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase))
@@ -2533,7 +2851,7 @@ internal static class TalkWebSocketEndpoint
             if (!doc.RootElement.TryGetProperty("wavBase64", out var b64Prop)
                 || string.IsNullOrWhiteSpace(b64Prop.GetString()))
             {
-                return Results.Text("""{"text":"","error":"Missing wavBase64 audio payload."}""", "application/json");
+                return Results.Json(new CallErrorResponse("Missing wavBase64 audio payload."), PluginsMediaJsonContext.Default.CallErrorResponse, statusCode: StatusCodes.Status400BadRequest);
             }
 
             wavBytes = Convert.FromBase64String(b64Prop.GetString()!);
@@ -2545,41 +2863,45 @@ internal static class TalkWebSocketEndpoint
             wavBytes = ms.ToArray();
         }
 
+        if (wavBytes.Length > MaxTranscribeBytes)
+        {
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
         if (wavBytes.Length < 44)
         {
-            return Results.Text("""{"text":"","error":"Audio clip too short."}""", "application/json");
+            return Results.Json(new CallErrorResponse("Audio clip too short."), PluginsMediaJsonContext.Default.CallErrorResponse, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (http.RequestServices.GetService(typeof(Microsoft.Extensions.AI.ISpeechToTextClient))
-            is not Microsoft.Extensions.AI.ISpeechToTextClient stt)
+        var brainId = http.GetStampedCaller()?.Brain.Value ?? IntoChatOSNames.DefaultOwnerBrainId;
+        var hear = await voiceClients.Hear(brainId, ct).ConfigureAwait(false);
+        if (hear.Client is null)
         {
-            return Results.Text(
-                """{"text":"","error":"No speech-to-text model (Hear) configured. Enable a voice provider in Settings -> Voice & Calls."}""",
-                "application/json");
+            return Results.Json(
+                new CallErrorResponse(hear.Unavailable ?? "No speech-to-text model (Hear) configured. Enable a voice provider in Settings -> Voice & Calls."),
+                PluginsMediaJsonContext.Default.CallErrorResponse,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
-        using var audioStream = new MemoryStream(wavBytes);
-        var response = await stt.GetTextAsync(audioStream, cancellationToken: ct).ConfigureAwait(false);
+        using var audioStream = new MemoryStream(wavBytes, writable: false);
+        var response = await hear.Client.GetTextAsync(audioStream, new SpeechToTextOptions { ModelId = hear.Model?.Value }, ct).ConfigureAwait(false);
         var text = (response.Text ?? string.Empty).Trim();
-        using var outMs = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(outMs))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("text", text);
-            writer.WriteString("status", "ok");
-            writer.WriteEndObject();
-        }
-        return Results.Text(Encoding.UTF8.GetString(outMs.ToArray()), "application/json");
+        return Results.Json(
+            new TranscriptionResponse(text, response.ModelId ?? hear.Model?.Value ?? "stt"),
+            PluginsMediaJsonContext.Default.TranscriptionResponse);
     }
 
     internal static async Task<IResult> HandleAsync(
         HttpContext http,
         TalkTicketStore tickets,
+        IVoiceClients voiceClients,
+        TimeProvider clock,
+        ILoggerFactory loggerFactory,
         CancellationToken ct)
     {
         var rawConversation = http.Request.Query["conversation"].FirstOrDefault();
         ConversationId conversation;
-        if (string.Equals(rawConversation, "main", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(rawConversation) || string.Equals(rawConversation, "main", StringComparison.OrdinalIgnoreCase))
         {
             conversation = ConversationId.New();
         }
@@ -2599,7 +2921,27 @@ internal static class TalkWebSocketEndpoint
         }
 
         using var socket = await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
-        await RunFullDuplexLoopAsync(socket, caller, ct).ConfigureAwait(false);
+        var logger = loggerFactory.CreateLogger("IntoChat.Software.Calls.TalkWebSocket");
+        var talk = await voiceClients.Talk(caller!.Brain.Value, conversation, ct).ConfigureAwait(false);
+        if (!talk.IsReady)
+        {
+            await SendEventAsync(socket, new TalkError(talk.Unavailable ?? "Voice mode is not configured."), ct).ConfigureAwait(false);
+            if (socket.State == WebSocketState.Open)
+            {
+                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "unavailable", ct).ConfigureAwait(false);
+            }
+            return Results.Empty;
+        }
+
+        if (talk.Client is { } realtimeClient)
+        {
+            await RunRealtimeDuplexAsync(socket, caller, conversation, talk, realtimeClient, clock, logger, ct).ConfigureAwait(false);
+        }
+        else if (talk.Cascaded is { } cascaded)
+        {
+            await RunCascadedDuplexAsync(socket, caller, conversation, cascaded, clock, logger, ct).ConfigureAwait(false);
+        }
+
         return Results.Empty;
     }
 
@@ -2626,29 +2968,249 @@ internal static class TalkWebSocketEndpoint
         return false;
     }
 
+    private static async Task RunRealtimeDuplexAsync(
+        WebSocket socket,
+        Caller caller,
+        ConversationId conversation,
+        TalkVoice talk,
+        IRealtimeClient realtimeClient,
+        TimeProvider clock,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        var sendGate = new SemaphoreSlim(1, 1);
+        try
+        {
+            var options = new RealtimeSessionOptions
+            {
+                Voice = VoiceSettings.DefaultOpenAiRealtimeVoice,
+                Instructions = "You are Assistant in a live voice call. Respond concisely and naturally.",
+            };
+            await using var session = await realtimeClient.CreateSessionAsync(options, ct).ConfigureAwait(false);
+            await SendEventSafeAsync(socket, sendGate, new TalkState("listening"), ct).ConfigureAwait(false);
+
+            using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var outbound = Task.Run(async () =>
+            {
+                await foreach (var message in session.GetStreamingResponseAsync(sessionCts.Token).ConfigureAwait(false))
+                {
+                    if (VoiceRealtimeSessionCommands.IsBargeInSignal(message))
+                    {
+                        await SendEventSafeAsync(socket, sendGate, new TalkCancel(), sessionCts.Token).ConfigureAwait(false);
+                        await SendEventSafeAsync(socket, sendGate, new TalkState("listening"), sessionCts.Token).ConfigureAwait(false);
+                    }
+                    else if (message is ErrorRealtimeServerMessage err)
+                    {
+                        await SendEventSafeAsync(socket, sendGate, new TalkError(err.Error?.Message ?? "Realtime voice error."), sessionCts.Token).ConfigureAwait(false);
+                    }
+                    else if (message is InputAudioTranscriptionRealtimeServerMessage input
+                        && message.Type == RealtimeServerMessageType.InputAudioTranscriptionCompleted
+                        && !string.IsNullOrWhiteSpace(input.Transcription))
+                    {
+                        await SendEventSafeAsync(socket, sendGate, new TalkHeard(input.Transcription.Trim()), sessionCts.Token).ConfigureAwait(false);
+                        await SendEventSafeAsync(socket, sendGate, new TalkState("thinking"), sessionCts.Token).ConfigureAwait(false);
+                    }
+                    else if (message is OutputTextAudioRealtimeServerMessage output)
+                    {
+                        if (message.Type == RealtimeServerMessageType.OutputAudioDelta && !string.IsNullOrWhiteSpace(output.Audio))
+                        {
+                            var pcm = Convert.FromBase64String(output.Audio);
+                            if (pcm.Length >= 2)
+                            {
+                                await SendEventSafeAsync(socket, sendGate, new TalkState("speaking"), sessionCts.Token).ConfigureAwait(false);
+                                await SendBinarySafeAsync(socket, sendGate, pcm, sessionCts.Token).ConfigureAwait(false);
+                            }
+                        }
+                        else if ((message.Type == RealtimeServerMessageType.OutputTextDelta || message.Type == RealtimeServerMessageType.OutputAudioTranscriptionDelta)
+                            && !string.IsNullOrEmpty(output.Text))
+                        {
+                            await SendEventSafeAsync(socket, sendGate, new TalkReply(output.Text), sessionCts.Token).ConfigureAwait(false);
+                        }
+                    }
+                    else if (message.Type == RealtimeServerMessageType.ResponseDone)
+                    {
+                        await SendEventSafeAsync(socket, sendGate, new TalkState("listening"), sessionCts.Token).ConfigureAwait(false);
+                    }
+                }
+            }, CancellationToken.None);
+
+            await RunFullDuplexLoopAsync(
+                socket,
+                caller,
+                sessionCts.Token,
+                onAudioFrame: async (pcm16, token) =>
+                {
+                    var resampled = talk.InputRate == 16_000 ? pcm16 : Pcm16.Resample(pcm16, 16_000, talk.InputRate);
+                    await session.SendAsync(new InputAudioBufferAppendRealtimeClientMessage(new DataContent(resampled, "audio/pcm")), token).ConfigureAwait(false);
+                },
+                onTextTurn: (text, token) => VoiceRealtimeSessionCommands.SendUserPromptAndCreateResponseSafeAsync(session, text, logger, token),
+                onBargeIn: async token =>
+                {
+                    await VoiceRealtimeSessionCommands.SendCancelAndTruncateSafeAsync(session, null, 0, logger, token).ConfigureAwait(false);
+                    await SendEventSafeAsync(socket, sendGate, new TalkCancel(), token).ConfigureAwait(false);
+                },
+                sendGate: sendGate,
+                emitInitialListening: false).ConfigureAwait(false);
+
+            await sessionCts.CancelAsync().ConfigureAwait(false);
+            try { await outbound.ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Realtime voice session failed for conversation {ConversationId}.", conversation.Value);
+            await SendEventSafeAsync(socket, sendGate, new TalkError(ex.Message), CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = clock;
+            realtimeClient.Dispose();
+            sendGate.Dispose();
+        }
+    }
+
+    internal static async Task RunCascadedDuplexAsync(
+        WebSocket socket,
+        Caller caller,
+        ConversationId conversation,
+        CascadedVoicePipeline cascaded,
+        TimeProvider clock,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        var sendGate = new SemaphoreSlim(1, 1);
+        using var vadSession = cascaded.Vad.Open(16_000);
+        var sttChannel = Channel.CreateBounded<ReadOnlyMemory<byte>>(new BoundedChannelOptions(8)
+        {
+            SingleReader = true,
+            SingleWriter = true,
+            FullMode = BoundedChannelFullMode.DropOldest,
+        });
+
+        var audioOut = new WsCallAudioOutput(socket, sendGate);
+        var eventSink = new WsCallEventSink(socket, sendGate);
+        var transcriptWriter = new WsCallTranscriptWriter(socket, sendGate);
+        await using var responder = new CascadedBrainResponder(
+            "assistant",
+            "Assistant",
+            cascaded.OpenChatAsync,
+            cascaded.Speak,
+            audioOut,
+            eventSink,
+            transcriptWriter,
+            clock: clock,
+            logger: logger);
+
+        using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var sttWorker = Task.Run(async () =>
+        {
+            try
+            {
+                await foreach (var segment in sttChannel.Reader.ReadAllAsync(sessionCts.Token).ConfigureAwait(false))
+                {
+                    using var wav = Pcm16Wav.Wrap(segment.ToArray(), 16_000);
+                    var speech = await cascaded.Hear.GetTextAsync(wav, new SpeechToTextOptions(), sessionCts.Token).ConfigureAwait(false);
+                    var heard = speech.Text?.Trim();
+                    if (string.IsNullOrWhiteSpace(heard)) { continue; }
+                    await SendEventSafeAsync(socket, sendGate, new TalkHeard(heard), sessionCts.Token).ConfigureAwait(false);
+                    responder.EnqueuePrompt(heard, sessionCts.Token);
+                }
+            }
+            catch (OperationCanceledException) when (sessionCts.IsCancellationRequested) { }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Cascaded STT worker error for conversation {ConversationId}.", conversation.Value);
+                await SendEventSafeAsync(socket, sendGate, new TalkError(ex.Message), CancellationToken.None).ConfigureAwait(false);
+            }
+        }, CancellationToken.None);
+
+        try
+        {
+            await RunFullDuplexLoopAsync(
+                socket,
+                caller,
+                sessionCts.Token,
+                onAudioFrame: async (pcm16, token) =>
+                {
+                    var va = vadSession.Push(pcm16);
+                    if (va.Speaking && va.SpeakingFor >= BargeInDuration && responder.IsSpeaking)
+                    {
+                        responder.Interrupt();
+                        await SendEventSafeAsync(socket, sendGate, new TalkCancel(), token).ConfigureAwait(false);
+                    }
+
+                    if (va.Ended is { Length: > 0 })
+                    {
+                        foreach (var seg in va.Ended)
+                        {
+                            if (!seg.IsEmpty) { sttChannel.Writer.TryWrite(seg); }
+                        }
+                    }
+                },
+                onTextTurn: async (text, token) =>
+                {
+                    await SendEventSafeAsync(socket, sendGate, new TalkHeard(text), token).ConfigureAwait(false);
+                    responder.EnqueuePrompt(text, sessionCts.Token);
+                },
+                onBargeIn: async token =>
+                {
+                    responder.Interrupt();
+                    await SendEventSafeAsync(socket, sendGate, new TalkCancel(), token).ConfigureAwait(false);
+                },
+                sendGate: sendGate,
+                emitInitialListening: true).ConfigureAwait(false);
+        }
+        finally
+        {
+            sttChannel.Writer.TryComplete();
+            await sessionCts.CancelAsync().ConfigureAwait(false);
+            try { await sttWorker.ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+            cascaded.Dispose();
+            sendGate.Dispose();
+        }
+    }
+
     internal static async Task RunFullDuplexLoopAsync(
         WebSocket socket,
         Caller? caller,
         CancellationToken ct,
         Func<CancellationToken, Task>? onTurnStart = null,
-        TalkToolDispatcher? toolDispatcher = null)
+        TalkToolDispatcher? toolDispatcher = null,
+        Func<byte[], CancellationToken, Task>? onAudioFrame = null,
+        Func<string, CancellationToken, Task>? onTextTurn = null,
+        Func<CancellationToken, Task>? onBargeIn = null,
+        SemaphoreSlim? sendGate = null,
+        bool emitInitialListening = true)
     {
         CancellationTokenSource? activeTurnCts = null;
-        var buffer = new byte[4096];
+        var buffer = new byte[8192];
 
         try
         {
-            await SendEventAsync(socket, new TalkState("listening"), ct).ConfigureAwait(false);
+            if (emitInitialListening)
+            {
+                await SendEventSafeAsync(socket, sendGate, new TalkState("listening"), ct).ConfigureAwait(false);
+            }
 
             while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
             {
                 var (closed, messageType, payload) = await ReceiveMessageAsync(socket, buffer, ct).ConfigureAwait(false);
                 if (closed) { break; }
+                if (messageType == WebSocketMessageType.Binary)
+                {
+                    if (payload.Length >= 2 && onAudioFrame is not null)
+                    {
+                        await onAudioFrame(payload, ct).ConfigureAwait(false);
+                    }
+                    continue;
+                }
+
                 if (messageType != WebSocketMessageType.Text || payload.Length == 0) { continue; }
 
-                if (!TryReadCommandType(payload, out var commandType, out var speaker))
+                if (!TryReadCommand(payload, out var commandType, out var speaker, out var text))
                 {
-                    await SendEventAsync(socket, new TalkError("Invalid JSON control frame."), ct).ConfigureAwait(false);
+                    await SendEventSafeAsync(socket, sendGate, new TalkError("Invalid JSON control frame."), ct).ConfigureAwait(false);
                     continue;
                 }
 
@@ -2656,7 +3218,8 @@ internal static class TalkWebSocketEndpoint
                     || string.Equals(commandType, "interrupt", StringComparison.OrdinalIgnoreCase))
                 {
                     CancelActiveTurn(ref activeTurnCts, toolDispatcher);
-                    await SendEventAsync(socket, new TalkBargeInAck(), ct).ConfigureAwait(false);
+                    if (onBargeIn is not null) { await onBargeIn(ct).ConfigureAwait(false); }
+                    await SendEventSafeAsync(socket, sendGate, new TalkBargeInAck(), ct).ConfigureAwait(false);
                     continue;
                 }
 
@@ -2677,11 +3240,20 @@ internal static class TalkWebSocketEndpoint
                             || string.Equals(speaker, caller.Brain.Value, StringComparison.OrdinalIgnoreCase));
                     if (!isOwner)
                     {
-                        await SendEventAsync(
+                        await SendEventSafeAsync(
                             socket,
+                            sendGate,
                             new TalkError("Private owner memory and brain tools are disabled while multiple people or guests are in the call."),
                             ct).ConfigureAwait(false);
                     }
+                    continue;
+                }
+
+                if (string.Equals(commandType, "text_turn", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(text)
+                    && onTextTurn is not null)
+                {
+                    await onTextTurn(text.Trim(), ct).ConfigureAwait(false);
                     continue;
                 }
 
@@ -2719,6 +3291,33 @@ internal static class TalkWebSocketEndpoint
         return socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
     }
 
+    private static async Task SendEventSafeAsync(WebSocket socket, SemaphoreSlim? gate, TalkEvent evt, CancellationToken ct)
+    {
+        if (socket.State != WebSocketState.Open) { return; }
+        if (gate is null) { await SendEventAsync(socket, evt, ct).ConfigureAwait(false); return; }
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (socket.State == WebSocketState.Open) { await SendEventAsync(socket, evt, ct).ConfigureAwait(false); }
+        }
+        finally { gate.Release(); }
+    }
+
+    private static async Task SendBinarySafeAsync(WebSocket socket, SemaphoreSlim? gate, byte[] pcm16, CancellationToken ct)
+    {
+        if (socket.State != WebSocketState.Open || pcm16.Length == 0) { return; }
+        if (gate is null) { await socket.SendAsync(pcm16, WebSocketMessageType.Binary, endOfMessage: true, ct).ConfigureAwait(false); return; }
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (socket.State == WebSocketState.Open)
+            {
+                await socket.SendAsync(pcm16, WebSocketMessageType.Binary, endOfMessage: true, ct).ConfigureAwait(false);
+            }
+        }
+        finally { gate.Release(); }
+    }
+
     private static async Task<(bool Closed, WebSocketMessageType MessageType, byte[] Payload)> ReceiveMessageAsync(
         WebSocket socket, byte[] buffer, CancellationToken ct)
     {
@@ -2744,10 +3343,11 @@ internal static class TalkWebSocketEndpoint
         return (false, result.MessageType, ms.ToArray());
     }
 
-    private static bool TryReadCommandType(byte[] payload, out string? commandType, out string? speaker)
+    private static bool TryReadCommand(byte[] payload, out string? commandType, out string? speaker, out string? text)
     {
         commandType = null;
         speaker = null;
+        text = null;
         try
         {
             using var doc = JsonDocument.Parse(payload);
@@ -2760,11 +3360,52 @@ internal static class TalkWebSocketEndpoint
             {
                 speaker = speakerProp.GetString();
             }
+            if (doc.RootElement.TryGetProperty("text", out var textProp) && textProp.ValueKind == JsonValueKind.String)
+            {
+                text = textProp.GetString();
+            }
             return !string.IsNullOrWhiteSpace(commandType);
         }
         catch (JsonException)
         {
             return false;
+        }
+    }
+
+    private sealed class WsCallAudioOutput(WebSocket socket, SemaphoreSlim gate) : ICallAudioOutput
+    {
+        public Task PublishPcmAsync(byte[] pcm16, CancellationToken ct) => SendBinarySafeAsync(socket, gate, pcm16, ct);
+        public void ClearQueue() { }
+    }
+
+    private sealed class WsCallEventSink(WebSocket socket, SemaphoreSlim gate) : ICallEventSink
+    {
+        public Task PublishStateAsync(string state, CancellationToken ct) => SendEventSafeAsync(socket, gate, new TalkState(state), ct);
+        public Task PublishToolAsync(string callId, string name, string status, string? label, CancellationToken ct) => SendEventSafeAsync(socket, gate, new TalkTool(callId, name, status, label), ct);
+        public Task PublishErrorAsync(string message, CancellationToken ct) => SendEventSafeAsync(socket, gate, new TalkError(message), ct);
+        public Task PublishCapabilitiesAsync(bool answer, bool captions, string? answerReason, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private sealed class WsCallTranscriptWriter(WebSocket socket, SemaphoreSlim gate) : ICallTranscriptWriter
+    {
+        private readonly Dictionary<string, int> _emittedByTurn = new(StringComparer.Ordinal);
+        private readonly Lock _lock = new();
+
+        public async Task WriteAsync(TranscriptSegment segment, CancellationToken ct)
+        {
+            if (string.IsNullOrEmpty(segment.Text)) { return; }
+            int prev;
+            lock (_lock)
+            {
+                _emittedByTurn.TryGetValue(segment.SegmentId, out prev);
+                if (segment.Text.Length > prev) { _emittedByTurn[segment.SegmentId] = segment.Text.Length; }
+                if (segment.IsFinal) { _emittedByTurn.Remove(segment.SegmentId); }
+            }
+
+            if (segment.Text.Length > prev)
+            {
+                await SendEventSafeAsync(socket, gate, new TalkReply(segment.Text[prev..]), ct).ConfigureAwait(false);
+            }
         }
     }
 }

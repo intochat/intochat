@@ -346,7 +346,8 @@ internal sealed class CallRoom : Neuron<CallRoomPersistedState>, ICallRoom
         if (!sameBrain) { await RequireAsync(CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value), CallAct.Read, null, ct).ConfigureAwait(true); }
 
         using var module = sameBrain ? null : OwnModule();
-        return await Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<ICallTranscript>(ICallTranscript.DefaultKey).Read(skip, take, ct).ConfigureAwait(true);
+        var transcriptKey = string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId;
+        return await Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<ICallTranscript>(transcriptKey).Read(skip, take, ct).ConfigureAwait(true);
     }
 
     private Task RequireAsync(CallRoomSnapshot? snapshot, CallAct act, string? inviteCode, CancellationToken ct)

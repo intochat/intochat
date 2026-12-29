@@ -16,7 +16,11 @@ dependencies:
   protobuf: ^6.1.0
   fixnum: ^1.1.1
   flutter_svg: ^2.6.0
+  record: ^7.1.1
   web_socket_channel: ^3.0.3
+  audioplayers: ^6.8.1
+  flutter_webrtc: ^1.8.0
+  livekit_client: ^2.16.0
   web: ^1.1.1
   webview_windows: ^0.4.0
   lucide_icons_flutter: ^4.0.5

@@ -159,9 +159,11 @@ final class IcSplitPane extends StatelessWidget {
           final maxLead = ratio > 0.5
               ? math.max(360.0, maxW - 240.0 - effectiveGap)
               : 360.0;
-          final computed = shellFrame && leadingExtent > 0
-              ? leadingExtent.clamp(180.0, 360.0)
-              : ratio > 0 && ratio < 1
+          final useRatio =
+              ratio > 0 &&
+              ratio < 1 &&
+              (!shellFrame || leadingExtent <= 0 || ratio > 0.5);
+          final computed = useRatio
               ? (maxW * ratio).clamp(180.0, maxLead)
               : leadingExtent.clamp(180.0, 360.0);
           content = Row(

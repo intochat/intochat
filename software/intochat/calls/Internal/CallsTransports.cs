@@ -640,5 +640,9 @@ using IntoChat.Sdk.AI.Voice;
 [JsonSerializable(typeof(IntoChat.Sdk.Cloud.Compute.RtcTokenRequest))]
 [JsonSerializable(typeof(IntoChat.Sdk.Cloud.Compute.RtcTokenResponse))]
 [JsonSerializable(typeof(TalkEvent))]
+[JsonSerializable(typeof(TalkTicketRequest))]
+[JsonSerializable(typeof(TalkTicketResponse))]
+[JsonSerializable(typeof(TranscriptionResponse))]
+[JsonSerializable(typeof(SpeechRequest))]
 internal sealed partial class PluginsMediaJsonContext : JsonSerializerContext;
 }

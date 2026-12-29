@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
+import 'package:intochat_os_flutter_shell/runtime/media/call_media_controller.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
@@ -46,6 +47,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   late final DesktopWindowService _windows;
   late final IcThemeController _themeController;
   late final KernelScreenRepository _screenRepo;
+  late final CallMediaController _callMedia;
   final ScreenWindowCatalog _windowCatalog = ScreenWindowCatalog();
   List<DesktopAppTile> _desktopTiles = const [];
   DockedSurface? _dockedSurface;
@@ -75,10 +77,14 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _windows = widget.windowService ?? DesktopWindowService();
     _themeController = widget.themeController ?? IcThemeController();
     _screenRepo = KernelScreenRepository(_client);
+    _callMedia = CallMediaController(client: _client);
 
     _windows.listenHostCommands(_handleHostCommand);
     if (!_isOrb) {
       unawaited(_bootstrapSession());
+      if (_windowApp?.trim().toLowerCase() == 'calls') {
+        unawaited(_callMedia.syncDevicesToCallsScreen());
+      }
     }
   }
 
@@ -325,6 +331,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       repository: _screenRepo,
       onClose: onClose,
       onIntent: _handleScreenIntent,
+      onCommandDispatched: (app, cmd) =>
+          unawaited(_callMedia.handleScreenCommand(app, cmd)),
     );
   }
 
@@ -367,6 +375,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
           appId: 'ino',
           repository: _screenRepo,
           onIntent: _handleScreenIntent,
+          onCommandDispatched: (app, cmd) =>
+              unawaited(_callMedia.handleScreenCommand(app, cmd)),
         ),
         docked: _dockedSurface,
         sheet: _sheetSurface,

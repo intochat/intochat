@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using IntoChat.Sdk.AI.Devices.Voice;
 using IntoChat.Software.Perception.Contracts;
 using Microsoft.Extensions.Options;
-using Microsoft.ML.OnnxRuntime;
+using SherpaOnnx;
 
 namespace IntoChat.Software.Perception.Internal;
 
@@ -13,37 +13,126 @@ namespace IntoChat.Software.Perception.Internal;
 internal sealed class SileroVadDetector : IVoiceActivityDetector, IDisposable
 {
     private readonly PerceptionOptions _options;
-    private readonly InferenceSession? _session;
+    private readonly string? _modelPath;
 
     public SileroVadDetector(IOptions<PerceptionOptions>? options = null)
     {
         _options = options?.Value ?? new PerceptionOptions();
-        var modelPath = Path.Combine(
+        var candidate = Path.Combine(
             OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory),
             "silero_vad_v5.onnx");
-        if (File.Exists(modelPath))
+        if (File.Exists(candidate))
         {
-            using var sessionOpts = OnnxCpuSessionFactory.CreateCpuOnly(1);
-            _session = new InferenceSession(modelPath, sessionOpts);
+            _modelPath = candidate;
         }
     }
 
     public bool Ready => true;
+
+    public bool HasNeuralModel => _modelPath is not null;
 
     public long AllocatedGpuVramBytes => OnnxCpuSessionFactory.AllocatedGpuVramBytes;
 
     public event Action? SpeechStarted;
 
     public IVoiceActivity Open(int sampleRate = 16_000)
-        => new Session(
-            Math.Max(8_000, sampleRate),
+    {
+        var resolvedRate = Math.Max(8_000, sampleRate);
+        if (_modelPath is not null)
+        {
+            var config = new VadModelConfig();
+            config.SileroVad.Model = _modelPath;
+            config.SileroVad.Threshold = Math.Clamp(_options.VadSpeechThreshold * 25f, 0.25f, 0.85f);
+            config.SileroVad.MinSilenceDuration = Math.Clamp(_options.VadEndSilenceMs / 1000f, 0.1f, 3.0f);
+            config.SileroVad.MinSpeechDuration = 0.15f;
+            config.SileroVad.WindowSize = 512;
+            config.SampleRate = resolvedRate;
+            config.NumThreads = 1;
+            config.Provider = "cpu";
+            return new SherpaVadSession(
+                new VoiceActivityDetector(config, 30f),
+                resolvedRate,
+                () => SpeechStarted?.Invoke());
+        }
+
+        return new EnergyVadSession(
+            resolvedRate,
             _options.VadSpeechThreshold,
             _options.VadEndSilenceMs,
             () => SpeechStarted?.Invoke());
+    }
 
-    public void Dispose() => _session?.Dispose();
+    public void Dispose()
+    {
+    }
 
-    private sealed class Session(
+    private sealed class SherpaVadSession(
+        VoiceActivityDetector inner,
+        int sampleRate,
+        Action onSpeechStarted) : IVoiceActivity
+    {
+        private bool _speaking;
+        private TimeSpan _speakingFor;
+
+        public VoiceActivity Push(ReadOnlySpan<byte> pcm16)
+        {
+            if (pcm16.Length < 2)
+            {
+                return new VoiceActivity(_speaking, _speakingFor, []);
+            }
+
+            var sampleCount = pcm16.Length / 2;
+            var floats = new float[sampleCount];
+            for (var i = 0; i < sampleCount; i++)
+            {
+                floats[i] = BinaryPrimitives.ReadInt16LittleEndian(pcm16.Slice(i * 2, 2)) / 32768f;
+            }
+
+            inner.AcceptWaveform(floats);
+            var isSpeech = inner.IsSpeechDetected();
+            var frameDuration = TimeSpan.FromSeconds((double)sampleCount / sampleRate);
+            if (isSpeech)
+            {
+                if (!_speaking)
+                {
+                    _speaking = true;
+                    _speakingFor = TimeSpan.Zero;
+                    onSpeechStarted();
+                }
+
+                _speakingFor += frameDuration;
+            }
+            else
+            {
+                _speaking = false;
+                _speakingFor = TimeSpan.Zero;
+            }
+
+            var ended = new List<ReadOnlyMemory<byte>>();
+            while (!inner.IsEmpty())
+            {
+                var segment = inner.Front();
+                inner.Pop();
+                if (segment.Samples is { Length: > 0 } samples)
+                {
+                    var bytes = new byte[samples.Length * 2];
+                    for (var i = 0; i < samples.Length; i++)
+                    {
+                        var s = (short)Math.Clamp(Math.Round(samples[i] * 32767f), short.MinValue, short.MaxValue);
+                        BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i * 2, 2), s);
+                    }
+
+                    ended.Add(bytes);
+                }
+            }
+
+            return new VoiceActivity(_speaking, _speakingFor, [.. ended]);
+        }
+
+        public void Dispose() => inner.Dispose();
+    }
+
+    private sealed class EnergyVadSession(
         int sampleRate,
         float threshold,
         int endSilenceMs,

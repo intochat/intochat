@@ -11,38 +11,63 @@ final class IcCallDock extends StatelessWidget {
   final List<CallDockActionUiModel> actions;
   final ValueChanged<CallDockActionUiModel>? onAction;
 
+  static IcButtonTone _toneOf(String raw) => switch (raw.toLowerCase()) {
+    'danger' => IcButtonTone.dangerPrimary,
+    'accent' => IcButtonTone.primary,
+    _ => IcButtonTone.secondary,
+  };
+
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: t.space.p12,
-        vertical: t.space.p8,
-      ),
-      decoration: BoxDecoration(
-        color: t.colors.surface,
-        borderRadius: BorderRadius.circular(t.radii.pill),
-        border: Border.all(color: t.colors.borderStrong),
-      ),
-      child: Wrap(
-        spacing: t.space.p8,
-        runSpacing: t.space.p6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final a in actions)
-            IcButton(
-              semanticsId: a.key,
-              label: a.label ?? a.tooltip,
-              icon: a.icon,
-              tone: switch (a.tone.toLowerCase()) {
-                'danger' => IcButtonTone.dangerPrimary,
-                'accent' => IcButtonTone.primary,
-                _ => IcButtonTone.secondary,
-              },
-              onPressed: onAction != null ? () => onAction!(a) : null,
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final narrow =
+            constraints.maxWidth.isFinite && constraints.maxWidth < 420;
+        return Center(
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: t.space.p14,
+              vertical: t.space.p8,
             ),
-        ],
-      ),
+            decoration: BoxDecoration(
+              color: t.colors.surface,
+              borderRadius: BorderRadius.circular(
+                narrow ? t.radii.cardV81 : t.radii.pill,
+              ),
+              border: Border.all(color: t.colors.borderStrong),
+              boxShadow: t.elevation.md,
+            ),
+            child: Wrap(
+              spacing: t.space.p8,
+              runSpacing: t.space.p6,
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final a in actions)
+                  if (a.label == null || a.label!.trim().isEmpty)
+                    IcIconButton(
+                      semanticsId: a.key,
+                      icon: a.icon,
+                      tooltip: a.tooltip,
+                      tone: _toneOf(a.tone),
+                      size: 38,
+                      onPressed: onAction != null ? () => onAction!(a) : null,
+                    )
+                  else
+                    IcButton(
+                      semanticsId: a.key,
+                      label: a.label!,
+                      icon: a.icon,
+                      tone: _toneOf(a.tone),
+                      size: IcControlSize.md,
+                      onPressed: onAction != null ? () => onAction!(a) : null,
+                    ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

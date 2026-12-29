@@ -125,6 +125,73 @@ public sealed class Wave6CallsAndTalkFacts
         Assert.Contains(sent, m => m.Contains("\"type\":\"error\"", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task SdkVoiceClients_resolves_cascaded_pipeline_when_local_stt_tts_and_assistant_chat_are_ready()
+    {
+        var stt = new FakeSttClient("Hello Assistant");
+        var tts = new FakeTtsClient();
+        var chat = new FakeChatClient("Hi there, I can hear you.");
+        var clients = new SdkVoiceClients(stt: stt, tts: tts, assistantChat: chat);
+
+        Assert.True(ConversationId.TryParse("conv-voice", out var conv));
+        var talk = await clients.Talk("owner", conv, TestContext.Current.CancellationToken);
+
+        Assert.True(talk.IsReady);
+        Assert.NotNull(talk.Cascaded);
+        talk.Cascaded!.Dispose();
+    }
+
+    private sealed class FakeSttClient(string transcript) : Microsoft.Extensions.AI.ISpeechToTextClient
+    {
+        public Task<Microsoft.Extensions.AI.SpeechToTextResponse> GetTextAsync(
+            Stream audioSpeechStream, Microsoft.Extensions.AI.SpeechToTextOptions? options = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new Microsoft.Extensions.AI.SpeechToTextResponse(transcript));
+
+        public async IAsyncEnumerable<Microsoft.Extensions.AI.SpeechToTextResponseUpdate> GetStreamingTextAsync(
+            Stream audioSpeechStream, Microsoft.Extensions.AI.SpeechToTextOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            yield return new Microsoft.Extensions.AI.SpeechToTextResponseUpdate(transcript);
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
+
+    private sealed class FakeTtsClient : Microsoft.Extensions.AI.ITextToSpeechClient
+    {
+        public Task<Microsoft.Extensions.AI.TextToSpeechResponse> GetAudioAsync(
+            string text, Microsoft.Extensions.AI.TextToSpeechOptions? options = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new Microsoft.Extensions.AI.TextToSpeechResponse([new Microsoft.Extensions.AI.DataContent(new byte[480], "audio/pcm;rate=24000")]));
+
+        public async IAsyncEnumerable<Microsoft.Extensions.AI.TextToSpeechResponseUpdate> GetStreamingAudioAsync(
+            string text, Microsoft.Extensions.AI.TextToSpeechOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            yield return new Microsoft.Extensions.AI.TextToSpeechResponseUpdate([new Microsoft.Extensions.AI.DataContent(new byte[480], "audio/pcm;rate=24000")]);
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
+
+    private sealed class FakeChatClient(string reply) : Microsoft.Extensions.AI.IChatClient
+    {
+        public Task<Microsoft.Extensions.AI.ChatResponse> GetResponseAsync(
+            IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages, Microsoft.Extensions.AI.ChatOptions? options = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new Microsoft.Extensions.AI.ChatResponse(new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.Assistant, reply)));
+
+        public async IAsyncEnumerable<Microsoft.Extensions.AI.ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages, Microsoft.Extensions.AI.ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            yield return new Microsoft.Extensions.AI.ChatResponseUpdate(Microsoft.Extensions.AI.ChatRole.Assistant, reply);
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
+
     private sealed class FakeWebSocket : WebSocket
     {
         private readonly ConcurrentQueue<string> _incoming;
