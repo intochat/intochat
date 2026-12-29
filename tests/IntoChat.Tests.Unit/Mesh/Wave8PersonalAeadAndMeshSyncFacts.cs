@@ -144,6 +144,11 @@ public sealed class Wave8PersonalAeadAndMeshSyncFacts
             Assert.NotNull(loaded2);
             Assert.Equal(2L, loaded2.Sequence);
             Assert.Equal(22L, loaded2.TotalCiphertextBytes);
+
+            // Different OwnerPublicKeySpki must be rejected even with a higher sequence.
+            var forgedOwner = m2 with { Sequence = 3, OwnerPublicKeySpki = [9, 8, 7] };
+            await Assert.ThrowsAsync<CryptographicException>(async () =>
+                await store.PutManifestAsync(scope, forgedOwner, ct));
         }
         finally
         {

@@ -62,11 +62,12 @@ public interface ICapabilityGrantTrustPolicy
 }
 
 public sealed class CapabilityGrantVerifier(
-    TimeProvider? clock = null,
-    ICapabilityGrantTrustPolicy? trustPolicy = null)
+    TimeProvider? clock,
+    ICapabilityGrantTrustPolicy trustPolicy)
 {
     private const int MaxRateWindowKeys = 4096;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ICapabilityGrantTrustPolicy _trustPolicy = trustPolicy ?? throw new ArgumentNullException(nameof(trustPolicy));
     private readonly ConcurrentDictionary<(string GrantId, long MinuteBucket), int> _rateWindows = new();
 
     public static PeerCapabilityGrant MintGrant(
@@ -108,7 +109,7 @@ public sealed class CapabilityGrantVerifier(
         ArgumentException.ThrowIfNullOrWhiteSpace(requiredScope);
         if (!CapabilityGrantCodec.HasValidShapeAndKeys(grant)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.MalformedGrant); }
         if (!MatchesAuthenticatedPeer(grant!, authenticatedPeerSpki)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.PeerCertificateMismatch); }
-        if (trustPolicy is not null && !trustPolicy.IsTrustedGrantIssuer(grant!.IssuerBrainId, grant.IssuerPublicKeySpki))
+        if (!_trustPolicy.IsTrustedGrantIssuer(grant!.IssuerBrainId, grant.IssuerPublicKeySpki))
         {
             return CapabilityGrantDecision.Deny(CapabilityGrantFailure.UntrustedIssuer);
         }
@@ -121,7 +122,7 @@ public sealed class CapabilityGrantVerifier(
     {
         var now = _clock.GetUtcNow();
         if (now >= grant.ExpiresAtUtc) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.Expired); }
-        if (trustPolicy is not null && grant.RevocationEpoch < trustPolicy.GetMinimumRevocationEpoch(grant.IssuerBrainId))
+        if (grant.RevocationEpoch < _trustPolicy.GetMinimumRevocationEpoch(grant.IssuerBrainId))
         {
             return CapabilityGrantDecision.Deny(CapabilityGrantFailure.RevokedEpoch);
         }

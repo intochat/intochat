@@ -86,9 +86,19 @@ public sealed class FileSystemMeshShardStore(string rootDirectory) : IMeshShardS
             {
                 var existingBytes = await File.ReadAllBytesAsync(manifestPath, ct).ConfigureAwait(false);
                 var existing = JsonSerializer.Deserialize(existingBytes, MeshJsonContext.Default.EncryptedBrainManifest);
-                if (existing is not null && manifest.Sequence <= existing.Sequence)
+                if (existing is not null)
                 {
-                    throw new MeshManifestSequenceConflictException(existing.Sequence, manifest.Sequence);
+                    if (existing.OwnerPublicKeySpki is not { Length: > 0 }
+                        || manifest.OwnerPublicKeySpki is not { Length: > 0 }
+                        || !CryptographicOperations.FixedTimeEquals(existing.OwnerPublicKeySpki, manifest.OwnerPublicKeySpki))
+                    {
+                        throw new CryptographicException("EncryptedBrainManifest OwnerPublicKeySpki does not match the existing manifest owner.");
+                    }
+
+                    if (manifest.Sequence <= existing.Sequence)
+                    {
+                        throw new MeshManifestSequenceConflictException(existing.Sequence, manifest.Sequence);
+                    }
                 }
             }
 
