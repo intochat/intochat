@@ -140,6 +140,83 @@ public sealed class LocalSoftwareWebBundleHostFacts
         }
     }
 
+    [Fact]
+    public async Task SkipsRemoteDownloadInDevelopmentWhenLocalBundleIsMissing()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "intochat-sw-web-dev-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            var software = new SoftwareDescriptor(new SoftwareId("intochat", "ui"), "1.0.0")
+            {
+                Hosting = new SoftwareHosting(WebBundle: new SoftwareWebBundle("https://releases.example.test/ui.zip")),
+            };
+            var handler = new ThrowingHandler();
+            using var client = new HttpClient(handler);
+            var host = new LocalSoftwareWebBundleHost(
+                new StubEgress(client),
+                Options.Create(new SoftwareWebBundleOptions { CacheRoot = tempRoot }),
+                NullLogger<LocalSoftwareWebBundleHost>.Instance,
+                new StubHostEnvironment(tempRoot));
+
+            var html = await host.ReadIndexHtmlAsync(software, TestContext.Current.CancellationToken);
+            Assert.Null(html);
+            Assert.Equal(0, handler.Calls);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) { Directory.Delete(tempRoot, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public async Task AppliesFailureCooldownBeforeRetryingFailedRemoteDownload()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "intochat-sw-web-cooldown-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var software = new SoftwareDescriptor(new SoftwareId("artcraft", "gridcraft"), "1.0.0")
+            {
+                Hosting = new SoftwareHosting(WebBundle: new SoftwareWebBundle("https://releases.example.test/gridcraft.zip")),
+            };
+            var handler = new ThrowingHandler();
+            using var client = new HttpClient(handler);
+            var clock = new AdjustableTimeProvider(new DateTimeOffset(2026, 12, 29, 6, 0, 0, TimeSpan.Zero));
+            var host = new LocalSoftwareWebBundleHost(
+                new StubEgress(client),
+                Options.Create(new SoftwareWebBundleOptions
+                {
+                    CacheRoot = tempRoot,
+                    FailureRetryCooldown = TimeSpan.FromMinutes(5),
+                }),
+                NullLogger<LocalSoftwareWebBundleHost>.Instance,
+                hostEnvironment: null,
+                timeProvider: clock);
+
+            Assert.Null(await host.ReadIndexHtmlAsync(software, TestContext.Current.CancellationToken));
+            Assert.Equal(1, handler.Calls);
+
+            clock.Advance(TimeSpan.FromMinutes(2));
+            Assert.Null(await host.ReadIndexHtmlAsync(software, TestContext.Current.CancellationToken));
+            Assert.Equal(1, handler.Calls);
+
+            clock.Advance(TimeSpan.FromMinutes(4));
+            Assert.Null(await host.ReadIndexHtmlAsync(software, TestContext.Current.CancellationToken));
+            Assert.Equal(2, handler.Calls);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) { Directory.Delete(tempRoot, recursive: true); }
+        }
+    }
+
+    private sealed class AdjustableTimeProvider(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _now = start;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan delta) => _now += delta;
+    }
+
     private static byte[] CreateBundleZip(string indexHtml, string appJs)
     {
         using var ms = new MemoryStream();

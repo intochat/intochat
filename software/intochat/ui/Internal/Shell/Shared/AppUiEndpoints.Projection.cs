@@ -1,7 +1,12 @@
+using System.Globalization;
+using System.Net.ServerSentEvents;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Software.UI.Internal.Shell;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Sandbox.Catalog;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Software.UI.Contracts;
 using System.Diagnostics;
 using IntoChat.Access;
@@ -52,6 +57,40 @@ internal static partial class AppUiEndpoints
         return OkJson(
             new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, CompanionMascotId: companionMascotId, CompanionOrbEnabled: companionOrbEnabled, Density: density, ReducedMotion: reducedMotion),
             UiShellJsonContext.Default.DesktopShellProjection);
+    }
+
+    internal static async IAsyncEnumerable<SseItem<string>> StreamWorkspaceEventsAsync(
+        IIntoChatOSBrains brains,
+        string scope,
+        TimeProvider clock,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(brains);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope);
+
+        long seq = 0;
+        string? lastKey = null;
+        var lastAt = DateTimeOffset.MinValue;
+        await foreach (var signal in brains.Open(scope).On<WindowOpenRequested>(NeuronTarget.All, ct))
+        {
+            if (string.IsNullOrWhiteSpace(signal.AppId)) { continue; }
+            var now = clock.GetUtcNow();
+            var dedupeKey = $"{signal.AppId.Trim()}|{signal.DocumentPath?.Trim() ?? string.Empty}";
+            if (string.Equals(dedupeKey, lastKey, StringComparison.OrdinalIgnoreCase)
+                && (now - lastAt) < TimeSpan.FromMilliseconds(500))
+            {
+                continue;
+            }
+
+            lastKey = dedupeKey;
+            lastAt = now;
+            yield return new SseItem<string>(
+                JsonSerializer.Serialize(signal, UiShellJsonContext.Default.WindowOpenRequested),
+                eventType: "window-open")
+            {
+                EventId = (++seq).ToString(CultureInfo.InvariantCulture),
+            };
+        }
     }
 
     internal static async Task<IResult> ExecuteWorkspaceCommand(
@@ -173,6 +212,13 @@ internal static partial class AppUiEndpoints
                 CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0),
                 Window: m.Window));
         }
+
+        foreach (var (id, tileFactory) in ScreenPackageRegistry.RegisteredTiles)
+        {
+            if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) { continue; }
+            tiles.Add(tileFactory());
+        }
+
         return [.. tiles.OrderBy(static t => t.Dock ?? int.MaxValue).ThenBy(static t => t.Title, StringComparer.OrdinalIgnoreCase)];
     }
 

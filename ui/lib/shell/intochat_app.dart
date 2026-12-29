@@ -55,6 +55,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   bool _consoleOpen = false;
   bool _orbVisible = false;
   String _activeMascot = 'ino';
+  StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
 
   bool get _isOrb =>
       widget.isCompanionOrbOverride ?? IntoChatOSHostEnv.isCompanionOrbWindow;
@@ -97,6 +98,24 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (mounted && projection.tiles.isNotEmpty) {
       setState(() => _desktopTiles = projection.tiles);
     }
+    if (mounted && _windowApp == null && !_isOrb && !_isConsole && !_isTray) {
+      _workspaceEventsSub ??= _client.watchWorkspaceEvents().listen(
+        _handleWorkspaceEvent,
+        onError: (_) {},
+      );
+    }
+  }
+
+  void _handleWorkspaceEvent(Map<String, dynamic> ev) {
+    if (!mounted) return;
+    final appId = ev['appId']?.toString().trim() ?? '';
+    if (appId.isEmpty) return;
+    final docPath = ev['documentPath']?.toString().trim() ?? '';
+    final popOut = ev['popOut'] is bool ? ev['popOut'] as bool : true;
+    final target = docPath.isNotEmpty
+        ? '$appId?doc=${Uri.encodeComponent(docPath)}'
+        : appId;
+    unawaited(_openApp(target, forcePopOut: popOut));
   }
 
   void _handleHostCommand(String cmd) {
@@ -161,6 +180,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   @override
   void dispose() {
+    unawaited(_workspaceEventsSub?.cancel());
     if (widget.kernelClient == null) unawaited(_client.dispose());
     if (widget.themeController == null) _themeController.dispose();
     super.dispose();

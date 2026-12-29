@@ -19,13 +19,23 @@ namespace IntoChat.Sdk.Sandbox.Apps;
 public static class ScreenPackageRegistry
 {
     private static readonly ConcurrentDictionary<Type, Func<SoftwareAppPackage>> RegisteredScreens = new();
+    private static readonly ConcurrentDictionary<string, Func<AppTile>> RegisteredTileFactories = new(StringComparer.OrdinalIgnoreCase);
 
     public static IReadOnlyDictionary<Type, Func<SoftwareAppPackage>> Registered => RegisteredScreens;
+
+    public static IReadOnlyDictionary<string, Func<AppTile>> RegisteredTiles => RegisteredTileFactories;
 
     public static void Register(Type screenType, Func<SoftwareAppPackage> bundleFactory)
     {
         ArgumentNullException.ThrowIfNull(screenType);
         ArgumentNullException.ThrowIfNull(bundleFactory);
         RegisteredScreens[screenType] = bundleFactory;
+    }
+
+    public static void RegisterTile(string id, Func<AppTile> tileFactory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentNullException.ThrowIfNull(tileFactory);
+        RegisteredTileFactories[id.Trim()] = tileFactory;
     }
 }

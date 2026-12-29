@@ -507,6 +507,12 @@ internal sealed partial class Conversation(
         }
 
         var hyperlinks = ExtractHyperlinks(mappedCards, State.Messages.LastOrDefault(m => m.Role == "user")?.AttachmentPaths);
+        var visibleCards = mappedCards?.Where(static c => !string.Equals(c.Kind, "hyperlink", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (visibleCards is { Length: 0 })
+        {
+            visibleCards = null;
+        }
+
         var assistantMsg = new ChatMessageDto(
             EntryId: replyId,
             Role: "assistant",
@@ -514,7 +520,7 @@ internal sealed partial class Conversation(
             AuthorName: agentHandle,
             Text: replyText,
             At: Clock.GetUtcNow(),
-            Cards: mappedCards,
+            Cards: visibleCards,
             ModelId: modelId,
             ThinkingText: thinkingText,
             ToolCalls: toolCalls,
@@ -778,13 +784,24 @@ internal sealed partial class Conversation(
                 if (string.Equals(c.Kind, "hyperlink", StringComparison.OrdinalIgnoreCase))
                 {
                     c.Fields.TryGetValue("brandAsset", out var brandAsset);
-                    c.Fields.TryGetValue("path", out var path);
+                    c.Fields.TryGetValue("appId", out var appId);
+                    if (!c.Fields.TryGetValue("path", out var path) || string.IsNullOrWhiteSpace(path))
+                    {
+                        c.Fields.TryGetValue("documentPath", out path);
+                    }
+
+                    var assoc = !string.IsNullOrWhiteSpace(path) ? FileAssociationCatalog.Resolve(path) : null;
+                    var resolvedAppId = !string.IsNullOrWhiteSpace(appId) ? appId.Trim() : assoc?.AppId ?? "gridcraft";
+                    var targetUri = !string.IsNullOrWhiteSpace(path)
+                        ? $"{resolvedAppId}?doc={Uri.EscapeDataString(path.Trim())}"
+                        : resolvedAppId;
+
                     list.Add(new ChatHyperlinkDto(
                         Key: $"pill:link:{c.CardId}",
                         Label: c.Title,
-                        BrandAsset: brandAsset ?? "assets/brands/artcraft/gridcraft.png",
-                        AppIcon: "file-spreadsheet",
-                        TargetUri: path));
+                        BrandAsset: brandAsset ?? assoc?.IconAsset ?? "assets/brands/artcraft/gridcraft.png",
+                        AppIcon: resolvedAppId,
+                        TargetUri: targetUri));
                 }
             }
         }
@@ -805,7 +822,7 @@ internal sealed partial class Conversation(
                     Label: $"@{fileName}",
                     BrandAsset: assoc.IconAsset,
                     AppIcon: assoc.AppId,
-                    TargetUri: att));
+                    TargetUri: $"{assoc.AppId}?doc={Uri.EscapeDataString(att.Trim())}"));
             }
         }
 

@@ -82,6 +82,12 @@ internal sealed partial class InstalledAppCatalog(
             if (!seen.Add(name)) { continue; }
             tiles.Add(CreateCompiledTile(name, bundle));
         }
+
+        foreach (var (id, tileFactory) in ScreenPackageRegistry.RegisteredTiles.OrderBy(static p => p.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) { continue; }
+            tiles.Add(tileFactory());
+        }
     }
 
     private static AppTile CreateCompiledTile(string name, SoftwareAppPackage bundle)

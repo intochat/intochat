@@ -159,8 +159,14 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
 
     private async Task HydrateEntriesAsync(CancellationToken ct)
     {
-        var list = new List<CommandCatalogEntry>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<CommandCatalogEntry>
+        {
+            new("row:new-chat", "New Chat", "Command", BrandAssets.App("chat"), "Ctrl+N", new Intent(IntentKind.OpenWindow, "new-chat"), "new chat conversation assistant"),
+            new("row:settings-ai", "Settings · AI & Providers", "Setting", BrandAssets.App("settings"), "Enter", new Intent(IntentKind.OpenSettings, "ai"), "ai models providers ollama openai google"),
+            new("row:app-settings", "Settings", "Setting", BrandAssets.App("settings"), "Ctrl+,", new Intent(IntentKind.OpenSettings, null), "settings preferences profile"),
+        };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "console", "settings" };
+        var loadedFromInstalled = false;
 
         if (IsAttached)
         {
@@ -169,11 +175,12 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
                 var installed = await ResolveContract<IInstalledApps>(new NeuronId(Id.Brain, "apps.installed", IInstalledApps.DefaultKey)).List().WaitAsync(ct);
                 foreach (var tile in installed)
                 {
-                    if (string.IsNullOrWhiteSpace(tile.Id) || string.Equals(tile.Id, "console", StringComparison.OrdinalIgnoreCase) || !seen.Add(tile.Id))
+                    if (string.IsNullOrWhiteSpace(tile.Id) || !seen.Add(tile.Id))
                     {
                         continue;
                     }
 
+                    loadedFromInstalled = true;
                     list.Add(ToCatalogEntry(tile.Id, tile.Title, tile.Category ?? "App", tile.Description));
                 }
             }
@@ -183,9 +190,15 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             }
         }
 
-        if (list.Count == 0)
+        if (!loadedFromInstalled)
         {
-            list.AddRange(BuildEntriesFromRegistry());
+            foreach (var entry in BuildEntriesFromRegistry())
+            {
+                if (seen.Add(entry.Key))
+                {
+                    list.Add(entry);
+                }
+            }
         }
 
         _entries = [.. list];
@@ -213,6 +226,17 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             list.Add(ToCatalogEntry(id, string.IsNullOrWhiteSpace(bundle.Manifest.Title) ? id : bundle.Manifest.Title, bundle.Manifest.Category ?? "App", bundle.Manifest.Description));
         }
 
+        foreach (var (id, tileFactory) in ScreenPackageRegistry.RegisteredTiles.OrderBy(static kv => kv.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(id) || !seen.Add(id))
+            {
+                continue;
+            }
+
+            var tile = tileFactory();
+            list.Add(ToCatalogEntry(tile.Id, string.IsNullOrWhiteSpace(tile.Title) ? tile.Id : tile.Title, tile.Category ?? "Studio", tile.Description));
+        }
+
         return [.. list];
     }
 
@@ -221,7 +245,9 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
         var norm = id.Trim().ToLowerInvariant();
         var isSettings = string.Equals(norm, "settings", StringComparison.OrdinalIgnoreCase);
         var intent = isSettings ? new Intent(IntentKind.OpenSettings, null) : new Intent(IntentKind.OpenWindow, norm);
-        var brand = norm.EndsWith("craft", StringComparison.OrdinalIgnoreCase) ? BrandAssets.Studio(norm) : BrandAssets.App(norm);
+        var brand = norm.EndsWith("craft", StringComparison.OrdinalIgnoreCase) || string.Equals(norm, "sculta", StringComparison.OrdinalIgnoreCase)
+            ? BrandAssets.Studio(norm)
+            : BrandAssets.App(norm);
         return new CommandCatalogEntry(
             Key: $"row:app-{norm}",
             Title: title,

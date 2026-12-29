@@ -82,8 +82,7 @@ internal static partial class BrainActivityEndpoints
     {
         var lastEventId = http.Request.Headers["Last-Event-ID"].ToString();
         return TypedResults.ServerSentEvents(
-            StreamActivityAsync(brain, grains, broker, loggerFactory.CreateLogger(typeof(BrainActivityEndpoints)), lastEventId, ct),
-            eventType: "activity");
+            StreamActivityAsync(brain, grains, broker, loggerFactory.CreateLogger(typeof(BrainActivityEndpoints)), lastEventId, ct));
     }
 
     private static async Task<IResult> HandleActionAsync(

@@ -36,6 +36,7 @@ namespace IntoChat.Software.UI.Internal.Shell;
 [JsonSerializable(typeof(ComputeSummaryResponse))]
 [JsonSerializable(typeof(PublishedView))]
 [JsonSerializable(typeof(View))]
+[JsonSerializable(typeof(WindowOpenRequested))]
 [JsonSerializable(typeof(WebBrowserView))]
 [JsonSerializable(typeof(WorkspaceCommandRequest))]
 [JsonSerializable(typeof(WorkspaceState))]

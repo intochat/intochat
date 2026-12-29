@@ -35,7 +35,7 @@ internal static class ProvisionerEndpoints
     private static IResult HandleEventsAsync(HttpContext http, INeuronProxies brain, IGrainFactory grains, CancellationToken ct)
     {
         var lastEventId = http.Request.Headers["Last-Event-ID"].ToString();
-        return TypedResults.ServerSentEvents(StreamTransferTicksAsync(brain, grains, lastEventId, ct), eventType: "transfer");
+        return TypedResults.ServerSentEvents(StreamTransferTicksAsync(brain, grains, lastEventId, ct));
     }
 
     private static async IAsyncEnumerable<SseItem<TransferProgressTick>> StreamTransferTicksAsync(

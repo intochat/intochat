@@ -31,7 +31,7 @@ public static partial class StaticWebShellExtensions
         if (softwareHost is not null && softwareDescriptor is not null)
         {
             _ = app.UseWhen(
-                static context => !context.Request.Path.StartsWithSegments(ArtCraftPath),
+                static context => ShouldServeWebBundle(context.Request.Path),
                 shell => shell.Use((context, next) => ServeSoftwareWebBundleAsync(context, next, softwareHost, softwareDescriptor, contentTypes)));
         }
 
@@ -161,6 +161,24 @@ public static partial class StaticWebShellExtensions
         => path.StartsWith("/join/", StringComparison.OrdinalIgnoreCase)
             && path["/join/".Length..].Trim('/') is { Length: >= 3 and <= 200 } code
             && !code.Contains('/', StringComparison.Ordinal);
+
+    private static bool ShouldServeWebBundle(PathString path)
+    {
+        var value = path.Value ?? "/";
+        if (value == "/" || IsJoinSpaRoute(value)) { return true; }
+        if (!Path.HasExtension(value)) { return false; }
+        return !path.StartsWithSegments(ArtCraftPath)
+            && !path.StartsWithSegments("/brains")
+            && !path.StartsWithSegments("/api")
+            && !path.StartsWithSegments("/health")
+            && !path.StartsWithSegments("/auth")
+            && !path.StartsWithSegments("/identity")
+            && !path.StartsWithSegments("/ai")
+            && !path.StartsWithSegments("/orleans")
+            && !path.StartsWithSegments("/devui")
+            && !path.StartsWithSegments("/relate")
+            && !path.StartsWithSegments("/mcp");
+    }
 
     private static string? ResolveWebRoot(IWebHostEnvironment environment, ILogger logger)
     {

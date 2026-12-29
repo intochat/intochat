@@ -122,6 +122,32 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
         RuntimeProtocol.Register(ArtCraftHubJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(ArtCraftHubScreen), static () => ArtCraftHubScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(ArtCraftHubScreen));
+        foreach (var studio in ArtCraftCatalog.All)
+        {
+            if (string.Equals(studio.Id, "artcraft", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var captured = studio;
+            var description = captured.SupportedExtensions.Length > 0
+                ? $"{captured.Subtitle} ({string.Join(", ", captured.SupportedExtensions)})"
+                : captured.Subtitle;
+            ScreenPackageRegistry.RegisterTile(
+                captured.Id,
+                () => new IntoChat.Sdk.Sandbox.Catalog.AppTile(
+                    captured.Id,
+                    captured.Title,
+                    captured.Id,
+                    captured.Category,
+                    null,
+                    default,
+                    "compiled",
+                    description,
+                    "ArtCraft",
+                    "1.6.0",
+                    Window: new IntoChat.Sdk.UI.Screens.WindowSpec(Role: IntoChat.Sdk.UI.Screens.WindowRole.Studio)));
+        }
         services.AddSingleton<ISettingsContributor, ArtCraftSettingsContributor>();
         foreach (var descriptor in ArtCraftCatalog.All)
         {

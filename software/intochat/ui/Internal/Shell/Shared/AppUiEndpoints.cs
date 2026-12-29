@@ -135,6 +135,15 @@ internal static partial class AppUiEndpoints
             .WithMetadata(GuestSurface.Door.Instance);
         brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
             => ExecuteWorkspaceCommand(input, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http)));
+        brainRoutes.MapGet("/workspace/events", (
+            IIntoChatOSBrains brains,
+            [FromServices] IEnumerable<TimeProvider> timeProviders,
+            CancellationToken ct) => TypedResults.ServerSentEvents(
+                StreamWorkspaceEventsAsync(
+                    brains,
+                    IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(),
+                    timeProviders.FirstOrDefault() ?? TimeProvider.System,
+                    ct)));
         brainRoutes.MapPost("/companion/mascot", (HttpContext http, CompanionMascotRequest input, INeuronProxies brain, CancellationToken ct)
             => SelectCompanionMascot(input, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapPost("/companion/enabled", (HttpContext http, CompanionEnabledRequest input, INeuronProxies brain, CancellationToken ct)

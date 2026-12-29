@@ -18,17 +18,22 @@ public sealed class SoftwareWebBundleOptions
 {
     public string? CacheRoot { get; set; }
     public Dictionary<string, string>? LocalDirectories { get; set; }
+    public TimeSpan FailureRetryCooldown { get; set; } = TimeSpan.FromMinutes(5);
+    public bool AllowRemoteDownloadInDevelopment { get; set; }
 }
 
 public sealed partial class LocalSoftwareWebBundleHost(
     IEgress egress,
     IOptions<SoftwareWebBundleOptions> options,
     ILogger<LocalSoftwareWebBundleHost> logger,
-    IHostEnvironment? hostEnvironment = null) : ISoftwareWebBundleHost
+    IHostEnvironment? hostEnvironment = null,
+    TimeProvider? timeProvider = null) : ISoftwareWebBundleHost
 {
     public const string EgressClientName = "software.web-bundles";
 
     private readonly ConcurrentDictionary<SoftwareId, SemaphoreSlim> _gates = new();
+    private readonly ConcurrentDictionary<SoftwareId, DateTimeOffset> _retryAfter = new();
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
     public async Task<string?> ReadIndexHtmlAsync(SoftwareDescriptor software, CancellationToken ct = default)
     {
@@ -70,13 +75,29 @@ public sealed partial class LocalSoftwareWebBundleHost(
         if (bundle is null || string.IsNullOrWhiteSpace(bundle.ReleaseZipUrl)) { return null; }
         var targetDir = GetBundleDirectory(software);
         if (File.Exists(Path.Combine(targetDir, "index.html"))) { return targetDir; }
+        if (hostEnvironment?.IsDevelopment() == true && !options.Value.AllowRemoteDownloadInDevelopment) { return null; }
+        if (_retryAfter.TryGetValue(software.Id, out var retryAt) && _time.GetUtcNow() < retryAt) { return null; }
 
         var gate = _gates.GetOrAdd(software.Id, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (File.Exists(Path.Combine(targetDir, "index.html"))) { return targetDir; }
-            return await DownloadVerifyAndExtractAsync(software, bundle, targetDir, ct).ConfigureAwait(false);
+            if (_retryAfter.TryGetValue(software.Id, out retryAt) && _time.GetUtcNow() < retryAt) { return null; }
+            var installed = await DownloadVerifyAndExtractAsync(software, bundle, targetDir, ct).ConfigureAwait(false);
+            if (installed is not null)
+            {
+                _retryAfter.TryRemove(software.Id, out _);
+                return installed;
+            }
+
+            var cooldown = options.Value.FailureRetryCooldown;
+            if (cooldown > TimeSpan.Zero)
+            {
+                _retryAfter[software.Id] = _time.GetUtcNow() + cooldown;
+            }
+
+            return null;
         }
         finally { gate.Release(); }
     }

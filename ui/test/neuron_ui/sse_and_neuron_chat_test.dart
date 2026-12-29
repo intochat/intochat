@@ -190,6 +190,32 @@ void main() {
       ),
     );
   });
+
+  test('KernelClient.watchWorkspaceEvents yields window-open SSE events', () async {
+    final mockHttp = MockClient.streaming((request, _) async {
+      expect(request.url.path, '/brains/local/workspace/events');
+      final ssePayload =
+          'event: window-open\n'
+          'id: 1\n'
+          'data: {"appId":"gridcraft","documentPath":"C:\\\\Users\\\\test\\\\Book1.xlsx","popOut":true}\n\n';
+      return http.StreamedResponse(
+        Stream<List<int>>.fromIterable([utf8.encode(ssePayload)]),
+        200,
+        headers: {'content-type': 'text/event-stream'},
+      );
+    });
+    final client = KernelClient(
+      baseUri: Uri.parse('http://localhost:5310'),
+      httpClient: mockHttp,
+      autoAuthenticate: false,
+    );
+    addTearDown(client.dispose);
+
+    final first = await client.watchWorkspaceEvents().first;
+    expect(first['appId'], 'gridcraft');
+    expect(first['documentPath'], r'C:\Users\test\Book1.xlsx');
+    expect(first['popOut'], isTrue);
+  });
 }
 
 final class _FailingDispatchRepo implements ScreenRepository {
