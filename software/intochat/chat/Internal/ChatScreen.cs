@@ -767,7 +767,22 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         Node center = isEmpty
             ? new EmptyState(
                 Title: "What do you need?",
-                Body: "Ask anything, attach files, or start a voice call.",
+                Body: "Ask anything, connect Google Calendar, import .ics or .sqlite meeting history, or start a voice call.",
+                Suggestions:
+                [
+                    new Button(
+                        "btn:hero-connect-calendar",
+                        "Connect Google Calendar",
+                        Intent: new Intent(IntentKind.OpenSettings, "connections"),
+                        Variant: ButtonVariant.Secondary,
+                        Icon: "calendar"),
+                    new Button(
+                        "btn:hero-import-history",
+                        "Import meeting history (.ics / .sqlite)",
+                        Intent: new Intent(IntentKind.OpenWindow, "memory"),
+                        Variant: ButtonVariant.Secondary,
+                        Icon: "upload"),
+                ],
                 LottieSource: "assets/lottie/mascots/ino/ino_idle.json",
                 Framed: false)
             : new ScrollViewer("sv:timeline", RenderTimeline(), MaxContentWidth: 760, Padding: 24);
@@ -899,7 +914,22 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         {
             nodes.Add(new EmptyState(
                 Title: "What do you need?",
-                Body: "Ask anything, attach files, or start a voice call.",
+                Body: "Ask anything, connect Google Calendar, import .ics or .sqlite meeting history, or start a voice call.",
+                Suggestions:
+                [
+                    new Button(
+                        "btn:hero-connect-calendar",
+                        "Connect Google Calendar",
+                        Intent: new Intent(IntentKind.OpenSettings, "connections"),
+                        Variant: ButtonVariant.Secondary,
+                        Icon: "calendar"),
+                    new Button(
+                        "btn:hero-import-history",
+                        "Import meeting history (.ics / .sqlite)",
+                        Intent: new Intent(IntentKind.OpenWindow, "memory"),
+                        Variant: ButtonVariant.Secondary,
+                        Icon: "upload"),
+                ],
                 LottieSource: "assets/lottie/mascots/ino/ino_idle.json",
                 Framed: false));
             return Layout.VStack(Space.Md, [.. nodes]);
@@ -1142,7 +1172,15 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             _attachments.Add(item);
         }
 
-        return Show(State with { Status = item.Length > 0 ? $"Attached {item}" : "Ready to attach files" });
+        var status = item.Length == 0
+            ? "Attach a file or import meeting history (.ics, calendar.sqlite, plaud.sqlite)"
+            : item.EndsWith(".ics", StringComparison.OrdinalIgnoreCase)
+                || item.EndsWith(".sqlite", StringComparison.OrdinalIgnoreCase)
+                || item.EndsWith(".sqlite3", StringComparison.OrdinalIgnoreCase)
+                ? $"Attached meeting archive {item} for memory import"
+                : $"Attached {item}";
+
+        return Show(State with { Status = status });
     }
 
     [On]
