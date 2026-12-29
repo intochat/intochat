@@ -99,15 +99,21 @@ jobs:
       verity_roothash: ${{ steps.pkg.outputs.verity_roothash }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.gate.outputs.commit }}
 
       - uses: ./.github/actions/setup-toolchain
         with:
           dotnet-cache: 'false'
 
       - name: Verify 8/8 Unbreakable Security Invariants Before Signing Release Manifest
+        env:
+          EXPECTED_COMMIT: ${{ needs.gate.outputs.commit }}
         run: |
+          set -euo pipefail
+          actual_commit="$(git rev-parse HEAD)"
+          if [ "${actual_commit}" != "${EXPECTED_COMMIT}" ]; then
+            echo "::error::Checked-out commit ${actual_commit} does not match release-gate commit ${EXPECTED_COMMIT}"
+            exit 1
+          fi
           dotnet run intochat.cs verify-os-iso --require-all-invariants
           test -s artifacts/sovereign/unbreakable-verification-receipt.json
           dotnet build tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj -c Release -p:TreatWarningsAsErrors=true
