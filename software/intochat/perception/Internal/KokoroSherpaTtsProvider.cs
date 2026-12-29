@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Text;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Voice;
 using IntoChat.Software.Perception.Contracts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -135,9 +136,9 @@ internal sealed class KokoroSherpaTtsProvider : ITextToSpeechClient
 
     public object? GetService(Type serviceType, object? serviceKey = null)
     {
-        if (serviceKey is null && serviceType == typeof(bool))
+        if (serviceKey is null && serviceType == typeof(VoiceClientReadiness))
         {
-            return IsModelLoaded;
+            return new VoiceClientReadiness(IsModelLoaded, Metadata.DefaultModelId);
         }
 
         if (serviceKey is null && serviceType == typeof(TextToSpeechClientMetadata))

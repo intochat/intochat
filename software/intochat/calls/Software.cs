@@ -6,6 +6,8 @@ using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Calls.Contracts;
 using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Software.Calls.Application;
 using IntoChat.Software.Calls.Infrastructure;
 using IntoChat.Software.Calls.Infrastructure.Media;
@@ -59,6 +61,12 @@ public sealed class CallsSoftware : ISoftware
         services.TryAddSingleton<TalkTicketStore>();
         services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
         services.AddEgressClient(CloudRtcCallTransport.HttpClientName, EgressPolicy.Public);
+        services.AddSoftwareHttpClient<CallsOpenAiAudioHttpClient>(
+            new SoftwareId("intochat", "calls"),
+            EgressPolicy.FixedHosts("api.openai.com"),
+            SecretHeaderBinding.Bearer("provider.openai.api_key"),
+            resilience: HttpResilienceProfile.Standard,
+            configure: static c => c.BaseAddress = new Uri("https://api.openai.com/v1/"));
         services.TryAddSingleton<IVoiceClients, SdkVoiceClients>();
         services.TryAddSingleton<IntoChat.Software.Calls.Domain.CallAuthority>();
         services.TryAddSingleton<MeshDirectCallSignalBroker>();

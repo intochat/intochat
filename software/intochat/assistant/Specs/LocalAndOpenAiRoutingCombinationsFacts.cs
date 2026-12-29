@@ -12,12 +12,12 @@ public sealed class LocalAndOpenAiRoutingCombinationsFacts
     public void PollyResiliencePipelinesAreIsolatedPerProvider()
     {
         var factory = new SmartRoutingChatClientFactory(
-            new OpenRouterHttpClient(new HttpClient()),
-            new AnthropicHttpClient(new HttpClient()),
-            new OpenAiHttpClient(new HttpClient()),
-            new GoogleGeminiHttpClient(new HttpClient()),
-            new CloudProHttpClient(new HttpClient()),
-            new OllamaHttpClient(new HttpClient()));
+            new OpenRouterHttpClient(null!),
+            new AnthropicHttpClient(null!),
+            new OpenAiHttpClient(null!),
+            new GoogleGeminiHttpClient(null!),
+            new CloudProHttpClient(null!),
+            new OllamaHttpClient(null!));
 
         var openAiPipeline = factory.GetPipeline("openai");
         var ollamaPipeline = factory.GetPipeline("ollama");

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
@@ -153,6 +154,22 @@ final class KernelClient {
     final encodedBrain = Uri.encodeComponent(brainId);
     final encodedApp = Uri.encodeComponent(appId);
     final uri = baseUri.resolve('/brains/$encodedBrain/apps/$encodedApp/events');
+    final sse = _sse ??= SseClient(_http);
+    await for (final ev in sse.connect(uri, headers: _authHeaders)) {
+      if (ev.data.isEmpty) continue;
+      try {
+        final decoded = jsonDecode(ev.data);
+        if (decoded is Map) {
+          yield Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
+    }
+  }
+
+  Stream<Map<String, dynamic>> watchWorkspaceEvents() async* {
+    await ensureAuthenticated();
+    final encodedBrain = Uri.encodeComponent(brainId);
+    final uri = baseUri.resolve('/brains/$encodedBrain/workspace/events');
     final sse = _sse ??= SseClient(_http);
     await for (final ev in sse.connect(uri, headers: _authHeaders)) {
       if (ev.data.isEmpty) continue;
@@ -454,10 +471,46 @@ final class KernelClient {
         )
         .timeout(timeout);
     _captureCookies(res);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      final detail = _extractErrorMessage(res.body);
+      throw StateError(
+        detail == null
+            ? 'POST $path failed with HTTP ${res.statusCode}'
+            : 'POST $path failed with HTTP ${res.statusCode}: $detail',
+      );
+    }
     if (res.body.isEmpty) {
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw StateError('POST $path failed with HTTP ${res.statusCode}');
-      }
+      return const <String, dynamic>{};
+    }
+    final decoded = jsonDecode(res.body);
+    return decoded is Map
+        ? Map<String, dynamic>.from(decoded)
+        : const <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> postAudioWav(
+    String path,
+    Uint8List wavBytes, {
+    Duration timeout = const Duration(seconds: 25),
+  }) async {
+    await ensureAuthenticated();
+    final res = await _http
+        .post(
+          baseUri.resolve(path),
+          headers: {'content-type': 'audio/wav', ..._authHeaders()},
+          body: wavBytes,
+        )
+        .timeout(timeout);
+    _captureCookies(res);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      final detail = _extractErrorMessage(res.body);
+      throw StateError(
+        detail == null
+            ? 'POST $path failed with HTTP ${res.statusCode}'
+            : 'POST $path failed with HTTP ${res.statusCode}: $detail',
+      );
+    }
+    if (res.body.isEmpty) {
       return const <String, dynamic>{};
     }
     final decoded = jsonDecode(res.body);

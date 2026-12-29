@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Text;
+using IntoChat.Sdk.AI.Voice;
 using IntoChat.Software.Perception.Contracts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -90,6 +91,11 @@ internal sealed class MoonshineSttProvider : ISpeechToTextClient
 
     public object? GetService(Type serviceType, object? serviceKey = null)
     {
+        if (serviceKey is null && serviceType == typeof(VoiceClientReadiness))
+        {
+            return new VoiceClientReadiness(IsModelLoaded, Metadata.DefaultModelId);
+        }
+
         if (serviceKey is null && serviceType == typeof(SpeechToTextClientMetadata))
         {
             return Metadata;

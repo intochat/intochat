@@ -591,18 +591,25 @@ internal interface IVoiceClients
     Task<TalkVoice> Talk(string brain, ConversationId conversation, CancellationToken ct);
 }
 
-internal sealed record Voice<T>(T? Client, ModelId? Model, string? Unavailable) where T : class;
+internal sealed class CallsOpenAiAudioHttpClient(HttpClient http)
+{
+    public HttpClient Http { get; } = http;
+}
+
+internal sealed record Voice<T>(T? Client, ModelId? Model, string? Unavailable, bool OwnsClient = false) where T : class;
 
 internal sealed record CascadedVoicePipeline(
     ISpeechToTextClient Hear,
     ITextToSpeechClient Speak,
     IVoiceActivityDetector Vad,
-    Func<Func<TalkTool, CancellationToken, Task>, CancellationToken, Task<IChatClient>> OpenChatAsync) : IDisposable
+    Func<Func<TalkTool, CancellationToken, Task>, CancellationToken, Task<IChatClient>> OpenChatAsync,
+    bool OwnsHear = false,
+    bool OwnsSpeak = false) : IDisposable
 {
     public void Dispose()
     {
-        Hear.Dispose();
-        Speak.Dispose();
+        if (OwnsHear) { Hear.Dispose(); }
+        if (OwnsSpeak) { Speak.Dispose(); }
     }
 }
 
@@ -704,73 +711,96 @@ internal sealed class SdkVoiceClients(
     IConfiguration? configuration = null,
     ISecretVaultPort? secretVault = null,
     ICredentialResolver? credentials = null,
-    ILogger<SdkVoiceClients>? logger = null) : IVoiceClients
+    ILogger<SdkVoiceClients>? logger = null,
+    CallsOpenAiAudioHttpClient? openAiAudioHttp = null,
+    ISecretStatus? secretStatus = null,
+    INeuronProxies? neuronProxies = null) : IVoiceClients
 {
     private const string VoiceDirective =
         "You are Assistant in a live voice call. Reply in concise, natural spoken sentences (1 to 3 sentences unless asked for detail). Avoid markdown tables or code blocks unless requested.";
+    private const string LocalOnlyUnavailableMessage =
+        "Local Only mode is active — download local Voice Models in Settings -> Voice & Calls or switch Intelligence Mode.";
 
     public async Task<Voice<ISpeechToTextClient>> Hear(string brain, CancellationToken ct)
     {
         if (IsLocalClientLoaded(stt))
         {
-            return new Voice<ISpeechToTextClient>(stt, new ModelId("moonshine-tiny"), null);
+            return new Voice<ISpeechToTextClient>(stt, new ModelId("moonshine-tiny"), null, OwnsClient: false);
         }
 
-        var openAiKey = await TryResolveOpenAiKeyAsync(brain, ct).ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(openAiKey))
+        if (await IsLocalOnlyAsync(brain, ct).ConfigureAwait(false))
         {
-            var model = configuration?["OpenAI:SttModel"]?.Trim();
+            return new Voice<ISpeechToTextClient>(null, null, LocalOnlyUnavailableMessage);
+        }
+
+        if (await IsOpenAiConfiguredAsync(brain, ct).ConfigureAwait(false))
+        {
+            var model = configuration?["IntoChatOS:Software:intochat:calls:OpenAiSttModel"]?.Trim();
             if (string.IsNullOrWhiteSpace(model)) { model = "gpt-4o-mini-transcribe"; }
-            var client = new OpenAIClient(openAiKey).GetAudioClient(model).AsISpeechToTextClient();
-            return new Voice<ISpeechToTextClient>(client, new ModelId(model), null);
+            var client = CreateOpenAiSttClient(model, await TryResolveFallbackKeyIfNoHttpAsync(brain, ct).ConfigureAwait(false));
+            if (client is not null)
+            {
+                return new Voice<ISpeechToTextClient>(client, new ModelId(model), null, OwnsClient: true);
+            }
         }
 
         return new Voice<ISpeechToTextClient>(
             null,
             null,
-            "No speech-to-text model is ready. Add an OpenAI API key in Settings -> AI Providers or download local Voice Models in Settings -> Voice & Calls.");
+            "No speech-to-text model is ready. Add an OpenAI API key in Settings -> AI & Providers or download local Voice Models in Settings -> Voice & Calls.");
     }
 
     public async Task<Voice<ITextToSpeechClient>> Speak(string brain, CancellationToken ct)
     {
         if (IsLocalClientLoaded(tts))
         {
-            return new Voice<ITextToSpeechClient>(tts, new ModelId("kokoro-82m"), null);
+            return new Voice<ITextToSpeechClient>(tts, new ModelId("kokoro-82m"), null, OwnsClient: false);
         }
 
-        var openAiKey = await TryResolveOpenAiKeyAsync(brain, ct).ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(openAiKey))
+        if (await IsLocalOnlyAsync(brain, ct).ConfigureAwait(false))
         {
-            var model = configuration?["OpenAI:TtsModel"]?.Trim();
+            return new Voice<ITextToSpeechClient>(null, null, LocalOnlyUnavailableMessage);
+        }
+
+        if (await IsOpenAiConfiguredAsync(brain, ct).ConfigureAwait(false))
+        {
+            var model = configuration?["IntoChatOS:Software:intochat:calls:OpenAiTtsModel"]?.Trim();
             if (string.IsNullOrWhiteSpace(model)) { model = "gpt-4o-mini-tts"; }
-            var client = new OpenAIClient(openAiKey).GetAudioClient(model).AsITextToSpeechClient();
-            return new Voice<ITextToSpeechClient>(client, new ModelId(model), null);
+            var client = CreateOpenAiTtsClient(model, await TryResolveFallbackKeyIfNoHttpAsync(brain, ct).ConfigureAwait(false));
+            if (client is not null)
+            {
+                return new Voice<ITextToSpeechClient>(client, new ModelId(model), null, OwnsClient: true);
+            }
         }
 
         return new Voice<ITextToSpeechClient>(
             null,
             null,
-            "No text-to-speech model is ready. Add an OpenAI API key in Settings -> AI Providers or download local Voice Models in Settings -> Voice & Calls.");
+            "No text-to-speech model is ready. Add an OpenAI API key in Settings -> AI & Providers or download local Voice Models in Settings -> Voice & Calls.");
     }
 
     public async Task<TalkVoice> Talk(string brain, ConversationId conversation, CancellationToken ct)
     {
-        var openAiKey = await TryResolveOpenAiKeyAsync(brain, ct).ConfigureAwait(false);
+        var localOnly = await IsLocalOnlyAsync(brain, ct).ConfigureAwait(false);
         var localHearReady = IsLocalClientLoaded(stt);
         var localSpeakReady = IsLocalClientLoaded(tts);
 
-        if (!string.IsNullOrWhiteSpace(openAiKey) && (!localHearReady || !localSpeakReady))
+        if (!localOnly && (!localHearReady || !localSpeakReady))
         {
-            var realtimeModel = configuration?["OpenAI:RealtimeModel"]?.Trim();
-            if (string.IsNullOrWhiteSpace(realtimeModel)) { realtimeModel = "gpt-4o-realtime-preview"; }
-            try
+            var openAiKey = await TryResolveOpenAiKeyAsync(brain, ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(openAiKey))
             {
-                IRealtimeClient rtClient = new OpenAIRealtimeClient(openAiKey, realtimeModel);
-                return new TalkVoice(rtClient, new ModelId(realtimeModel), RecordsItself: false, InputRate: 24_000, Unavailable: null);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger?.LogWarning(ex, "OpenAIRealtimeClient initialization failed; falling back to cascaded voice pipeline.");
+                var realtimeModel = configuration?["IntoChatOS:Software:intochat:calls:OpenAiRealtimeModel"]?.Trim();
+                if (string.IsNullOrWhiteSpace(realtimeModel)) { realtimeModel = "gpt-4o-realtime-preview"; }
+                try
+                {
+                    IRealtimeClient rtClient = new OpenAIRealtimeClient(openAiKey, realtimeModel);
+                    return new TalkVoice(rtClient, new ModelId(realtimeModel), RecordsItself: false, InputRate: 24_000, Unavailable: null);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger?.LogWarning(ex, "OpenAIRealtimeClient initialization failed; falling back to cascaded voice pipeline.");
+                }
             }
         }
 
@@ -783,14 +813,14 @@ internal sealed class SdkVoiceClients(
         var speak = await Speak(brain, ct).ConfigureAwait(false);
         if (speak.Client is null)
         {
-            hear.Client.Dispose();
+            if (hear.OwnsClient) { hear.Client.Dispose(); }
             return new TalkVoice(null, null, true, 16_000, speak.Unavailable);
         }
 
         if (assistantChat is null)
         {
-            hear.Client.Dispose();
-            speak.Client.Dispose();
+            if (hear.OwnsClient) { hear.Client.Dispose(); }
+            if (speak.OwnsClient) { speak.Client.Dispose(); }
             return new TalkVoice(null, null, true, 16_000, "Assistant chat runtime is not registered for voice turns.");
         }
 
@@ -799,15 +829,104 @@ internal sealed class SdkVoiceClients(
             hear.Client,
             speak.Client,
             activeVad,
-            (_, _) => Task.FromResult<IChatClient>(new VoiceScopedChatClient(assistantChat, conversation.Value, VoiceDirective)));
+            (_, _) => Task.FromResult<IChatClient>(new VoiceScopedChatClient(assistantChat, conversation.Value, VoiceDirective)),
+            OwnsHear: hear.OwnsClient,
+            OwnsSpeak: speak.OwnsClient);
         return new TalkVoice(null, hear.Model, RecordsItself: true, InputRate: 16_000, Unavailable: null, Cascaded: cascaded);
     }
 
     private static bool IsLocalClientLoaded(ISpeechToTextClient? client)
-        => client is not null && client.GetService(typeof(bool)) is not false;
+        => client is not null
+            && (client.GetService(typeof(VoiceClientReadiness)) is not VoiceClientReadiness readiness || readiness.IsLoaded);
 
     private static bool IsLocalClientLoaded(ITextToSpeechClient? client)
-        => client is not null && client.GetService(typeof(bool)) is not false;
+        => client is not null
+            && (client.GetService(typeof(VoiceClientReadiness)) is not VoiceClientReadiness readiness || readiness.IsLoaded);
+
+    private ISpeechToTextClient? CreateOpenAiSttClient(string model, string? fallbackKey)
+    {
+        if (openAiAudioHttp is not null)
+        {
+            var opts = new OpenAIClientOptions
+            {
+                Endpoint = openAiAudioHttp.Http.BaseAddress ?? new Uri("https://api.openai.com/v1/"),
+                Transport = new System.ClientModel.Primitives.HttpClientPipelineTransport(openAiAudioHttp.Http),
+            };
+            return new OpenAIClient(new System.ClientModel.ApiKeyCredential("egress-bound"), opts)
+                .GetAudioClient(model)
+                .AsISpeechToTextClient();
+        }
+
+        return string.IsNullOrWhiteSpace(fallbackKey)
+            ? null
+            : new OpenAIClient(fallbackKey).GetAudioClient(model).AsISpeechToTextClient();
+    }
+
+    private ITextToSpeechClient? CreateOpenAiTtsClient(string model, string? fallbackKey)
+    {
+        if (openAiAudioHttp is not null)
+        {
+            var opts = new OpenAIClientOptions
+            {
+                Endpoint = openAiAudioHttp.Http.BaseAddress ?? new Uri("https://api.openai.com/v1/"),
+                Transport = new System.ClientModel.Primitives.HttpClientPipelineTransport(openAiAudioHttp.Http),
+            };
+            return new OpenAIClient(new System.ClientModel.ApiKeyCredential("egress-bound"), opts)
+                .GetAudioClient(model)
+                .AsITextToSpeechClient();
+        }
+
+        return string.IsNullOrWhiteSpace(fallbackKey)
+            ? null
+            : new OpenAIClient(fallbackKey).GetAudioClient(model).AsITextToSpeechClient();
+    }
+
+    private async Task<bool> IsLocalOnlyAsync(string brain, CancellationToken ct)
+    {
+        if (neuronProxies is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var bid = BrainId.IsValid(brain) ? new BrainId(brain) : new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
+            var snap = await neuronProxies
+                .Get<IModelRegistry>(new NeuronId(bid, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
+                .ReadRouterAsync(ct)
+                .ConfigureAwait(false);
+            return RoutingProfiles.Parse(snap.RoutingProfile) == RoutingProfile.LocalOnly;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogDebug(ex, "ModelRegistry routing profile lookup failed for voice.");
+            return false;
+        }
+    }
+
+    private async Task<bool> IsOpenAiConfiguredAsync(string brain, CancellationToken ct)
+    {
+        if (secretStatus is not null)
+        {
+            try
+            {
+                var bid = BrainId.IsValid(brain) ? new BrainId(brain) : new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
+                if (await secretStatus.IsConfiguredAsync(bid, "provider.openai.api_key", ct).ConfigureAwait(false))
+                {
+                    return true;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogDebug(ex, "Secret status check for provider.openai.api_key failed.");
+            }
+        }
+
+        return !string.IsNullOrWhiteSpace(await TryResolveOpenAiKeyAsync(brain, ct).ConfigureAwait(false));
+    }
+
+    private Task<string?> TryResolveFallbackKeyIfNoHttpAsync(string brain, CancellationToken ct)
+        => openAiAudioHttp is not null ? Task.FromResult<string?>(null) : TryResolveOpenAiKeyAsync(brain, ct);
 
     private async Task<string?> TryResolveOpenAiKeyAsync(string brain, CancellationToken ct)
     {
@@ -845,11 +964,7 @@ internal sealed class SdkVoiceClients(
             }
         }
 
-        var cfg = configuration?["OpenAI:ApiKey"]?.Trim();
-        if (!string.IsNullOrWhiteSpace(cfg)) { return cfg; }
-
-        var env = Environment.GetEnvironmentVariable("OPENAI_API_KEY")?.Trim();
-        return string.IsNullOrWhiteSpace(env) ? null : env;
+        return null;
     }
 
     private sealed class VoiceScopedChatClient(IChatClient inner, string conversationId, string instructions) : IChatClient
@@ -2838,6 +2953,15 @@ internal static class TalkWebSocketEndpoint
         IVoiceClients voiceClients,
         CancellationToken ct)
     {
+        var caller = http.GetStampedCaller()
+            ?? (http.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
+                ? Caller.OfPerson(new BrainId(IntoChatOSNames.DefaultOwnerBrainId), IntoChatOSNames.DefaultOwnerBrainId)
+                : null);
+        if (caller is null)
+        {
+            return Results.Unauthorized();
+        }
+
         if (http.Request.ContentLength is > MaxTranscribeBytes)
         {
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
@@ -2847,19 +2971,40 @@ internal static class TalkWebSocketEndpoint
         var contentType = http.Request.ContentType ?? string.Empty;
         if (contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            using var doc = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: ct).ConfigureAwait(false);
-            if (!doc.RootElement.TryGetProperty("wavBase64", out var b64Prop)
-                || string.IsNullOrWhiteSpace(b64Prop.GetString()))
+            try
             {
-                return Results.Json(new CallErrorResponse("Missing wavBase64 audio payload."), PluginsMediaJsonContext.Default.CallErrorResponse, statusCode: StatusCodes.Status400BadRequest);
-            }
+                using var doc = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: ct).ConfigureAwait(false);
+                if (!doc.RootElement.TryGetProperty("wavBase64", out var b64Prop)
+                    || string.IsNullOrWhiteSpace(b64Prop.GetString()))
+                {
+                    return Results.Json(new CallErrorResponse("Missing wavBase64 audio payload."), PluginsMediaJsonContext.Default.CallErrorResponse, statusCode: StatusCodes.Status400BadRequest);
+                }
 
-            wavBytes = Convert.FromBase64String(b64Prop.GetString()!);
+                wavBytes = Convert.FromBase64String(b64Prop.GetString()!);
+            }
+            catch (Exception ex) when (ex is JsonException or FormatException)
+            {
+                return Results.Json(new CallErrorResponse("Invalid audio JSON or base64 payload."), PluginsMediaJsonContext.Default.CallErrorResponse, statusCode: StatusCodes.Status400BadRequest);
+            }
         }
         else
         {
             using var ms = new MemoryStream();
-            await http.Request.Body.CopyToAsync(ms, ct).ConfigureAwait(false);
+            var buffer = new byte[16 * 1024];
+            var total = 0;
+            while (true)
+            {
+                var read = await http.Request.Body.ReadAsync(buffer, ct).ConfigureAwait(false);
+                if (read == 0) { break; }
+                total += read;
+                if (total > MaxTranscribeBytes)
+                {
+                    return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                }
+
+                ms.Write(buffer, 0, read);
+            }
+
             wavBytes = ms.ToArray();
         }
 
@@ -2873,7 +3018,7 @@ internal static class TalkWebSocketEndpoint
             return Results.Json(new CallErrorResponse("Audio clip too short."), PluginsMediaJsonContext.Default.CallErrorResponse, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var brainId = http.GetStampedCaller()?.Brain.Value ?? IntoChatOSNames.DefaultOwnerBrainId;
+        var brainId = caller.Brain.Value;
         var hear = await voiceClients.Hear(brainId, ct).ConfigureAwait(false);
         if (hear.Client is null)
         {
@@ -2883,12 +3028,22 @@ internal static class TalkWebSocketEndpoint
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
-        using var audioStream = new MemoryStream(wavBytes, writable: false);
-        var response = await hear.Client.GetTextAsync(audioStream, new SpeechToTextOptions { ModelId = hear.Model?.Value }, ct).ConfigureAwait(false);
-        var text = (response.Text ?? string.Empty).Trim();
-        return Results.Json(
-            new TranscriptionResponse(text, response.ModelId ?? hear.Model?.Value ?? "stt"),
-            PluginsMediaJsonContext.Default.TranscriptionResponse);
+        try
+        {
+            using var audioStream = new MemoryStream(wavBytes, writable: false);
+            var response = await hear.Client.GetTextAsync(audioStream, new SpeechToTextOptions { ModelId = hear.Model?.Value }, ct).ConfigureAwait(false);
+            var text = (response.Text ?? string.Empty).Trim();
+            return Results.Json(
+                new TranscriptionResponse(text, response.ModelId ?? hear.Model?.Value ?? "stt"),
+                PluginsMediaJsonContext.Default.TranscriptionResponse);
+        }
+        finally
+        {
+            if (hear.OwnsClient)
+            {
+                hear.Client.Dispose();
+            }
+        }
     }
 
     internal static async Task<IResult> HandleAsync(

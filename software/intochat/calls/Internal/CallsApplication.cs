@@ -1047,12 +1047,7 @@ internal sealed partial class StartCallHandler(
 
     private async Task<(bool Ready, string? Reason)> CheckCloudReadinessAsync(string brainId, CancellationToken ct)
     {
-        var cloudReady = !string.IsNullOrWhiteSpace(configuration["OpenAI:ApiKey"])
-            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY"));
-        if (!cloudReady)
-        {
-            cloudReady = await HasCloudCredentialsAsync(brainId, ct).ConfigureAwait(false);
-        }
+        var cloudReady = await HasCloudCredentialsAsync(brainId, ct).ConfigureAwait(false);
 
         string? cloudReason = cloudReady ? null : "Azure AI Foundry, OpenAI, or Gemini Realtime voice is not configured.";
         if (cloudReady && !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]))

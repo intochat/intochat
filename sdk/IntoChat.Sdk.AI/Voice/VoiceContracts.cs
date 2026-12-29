@@ -11,6 +11,8 @@ public enum TranscriptionFormats
     Vtt = 1 << 4,
 }
 
+public sealed record VoiceClientReadiness(bool IsLoaded, string? ModelId = null);
+
 public interface IOwnerVoicePreemptionHook
 {
     IDisposable BeginSession(string sessionId);

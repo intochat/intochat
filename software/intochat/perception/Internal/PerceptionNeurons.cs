@@ -10,6 +10,8 @@ namespace IntoChat.Software.Perception.Internal;
 [GrainType(IHearModel.TypeName)]
 internal sealed class HearModel(ISpeechToTextClient sttClient) : Neuron, IHearModel
 {
+    private const int MaxStreamBytes = 10 * 1024 * 1024;
+
     public async Task<TranscriptResult> TranscribeAsync(AudioClip clip, SttOptions? options = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(clip);
@@ -27,6 +29,11 @@ internal sealed class HearModel(ISpeechToTextClient sttClient) : Neuron, IHearMo
         using var buffer = new MemoryStream();
         await foreach (var chunk in pcm16Stream.WithCancellation(ct))
         {
+            if (buffer.Length + chunk.Length > MaxStreamBytes)
+            {
+                throw new InvalidOperationException("Audio stream exceeds maximum 10 MiB limit.");
+            }
+
             buffer.Write(chunk.Span);
         }
 
@@ -52,6 +59,7 @@ internal sealed class SpeakModel(KokoroSherpaTtsProvider tts) : Neuron, ISpeakMo
     }
 }
 
+[StatelessWorker]
 [GrainType(ITalkModel.TypeName)]
 internal sealed class TalkModel(CascadedTalkPipeline pipeline) : Neuron, ITalkModel
 {

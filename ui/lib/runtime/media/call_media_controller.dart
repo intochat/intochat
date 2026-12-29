@@ -29,6 +29,7 @@ final class CallMediaController {
            ((uri, headers) => WsTalkSocket.connect(uri, headers: headers));
 
   static const int _replySampleRate = 24000;
+  static const int _maxDictationPcmBytes = 5 * 1024 * 1024;
 
   final KernelClient client;
   final MicStream _mic;
@@ -319,7 +320,11 @@ final class CallMediaController {
       _dictationPcm.clear();
       try {
         final stream = await _mic.start(deviceLabel: _selectedMic);
-        _dictationSub = stream.listen(_dictationPcm.add);
+        _dictationSub = stream.listen((chunk) {
+          if (_dictationPcm.length + chunk.length <= _maxDictationPcmBytes) {
+            _dictationPcm.add(chunk);
+          }
+        });
       } catch (_) {
         _dictating = false;
       }
@@ -333,19 +338,23 @@ final class CallMediaController {
     final pcm = _dictationPcm.takeBytes();
     if (pcm.length < 320) return;
     final wav = _wrapWav(pcm, 16000);
-    final res = await client.postJson(
-      '/ai/transcribe',
-      {'wavBase64': base64Encode(wav)},
-      timeout: const Duration(seconds: 25),
-    );
-    final text = (res['text'] ?? '').toString().trim();
-    if (text.isNotEmpty) {
-      await client.dispatchScreenAct(
-        appId: 'ino',
-        target: '.',
-        signal: 'chat.screen.send',
-        value: text,
+    try {
+      final res = await client.postAudioWav(
+        '/ai/transcribe',
+        wav,
+        timeout: const Duration(seconds: 25),
       );
+      final text = (res['text'] ?? '').toString().trim();
+      if (text.isNotEmpty) {
+        await client.dispatchScreenAct(
+          appId: 'ino',
+          target: '.',
+          signal: 'chat.screen.send',
+          value: text,
+        );
+      }
+    } catch (_) {
+      // Surface failure cleanly without crashing the desktop shell.
     }
   }
 

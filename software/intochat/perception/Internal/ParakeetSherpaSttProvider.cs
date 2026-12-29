@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using IntoChat.Sdk.AI.Voice;
 using IntoChat.Software.Perception.Contracts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -88,6 +89,11 @@ internal sealed class ParakeetSherpaSttProvider : ISpeechToTextClient
 
     public object? GetService(Type serviceType, object? serviceKey = null)
     {
+        if (serviceKey is null && serviceType == typeof(VoiceClientReadiness))
+        {
+            return new VoiceClientReadiness(IsModelLoaded, Metadata.DefaultModelId);
+        }
+
         if (serviceKey is null && serviceType == typeof(SpeechToTextClientMetadata))
         {
             return Metadata;
@@ -152,9 +158,9 @@ internal sealed class CompositeOnnxSttClient(
 
     public object? GetService(Type serviceType, object? serviceKey = null)
     {
-        if (serviceKey is null && serviceType == typeof(bool))
+        if (serviceKey is null && serviceType == typeof(VoiceClientReadiness))
         {
-            return IsModelLoaded;
+            return new VoiceClientReadiness(IsModelLoaded, SelectProvider(null).GetService<SpeechToTextClientMetadata>()?.DefaultModelId);
         }
 
         return SelectProvider(null).GetService(serviceType, serviceKey);

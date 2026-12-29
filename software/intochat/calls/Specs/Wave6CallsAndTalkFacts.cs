@@ -139,10 +139,34 @@ public sealed class Wave6CallsAndTalkFacts
         Assert.True(talk.IsReady);
         Assert.NotNull(talk.Cascaded);
         talk.Cascaded!.Dispose();
+        Assert.False(stt.Disposed);
+        Assert.False(tts.Disposed);
+    }
+
+    [Fact]
+    public async Task HandleTranscribeAsync_rejects_unauthenticated_remote_and_accepts_raw_audio_wav()
+    {
+        var stt = new FakeSttClient("Binary wav transcript");
+        var clients = new SdkVoiceClients(stt: stt);
+
+        var sp = new ServiceCollection().BuildServiceProvider();
+        var remoteHttp = new DefaultHttpContext { RequestServices = sp };
+        remoteHttp.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.10");
+        var unauth = await TalkWebSocketEndpoint.HandleTranscribeAsync(remoteHttp, clients, TestContext.Current.CancellationToken);
+        Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.UnauthorizedHttpResult>(unauth);
+
+        var loopbackHttp = new DefaultHttpContext { RequestServices = sp };
+        loopbackHttp.Connection.RemoteIpAddress = IPAddress.Loopback;
+        loopbackHttp.Request.ContentType = "audio/wav";
+        loopbackHttp.Request.Body = new MemoryStream(new byte[128]);
+        var ok = await TalkWebSocketEndpoint.HandleTranscribeAsync(loopbackHttp, clients, TestContext.Current.CancellationToken);
+        Assert.NotNull(ok);
+        Assert.False(stt.Disposed);
     }
 
     private sealed class FakeSttClient(string transcript) : Microsoft.Extensions.AI.ISpeechToTextClient
     {
+        public bool Disposed { get; private set; }
         public Task<Microsoft.Extensions.AI.SpeechToTextResponse> GetTextAsync(
             Stream audioSpeechStream, Microsoft.Extensions.AI.SpeechToTextOptions? options = null, CancellationToken cancellationToken = default)
             => Task.FromResult(new Microsoft.Extensions.AI.SpeechToTextResponse(transcript));
@@ -155,11 +179,12 @@ public sealed class Wave6CallsAndTalkFacts
         }
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
+        public void Dispose() => Disposed = true;
     }
 
     private sealed class FakeTtsClient : Microsoft.Extensions.AI.ITextToSpeechClient
     {
+        public bool Disposed { get; private set; }
         public Task<Microsoft.Extensions.AI.TextToSpeechResponse> GetAudioAsync(
             string text, Microsoft.Extensions.AI.TextToSpeechOptions? options = null, CancellationToken cancellationToken = default)
             => Task.FromResult(new Microsoft.Extensions.AI.TextToSpeechResponse([new Microsoft.Extensions.AI.DataContent(new byte[480], "audio/pcm;rate=24000")]));
@@ -172,7 +197,7 @@ public sealed class Wave6CallsAndTalkFacts
         }
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
+        public void Dispose() => Disposed = true;
     }
 
     private sealed class FakeChatClient(string reply) : Microsoft.Extensions.AI.IChatClient

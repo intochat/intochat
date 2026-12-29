@@ -9,13 +9,13 @@ import 'package:http/testing.dart';
 
 import 'package:intochat_os_flutter_shell/controls/layout/ic_panel.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_call_dock.dart';
-import 'package:intochat_os_flutter_shell/controls/models/ui_models.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/audio_out.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/call_media_controller.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/mic_stream.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/talk_socket.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
 void main() {
   testWidgets(
@@ -166,6 +166,82 @@ void main() {
       await controller.endCall();
       expect(out.stopped, isTrue);
       expect(socket.closed, isTrue);
+    },
+  );
+
+  test(
+    'CallMediaController chat dictation posts raw audio/wav and handles 503 gracefully',
+    () async {
+      final mic = _FakeMicStream();
+      String? transcribeContentType;
+      String? dispatchedSignal;
+      String? dispatchedValue;
+      var failTranscribe = false;
+
+      final mockHttp = MockClient((req) async {
+        if (req.url.path == '/ai/transcribe') {
+          transcribeContentType = req.headers['content-type'];
+          if (failTranscribe) {
+            return http.Response(
+              jsonEncode({'error': 'No speech-to-text model ready.'}),
+              503,
+            );
+          }
+          return http.Response(
+            jsonEncode({'text': 'Hello from dictation', 'modelId': 'moonshine-tiny'}),
+            200,
+          );
+        }
+        if (req.url.path.endsWith('/act')) {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          dispatchedSignal = body['signal']?.toString();
+          dispatchedValue = body['value']?.toString();
+          return http.Response('{}', 200);
+        }
+        return http.Response('{}', 200);
+      });
+
+      final client = KernelClient(
+        baseUri: Uri.parse('http://127.0.0.1:5000'),
+        httpClient: mockHttp,
+        autoAuthenticate: false,
+      );
+      final controller = CallMediaController(
+        client: client,
+        mic: mic,
+        audioOut: _FakeAudioOut(),
+      );
+
+      // Start & stop dictation -> raw audio/wav POST + chat.screen.send
+      await controller.handleScreenCommand(
+        'ino',
+        const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
+      );
+      mic.emit(Uint8List(640));
+      await Future<void>.delayed(Duration.zero);
+      await controller.handleScreenCommand(
+        'ino',
+        const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
+      );
+
+      expect(transcribeContentType, 'audio/wav');
+      expect(dispatchedSignal, 'chat.screen.send');
+      expect(dispatchedValue, 'Hello from dictation');
+
+      // 503 error does not throw unhandled exception
+      failTranscribe = true;
+      dispatchedSignal = null;
+      await controller.handleScreenCommand(
+        'ino',
+        const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
+      );
+      mic.emit(Uint8List(640));
+      await Future<void>.delayed(Duration.zero);
+      await controller.handleScreenCommand(
+        'ino',
+        const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
+      );
+      expect(dispatchedSignal, isNull);
     },
   );
 }
