@@ -52,10 +52,6 @@ internal sealed class StreamingAssistantChatClient(
             instructions = list.FirstOrDefault(static m => m.Role == ChatRole.System)?.Text;
         }
 
-        var prompt = !string.IsNullOrWhiteSpace(instructions) && !string.IsNullOrWhiteSpace(rawPrompt)
-            ? $"[Voice/Mode Directive: {instructions.Trim()}]\n{rawPrompt}"
-            : rawPrompt;
-
         var history = list
             .Where(static m => m.Role != ChatRole.System && !string.IsNullOrWhiteSpace(m.Text))
             .Select(static m => new ChatTurnMessage(
@@ -73,10 +69,11 @@ internal sealed class StreamingAssistantChatClient(
             ConversationId: convId,
             UserEntryId: $"devui-{Guid.NewGuid():N}",
             AgentHandle: ChatDefaults.DefaultAgentId,
-            Prompt: prompt,
+            Prompt: rawPrompt,
             Authority: AgentTurnAuthority.OwnerTrusted(),
             ReplySink: null,
-            ExplicitModel: explicitModel);
+            ExplicitModel: explicitModel,
+            SystemDirective: string.IsNullOrWhiteSpace(instructions) ? null : instructions.Trim());
 
         var channel = Channel.CreateBounded<ChatResponseUpdate>(new BoundedChannelOptions(64)
         {

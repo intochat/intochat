@@ -63,12 +63,13 @@ internal static class DistributionAliases
     {
         var version = options.Stamp.Version;
         var rid = options.Platform.ToToken();
-        var vpkSetup = new[] { $"{ClientPlatformTargets.PackId}-win-Setup.exe", $"{ClientPlatformTargets.PackId}-Setup.exe" }
+        var vpkSetup = new[] { $"{ClientPlatformTargets.PackId}-{rid}-Setup.exe", $"{ClientPlatformTargets.PackId}-win-Setup.exe", $"{ClientPlatformTargets.PackId}-Setup.exe" }
             .Select(n => Path.Combine(outputDir, n)).FirstOrDefault(File.Exists)
             ?? throw new InvalidOperationException($"Velopack did not produce a Windows Setup.exe in '{outputDir}'.");
 
         var stableSetup = CopyToOutput(vpkSetup, outputDir, $"IntoChat-Setup-{rid}.exe");
         var versionedSetup = CopyToOutput(vpkSetup, outputDir, $"IntoChat-Setup-{version}-{rid}.exe");
+        var setupSha = ComputeSha256(versionedSetup);
         var versionedZipName = $"intochat-{version}-{rid}.zip";
         var versionedZipPath = Path.Combine(outputDir, versionedZipName);
         if (File.Exists(versionedZipPath)) { File.Delete(versionedZipPath); }
@@ -76,8 +77,8 @@ internal static class DistributionAliases
         var stableZipPath = CopyToOutput(versionedZipPath, outputDir, $"intochat-{rid}.zip");
         var zipSha = ComputeSha256(versionedZipPath);
 
-        checksums.AddRange([($"IntoChat-Setup-{rid}.exe", ComputeSha256(stableSetup)), ($"IntoChat-Setup-{version}-{rid}.exe", ComputeSha256(versionedSetup)), (versionedZipName, zipSha), ($"intochat-{rid}.zip", ComputeSha256(stableZipPath))]);
-        await WriteWindowsFeedMetadataAsync(options, outputDir, rid, versionedZipName, zipSha, checksums, ct).ConfigureAwait(false);
+        checksums.AddRange([($"IntoChat-Setup-{rid}.exe", ComputeSha256(stableSetup)), ($"IntoChat-Setup-{version}-{rid}.exe", setupSha), (versionedZipName, zipSha), ($"intochat-{rid}.zip", ComputeSha256(stableZipPath))]);
+        await WriteWindowsFeedMetadataAsync(options, outputDir, rid, versionedZipName, zipSha, setupSha, checksums, ct).ConfigureAwait(false);
     }
 
     private static async Task WriteWindowsFeedMetadataAsync(
@@ -86,6 +87,7 @@ internal static class DistributionAliases
         string rid,
         string versionedZipName,
         string zipSha,
+        string setupSha,
         List<(string FileName, string Sha256)> checksums,
         CancellationToken ct)
     {
@@ -103,7 +105,7 @@ internal static class DistributionAliases
         await WriteSha256SumsAsync(Path.Combine(outputDir, "SHA256SUMS"), checksums, ct).ConfigureAwait(false);
 
         var shaToken = options.Platform == ClientPlatform.WinArm64 ? "PENDING_RELEASE_SHA256_WIN_ARM64" : "PENDING_RELEASE_SHA256_WIN_X64";
-        await StampTemplateIfPresentAsync(Path.Combine(options.RepoRoot, "eng", "release", "winget", "IntoChat.yaml"), Path.Combine(outputDir, "winget", "IntoChat.yaml"), stamp, (shaToken, zipSha), ct).ConfigureAwait(false);
+        await StampTemplateIfPresentAsync(Path.Combine(options.RepoRoot, "eng", "release", "winget", "IntoChat.yaml"), Path.Combine(outputDir, "winget", "IntoChat.yaml"), stamp, (shaToken, setupSha), ct).ConfigureAwait(false);
     }
 
     private static async Task EmitMacOsAsync(

@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Sandbox;

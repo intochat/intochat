@@ -3,646 +3,646 @@
 // Source: Internal/MlsSFrameKeyProvider.cs
 namespace IntoChat.Software.Calls.Internal
 {
-using System.Buffers.Binary;
-using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
-using IntoChat.Sdk.Identity.Mesh;
-using IntoChat.Software.Calls.Application;
-using IntoChat.Software.Calls.Domain;
-using IntoChat.Software.Calls.Infrastructure;
-using IntoChat.Telemetry;
+    using System.Buffers.Binary;
+    using System.Collections.Concurrent;
+    using System.Security.Cryptography;
+    using System.Text;
+    using IntoChat.Sdk.Identity.Mesh;
+    using IntoChat.Software.Calls.Application;
+    using IntoChat.Software.Calls.Domain;
+    using IntoChat.Software.Calls.Infrastructure;
+    using IntoChat.Telemetry;
 
-internal sealed record SFrameKeySnapshot(
-    string GroupId,
-    long Epoch,
-    byte[] MediaKey,
-    string SasFingerprint);
+    internal sealed record SFrameKeySnapshot(
+        string GroupId,
+        long Epoch,
+        byte[] MediaKey,
+        string SasFingerprint);
 
-internal sealed class MlsSFrameKeyProvider(IMlsGroupService? mls = null)
-{
-    private const int KeyLength = 32;
-    private const int NonceLength = 12;
-    private const int TagLength = 16;
-    private const int EpochHeaderLength = 8;
-
-    private readonly ConcurrentDictionary<string, SFrameKeySnapshot> _activeKeys = new(StringComparer.OrdinalIgnoreCase);
-
-    public byte[] DeriveEpochMediaKey(string memberIdentity, string spaceGroupId, long mlsEpoch)
+    internal sealed class MlsSFrameKeyProvider(IMlsGroupService? mls = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(memberIdentity);
-        ArgumentException.ThrowIfNullOrWhiteSpace(spaceGroupId);
+        private const int KeyLength = 32;
+        private const int NonceLength = 12;
+        private const int TagLength = 16;
+        private const int EpochHeaderLength = 8;
 
-        if (mls is not null)
+        private readonly ConcurrentDictionary<string, SFrameKeySnapshot> _activeKeys = new(StringComparer.OrdinalIgnoreCase);
+
+        public byte[] DeriveEpochMediaKey(string memberIdentity, string spaceGroupId, long mlsEpoch)
         {
-            _ = mls.EnsureGroup(memberIdentity, spaceGroupId);
-            return mls.ExportSecret(memberIdentity, spaceGroupId, $"intochat-sframe-v1:{mlsEpoch}", KeyLength);
+            ArgumentException.ThrowIfNullOrWhiteSpace(memberIdentity);
+            ArgumentException.ThrowIfNullOrWhiteSpace(spaceGroupId);
+
+            if (mls is not null)
+            {
+                _ = mls.EnsureGroup(memberIdentity, spaceGroupId);
+                return mls.ExportSecret(memberIdentity, spaceGroupId, $"intochat-sframe-v1:{mlsEpoch}", KeyLength);
+            }
+
+            var ikm = SHA256.HashData(Encoding.UTF8.GetBytes($"intochat-mls-group:{spaceGroupId}"));
+            var info = Encoding.UTF8.GetBytes($"intochat-sframe-v1:{mlsEpoch}");
+            return HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, KeyLength, info: info);
         }
 
-        var ikm = SHA256.HashData(Encoding.UTF8.GetBytes($"intochat-mls-group:{spaceGroupId}"));
-        var info = Encoding.UTF8.GetBytes($"intochat-sframe-v1:{mlsEpoch}");
-        return HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, KeyLength, info: info);
-    }
-
-    public SFrameKeySnapshot RotateEpochKey(string memberIdentity, string spaceGroupId, long newEpoch)
-    {
-        var key = DeriveEpochMediaKey(memberIdentity, spaceGroupId, newEpoch);
-        var sas = ComputeSasFingerprint(key);
-        var snapshot = new SFrameKeySnapshot(spaceGroupId, newEpoch, key, sas);
-        _activeKeys[spaceGroupId] = snapshot;
-        IntoChatTelemetry.CallsSFrameKeyRotations.Add(
-            1,
-            new KeyValuePair<string, object?>("group", spaceGroupId),
-            new KeyValuePair<string, object?>("epoch", newEpoch));
-        return snapshot;
-    }
-
-    public SFrameKeySnapshot? GetActiveKey(string spaceGroupId)
-        => _activeKeys.TryGetValue(spaceGroupId, out var snap) ? snap : null;
-
-    public static byte[] EncryptMediaFrame(byte[] epochKey, long epoch, ReadOnlySpan<byte> plaintextFrame)
-    {
-        ArgumentNullException.ThrowIfNull(epochKey);
-        if (epochKey.Length != KeyLength)
+        public SFrameKeySnapshot RotateEpochKey(string memberIdentity, string spaceGroupId, long newEpoch)
         {
-            throw new ArgumentException($"SFrame epoch key must be {KeyLength} bytes.", nameof(epochKey));
+            var key = DeriveEpochMediaKey(memberIdentity, spaceGroupId, newEpoch);
+            var sas = ComputeSasFingerprint(key);
+            var snapshot = new SFrameKeySnapshot(spaceGroupId, newEpoch, key, sas);
+            _activeKeys[spaceGroupId] = snapshot;
+            IntoChatTelemetry.CallsSFrameKeyRotations.Add(
+                1,
+                new KeyValuePair<string, object?>("group", spaceGroupId),
+                new KeyValuePair<string, object?>("epoch", newEpoch));
+            return snapshot;
         }
 
-        var packet = new byte[EpochHeaderLength + NonceLength + TagLength + plaintextFrame.Length];
-        var header = packet.AsSpan(0, EpochHeaderLength);
-        BinaryPrimitives.WriteInt64BigEndian(header, epoch);
+        public SFrameKeySnapshot? GetActiveKey(string spaceGroupId)
+            => _activeKeys.TryGetValue(spaceGroupId, out var snap) ? snap : null;
 
-        var nonce = packet.AsSpan(EpochHeaderLength, NonceLength);
-        RandomNumberGenerator.Fill(nonce);
-
-        var tag = packet.AsSpan(EpochHeaderLength + NonceLength, TagLength);
-        var ciphertext = packet.AsSpan(EpochHeaderLength + NonceLength + TagLength, plaintextFrame.Length);
-
-        using var aes = new AesGcm(epochKey, TagLength);
-        aes.Encrypt(nonce, plaintextFrame, ciphertext, tag, associatedData: header);
-        return packet;
-    }
-
-    public static bool TryDecryptMediaFrame(
-        byte[] epochKey,
-        long expectedEpoch,
-        ReadOnlySpan<byte> sframePacket,
-        out byte[] plaintextFrame)
-    {
-        plaintextFrame = [];
-        if (epochKey is null || epochKey.Length != KeyLength || sframePacket.Length < EpochHeaderLength + NonceLength + TagLength)
+        public static byte[] EncryptMediaFrame(byte[] epochKey, long epoch, ReadOnlySpan<byte> plaintextFrame)
         {
-            return false;
-        }
+            ArgumentNullException.ThrowIfNull(epochKey);
+            if (epochKey.Length != KeyLength)
+            {
+                throw new ArgumentException($"SFrame epoch key must be {KeyLength} bytes.", nameof(epochKey));
+            }
 
-        var header = sframePacket[..EpochHeaderLength];
-        var packetEpoch = BinaryPrimitives.ReadInt64BigEndian(header);
-        if (packetEpoch != expectedEpoch)
-        {
-            return false;
-        }
+            var packet = new byte[EpochHeaderLength + NonceLength + TagLength + plaintextFrame.Length];
+            var header = packet.AsSpan(0, EpochHeaderLength);
+            BinaryPrimitives.WriteInt64BigEndian(header, epoch);
 
-        var nonce = sframePacket.Slice(EpochHeaderLength, NonceLength);
-        var tag = sframePacket.Slice(EpochHeaderLength + NonceLength, TagLength);
-        var ciphertext = sframePacket[(EpochHeaderLength + NonceLength + TagLength)..];
-        var output = new byte[ciphertext.Length];
+            var nonce = packet.AsSpan(EpochHeaderLength, NonceLength);
+            RandomNumberGenerator.Fill(nonce);
 
-        try
-        {
+            var tag = packet.AsSpan(EpochHeaderLength + NonceLength, TagLength);
+            var ciphertext = packet.AsSpan(EpochHeaderLength + NonceLength + TagLength, plaintextFrame.Length);
+
             using var aes = new AesGcm(epochKey, TagLength);
-            aes.Decrypt(nonce, ciphertext, tag, output, associatedData: header);
-            plaintextFrame = output;
-            return true;
-        }
-        catch (CryptographicException)
-        {
-            return false;
-        }
-    }
-
-    public static string ComputeSasFingerprint(ReadOnlySpan<byte> mediaKey)
-    {
-        var hash = SHA256.HashData(mediaKey);
-        var hex = Convert.ToHexString(hash.AsSpan(0, 6));
-        return $"{hex[..4]} · {hex[4..8]} · {hex[8..12]}";
-    }
-}
-
-internal sealed class P2pWebRtcCallTransport(
-    MeshDirectCallSignalBroker broker,
-    IMlsGroupService? mls = null,
-    TimeProvider? clock = null) : ICallTransport
-{
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-
-    public CallTransportKind Kind => CallTransportKind.MeshDirect;
-
-    public bool IsConfigured => true;
-
-    public Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        IntoChatTelemetry.CallsTransportMode.Add(
-            1,
-            new KeyValuePair<string, object?>("mode", "p2p_webrtc"),
-            new KeyValuePair<string, object?>("room", roomId.Value));
-
-        var serverUrl = broker.TryResolveMeshAdvertisedSfuUrl()
-            ?? $"/mesh/v1/calls/{Uri.EscapeDataString(roomId.Value)}/signal";
-        var token = $"p2p-mls:{roomId.Value}:{participant.Id.Value}";
-
-        return Task.FromResult(new RoomJoinToken(
-            ServerUrl: serverUrl,
-            Token: token,
-            RoomName: roomId.Value,
-            ParticipantIdentity: participant.Id.Value));
-    }
-
-    public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
-        => Task.FromResult(new AgentDispatchResult(Dispatched: true));
-
-    public void SendEncryptedSignal(
-        string callId,
-        string mlsGroupId,
-        string fromPeerId,
-        string toPeerId,
-        string kind,
-        string sdpOrIcePayload)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(callId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fromPeerId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(toPeerId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
-        ArgumentNullException.ThrowIfNull(sdpOrIcePayload);
-
-        var wirePayload = sdpOrIcePayload;
-        if (mls is not null)
-        {
-            var ciphertext = mls.EncryptMessage(fromPeerId, mlsGroupId, Encoding.UTF8.GetBytes(sdpOrIcePayload));
-            wirePayload = "mls:" + Convert.ToBase64String(ciphertext);
+            aes.Encrypt(nonce, plaintextFrame, ciphertext, tag, associatedData: header);
+            return packet;
         }
 
-        broker.PostSignal(new MeshWebRtcSignalEnvelope(
-            CallId: callId,
-            FromPeerId: fromPeerId,
-            ToPeerId: toPeerId,
-            Kind: kind,
-            Payload: wirePayload,
-            SentAtUnixMs: _clock.GetUtcNow().ToUnixTimeMilliseconds()));
-    }
-
-    public MeshWebRtcSignalEnvelope[] DrainDecryptedSignals(
-        string callId,
-        string mlsGroupId,
-        string recipientPeerId)
-    {
-        var raw = broker.DrainSignals(callId, recipientPeerId);
-        if (mls is null || raw.Length == 0)
+        public static bool TryDecryptMediaFrame(
+            byte[] epochKey,
+            long expectedEpoch,
+            ReadOnlySpan<byte> sframePacket,
+            out byte[] plaintextFrame)
         {
-            return raw;
-        }
-
-        var result = new MeshWebRtcSignalEnvelope[raw.Length];
-        for (var i = 0; i < raw.Length; i++)
-        {
-            var env = raw[i];
-            if (env.Payload.StartsWith("mls:", StringComparison.Ordinal))
+            plaintextFrame = [];
+            if (epochKey is null || epochKey.Length != KeyLength || sframePacket.Length < EpochHeaderLength + NonceLength + TagLength)
             {
-                var ctBytes = Convert.FromBase64String(env.Payload["mls:".Length..]);
-                var ptBytes = mls.DecryptMessage(recipientPeerId, mlsGroupId, ctBytes);
-                result[i] = env with { Payload = Encoding.UTF8.GetString(ptBytes) };
+                return false;
             }
-            else
+
+            var header = sframePacket[..EpochHeaderLength];
+            var packetEpoch = BinaryPrimitives.ReadInt64BigEndian(header);
+            if (packetEpoch != expectedEpoch)
             {
-                result[i] = env;
+                return false;
+            }
+
+            var nonce = sframePacket.Slice(EpochHeaderLength, NonceLength);
+            var tag = sframePacket.Slice(EpochHeaderLength + NonceLength, TagLength);
+            var ciphertext = sframePacket[(EpochHeaderLength + NonceLength + TagLength)..];
+            var output = new byte[ciphertext.Length];
+
+            try
+            {
+                using var aes = new AesGcm(epochKey, TagLength);
+                aes.Decrypt(nonce, ciphertext, tag, output, associatedData: header);
+                plaintextFrame = output;
+                return true;
+            }
+            catch (CryptographicException)
+            {
+                return false;
             }
         }
 
-        return result;
+        public static string ComputeSasFingerprint(ReadOnlySpan<byte> mediaKey)
+        {
+            var hash = SHA256.HashData(mediaKey);
+            var hex = Convert.ToHexString(hash.AsSpan(0, 6));
+            return $"{hex[..4]} · {hex[4..8]} · {hex[8..12]}";
+        }
     }
-}
+
+    internal sealed class P2pWebRtcCallTransport(
+        MeshDirectCallSignalBroker broker,
+        IMlsGroupService? mls = null,
+        TimeProvider? clock = null) : ICallTransport
+    {
+        private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
+        public CallTransportKind Kind => CallTransportKind.MeshDirect;
+
+        public bool IsConfigured => true;
+
+        public Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            IntoChatTelemetry.CallsTransportMode.Add(
+                1,
+                new KeyValuePair<string, object?>("mode", "p2p_webrtc"),
+                new KeyValuePair<string, object?>("room", roomId.Value));
+
+            var serverUrl = broker.TryResolveMeshAdvertisedSfuUrl()
+                ?? $"/mesh/v1/calls/{Uri.EscapeDataString(roomId.Value)}/signal";
+            var token = $"p2p-mls:{roomId.Value}:{participant.Id.Value}";
+
+            return Task.FromResult(new RoomJoinToken(
+                ServerUrl: serverUrl,
+                Token: token,
+                RoomName: roomId.Value,
+                ParticipantIdentity: participant.Id.Value));
+        }
+
+        public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
+            => Task.FromResult(new AgentDispatchResult(Dispatched: true));
+
+        public void SendEncryptedSignal(
+            string callId,
+            string mlsGroupId,
+            string fromPeerId,
+            string toPeerId,
+            string kind,
+            string sdpOrIcePayload)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(callId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(fromPeerId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(toPeerId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+            ArgumentNullException.ThrowIfNull(sdpOrIcePayload);
+
+            var wirePayload = sdpOrIcePayload;
+            if (mls is not null)
+            {
+                var ciphertext = mls.EncryptMessage(fromPeerId, mlsGroupId, Encoding.UTF8.GetBytes(sdpOrIcePayload));
+                wirePayload = "mls:" + Convert.ToBase64String(ciphertext);
+            }
+
+            broker.PostSignal(new MeshWebRtcSignalEnvelope(
+                CallId: callId,
+                FromPeerId: fromPeerId,
+                ToPeerId: toPeerId,
+                Kind: kind,
+                Payload: wirePayload,
+                SentAtUnixMs: _clock.GetUtcNow().ToUnixTimeMilliseconds()));
+        }
+
+        public MeshWebRtcSignalEnvelope[] DrainDecryptedSignals(
+            string callId,
+            string mlsGroupId,
+            string recipientPeerId)
+        {
+            var raw = broker.DrainSignals(callId, recipientPeerId);
+            if (mls is null || raw.Length == 0)
+            {
+                return raw;
+            }
+
+            var result = new MeshWebRtcSignalEnvelope[raw.Length];
+            for (var i = 0; i < raw.Length; i++)
+            {
+                var env = raw[i];
+                if (env.Payload.StartsWith("mls:", StringComparison.Ordinal))
+                {
+                    var ctBytes = Convert.FromBase64String(env.Payload["mls:".Length..]);
+                    var ptBytes = mls.DecryptMessage(recipientPeerId, mlsGroupId, ctBytes);
+                    result[i] = env with { Payload = Encoding.UTF8.GetString(ptBytes) };
+                }
+                else
+                {
+                    result[i] = env;
+                }
+            }
+
+            return result;
+        }
+    }
 }
 
 // Source: Infrastructure/CallTransportResolver.cs
 namespace IntoChat.Software.Calls.Infrastructure
 {
-using IntoChat.Software.Calls.Application;
-using IntoChat.Software.Calls.Domain;
+    using IntoChat.Software.Calls.Application;
+    using IntoChat.Software.Calls.Domain;
 
-internal sealed class CallTransportResolver(IEnumerable<ICallTransport> transports) : ICallTransportResolver, ICallTransport
-{
-    private readonly IReadOnlyList<ICallTransport> _transports = [.. transports];
-
-    public CallTransportKind Kind => Resolve().Kind;
-
-    public bool IsConfigured => _transports.Any(static t => t.IsConfigured);
-
-    public ICallTransport Resolve(CallTransportKind? preferred = null)
+    internal sealed class CallTransportResolver(IEnumerable<ICallTransport> transports) : ICallTransportResolver, ICallTransport
     {
-        if (preferred is { } kind)
+        private readonly IReadOnlyList<ICallTransport> _transports = [.. transports];
+
+        public CallTransportKind Kind => Resolve().Kind;
+
+        public bool IsConfigured => _transports.Any(static t => t.IsConfigured);
+
+        public ICallTransport Resolve(CallTransportKind? preferred = null)
         {
-            var match = _transports.FirstOrDefault(t => t.Kind == kind && t.IsConfigured);
-            if (match is not null) { return match; }
+            if (preferred is { } kind)
+            {
+                var match = _transports.FirstOrDefault(t => t.Kind == kind && t.IsConfigured);
+                if (match is not null) { return match; }
+            }
+
+            return _transports.FirstOrDefault(static t => t.Kind == CallTransportKind.CloudRtc && t.IsConfigured)
+                ?? _transports.FirstOrDefault(static t => t.Kind == CallTransportKind.LocalLiveKit && t.IsConfigured)
+                ?? _transports.FirstOrDefault(static t => t.Kind == CallTransportKind.MeshDirect && t.IsConfigured)
+                ?? throw new InvalidOperationException("No call transport (Cloud RTC, LiveKit, or Mesh) is configured.");
         }
 
-        return _transports.FirstOrDefault(static t => t.Kind == CallTransportKind.CloudRtc && t.IsConfigured)
-            ?? _transports.FirstOrDefault(static t => t.Kind == CallTransportKind.LocalLiveKit && t.IsConfigured)
-            ?? _transports.FirstOrDefault(static t => t.Kind == CallTransportKind.MeshDirect && t.IsConfigured)
-            ?? throw new InvalidOperationException("No call transport (Cloud RTC, LiveKit, or Mesh) is configured.");
+        public Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
+            => Resolve().ConnectAsync(roomId, participant, ct);
+
+        public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
+            => Resolve().DispatchAgentAsync(roomId, brainId, conversationId, ct);
+
+        public Task<AgentDispatchResult> DispatchAgentAsync(
+            CallId roomId, string brainId, string conversationId, CallAgentDispatchOptions? options, CancellationToken ct)
+            => Resolve().DispatchAgentAsync(roomId, brainId, conversationId, options, ct);
     }
-
-    public Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
-        => Resolve().ConnectAsync(roomId, participant, ct);
-
-    public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
-        => Resolve().DispatchAgentAsync(roomId, brainId, conversationId, ct);
-
-    public Task<AgentDispatchResult> DispatchAgentAsync(
-        CallId roomId, string brainId, string conversationId, CallAgentDispatchOptions? options, CancellationToken ct)
-        => Resolve().DispatchAgentAsync(roomId, brainId, conversationId, options, ct);
-}
 }
 
 // Source: Infrastructure/CloudRtcCallTransport.cs
 namespace IntoChat.Software.Calls.Infrastructure
 {
-using IntoChat.Software.Calls.Infrastructure.Wire;
-using System.Net.Http.Headers;
-using System.Text;
-using IntoChat.Sdk.Connectors.Http;
-using IntoChat.Software.Calls.Application;
-using IntoChat.Software.Calls.Domain;
-using IntoChat.Sdk.AI.Media;
-using IntoChat.Sdk.Cloud.Compute;
-using Microsoft.Extensions.Configuration;
+    using IntoChat.Software.Calls.Infrastructure.Wire;
+    using System.Net.Http.Headers;
+    using System.Text;
+    using IntoChat.Sdk.Connectors.Http;
+    using IntoChat.Software.Calls.Application;
+    using IntoChat.Software.Calls.Domain;
+    using IntoChat.Sdk.AI.Media;
+    using IntoChat.Sdk.Cloud.Compute;
+    using Microsoft.Extensions.Configuration;
 
-internal sealed class CloudRtcCallTransport(IConfiguration configuration, IEgress egress) : ICallTransport
-{
-    internal const string HttpClientName = "ai.calls.cloud-rtc";
-
-    public CallTransportKind Kind => CallTransportKind.CloudRtc;
-
-    public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(configuration["IntoChatOS:Cloud:BaseUrl"])
-        && !string.IsNullOrWhiteSpace(configuration["IntoChatOS:Cloud:EntitlementToken"]);
-
-    public async Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
+    internal sealed class CloudRtcCallTransport(IConfiguration configuration, IEgress egress) : ICallTransport
     {
-        var baseUrl = configuration["IntoChatOS:Cloud:BaseUrl"]?.TrimEnd('/')
-            ?? throw new InvalidOperationException("IntoChat Cloud base URL is not configured.");
-        var bearer = configuration["IntoChatOS:Cloud:EntitlementToken"]?.Trim()
-            ?? throw new InvalidOperationException("IntoChat Cloud entitlement token is not configured.");
+        internal const string HttpClientName = "ai.calls.cloud-rtc";
 
-        var payload = JsonSerializer.Serialize(
-            new RtcTokenRequest(roomId.Value, participant.DisplayName),
-            PluginsMediaJsonContext.Default.RtcTokenRequest);
+        public CallTransportKind Kind => CallTransportKind.CloudRtc;
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/compute/v1/rtc/token")
+        public bool IsConfigured =>
+            !string.IsNullOrWhiteSpace(configuration["IntoChatOS:Cloud:BaseUrl"])
+            && !string.IsNullOrWhiteSpace(configuration["IntoChatOS:Cloud:EntitlementToken"]);
+
+        public async Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
         {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            var baseUrl = configuration["IntoChatOS:Cloud:BaseUrl"]?.TrimEnd('/')
+                ?? throw new InvalidOperationException("IntoChat Cloud base URL is not configured.");
+            var bearer = configuration["IntoChatOS:Cloud:EntitlementToken"]?.Trim()
+                ?? throw new InvalidOperationException("IntoChat Cloud entitlement token is not configured.");
 
-        using var response = await egress.Client(HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+            var payload = JsonSerializer.Serialize(
+                new RtcTokenRequest(roomId.Value, participant.DisplayName),
+                PluginsMediaJsonContext.Default.RtcTokenRequest);
 
-        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        var wire = await JsonSerializer.DeserializeAsync(
-            stream, PluginsMediaJsonContext.Default.RtcTokenResponse, ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("IntoChat Cloud returned an empty RTC token response.");
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/compute/v1/rtc/token")
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
 
-        return new RoomJoinToken(wire.ServerUrl, wire.Token, wire.RoomName, wire.ParticipantIdentity);
+            using var response = await egress.Client(HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+
+            await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            var wire = await JsonSerializer.DeserializeAsync(
+                stream, PluginsMediaJsonContext.Default.RtcTokenResponse, ct).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("IntoChat Cloud returned an empty RTC token response.");
+
+            return new RoomJoinToken(wire.ServerUrl, wire.Token, wire.RoomName, wire.ParticipantIdentity);
+        }
+
+        public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
+            => Task.FromResult(new AgentDispatchResult(Dispatched: true));
     }
-
-    public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
-        => Task.FromResult(new AgentDispatchResult(Dispatched: true));
-}
 }
 
 // Source: Infrastructure/MeshCallTransport.cs
 namespace IntoChat.Software.Calls.Infrastructure
 {
-using IntoChat.Software.Calls.Application;
-using IntoChat.Software.Calls.Domain;
+    using IntoChat.Software.Calls.Application;
+    using IntoChat.Software.Calls.Domain;
 
-internal sealed class MeshCallTransport(MeshDirectCallSignalBroker broker) : ICallTransport
-{
-    public CallTransportKind Kind => CallTransportKind.MeshDirect;
-
-    public bool IsConfigured => true;
-
-    public Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
+    internal sealed class MeshCallTransport(MeshDirectCallSignalBroker broker) : ICallTransport
     {
-        var serverUrl = broker.TryResolveMeshAdvertisedSfuUrl()
-            ?? $"/mesh/v1/calls/{Uri.EscapeDataString(roomId.Value)}/signal";
-        return Task.FromResult(new RoomJoinToken(
-            ServerUrl: serverUrl,
-            Token: string.Empty,
-            RoomName: roomId.Value,
-            ParticipantIdentity: participant.Id.Value));
-    }
+        public CallTransportKind Kind => CallTransportKind.MeshDirect;
 
-    public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
-        => Task.FromResult(new AgentDispatchResult(Dispatched: true));
-}
+        public bool IsConfigured => true;
+
+        public Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
+        {
+            var serverUrl = broker.TryResolveMeshAdvertisedSfuUrl()
+                ?? $"/mesh/v1/calls/{Uri.EscapeDataString(roomId.Value)}/signal";
+            return Task.FromResult(new RoomJoinToken(
+                ServerUrl: serverUrl,
+                Token: string.Empty,
+                RoomName: roomId.Value,
+                ParticipantIdentity: participant.Id.Value));
+        }
+
+        public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
+            => Task.FromResult(new AgentDispatchResult(Dispatched: true));
+    }
 }
 
 // Source: Infrastructure/MeshDirectCallSignalBroker.cs
 namespace IntoChat.Software.Calls.Infrastructure
 {
-using IntoChat.Software.Calls.Infrastructure.Wire;
-using System.Collections.Concurrent;
-using IntoChat.Sdk.AI.Media;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+    using IntoChat.Software.Calls.Infrastructure.Wire;
+    using System.Collections.Concurrent;
+    using IntoChat.Sdk.AI.Media;
+    using Microsoft.AspNetCore.Builder;
+    using Microsoft.AspNetCore.Http;
+    using Microsoft.AspNetCore.Routing;
 
-internal sealed record MeshWebRtcSignalEnvelope(
-    string CallId,
-    string FromPeerId,
-    string ToPeerId,
-    string Kind,
-    string Payload,
-    long SentAtUnixMs);
+    internal sealed record MeshWebRtcSignalEnvelope(
+        string CallId,
+        string FromPeerId,
+        string ToPeerId,
+        string Kind,
+        string Payload,
+        long SentAtUnixMs);
 
-internal sealed class MeshDirectCallSignalBroker(TimeProvider? clock = null)
-{
-    private const int MaxSignalsPerCall = 128;
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-
-    private readonly ConcurrentDictionary<string, ConcurrentQueue<MeshWebRtcSignalEnvelope>> _mailboxes = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, (string ServerUrl, DateTimeOffset AdvertisedAt)> _meshSfuCapabilities = new(StringComparer.Ordinal);
-
-    public void PostSignal(MeshWebRtcSignalEnvelope signal)
+    internal sealed class MeshDirectCallSignalBroker(TimeProvider? clock = null)
     {
-        ArgumentNullException.ThrowIfNull(signal);
-        ArgumentException.ThrowIfNullOrWhiteSpace(signal.CallId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(signal.ToPeerId);
+        private const int MaxSignalsPerCall = 128;
+        private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
-        var queue = _mailboxes.GetOrAdd($"{signal.CallId}:{signal.ToPeerId}", static _ => new ConcurrentQueue<MeshWebRtcSignalEnvelope>());
-        queue.Enqueue(signal);
-        while (queue.Count > MaxSignalsPerCall) { queue.TryDequeue(out _); }
-    }
+        private readonly ConcurrentDictionary<string, ConcurrentQueue<MeshWebRtcSignalEnvelope>> _mailboxes = new(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, (string ServerUrl, DateTimeOffset AdvertisedAt)> _meshSfuCapabilities = new(StringComparer.Ordinal);
 
-    public MeshWebRtcSignalEnvelope[] DrainSignals(string callId, string recipientPeerId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(callId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(recipientPeerId);
-
-        if (!_mailboxes.TryGetValue($"{callId}:{recipientPeerId}", out var queue)) { return []; }
-        var drained = new List<MeshWebRtcSignalEnvelope>();
-        while (queue.TryDequeue(out var item)) { drained.Add(item); }
-        return [.. drained];
-    }
-
-    public void AdvertiseMeshSfuCapability(string peerId, string sfuWsUrl)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(peerId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(sfuWsUrl);
-        _meshSfuCapabilities[peerId] = (sfuWsUrl.Trim(), _clock.GetUtcNow());
-    }
-
-    public string? TryResolveMeshAdvertisedSfuUrl()
-        => _meshSfuCapabilities.Values
-            .OrderByDescending(static x => x.AdvertisedAt)
-            .Select(static x => x.ServerUrl)
-            .FirstOrDefault();
-
-    public static void MapEndpoints(IEndpointRouteBuilder endpoints)
-    {
-        endpoints.MapPost("/mesh/v1/calls/{callId}/signal", async (
-            string callId, HttpContext http, MeshDirectCallSignalBroker broker, CancellationToken ct) =>
+        public void PostSignal(MeshWebRtcSignalEnvelope signal)
         {
-            var body = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.MeshWebRtcSignalEnvelope, ct).ConfigureAwait(false);
-            if (body is null || string.IsNullOrWhiteSpace(body.ToPeerId) || string.IsNullOrWhiteSpace(body.Kind))
+            ArgumentNullException.ThrowIfNull(signal);
+            ArgumentException.ThrowIfNullOrWhiteSpace(signal.CallId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(signal.ToPeerId);
+
+            var queue = _mailboxes.GetOrAdd($"{signal.CallId}:{signal.ToPeerId}", static _ => new ConcurrentQueue<MeshWebRtcSignalEnvelope>());
+            queue.Enqueue(signal);
+            while (queue.Count > MaxSignalsPerCall) { queue.TryDequeue(out _); }
+        }
+
+        public MeshWebRtcSignalEnvelope[] DrainSignals(string callId, string recipientPeerId)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(callId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(recipientPeerId);
+
+            if (!_mailboxes.TryGetValue($"{callId}:{recipientPeerId}", out var queue)) { return []; }
+            var drained = new List<MeshWebRtcSignalEnvelope>();
+            while (queue.TryDequeue(out var item)) { drained.Add(item); }
+            return [.. drained];
+        }
+
+        public void AdvertiseMeshSfuCapability(string peerId, string sfuWsUrl)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(peerId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(sfuWsUrl);
+            _meshSfuCapabilities[peerId] = (sfuWsUrl.Trim(), _clock.GetUtcNow());
+        }
+
+        public string? TryResolveMeshAdvertisedSfuUrl()
+            => _meshSfuCapabilities.Values
+                .OrderByDescending(static x => x.AdvertisedAt)
+                .Select(static x => x.ServerUrl)
+                .FirstOrDefault();
+
+        public static void MapEndpoints(IEndpointRouteBuilder endpoints)
+        {
+            endpoints.MapPost("/mesh/v1/calls/{callId}/signal", async (
+                string callId, HttpContext http, MeshDirectCallSignalBroker broker, CancellationToken ct) =>
             {
-                return Results.BadRequest();
-            }
+                var body = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.MeshWebRtcSignalEnvelope, ct).ConfigureAwait(false);
+                if (body is null || string.IsNullOrWhiteSpace(body.ToPeerId) || string.IsNullOrWhiteSpace(body.Kind))
+                {
+                    return Results.BadRequest();
+                }
 
-            broker.PostSignal(body with { CallId = callId });
-            return Results.Accepted();
-        });
+                broker.PostSignal(body with { CallId = callId });
+                return Results.Accepted();
+            });
 
-        endpoints.MapGet("/mesh/v1/calls/{callId}/signal/{peerId}", (
-            string callId, string peerId, MeshDirectCallSignalBroker broker) =>
-        {
-            var pending = broker.DrainSignals(callId, peerId);
-            return Results.Json(pending, PluginsMediaJsonContext.Default.MeshWebRtcSignalEnvelopeArray);
-        });
+            endpoints.MapGet("/mesh/v1/calls/{callId}/signal/{peerId}", (
+                string callId, string peerId, MeshDirectCallSignalBroker broker) =>
+            {
+                var pending = broker.DrainSignals(callId, peerId);
+                return Results.Json(pending, PluginsMediaJsonContext.Default.MeshWebRtcSignalEnvelopeArray);
+            });
+        }
     }
-}
 }
 
 // Source: Infrastructure/Wire/CallDataChannelCodec.cs
 namespace IntoChat.Software.Calls.Infrastructure.Wire
 {
-using IntoChat.Software.Calls.Infrastructure.Wire;
-using System.Text;
-using System.Text.Json;
-using IntoChat.Sdk.AI.Media;
+    using IntoChat.Software.Calls.Infrastructure.Wire;
+    using System.Text;
+    using System.Text.Json;
+    using IntoChat.Sdk.AI.Media;
 
-internal enum CallControlCommandKind
-{
-    Unknown,
-    Interrupt,
-    PushToAsk,
-}
-
-internal readonly record struct CallControlCommand(CallControlCommandKind Kind, bool Active = false);
-
-internal static class CallDataChannelCodec
-{
-    public static bool TryDecodeControl(ReadOnlySpan<byte> data, out CallControlCommand command)
+    internal enum CallControlCommandKind
     {
-        command = default;
-        if (data.IsEmpty) { return false; }
+        Unknown,
+        Interrupt,
+        PushToAsk,
+    }
 
-        try
+    internal readonly record struct CallControlCommand(CallControlCommandKind Kind, bool Active = false);
+
+    internal static class CallDataChannelCodec
+    {
+        public static bool TryDecodeControl(ReadOnlySpan<byte> data, out CallControlCommand command)
         {
-            using var doc = JsonDocument.Parse(data.ToArray());
-            if (doc.RootElement.ValueKind != JsonValueKind.Object
-                || !doc.RootElement.TryGetProperty("type", out var typeProp)
-                || typeProp.ValueKind != JsonValueKind.String)
+            command = default;
+            if (data.IsEmpty) { return false; }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(data.ToArray());
+                if (doc.RootElement.ValueKind != JsonValueKind.Object
+                    || !doc.RootElement.TryGetProperty("type", out var typeProp)
+                    || typeProp.ValueKind != JsonValueKind.String)
+                {
+                    return false;
+                }
+
+                return TryMapCommand(typeProp.GetString()?.Trim().ToLowerInvariant(), doc.RootElement, out command);
+            }
+            catch (JsonException)
             {
                 return false;
             }
-
-            return TryMapCommand(typeProp.GetString()?.Trim().ToLowerInvariant(), doc.RootElement, out command);
         }
-        catch (JsonException)
+
+        private static bool TryMapCommand(string? type, JsonElement root, out CallControlCommand command)
         {
-            return false;
+            switch (type)
+            {
+                case "interrupt":
+                    command = new CallControlCommand(CallControlCommandKind.Interrupt);
+                    return true;
+
+                case "push_to_ask":
+                    var active = !root.TryGetProperty("active", out var activeProp) || activeProp.ValueKind != JsonValueKind.False;
+                    command = new CallControlCommand(CallControlCommandKind.PushToAsk, active);
+                    return true;
+
+                default:
+                    command = default;
+                    return false;
+            }
         }
+
+        public static string EncodeStateJson(string state)
+            => JsonSerializer.Serialize(new CallDataStateWire("state", state), PluginsMediaJsonContext.Default.CallDataStateWire);
+
+        public static string EncodeStateJson(string state, int turnEpoch)
+            => JsonSerializer.Serialize(new CallDataStateWire("state", state, turnEpoch), PluginsMediaJsonContext.Default.CallDataStateWire);
+
+        public static string EncodeToolJson(string callId, string name, string status, string? label)
+            => JsonSerializer.Serialize(new CallDataToolWire("tool", callId, name, status, label ?? name), PluginsMediaJsonContext.Default.CallDataToolWire);
+
+        public static string EncodeErrorJson(string message)
+            => JsonSerializer.Serialize(new CallDataErrorWire("error", message), PluginsMediaJsonContext.Default.CallDataErrorWire);
+
+        public static string EncodeCapabilitiesJson(bool answer, bool captions, string? answerReason)
+            => JsonSerializer.Serialize(new CallDataCapabilitiesWire("capabilities", answer, captions, answerReason), PluginsMediaJsonContext.Default.CallDataCapabilitiesWire);
+
+        public static byte[] ToUtf8Bytes(string json) => Encoding.UTF8.GetBytes(json);
     }
-
-    private static bool TryMapCommand(string? type, JsonElement root, out CallControlCommand command)
-    {
-        switch (type)
-        {
-            case "interrupt":
-                command = new CallControlCommand(CallControlCommandKind.Interrupt);
-                return true;
-
-            case "push_to_ask":
-                var active = !root.TryGetProperty("active", out var activeProp) || activeProp.ValueKind != JsonValueKind.False;
-                command = new CallControlCommand(CallControlCommandKind.PushToAsk, active);
-                return true;
-
-            default:
-                command = default;
-                return false;
-        }
-    }
-
-    public static string EncodeStateJson(string state)
-        => JsonSerializer.Serialize(new CallDataStateWire("state", state), PluginsMediaJsonContext.Default.CallDataStateWire);
-
-    public static string EncodeStateJson(string state, int turnEpoch)
-        => JsonSerializer.Serialize(new CallDataStateWire("state", state, turnEpoch), PluginsMediaJsonContext.Default.CallDataStateWire);
-
-    public static string EncodeToolJson(string callId, string name, string status, string? label)
-        => JsonSerializer.Serialize(new CallDataToolWire("tool", callId, name, status, label ?? name), PluginsMediaJsonContext.Default.CallDataToolWire);
-
-    public static string EncodeErrorJson(string message)
-        => JsonSerializer.Serialize(new CallDataErrorWire("error", message), PluginsMediaJsonContext.Default.CallDataErrorWire);
-
-    public static string EncodeCapabilitiesJson(bool answer, bool captions, string? answerReason)
-        => JsonSerializer.Serialize(new CallDataCapabilitiesWire("capabilities", answer, captions, answerReason), PluginsMediaJsonContext.Default.CallDataCapabilitiesWire);
-
-    public static byte[] ToUtf8Bytes(string json) => Encoding.UTF8.GetBytes(json);
-}
 }
 
 // Source: Infrastructure/Wire/LiveKitWireDtos.cs
 namespace IntoChat.Software.Calls.Infrastructure.Wire
 {
-using System.Text.Json.Serialization;
+    using System.Text.Json.Serialization;
 
-internal sealed record LiveKitDispatchWireRequest(
-    [property: JsonPropertyName("agent_name")] string AgentName,
-    [property: JsonPropertyName("room")] string Room,
-    [property: JsonPropertyName("metadata")] string Metadata);
+    internal sealed record LiveKitDispatchWireRequest(
+        [property: JsonPropertyName("agent_name")] string AgentName,
+        [property: JsonPropertyName("room")] string Room,
+        [property: JsonPropertyName("metadata")] string Metadata);
 
-internal sealed record LiveKitDispatchMetadataWire(
-    [property: JsonPropertyName("brainId")] string BrainId,
-    [property: JsonPropertyName("conversationId")] string ConversationId,
-    [property: JsonPropertyName("roomId")] string RoomId,
-    [property: JsonPropertyName("includeIno")] bool IncludeIno,
-    [property: JsonPropertyName("videoEnabled")] bool VideoEnabled,
-    [property: JsonPropertyName("modelId")] string? ModelId,
-    [property: JsonPropertyName("realtimeModel")] string? RealtimeModel,
-    [property: JsonPropertyName("voice")] string? Voice);
+    internal sealed record LiveKitDispatchMetadataWire(
+        [property: JsonPropertyName("brainId")] string BrainId,
+        [property: JsonPropertyName("conversationId")] string ConversationId,
+        [property: JsonPropertyName("roomId")] string RoomId,
+        [property: JsonPropertyName("includeIno")] bool IncludeIno,
+        [property: JsonPropertyName("videoEnabled")] bool VideoEnabled,
+        [property: JsonPropertyName("modelId")] string? ModelId,
+        [property: JsonPropertyName("realtimeModel")] string? RealtimeModel,
+        [property: JsonPropertyName("voice")] string? Voice);
 
-internal sealed record LiveKitAdminVideoGrantWire(
-    [property: JsonPropertyName("roomAdmin")] bool RoomAdmin,
-    [property: JsonPropertyName("roomCreate")] bool RoomCreate,
-    [property: JsonPropertyName("roomList")] bool? RoomList,
-    [property: JsonPropertyName("room")] string Room);
+    internal sealed record LiveKitAdminVideoGrantWire(
+        [property: JsonPropertyName("roomAdmin")] bool RoomAdmin,
+        [property: JsonPropertyName("roomCreate")] bool RoomCreate,
+        [property: JsonPropertyName("roomList")] bool? RoomList,
+        [property: JsonPropertyName("room")] string Room);
 
-internal sealed record LiveKitAdminJwtWire(
-    [property: JsonPropertyName("iss")] string Iss,
-    [property: JsonPropertyName("nbf")] long Nbf,
-    [property: JsonPropertyName("exp")] long Exp,
-    [property: JsonPropertyName("video")] LiveKitAdminVideoGrantWire Video);
+    internal sealed record LiveKitAdminJwtWire(
+        [property: JsonPropertyName("iss")] string Iss,
+        [property: JsonPropertyName("nbf")] long Nbf,
+        [property: JsonPropertyName("exp")] long Exp,
+        [property: JsonPropertyName("video")] LiveKitAdminVideoGrantWire Video);
 
-internal sealed record LiveKitParticipantVideoGrantWire(
-    [property: JsonPropertyName("roomJoin")] bool RoomJoin,
-    [property: JsonPropertyName("room")] string Room,
-    [property: JsonPropertyName("canPublish")] bool CanPublish,
-    [property: JsonPropertyName("canSubscribe")] bool CanSubscribe,
-    [property: JsonPropertyName("canPublishData")] bool CanPublishData,
-    [property: JsonPropertyName("canUpdateOwnMetadata")] bool? CanUpdateOwnMetadata = null,
-    [property: JsonPropertyName("kind")] string? Kind = null);
+    internal sealed record LiveKitParticipantVideoGrantWire(
+        [property: JsonPropertyName("roomJoin")] bool RoomJoin,
+        [property: JsonPropertyName("room")] string Room,
+        [property: JsonPropertyName("canPublish")] bool CanPublish,
+        [property: JsonPropertyName("canSubscribe")] bool CanSubscribe,
+        [property: JsonPropertyName("canPublishData")] bool CanPublishData,
+        [property: JsonPropertyName("canUpdateOwnMetadata")] bool? CanUpdateOwnMetadata = null,
+        [property: JsonPropertyName("kind")] string? Kind = null);
 
-internal sealed record LiveKitParticipantJwtWire(
-    [property: JsonPropertyName("iss")] string Iss,
-    [property: JsonPropertyName("sub")] string Sub,
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("nbf")] long Nbf,
-    [property: JsonPropertyName("exp")] long Exp,
-    [property: JsonPropertyName("attributes")] Dictionary<string, string>? Attributes,
-    [property: JsonPropertyName("video")] LiveKitParticipantVideoGrantWire Video);
+    internal sealed record LiveKitParticipantJwtWire(
+        [property: JsonPropertyName("iss")] string Iss,
+        [property: JsonPropertyName("sub")] string Sub,
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("nbf")] long Nbf,
+        [property: JsonPropertyName("exp")] long Exp,
+        [property: JsonPropertyName("attributes")] Dictionary<string, string>? Attributes,
+        [property: JsonPropertyName("video")] LiveKitParticipantVideoGrantWire Video);
 
-internal sealed record CallDataStateWire(
-    [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("state")] string State,
-    [property: JsonPropertyName("turnEpoch")] int? TurnEpoch = null);
+    internal sealed record CallDataStateWire(
+        [property: JsonPropertyName("type")] string Type,
+        [property: JsonPropertyName("state")] string State,
+        [property: JsonPropertyName("turnEpoch")] int? TurnEpoch = null);
 
-internal sealed record CallDataToolWire(
-    [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("callId")] string CallId,
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("label")] string Label);
+    internal sealed record CallDataToolWire(
+        [property: JsonPropertyName("type")] string Type,
+        [property: JsonPropertyName("callId")] string CallId,
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("status")] string Status,
+        [property: JsonPropertyName("label")] string Label);
 
-internal sealed record CallDataErrorWire(
-    [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("message")] string Message);
+    internal sealed record CallDataErrorWire(
+        [property: JsonPropertyName("type")] string Type,
+        [property: JsonPropertyName("message")] string Message);
 
-internal sealed record CallDataCapabilitiesWire(
-    [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("answer")] bool Answer,
-    [property: JsonPropertyName("captions")] bool Captions,
-    [property: JsonPropertyName("answerReason")] string? AnswerReason);
+    internal sealed record CallDataCapabilitiesWire(
+        [property: JsonPropertyName("type")] string Type,
+        [property: JsonPropertyName("answer")] bool Answer,
+        [property: JsonPropertyName("captions")] bool Captions,
+        [property: JsonPropertyName("answerReason")] string? AnswerReason);
 
-internal sealed record CallErrorResponse([property: JsonPropertyName("error")] string Error);
+    internal sealed record CallErrorResponse([property: JsonPropertyName("error")] string Error);
 }
 
 // Source: Infrastructure/Wire/PluginsMediaJsonContext.cs
 namespace IntoChat.Software.Calls.Infrastructure.Wire
 {
-using IntoChat.Software.Calls.Infrastructure.Voice;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using IntoChat.Software.Calls.Application;
-using IntoChat.Software.Calls.Domain;
-using IntoChat.Software.Calls.Infrastructure;
-using IntoChat.Software.Calls.Infrastructure.Media;
-using IntoChat.Software.Calls.Infrastructure.Wire;
-using IntoChat.Software.Calls.Presentation;
-using IntoChat.Sdk.AI.Voice;
+    using IntoChat.Software.Calls.Infrastructure.Voice;
+    using System.Text.Json;
+    using System.Text.Json.Serialization;
+    using IntoChat.Software.Calls.Application;
+    using IntoChat.Software.Calls.Domain;
+    using IntoChat.Software.Calls.Infrastructure;
+    using IntoChat.Software.Calls.Infrastructure.Media;
+    using IntoChat.Software.Calls.Infrastructure.Wire;
+    using IntoChat.Software.Calls.Presentation;
+    using IntoChat.Sdk.AI.Voice;
 
-[JsonSourceGenerationOptions(
-    JsonSerializerDefaults.Web,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(LiveKitDispatchWireRequest))]
-[JsonSerializable(typeof(LiveKitDispatchMetadataWire))]
-[JsonSerializable(typeof(LiveKitAdminJwtWire))]
-[JsonSerializable(typeof(LiveKitParticipantJwtWire))]
-[JsonSerializable(typeof(CallDataStateWire))]
-[JsonSerializable(typeof(CallDataToolWire))]
-[JsonSerializable(typeof(CallDataErrorWire))]
-[JsonSerializable(typeof(CallDataCapabilitiesWire))]
-[JsonSerializable(typeof(CallErrorResponse))]
-[JsonSerializable(typeof(JoinCallRequest))]
-[JsonSerializable(typeof(SyncCallsRequest))]
-[JsonSerializable(typeof(SummonInoRequest))]
-[JsonSerializable(typeof(LeaveCallRequest))]
-[JsonSerializable(typeof(StartCallRequest))]
-[JsonSerializable(typeof(CreateInviteRequest))]
-[JsonSerializable(typeof(JoinByInviteRequest))]
-[JsonSerializable(typeof(RoomJoinToken))]
-[JsonSerializable(typeof(CallInviteTicket))]
-[JsonSerializable(typeof(CallRoomStatus))]
-[JsonSerializable(typeof(CallLaunchPlan))]
-[JsonSerializable(typeof(VoiceReadiness))]
-[JsonSerializable(typeof(AgentDispatchResult))]
-[JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallArchiveItem[]))]
-[JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallRecordDto))]
-[JsonSerializable(typeof(CallArchiveSyncResult))]
-[JsonSerializable(typeof(CallTranscriptLine[]))]
-[JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallTranscriptLine[]), TypeInfoPropertyName = "ArchiveCallTranscriptLineArray")]
-[JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallTranscriptLine), TypeInfoPropertyName = "ArchiveCallTranscriptLine")]
-[JsonSerializable(typeof(InoCursorPacket))]
-[JsonSerializable(typeof(InoActionDecisionPacket))]
-[JsonSerializable(typeof(MeshWebRtcSignalEnvelope))]
-[JsonSerializable(typeof(MeshWebRtcSignalEnvelope[]))]
-[JsonSerializable(typeof(IntoChat.Sdk.Cloud.Compute.RtcTokenRequest))]
-[JsonSerializable(typeof(IntoChat.Sdk.Cloud.Compute.RtcTokenResponse))]
-[JsonSerializable(typeof(TalkEvent))]
-[JsonSerializable(typeof(TalkTicketRequest))]
-[JsonSerializable(typeof(TalkTicketResponse))]
-[JsonSerializable(typeof(TranscriptionResponse))]
-[JsonSerializable(typeof(SpeechRequest))]
-internal sealed partial class PluginsMediaJsonContext : JsonSerializerContext;
+    [JsonSourceGenerationOptions(
+        JsonSerializerDefaults.Web,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonSerializable(typeof(LiveKitDispatchWireRequest))]
+    [JsonSerializable(typeof(LiveKitDispatchMetadataWire))]
+    [JsonSerializable(typeof(LiveKitAdminJwtWire))]
+    [JsonSerializable(typeof(LiveKitParticipantJwtWire))]
+    [JsonSerializable(typeof(CallDataStateWire))]
+    [JsonSerializable(typeof(CallDataToolWire))]
+    [JsonSerializable(typeof(CallDataErrorWire))]
+    [JsonSerializable(typeof(CallDataCapabilitiesWire))]
+    [JsonSerializable(typeof(CallErrorResponse))]
+    [JsonSerializable(typeof(JoinCallRequest))]
+    [JsonSerializable(typeof(SyncCallsRequest))]
+    [JsonSerializable(typeof(SummonInoRequest))]
+    [JsonSerializable(typeof(LeaveCallRequest))]
+    [JsonSerializable(typeof(StartCallRequest))]
+    [JsonSerializable(typeof(CreateInviteRequest))]
+    [JsonSerializable(typeof(JoinByInviteRequest))]
+    [JsonSerializable(typeof(RoomJoinToken))]
+    [JsonSerializable(typeof(CallInviteTicket))]
+    [JsonSerializable(typeof(CallRoomStatus))]
+    [JsonSerializable(typeof(CallLaunchPlan))]
+    [JsonSerializable(typeof(VoiceReadiness))]
+    [JsonSerializable(typeof(AgentDispatchResult))]
+    [JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallArchiveItem[]))]
+    [JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallRecordDto))]
+    [JsonSerializable(typeof(CallArchiveSyncResult))]
+    [JsonSerializable(typeof(CallTranscriptLine[]))]
+    [JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallTranscriptLine[]), TypeInfoPropertyName = "ArchiveCallTranscriptLineArray")]
+    [JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallTranscriptLine), TypeInfoPropertyName = "ArchiveCallTranscriptLine")]
+    [JsonSerializable(typeof(InoCursorPacket))]
+    [JsonSerializable(typeof(InoActionDecisionPacket))]
+    [JsonSerializable(typeof(MeshWebRtcSignalEnvelope))]
+    [JsonSerializable(typeof(MeshWebRtcSignalEnvelope[]))]
+    [JsonSerializable(typeof(IntoChat.Sdk.Cloud.Compute.RtcTokenRequest))]
+    [JsonSerializable(typeof(IntoChat.Sdk.Cloud.Compute.RtcTokenResponse))]
+    [JsonSerializable(typeof(TalkEvent))]
+    [JsonSerializable(typeof(TalkTicketRequest))]
+    [JsonSerializable(typeof(TalkTicketResponse))]
+    [JsonSerializable(typeof(TranscriptionResponse))]
+    [JsonSerializable(typeof(SpeechRequest))]
+    internal sealed partial class PluginsMediaJsonContext : JsonSerializerContext;
 }

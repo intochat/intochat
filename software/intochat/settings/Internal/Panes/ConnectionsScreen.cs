@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;

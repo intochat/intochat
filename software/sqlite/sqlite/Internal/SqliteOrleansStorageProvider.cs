@@ -44,12 +44,26 @@ internal sealed class SqliteOrleansStorageProvider : IOrleansStorageProvider
             return true;
         }
 
-        if (string.Equals(configuration["IntoChatOS:Storage:Provider"], "sqlite", StringComparison.OrdinalIgnoreCase))
+        var explicitProvider = configuration["IntoChatOS:Storage:Provider"];
+        if (string.Equals(explicitProvider, "sqlite", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        return !string.IsNullOrWhiteSpace(configuration["IntoChatOS:Software:sqlite:sqlite:DatabasePath"]);
+        if (!string.IsNullOrWhiteSpace(explicitProvider))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(configuration["IntoChatOS:Software:sqlite:sqlite:DatabasePath"]))
+        {
+            return true;
+        }
+
+        var topology = configuration["IntoChatOS:Topology"];
+        return string.IsNullOrWhiteSpace(topology)
+            || string.Equals(topology, "local", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(topology, "sovereign", StringComparison.OrdinalIgnoreCase);
     }
 
     public void Configure(ISiloBuilder silo, IConfiguration configuration)

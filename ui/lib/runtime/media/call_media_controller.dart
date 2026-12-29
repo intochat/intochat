@@ -139,19 +139,17 @@ final class CallMediaController {
         return;
       }
 
-      final reason = (plan['unavailableReason'] ??
-              'No voice provider is configured. Add an OpenAI API key in Settings -> AI Providers or download local Voice Models in Settings -> Voice & Calls.')
-          .toString();
+      final reason =
+          (plan['unavailableReason'] ??
+                  'No voice provider is configured. Add an OpenAI API key in Settings -> AI Providers or download local Voice Models in Settings -> Voice & Calls.')
+              .toString();
       await _syncMediaState(phase: 'idle', error: reason);
     } catch (e) {
       await _syncMediaState(phase: 'idle', error: '$e');
     }
   }
 
-  Future<void> joinGroupRoom(
-    String roomId, {
-    bool videoEnabled = false,
-  }) async {
+  Future<void> joinGroupRoom(String roomId, {bool videoEnabled = false}) async {
     await _teardownActiveSession();
     _activeRoomId = roomId;
     _micMuted = false;
@@ -181,9 +179,10 @@ final class CallMediaController {
         await _connectTalkWebSocket(wsPath, engineLabel: 'Direct Voice');
         return;
       }
-      final reason = (plan['unavailableReason'] ??
-              'Group room transport is not configured.')
-          .toString();
+      final reason =
+          (plan['unavailableReason'] ??
+                  'Group room transport is not configured.')
+              .toString();
       await _syncMediaState(phase: 'idle', error: reason);
     } catch (e) {
       await _syncMediaState(phase: 'idle', error: '$e');
@@ -235,9 +234,7 @@ final class CallMediaController {
     });
     final serverUrl = (join['serverUrl'] ?? '').toString().trim();
     final token = (join['token'] ?? '').toString().trim();
-    if (serverUrl.isEmpty ||
-        token.isEmpty ||
-        !serverUrl.startsWith('ws')) {
+    if (serverUrl.isEmpty || token.isEmpty || !serverUrl.startsWith('ws')) {
       await _syncMediaState(
         phase: 'live',
         agentPhase: 'listening',
@@ -261,8 +258,7 @@ final class CallMediaController {
           unawaited(_appendTranscript(speaker, text)),
       onAgentPhase: (phase) =>
           unawaited(_syncMediaState(phase: 'live', agentPhase: phase)),
-      onError: (msg) =>
-          unawaited(_syncMediaState(phase: 'live', error: msg)),
+      onError: (msg) => unawaited(_syncMediaState(phase: 'live', error: msg)),
     );
     await _syncMediaState(
       phase: 'live',

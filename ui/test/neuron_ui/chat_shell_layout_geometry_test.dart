@@ -14,7 +14,10 @@ final class _StaticChatRepo implements ScreenRepository {
   Future<PublishedScreenView> readScreen(String appId) async => view;
 
   @override
-  Future<PublishedScreenView> readChildScreen(String appId, String childPath) async => view;
+  Future<PublishedScreenView> readChildScreen(
+    String appId,
+    String childPath,
+  ) async => view;
 
   @override
   Future<void> dispatch(String appId, UiCommand command) async {}
@@ -39,8 +42,18 @@ PublishedScreenView _buildChatShellView() {
           'padding': 12,
           'children': [
             {'kind': 'heading', 'value': 'IntoChat', 'level': 3},
-            {'kind': 'button', 'key': 'btn:new-chat', 'label': 'New chat', 'variant': 'secondary', 'icon': 'plus'},
-            {'kind': 'searchBox', 'key': 'textbox:search-chats', 'placeholder': 'Search chats…'},
+            {
+              'kind': 'button',
+              'key': 'btn:new-chat',
+              'label': 'New chat',
+              'variant': 'secondary',
+              'icon': 'plus',
+            },
+            {
+              'kind': 'searchBox',
+              'key': 'textbox:search-chats',
+              'placeholder': 'Search chats…',
+            },
             {'kind': 'text', 'value': 'HISTORY', 'tone': 'muted'},
           ],
         },
@@ -52,7 +65,15 @@ PublishedScreenView _buildChatShellView() {
             'kind': 'column',
             'gap': 4,
             'children': [
-              {'kind': 'listItem', 'key': 'thread:main', 'title': 'Q4 Forecast', 'icon': 'messages-square', 'selected': true, 'compact': true, 'caretIndicator': true},
+              {
+                'kind': 'listItem',
+                'key': 'thread:main',
+                'title': 'Q4 Forecast',
+                'icon': 'messages-square',
+                'selected': true,
+                'compact': true,
+                'caretIndicator': true,
+              },
             ],
           },
         },
@@ -62,8 +83,20 @@ PublishedScreenView _buildChatShellView() {
           'padding': 10,
           'children': [
             {'kind': 'divider'},
-            {'kind': 'listItem', 'key': 'btn:command-center', 'title': 'Command Center', 'trailingBadge': 'Ctrl + /', 'compact': true},
-            {'kind': 'listItem', 'key': 'btn:owner-profile', 'title': 'Owner', 'subtitle': 'Profile & Settings', 'compact': true},
+            {
+              'kind': 'listItem',
+              'key': 'btn:command-center',
+              'title': 'Command Center',
+              'trailingBadge': 'Ctrl + /',
+              'compact': true,
+            },
+            {
+              'kind': 'listItem',
+              'key': 'btn:owner-profile',
+              'title': 'Owner',
+              'subtitle': 'Profile & Settings',
+              'compact': true,
+            },
           ],
         },
       },
@@ -75,7 +108,14 @@ PublishedScreenView _buildChatShellView() {
           'key': 'header:chat',
           'title': 'Q4 Forecast',
           'actions': [
-            {'kind': 'button', 'key': 'btn:call-assistant', 'label': 'Call Ino', 'variant': 'secondary', 'icon': 'phone', 'size': 'sm'},
+            {
+              'kind': 'button',
+              'key': 'btn:call-assistant',
+              'label': 'Call Ino',
+              'variant': 'secondary',
+              'icon': 'phone',
+              'size': 'sm',
+            },
           ],
         },
         'center': {
@@ -87,8 +127,21 @@ PublishedScreenView _buildChatShellView() {
             'kind': 'column',
             'gap': 18,
             'children': [
-              {'kind': 'chatBubble', 'key': 'msg:u1', 'role': 'user', 'text': 'Hey, who are you?'},
-              {'kind': 'chatBubble', 'key': 'msg:a1', 'role': 'assistant', 'text': 'Hello! I am Ino, your personal AI assistant.', 'authorName': 'Ino', 'modelLabel': 'IntoChat Auto', 'copyText': 'Hello! I am Ino'},
+              {
+                'kind': 'chatBubble',
+                'key': 'msg:u1',
+                'role': 'user',
+                'text': 'Hey, who are you?',
+              },
+              {
+                'kind': 'chatBubble',
+                'key': 'msg:a1',
+                'role': 'assistant',
+                'text': 'Hello! I am Ino, your personal AI assistant.',
+                'authorName': 'Ino',
+                'modelLabel': 'IntoChat Auto',
+                'copyText': 'Hello! I am Ino',
+              },
             ],
           },
         },

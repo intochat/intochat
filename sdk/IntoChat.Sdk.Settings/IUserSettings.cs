@@ -37,11 +37,12 @@ public sealed record UserSettingsState(
     [property: Id(13)] NotificationSetting[]? Notifications = null,
     [property: Id(14)] string? NewTabApp = null,
     [property: Id(15)] string AssistantName = "Ino",
-    [property: Id(16)] Dictionary<string, PendingSettingChange>? PendingChanges = null)
+    [property: Id(16)] Dictionary<string, PendingSettingChange>? PendingChanges = null,
+    [property: Id(17)] bool OnboardingCompleted = false)
 {
     public const string ComposerSubmitLabelVariableKey = "ui.composer.submit-label";
 
-    public UserSettingsState() : this("User", "dark", "", [], "warm-paper", "floating-glass", "auto", "cream", "English", "UTC", "17 Oct 2026", "wasm-ui", null, null, null, "Ino", null) { }
+    public UserSettingsState() : this("User", "dark", "", [], "warm-paper", "floating-glass", "auto", "cream", "English", "UTC", "17 Oct 2026", "wasm-ui", null, null, null, "Ino", null, false) { }
 
     public string? ComposerSubmitLabel
     {
@@ -163,4 +164,6 @@ public interface IUserSettings : IGrainWithStringKey
     Task<UserSettingsState> SetRole(ModelRole role, ModelId model);
 
     Task<UserSettingsState> Patch(PreferencesPatch patch);
+
+    Task<UserSettingsState> SetOnboardingCompleted(bool completed = true);
 }
