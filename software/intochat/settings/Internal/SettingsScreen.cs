@@ -53,12 +53,12 @@ internal sealed record SettingsShellState(
     [property: Id(28)] string TalkPipelineMode = "cascaded-local",
     [property: Id(29)] bool Caramel2MlxEnabled = false,
     [property: Id(30)] string? LastVoiceLatencySummary = null,
-    [property: Id(31)] string ActiveDbEngine = "PostgreSQL 18 + pgvector",
-    [property: Id(32)] double StorageBrainDbMb = 42.4,
-    [property: Id(33)] double StorageGraphMb = 18.6,
-    [property: Id(34)] double StorageColumnarMb = 12.0,
-    [property: Id(35)] double StorageModelsMb = 1024.0,
-    [property: Id(36)] double StorageBlobsMb = 64.2,
+    [property: Id(31)] string ActiveDbEngine = "Local SQLite",
+    [property: Id(32)] double StorageBrainDbMb = 0,
+    [property: Id(33)] double StorageGraphMb = 0,
+    [property: Id(34)] double StorageColumnarMb = 0,
+    [property: Id(35)] double StorageModelsMb = 0,
+    [property: Id(36)] double StorageBlobsMb = 0,
     [property: Id(37)] double StorageQuotaMb = 16384.0,
     [property: Id(38)] string? LastBackupPath = null,
     [property: Id(39)] string? LastSqliteImportSummary = null)
@@ -240,7 +240,7 @@ internal sealed class SettingsScreen(
 
     [On]
     public Task On(SearchSettings msg)
-        => Show(State with { SearchQuery = msg.Value ?? string.Empty });
+        => ShowEphemeral(State with { SearchQuery = msg.Value ?? string.Empty });
 
     [On]
     public Task On(SyncVaultSecretSummarySignal msg)
@@ -572,10 +572,10 @@ internal sealed class SettingsScreen(
             ? BackupExportWorker.ResolveHomeDirectory(configuration)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
 
-        var graphMb = Math.Max(0.4, ComputeDirectoryMb(Path.Combine(home, "state", "graphs")));
-        var modelsMb = Math.Max(128.0, ComputeDirectoryMb(Path.Combine(home, "models")));
-        var blobsMb = Math.Max(4.0, ComputeDirectoryMb(Path.Combine(home, "cas")));
-        var dbMb = Math.Max(12.0, ComputeDirectoryMb(Path.Combine(home, "state")) - graphMb);
+        var graphMb = ComputeDirectoryMb(Path.Combine(home, "state", "graphs"));
+        var modelsMb = ComputeDirectoryMb(Path.Combine(home, "models"));
+        var blobsMb = ComputeDirectoryMb(Path.Combine(home, "cas"));
+        var dbMb = Math.Max(0.0, ComputeDirectoryMb(Path.Combine(home, "state")) - graphMb);
         var latestPath = backupQueue is not null && backupQueue.TryGetLatest(Id.Brain, out var latest) && latest is not null
             ? latest.ArchivePath
             : State.LastBackupPath;

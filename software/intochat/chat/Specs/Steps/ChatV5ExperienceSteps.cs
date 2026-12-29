@@ -52,13 +52,12 @@ public sealed class ChatV5ExperienceSteps(ChatWorld world) : IDisposable
         _viewJson = pub!.View.GetRawText();
     }
 
-    [Then("the ChatScreen popover shows {string} and configured providers before unconfigured ones")]
+    [Then("the ChatScreen popover shows {string} and the ProviderModelPicker")]
     public void ThenTheChatScreenPopoverShowsAutoAndOrderedProviders(string autoLabel)
     {
         Assert.Contains(autoLabel, _viewJson, StringComparison.Ordinal);
-        var readyIdx = _viewJson.IndexOf("\"trailingBadge\":\"Ready\"", StringComparison.Ordinal);
-        var offIdx = _viewJson.IndexOf("\"trailingBadge\":\"Off\"", StringComparison.Ordinal);
-        Assert.True(readyIdx >= 0 && offIdx > readyIdx, "Expected configured ('Ready') providers before unconfigured ('Off') providers.");
+        Assert.Contains("\"kind\":\"providerModelPicker\"", _viewJson, StringComparison.Ordinal);
+        Assert.Contains("picker:models", _viewJson, StringComparison.Ordinal);
     }
 
     [When("an assistant reply streams TaskProgressUpdated and completes with a GridCraft hyperlink and ChartCard")]

@@ -41,29 +41,29 @@ public sealed class AiSettingsAndOnboardingUxSteps : IAsyncDisposable
     [When("the owner clicks {string} and then {string} and {string}")]
     public async Task WhenOwnerClicksInstallPauseResume(string installBtn, string pauseBtn, string resumeBtn)
     {
-        Assert.Equal("btn:install:qwen3-8b", installBtn);
-        Assert.Equal("btn:pause:qwen3-8b", pauseBtn);
-        Assert.Equal("btn:resume:qwen3-8b", resumeBtn);
+        Assert.Equal("btn:install:qwen3:8b", installBtn);
+        Assert.Equal("btn:pause:qwen3:8b", pauseBtn);
+        Assert.Equal("btn:resume:qwen3:8b", resumeBtn);
 
         var screen = _host!.Brain.Get<ISettingsScreen>("default");
         _observedPhases.Clear();
 
-        var installArgs = JsonDocument.Parse("""{"modelId":"qwen3-8b","promoteWhenReady":false}""").RootElement.Clone();
+        var installArgs = JsonDocument.Parse("""{"modelId":"qwen3:8b","promoteWhenReady":false}""").RootElement.Clone();
         await screen.Dispatch(new Command("ai", "settings.ai.install-model", installArgs));
         var afterInstall = await screen.ReadChild("ai");
         Assert.NotNull(afterInstall);
-        Assert.Contains("row:download:qwen3-8b", afterInstall.View.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("row:download:qwen3:8b", afterInstall.View.GetRawText(), StringComparison.Ordinal);
         Assert.Contains("\"phase\":\"Downloading\"", afterInstall.View.GetRawText(), StringComparison.Ordinal);
         _observedPhases.Add("Downloading");
 
-        var pauseArgs = JsonDocument.Parse("""{"modelId":"qwen3-8b"}""").RootElement.Clone();
+        var pauseArgs = JsonDocument.Parse("""{"modelId":"qwen3:8b"}""").RootElement.Clone();
         await screen.Dispatch(new Command("ai", "settings.ai.pause-model", pauseArgs));
         var afterPause = await screen.ReadChild("ai");
         Assert.NotNull(afterPause);
         Assert.Contains("\"phase\":\"Paused\"", afterPause.View.GetRawText(), StringComparison.Ordinal);
         _observedPhases.Add("Paused");
 
-        var resumeArgs = JsonDocument.Parse("""{"modelId":"qwen3-8b"}""").RootElement.Clone();
+        var resumeArgs = JsonDocument.Parse("""{"modelId":"qwen3:8b"}""").RootElement.Clone();
         await screen.Dispatch(new Command("ai", "settings.ai.resume-model", resumeArgs));
         _lastChildView = await screen.ReadChild("ai");
         Assert.NotNull(_lastChildView);
@@ -75,7 +75,7 @@ public sealed class AiSettingsAndOnboardingUxSteps : IAsyncDisposable
     [Then("{string} transitions through Downloading -> Paused -> Downloading -> Ready")]
     public void ThenRowTransitionsThroughPhases(string rowKey)
     {
-        Assert.Equal("row:download:qwen3-8b", rowKey);
+        Assert.Equal("row:download:qwen3:8b", rowKey);
         Assert.Equal(["Downloading", "Paused", "Downloading", "Ready"], _observedPhases);
         Assert.NotNull(_lastChildView);
         Assert.Contains(rowKey, _lastChildView.View.GetRawText(), StringComparison.Ordinal);

@@ -85,9 +85,10 @@ final class PopoverUiNode extends UiV5LayoutNode {
     required this.content,
     this.open = false,
     this.onDismiss,
+    this.placement = 'below',
   });
 
-  final String key;
+  final String key, placement;
   final UiNode anchor, content;
   final bool open;
   final UiCommand? onDismiss;

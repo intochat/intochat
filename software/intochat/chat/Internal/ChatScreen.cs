@@ -2,10 +2,11 @@ using System.Globalization;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Theme;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,11 +21,7 @@ internal sealed record ChatScreenState(
     [property: Id(1)] string Status = "Ready",
     [property: Id(2)] string SearchQuery = "",
     [property: Id(3)] bool RouterPopoverOpen = false,
-    [property: Id(4)] string SelectedModelId = "auto",
-    [property: Id(5)] ModelProviderStatusDto[]? CachedProviders = null,
-    [property: Id(6)] ChatThreadSummaryDto[]? CachedThreads = null,
-    [property: Id(7)] ChatMessageDto[]? CachedMessages = null,
-    [property: Id(8)] AgentTaskProgressDto? CachedProgress = null)
+    [property: Id(4)] string SelectedModelId = "auto")
 {
     public ChatScreenState() : this("main", "Ready") { }
 }
@@ -32,11 +29,17 @@ internal sealed record ChatScreenState(
 [Signal("chat.screen.send")]
 public sealed record ChatScreenSendPrompt(string Value = "") : Signal;
 
+[Signal("chat.screen.stop")]
+public sealed record ChatScreenStopTurn : Signal;
+
 [Signal("chat.screen.new")]
 public sealed record ChatScreenNewThread : Signal;
 
 [Signal("chat.screen.select-thread")]
 public sealed record ChatScreenSelectThread(string Value = "") : Signal;
+
+[Signal("chat.screen.delete-thread")]
+public sealed record ChatScreenDeleteThread(string Value = "") : Signal;
 
 [Signal("chat.screen.search")]
 public sealed record ChatScreenSearchThreads(string Value = "") : Signal;
@@ -55,35 +58,24 @@ public sealed record ChatScreenDenyCard(string Value = "") : Signal;
 
 [GrainType("app.ino")]
 [Screen("app.ino", Title = "Chat", Icon = "messages-square", Category = "System", Dock = 0)]
-internal sealed class ChatScreen : Screen<ChatScreenState>
+internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserver
 {
-    private static readonly ModelProviderStatusDto[] DefaultProviders =
-    [
-        new("ollama", "Ollama Local", "assets/icons/brands/ollama.png", true, true,
-        [
-            new("ollama/qwen2.5-coder", "Ollama Local · qwen2.5-coder", "Local GPU · Private", IsLocal: true),
-        ]),
-        new("openrouter", "OpenRouter", "assets/icons/brands/openrouter.png", false, false,
-        [
-            new("openrouter/auto", "OpenRouter Auto", "Multi-provider smart failover"),
-        ]),
-        new("google", "Google Gemini", "assets/icons/brands/google.png", false, false,
-        [
-            new("gemini-2.5-pro", "Gemini Pro · High Reasoning", "Fast · Multimodal"),
-        ]),
-        new("openai", "OpenAI", "assets/icons/brands/openai.png", false, false,
-        [
-            new("gpt-4.1", "GPT-4.1 · Flagship", "General reasoning"),
-        ]),
-        new("anthropic", "Anthropic", "assets/icons/brands/anthropic.png", false, false,
-        [
-            new("claude-sonnet-4-6", "Claude Sonnet 4.6", "Coding & synthesis"),
-        ]),
-        new("foundry", "Local AI Foundry", "assets/icons/brands/foundry.png", false, true,
-        [
-            new("llamacpp/local", "Local Foundry · Phi-4 NPU", "Local NPU · Private", IsLocal: true),
-        ]),
-    ];
+    private string _searchQuery = string.Empty;
+    private bool _routerPopoverOpen;
+    private string _assistantName = "Ino";
+    private string _ownerName = "Owner";
+    private ModelProviderStatusDto[] _providers = [];
+    private ChatThreadSummaryDto[] _threads = [];
+    private ChatMessageDto[] _messages = [];
+    private string? _activeRunId;
+    private string _streamText = string.Empty;
+    private string _streamThinking = string.Empty;
+    private List<ChatToolCallDto> _streamTools = [];
+    private AgentTaskProgressDto? _activeProgress;
+    private string? _errorMessage;
+    private string? _subscribedThreadId;
+    private IGrainTimer? _flushTimer;
+    private bool _flushPending;
 
     [ActivatorUtilitiesConstructor]
     public ChatScreen(
@@ -105,7 +97,124 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
         await base.OnActivateAsync(cancellationToken);
-        await RefreshFromDomainAsync(State);
+        await RefreshFromDomainAsync(State, persistState: false);
+        await EnsureConversationSubscriptionAsync(State.ActiveThreadId);
+    }
+
+    public override async Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
+    {
+        _flushTimer?.Dispose();
+        _flushTimer = null;
+        await UnsubscribeConversationAsync();
+        await base.OnDeactivateAsync(reason, cancellationToken);
+    }
+
+    public void OnStreamEvent(AgentTurnStreamEvent ev)
+    {
+        _activeRunId = ev.ReplyId;
+        switch (ev.Kind)
+        {
+            case AgentTurnEventKind.TextDelta when !string.IsNullOrEmpty(ev.Text):
+                _streamText += ev.Text;
+                break;
+            case AgentTurnEventKind.ThinkingDelta when !string.IsNullOrEmpty(ev.Text):
+                _streamThinking += ev.Text;
+                break;
+            case AgentTurnEventKind.TaskProgressUpdated when ev.Progress is not null:
+                _activeProgress = ev.Progress;
+                break;
+            case AgentTurnEventKind.ToolCallStarted:
+                _streamTools.Add(new ChatToolCallDto(
+                    ev.CallId ?? Guid.NewGuid().ToString("N"),
+                    ev.ToolName ?? "tool",
+                    ev.ArgumentsJson ?? "{}",
+                    "running",
+                    null));
+                break;
+            case AgentTurnEventKind.ToolCallCompleted:
+            {
+                var idx = _streamTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
+                var status = ev.Succeeded == false ? "failed" : "completed";
+                if (idx >= 0)
+                {
+                    _streamTools[idx] = _streamTools[idx] with { Status = status, OutputPreview = ev.Text };
+                }
+                else
+                {
+                    _streamTools.Add(new ChatToolCallDto(ev.CallId ?? "tool", ev.ToolName ?? "tool", ev.ArgumentsJson ?? "{}", status, ev.Text));
+                }
+
+                break;
+            }
+            case AgentTurnEventKind.ToolApprovalRequested:
+            {
+                var idx = _streamTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
+                if (idx >= 0)
+                {
+                    _streamTools[idx] = _streamTools[idx] with { Status = "approval_required" };
+                }
+                else
+                {
+                    _streamTools.Add(new ChatToolCallDto(
+                        ev.CallId ?? Guid.NewGuid().ToString("N"),
+                        ev.ToolName ?? "tool",
+                        ev.ArgumentsJson ?? "{}",
+                        "approval_required",
+                        ev.Text));
+                }
+
+                break;
+            }
+        }
+
+        ScheduleCoalescedFlush();
+    }
+
+    public void OnConversationChanged(long revision)
+    {
+        _ = revision;
+        CancelPendingFlush();
+        _ = RefreshSafelyAsync();
+    }
+
+    private async Task RefreshSafelyAsync()
+    {
+        try
+        {
+            await RefreshFromDomainAsync(State, persistState: false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _ = ex;
+        }
+    }
+
+    private void CancelPendingFlush()
+    {
+        _flushPending = false;
+        _flushTimer?.Dispose();
+        _flushTimer = null;
+    }
+
+    private void ScheduleCoalescedFlush()
+    {
+        if (_flushPending) { return; }
+        _flushPending = true;
+        _flushTimer?.Dispose();
+        _flushTimer = this.RegisterGrainTimer(
+            static async (self, _) =>
+            {
+                self._flushPending = false;
+                self._flushTimer?.Dispose();
+                self._flushTimer = null;
+                await self.ShowEphemeral(self.State);
+            },
+            this,
+            new GrainTimerCreationOptions
+            {
+                DueTime = TimeSpan.FromMilliseconds(60),
+                Period = Timeout.InfiniteTimeSpan,
+            });
     }
 
     [On]
@@ -114,13 +223,29 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
         var prompt = (msg.Value ?? string.Empty).Trim();
         if (prompt.Length == 0) { return; }
         var threadId = string.IsNullOrWhiteSpace(State.ActiveThreadId) ? "main" : State.ActiveThreadId;
+        _errorMessage = null;
         if (IsAttached)
         {
             var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, threadId));
             _ = await conv.PostUserMessageAsync(new PostMessageCommand(prompt));
         }
 
-        await RefreshFromDomainAsync(State with { ActiveThreadId = threadId, Status = "Sent" });
+        await RefreshFromDomainAsync(State with { ActiveThreadId = threadId, Status = "Sent" }, persistState: true);
+        await EnsureConversationSubscriptionAsync(threadId);
+    }
+
+    [On]
+    public async Task On(ChatScreenStopTurn _)
+    {
+        var threadId = string.IsNullOrWhiteSpace(State.ActiveThreadId) ? "main" : State.ActiveThreadId;
+        if (IsAttached)
+        {
+            var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, threadId));
+            await conv.StopActiveTurnAsync();
+        }
+
+        _activeRunId = null;
+        await RefreshFromDomainAsync(State, persistState: false);
     }
 
     [On]
@@ -134,31 +259,56 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
             nextId = created.Id;
         }
 
-        await RefreshFromDomainAsync(State with { ActiveThreadId = nextId, Status = "Ready" });
+        ClearStreamBuffers();
+        await RefreshFromDomainAsync(State with { ActiveThreadId = nextId, Status = "Ready" }, persistState: true);
+        await EnsureConversationSubscriptionAsync(nextId);
     }
 
     [On]
-    public Task On(ChatScreenSelectThread msg)
+    public async Task On(ChatScreenSelectThread msg)
     {
         var id = (msg.Value ?? string.Empty).Trim();
-        return id.Length == 0 ? Task.CompletedTask : RefreshFromDomainAsync(State with { ActiveThreadId = id });
+        if (id.Length == 0) { return; }
+        ClearStreamBuffers();
+        await RefreshFromDomainAsync(State with { ActiveThreadId = id }, persistState: true);
+        await EnsureConversationSubscriptionAsync(id);
+    }
+
+    [On]
+    public async Task On(ChatScreenDeleteThread msg)
+    {
+        var id = (msg.Value ?? string.Empty).Trim();
+        if (id.Length == 0) { return; }
+        if (IsAttached)
+        {
+            var history = ResolveContract<IChatHistory>(new NeuronId(Id.Brain, IChatHistory.TypeName, ChatDefaults.HistoryDefaultKey));
+            await history.DeleteThreadAsync(id);
+        }
+
+        var nextActive = string.Equals(State.ActiveThreadId, id, StringComparison.Ordinal) ? "main" : State.ActiveThreadId;
+        await RefreshFromDomainAsync(State with { ActiveThreadId = nextActive }, persistState: true);
+        await EnsureConversationSubscriptionAsync(nextActive);
     }
 
     [On]
     public Task On(ChatScreenSearchThreads msg)
-        => Show(State with { SearchQuery = msg.Value ?? string.Empty });
+    {
+        _searchQuery = msg.Value ?? string.Empty;
+        return ShowEphemeral(State);
+    }
 
     [On]
     public async Task On(ChatScreenToggleRouter _)
     {
-        var next = State with { RouterPopoverOpen = !State.RouterPopoverOpen };
-        await RefreshFromDomainAsync(next);
+        _routerPopoverOpen = !_routerPopoverOpen;
+        await RefreshFromDomainAsync(State, persistState: false);
     }
 
     [On]
     public async Task On(ChatScreenSelectModel msg)
     {
         var modelId = string.IsNullOrWhiteSpace(msg.Value) ? "auto" : msg.Value.Trim();
+        _routerPopoverOpen = false;
         if (IsAttached)
         {
             try
@@ -175,7 +325,7 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
             IntoChatTelemetry.AiRouterSelectedProvider.Add(1, new KeyValuePair<string, object?>("model", modelId));
         }
 
-        await RefreshFromDomainAsync(State with { SelectedModelId = modelId, RouterPopoverOpen = false });
+        await RefreshFromDomainAsync(State with { SelectedModelId = modelId }, persistState: true);
     }
 
     [On]
@@ -195,159 +345,369 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
             await conv.AnswerCardAsync(id, approved);
         }
 
-        await RefreshFromDomainAsync(State with { Status = approved ? "Approved" : "Rejected" });
+        await RefreshFromDomainAsync(State with { Status = approved ? "Approved" : "Rejected" }, persistState: false);
     }
 
-    private async Task RefreshFromDomainAsync(ChatScreenState seed)
+    private void ClearStreamBuffers()
     {
-        var providers = seed.CachedProviders ?? DefaultProviders;
+        _activeRunId = null;
+        _streamText = string.Empty;
+        _streamThinking = string.Empty;
+        _streamTools = [];
+        _activeProgress = null;
+    }
+
+    private async Task EnsureConversationSubscriptionAsync(string threadId)
+    {
+        if (!IsAttached || GrainContext is null) { return; }
+        var normalized = string.IsNullOrWhiteSpace(threadId) ? "main" : threadId.Trim();
+        if (string.Equals(_subscribedThreadId, normalized, StringComparison.Ordinal)) { return; }
+
+        await UnsubscribeConversationAsync();
+        try
+        {
+            var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, normalized));
+            await conv.SubscribeAsync(this.AsReference<IConversationObserver>());
+            _subscribedThreadId = normalized;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+    }
+
+    private async Task UnsubscribeConversationAsync()
+    {
+        if (!IsAttached || GrainContext is null || string.IsNullOrWhiteSpace(_subscribedThreadId)) { return; }
+        var prev = _subscribedThreadId;
+        _subscribedThreadId = null;
+        try
+        {
+            var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, prev));
+            await conv.UnsubscribeAsync(this.AsReference<IConversationObserver>());
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+    }
+
+    private async Task RefreshFromDomainAsync(ChatScreenState seed, bool persistState)
+    {
+        CancelPendingFlush();
         var selectedModel = string.IsNullOrWhiteSpace(seed.SelectedModelId) ? "auto" : seed.SelectedModelId;
-        var threads = seed.CachedThreads ?? [];
-        var messages = seed.CachedMessages ?? [];
-        var progress = seed.CachedProgress;
+        var threadId = string.IsNullOrWhiteSpace(seed.ActiveThreadId) ? "main" : seed.ActiveThreadId;
 
         if (IsAttached)
         {
-            try
+            async Task<ProviderRouterSnapshotDto?> ReadRouterAsync()
             {
-                var models = ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey));
-                var router = await models.ReadRouterAsync();
-                providers = router.Providers;
+                try { return await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey)).ReadRouterAsync(); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
+            }
+
+            async Task<ChatHistorySnapshotDto?> ReadHistoryAsync()
+            {
+                try { return await ResolveContract<IChatHistory>(new NeuronId(Id.Brain, IChatHistory.TypeName, ChatDefaults.HistoryDefaultKey)).ReadHistoryAsync(); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
+            }
+
+            async Task<ChatThreadPageDto?> ReadPageAsync()
+            {
+                try { return await ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, threadId)).ReadPageAsync(); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
+            }
+
+            async Task<string?> ReadAssistantNameAsync()
+            {
+                try
+                {
+                    var def = await ResolveContract<IAgentDirectory>(new NeuronId(Id.Brain, IAgentDirectory.TypeName, IAgentDirectory.DefaultKey)).GetPrimaryAsync();
+                    return !string.IsNullOrWhiteSpace(def.DisplayName) ? def.DisplayName.Trim() : null;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
+            }
+
+            async Task<string?> ReadOwnerNameAsync()
+            {
+                try
+                {
+                    var s = await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey)).Read();
+                    return !string.IsNullOrWhiteSpace(s.DisplayName) ? s.DisplayName.Trim() : null;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
+            }
+
+            var routerTask = ReadRouterAsync();
+            var historyTask = ReadHistoryAsync();
+            var pageTask = ReadPageAsync();
+            var assistantTask = ReadAssistantNameAsync();
+            var ownerTask = ReadOwnerNameAsync();
+            await Task.WhenAll(routerTask, historyTask, pageTask, assistantTask, ownerTask);
+
+            if (routerTask.Result is { } router)
+            {
+                _providers = router.Providers;
                 selectedModel = router.SelectedModelId;
             }
-            catch (InvalidOperationException)
+
+            if (historyTask.Result is { } shelf)
             {
+                _threads = shelf.Threads;
             }
 
-            try
+            if (pageTask.Result is { } page)
             {
-                var history = ResolveContract<IChatHistory>(new NeuronId(Id.Brain, IChatHistory.TypeName, ChatDefaults.HistoryDefaultKey));
-                var snap = await history.ReadHistoryAsync();
-                threads = snap.Threads;
-            }
-            catch (InvalidOperationException)
-            {
+                _messages = page.Messages;
+                _activeRunId = page.ActiveRunId;
+                _streamText = page.ActiveStreamBuffer ?? string.Empty;
+                _streamThinking = page.ActiveThinkingBuffer ?? string.Empty;
+                _streamTools = page.ActiveToolCalls is { Length: > 0 } tc ? [.. tc] : [];
+                _activeProgress = page.ActiveProgress;
             }
 
-            try
-            {
-                var threadId = string.IsNullOrWhiteSpace(seed.ActiveThreadId) ? "main" : seed.ActiveThreadId;
-                var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, threadId));
-                var page = await conv.ReadPageAsync();
-                messages = page.Messages;
-                progress = page.ActiveProgress ?? messages.LastOrDefault(static m => m.Progress is not null)?.Progress;
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            if (assistantTask.Result is { } an) { _assistantName = an; }
+            if (ownerTask.Result is { } on) { _ownerName = on; }
         }
 
-        await Show(seed with
+        var next = seed with { SelectedModelId = selectedModel };
+        if (persistState)
         {
-            SelectedModelId = selectedModel,
-            CachedProviders = providers,
-            CachedThreads = threads,
-            CachedMessages = messages,
-            CachedProgress = progress,
-        });
+            await Show(next);
+        }
+        else
+        {
+            await ShowEphemeral(next);
+        }
     }
 
     protected override View Render(ChatScreenState s)
     {
-        var providers = s.CachedProviders is { Length: > 0 } p ? p : DefaultProviders;
         var sidebar = RenderCleanSidebar(s);
-        var timeline = RenderTimeline(s);
-        var composer = RenderComposerWithRouter(s, providers);
+        var header = RenderHeader(s);
+        var isEmpty = _messages.Length == 0 && _activeRunId is null && string.IsNullOrWhiteSpace(_errorMessage);
+        Node center = isEmpty
+            ? new EmptyState(
+                Title: "What do you need?",
+                Body: "Ask anything, attach files, or start a voice call.",
+                LottieSource: "assets/lottie/mascots/ino/ino_idle.json",
+                Framed: false)
+            : new ScrollViewer("sv:timeline", RenderTimeline(), MaxContentWidth: 760, Padding: 24);
+        var composer = RenderComposerWithRouter(s);
 
         return new View(
             "IntoChat",
             new SplitPane(
                 Ratio: 0.22,
                 LeadingExtent: 264,
+                Gap: 10,
                 Leading: sidebar,
                 Trailing: new DockPanel(
                     "dock:chat",
-                    Center: new ScrollViewer("sv:timeline", timeline, MaxContentWidth: 760, Padding: 16),
-                    Bottom: composer)));
+                    Top: header,
+                    Center: center,
+                    Bottom: composer),
+                ShellFrame: true));
     }
 
-    private static Node RenderCleanSidebar(ChatScreenState s)
+    private Node RenderHeader(ChatScreenState s)
     {
-        var query = (s.SearchQuery ?? string.Empty).Trim();
-        var threads = s.CachedThreads ?? [];
-        var filtered = query.Length == 0
-            ? threads
-            : threads.Where(t => t.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var active = _threads.FirstOrDefault(t => string.Equals(t.Id, s.ActiveThreadId, StringComparison.Ordinal));
+        var title = _messages.Length == 0 || active is null || string.IsNullOrWhiteSpace(active.Title) || active.Title == "New chat"
+            ? "IntoChat"
+            : active.Title;
 
-        var items = new List<Node>
+        return new HeaderBar(
+            "header:chat",
+            Title: title,
+            Actions:
+            [
+                new Button(
+                    "btn:call-assistant",
+                    $"Call {_assistantName}",
+                    Intent: new Intent(IntentKind.OpenWindow, "calls"),
+                    Variant: ButtonVariant.Secondary,
+                    Icon: "phone").WithSize(ControlSize.Sm),
+            ]);
+    }
+
+    private Node RenderCleanSidebar(ChatScreenState s)
+    {
+        var query = _searchQuery.Trim();
+        var filtered = query.Length == 0
+            ? _threads
+            : _threads.Where(t => t.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        var top = new Column(
+            [
+                Layout.HStack(
+                    Space.Sm,
+                    new BrandIcon("brand:intochat", "assets/icons/svg/intochat.svg", Size: 22),
+                    new Heading("IntoChat", 3)),
+                new Button("btn:new-chat", "New chat", Variant: ButtonVariant.Secondary, Icon: "plus").WithSize(ControlSize.Sm).Sends(new ChatScreenNewThread()),
+                new SearchBox("textbox:search-chats", Value: _searchQuery, Placeholder: "Search chats…", LiveChange: true, OnChange: Sends(new ChatScreenSearchThreads())),
+                new Text("HISTORY") { Role = "group", Tone = "muted" },
+            ])
         {
-            new Button("btn:new-chat", "New chat", Variant: ButtonVariant.Secondary, Icon: "plus").Sends(new ChatScreenNewThread()),
-            new TextBox("textbox:search-chats", "Search chats", Kind: TextBoxKind.Search, Value: s.SearchQuery, Placeholder: "Search chats...", LiveChange: true).Sends(new ChatScreenSearchThreads()),
+            Gap = Space.Sm,
+            Padding = 12,
         };
 
+        var threadNodes = new List<Node>(filtered.Length);
         foreach (var th in filtered)
         {
-            items.Add(new ListItem(
+            threadNodes.Add(new ListItem(
                 Key: $"thread:{th.Id}",
                 Title: th.Title,
                 Icon: "messages-square",
                 Selected: string.Equals(th.Id, s.ActiveThreadId, StringComparison.Ordinal),
-                OnSelect: ScreenCommands.Sends(new ChatScreenSelectThread(th.Id))));
+                OnSelect: ScreenCommands.Sends(new ChatScreenSelectThread(th.Id)),
+                Compact: true,
+                CaretIndicator: true,
+                OnTrailingAction: ScreenCommands.Sends(new ChatScreenDeleteThread(th.Id)),
+                TrailingActionIcon: "trash-2",
+                TrailingActionTooltip: "Delete chat"));
         }
 
-        items.Add(new Divider());
-        items.Add(new ListItem(
-            Key: "btn:command-center",
-            Title: "Command Center",
-            Subtitle: "Ctrl + /",
-            BrandAsset: "assets/icons/apps/command_center.png",
-            TrailingBadge: "Ctrl + /"));
-        items.Add(new ListItem(
-            Key: "btn:owner-profile",
-            Title: "Owner",
-            Subtitle: "Profile & Settings",
-            BrandAsset: "assets/icons/apps/profile.png"));
+        var footer = new Column(
+            [
+                new Divider(),
+                new ListItem(
+                    Key: "btn:command-center",
+                    Title: "Command Center",
+                    BrandAsset: "assets/icons/svg/command_center.svg",
+                    TrailingBadge: "Ctrl + /",
+                    Intent: new Intent(IntentKind.OpenWindow, "console"),
+                    Compact: true),
+                new ListItem(
+                    Key: "btn:owner-profile",
+                    Title: _ownerName,
+                    Subtitle: "Profile & Settings",
+                    BrandAsset: "assets/icons/svg/profile.svg",
+                    Intent: new Intent(IntentKind.OpenSettings, null),
+                    Compact: true),
+            ])
+        {
+            Gap = Space.Xs,
+            Padding = 10,
+        };
 
-        return Layout.VStack(Space.Sm, [.. items]);
+        return new DockPanel(
+            "dock:sidebar",
+            Top: top,
+            Center: new ScrollViewer("sv:threads", Layout.VStack(Space.Xs, [.. threadNodes]), Padding: 8),
+            Bottom: footer);
     }
 
-    private static Node RenderTimeline(ChatScreenState s)
+    private Node RenderTimeline()
     {
         var nodes = new List<Node>();
-        if (s.CachedProgress is { Steps.Length: > 0 } prog)
+        if (!string.IsNullOrWhiteSpace(_errorMessage))
         {
-            nodes.Add(new TaskProgressCard(
-                "card:progress",
-                prog.Title,
-                [.. prog.Steps.Select(static st => new TaskProgressStep(st.Label, st.Status))]));
+            nodes.Add(new Banner("banner:chat-error", _errorMessage, Tone: "error", Title: "Error"));
         }
 
-        var messages = s.CachedMessages ?? [];
-        if (messages.Length == 0)
+        if (_messages.Length == 0 && _activeRunId is null)
         {
-            nodes.Add(new Heading("What do you need?", 1, "Automatic smart routing is active across local & cloud models."));
+            nodes.Add(new EmptyState(
+                Title: "What do you need?",
+                Body: "Ask anything, attach files, or start a voice call.",
+                LottieSource: "assets/lottie/mascots/ino/ino_idle.json",
+                Framed: false));
+            return Layout.VStack(Space.Md, [.. nodes]);
         }
-        else
+
+        foreach (var msg in _messages)
         {
-            foreach (var msg in messages)
+            if (string.Equals(msg.Role, "user", StringComparison.OrdinalIgnoreCase))
             {
-                nodes.Add(new Text($"{msg.AuthorName}: {msg.Text}"));
-                if (msg.Hyperlinks is { Length: > 0 } links)
-                {
-                    nodes.Add(Layout.HStack(Space.Sm, [.. links.Select(static l => new HyperlinkPill(l.Key, l.Label, l.AppIcon, l.BrandAsset))]));
-                }
+                nodes.Add(new ChatBubble($"msg:user:{msg.EntryId}", Role: "user", Text: msg.Text));
+                continue;
+            }
 
-                if (msg.Cards is { Length: > 0 } cards)
+            var content = new List<Node>();
+            if (msg.Progress is { Steps.Length: >= 2 } prog)
+            {
+                content.Add(new TaskProgressCard(
+                    $"progress:{msg.EntryId}",
+                    prog.Title,
+                    [.. prog.Steps.Select(static st => new TaskProgressStep(st.Label, st.Status))]));
+            }
+
+            if (!string.IsNullOrWhiteSpace(msg.ThinkingText) || msg.ToolCalls is { Length: > 0 })
+            {
+                content.Add(new TurnActivity(
+                    $"activity:{msg.EntryId}",
+                    ThinkingText: msg.ThinkingText,
+                    ThinkingDurationMs: msg.ThinkingDurationMs,
+                    Steps: msg.ToolCalls?.Select(static tc => new TurnActivityStep(tc.ToolName, tc.Status, tc.ArgumentsJson, tc.OutputPreview)).ToArray(),
+                    IsStreaming: false));
+            }
+
+            if (msg.Hyperlinks is { Length: > 0 } links)
+            {
+                content.Add(Layout.HStack(Space.Sm, [.. links.Select(static l => new HyperlinkPill(l.Key, l.Label, l.AppIcon, l.BrandAsset))]));
+            }
+
+            if (msg.Cards is { Length: > 0 } cards)
+            {
+                foreach (var card in cards)
                 {
-                    foreach (var card in cards)
-                    {
-                        nodes.Add(RenderCardNode(card));
-                    }
+                    content.Add(RenderCardNode(card));
                 }
             }
+
+            var modelLabel = !string.IsNullOrWhiteSpace(msg.ModelId)
+                && !string.Equals(msg.ModelId, "system/diagnostic", StringComparison.OrdinalIgnoreCase)
+                ? msg.ModelId
+                : null;
+
+            nodes.Add(new ChatBubble(
+                Key: $"msg:asst:{msg.EntryId}",
+                Role: "assistant",
+                Text: msg.Text,
+                AuthorName: _assistantName,
+                BrandAsset: "assets/icons/svg/intochat.svg",
+                ModelLabel: modelLabel,
+                CopyText: msg.Text,
+                Content: content.Count > 0 ? content : null));
         }
 
-        return Layout.VStack(Space.Md, [.. nodes]);
+        if (_activeRunId is not null)
+        {
+            var liveContent = new List<Node>();
+            if (_activeProgress is { Steps.Length: >= 2 } liveProg)
+            {
+                liveContent.Add(new TaskProgressCard(
+                    "progress:live",
+                    liveProg.Title,
+                    [.. liveProg.Steps.Select(static st => new TaskProgressStep(st.Label, st.Status))]));
+            }
+
+            if (!string.IsNullOrWhiteSpace(_streamThinking) || _streamTools.Count > 0)
+            {
+                liveContent.Add(new TurnActivity(
+                    "activity:live",
+                    ThinkingText: string.IsNullOrWhiteSpace(_streamThinking) ? null : _streamThinking,
+                    Steps: _streamTools.Select(static tc => new TurnActivityStep(tc.ToolName, tc.Status, tc.ArgumentsJson, tc.OutputPreview)).ToArray(),
+                    IsStreaming: true));
+            }
+
+            if (string.IsNullOrWhiteSpace(_streamText))
+            {
+                liveContent.Add(new StatusPill(StatusKind.Working, "Thinking…"));
+            }
+
+            nodes.Add(new ChatBubble(
+                Key: "msg:live",
+                Role: "assistant",
+                Text: _streamText,
+                AuthorName: _assistantName,
+                BrandAsset: "assets/icons/svg/intochat.svg",
+                Content: liveContent.Count > 0 ? liveContent : null));
+        }
+
+        return Layout.VStack(Space.Lg, [.. nodes]);
     }
 
     private static Node RenderCardNode(ChatCardStateDto card)
@@ -396,56 +756,101 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
             return Layout.VStack(Space.Sm, [.. children]);
         }
 
+        if (string.Equals(card.Kind, "image_gallery", StringComparison.OrdinalIgnoreCase))
+        {
+            var images = card.Fields
+                .Where(static kv => !string.IsNullOrWhiteSpace(kv.Value))
+                .Select(static kv => new ImageGalleryItem(kv.Value, kv.Key))
+                .ToArray();
+            return new ImageGalleryCard($"gallery:{card.CardId}", images, card.Title);
+        }
+
+        if (string.Equals(card.Kind, "video", StringComparison.OrdinalIgnoreCase))
+        {
+            card.Fields.TryGetValue("src", out var src);
+            card.Fields.TryGetValue("posterUri", out var poster);
+            card.Fields.TryGetValue("duration", out var dur);
+            return new VideoCard($"video:{card.CardId}", src ?? string.Empty, card.Title, poster, dur);
+        }
+
+        if (string.Equals(card.Kind, "embedded_app", StringComparison.OrdinalIgnoreCase))
+        {
+            card.Fields.TryGetValue("appId", out var appId);
+            card.Fields.TryGetValue("documentPath", out var docPath);
+            card.Fields.TryGetValue("appKind", out var appKind);
+            return new EmbeddedAppCard($"app:{card.CardId}", appId ?? "files", card.Title, appKind ?? "artcraft", docPath);
+        }
+
         return Layout.Panel($"card:{card.CardId}", new Text(card.Status), title: card.Title);
     }
 
-    private static Node RenderComposerWithRouter(ChatScreenState s, ModelProviderStatusDto[] providers)
+    private Node RenderComposerWithRouter(ChatScreenState s)
     {
-        var routerItems = new List<Node>
-        {
+        var activeModelLabel = ResolveModelLabel(s.SelectedModelId);
+        var pickerGroups = _providers
+            .OrderByDescending(static p => p.IsConfigured)
+            .Select(p => new ProviderPickerGroup(
+                ProviderId: p.ProviderId,
+                DisplayName: p.DisplayName,
+                BrandAsset: p.BrandAsset,
+                IsConfigured: p.IsConfigured,
+                Models: p.Models.Select(m => new ProviderModelItem(
+                    ModelId: m.ModelId,
+                    DisplayName: m.DisplayName,
+                    Subtitle: m.Subtitle,
+                    Selected: string.Equals(s.SelectedModelId, m.ModelId, StringComparison.OrdinalIgnoreCase),
+                    IsLocal: m.IsLocal)).ToArray()))
+            .ToArray();
+
+        var popoverContent = Layout.VStack(
+            Space.Sm,
+            new ProviderModelPicker(
+                Key: "picker:models",
+                Providers: pickerGroups,
+                SelectedModelId: s.SelectedModelId,
+                OnSelectModel: Sends(new ChatScreenSelectModel())),
             new Button(
-                "btn:model:auto",
-                "IntoChat Auto (Smart Router)",
-                Variant: string.Equals(s.SelectedModelId, "auto", StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Secondary,
-                Icon: "sparkles").Sends(new ChatScreenSelectModel("auto")),
-        };
+                "btn:manage-providers",
+                "Manage AI Providers…",
+                Intent: new Intent(IntentKind.OpenSettings, "ai"),
+                Variant: ButtonVariant.Secondary,
+                Icon: "sliders").WithSize(ControlSize.Sm));
 
-        foreach (var provider in providers)
+        return new ChatComposer(
+            Key: "composer:chat",
+            Mode: _activeRunId is not null ? "streaming" : "idle",
+            Placeholder: $"Ask {_assistantName} anything…",
+            ModelLabel: activeModelLabel,
+            OnSubmit: Sends(new ChatScreenSendPrompt()),
+            OnStop: Sends(new ChatScreenStopTurn()),
+            OnSelectModel: Sends(new ChatScreenToggleRouter()),
+            BrandAsset: "assets/icons/svg/intochat.svg",
+            PopoverContent: popoverContent,
+            PopoverOpen: _routerPopoverOpen,
+            OnDismissPopover: Sends(new ChatScreenToggleRouter()),
+            MaxWidth: 760);
+    }
+
+    private string ResolveModelLabel(string selectedModelId)
+    {
+        if (string.IsNullOrWhiteSpace(selectedModelId)
+            || string.Equals(selectedModelId, "auto", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(selectedModelId, "intochat/auto", StringComparison.OrdinalIgnoreCase))
         {
-            routerItems.Add(new ListItem(
-                Key: $"provider:{provider.ProviderId}",
-                Title: provider.DisplayName,
-                Subtitle: provider.IsConfigured ? (provider.IsLocal ? "Local · Connected" : "Cloud · Connected") : "Unconfigured",
-                BrandAsset: provider.BrandAsset,
-                TrailingBadge: provider.IsConfigured ? "Ready" : "Off",
-                Selected: provider.IsConfigured));
+            return "IntoChat Auto";
+        }
 
-            if (provider.IsConfigured)
+        foreach (var p in _providers)
+        {
+            foreach (var m in p.Models)
             {
-                foreach (var model in provider.Models)
+                if (string.Equals(m.ModelId, selectedModelId, StringComparison.OrdinalIgnoreCase))
                 {
-                    routerItems.Add(new Button(
-                        $"btn:model:{model.ModelId}",
-                        model.DisplayName,
-                        Variant: string.Equals(s.SelectedModelId, model.ModelId, StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Ghost).Sends(new ChatScreenSelectModel(model.ModelId)));
+                    return m.DisplayName;
                 }
             }
         }
 
-        var routerLabel = string.Equals(s.SelectedModelId, "auto", StringComparison.OrdinalIgnoreCase)
-            ? "Auto · IntoChat"
-            : s.SelectedModelId;
-
-        var routerPopover = new Popover(
-            "popover:router",
-            Anchor: new Button("btn:router-toggle", routerLabel, Variant: ButtonVariant.Ghost, Icon: "sparkles").Sends(new ChatScreenToggleRouter()),
-            Content: Layout.VStack(Space.Sm, [.. routerItems]),
-            Open: s.RouterPopoverOpen,
-            OnDismiss: new Command(".", "chat.screen.toggle-router"));
-
-        return Layout.VStack(
-            Space.Sm,
-            routerPopover,
-            new TextBox("textbox:prompt", "Message Assistant", Placeholder: "Ask anything, drop files, or type @ to attach...").Sends(new ChatScreenSendPrompt()));
+        return selectedModelId;
     }
 }

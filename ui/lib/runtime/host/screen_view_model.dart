@@ -14,6 +14,14 @@ abstract interface class ScreenRepository {
   Future<void> dispatch(String appId, UiCommand command);
 }
 
+abstract interface class WatchableScreenRepository implements ScreenRepository {
+  Stream<PublishedScreenView> watchScreen(String appId);
+  Stream<PublishedScreenView> watchChildScreen(
+    String parentAppId,
+    String childPath,
+  );
+}
+
 @immutable
 final class PublishedScreenView {
   const PublishedScreenView({
@@ -43,7 +51,7 @@ final class PublishedScreenView {
   }
 }
 
-final class KernelScreenRepository implements ScreenRepository {
+final class KernelScreenRepository implements WatchableScreenRepository {
   KernelScreenRepository(this._client);
 
   final KernelClient _client;
@@ -76,6 +84,19 @@ final class KernelScreenRepository implements ScreenRepository {
         args: command.args,
         value: command.value,
       );
+
+  @override
+  Stream<PublishedScreenView> watchScreen(String appId) => _client
+      .watchScreenView(appId)
+      .map(PublishedScreenView.fromPublishedJson);
+
+  @override
+  Stream<PublishedScreenView> watchChildScreen(
+    String parentAppId,
+    String childPath,
+  ) => _client
+      .watchChildScreenView(parentAppId, childPath)
+      .map(PublishedScreenView.fromPublishedJson);
 }
 
 final class ScreenViewModel extends ChangeNotifier {
@@ -99,6 +120,7 @@ final class ScreenViewModel extends ChangeNotifier {
   bool _loading = false;
   int _refreshEpoch = 0;
   StreamSubscription<void>? _viewChangedSub;
+  StreamSubscription<PublishedScreenView>? _sseSub;
   Timer? _reloadDebounce;
   bool _disposed = false;
 
@@ -106,6 +128,25 @@ final class ScreenViewModel extends ChangeNotifier {
   Object? get error => _error;
   bool get loading => _loading;
   int get refreshEpoch => _refreshEpoch;
+
+  void startWatching() {
+    if (_disposed || _sseSub != null) return;
+    final repo = repository;
+    if (repo is! WatchableScreenRepository) return;
+    final stream = childPath != null && childPath!.isNotEmpty
+        ? repo.watchChildScreen(appId, childPath!)
+        : repo.watchScreen(appId);
+    _sseSub = stream.listen((pushed) {
+      if (_disposed) return;
+      if (_view == null || pushed.generation >= _view!.generation) {
+        _view = pushed;
+        _error = null;
+        _loading = false;
+        _refreshEpoch++;
+        notifyListeners();
+      }
+    }, onError: (_) {});
+  }
 
   void _scheduleReload() {
     if (_disposed) return;
@@ -154,6 +195,7 @@ final class ScreenViewModel extends ChangeNotifier {
     _disposed = true;
     _reloadDebounce?.cancel();
     unawaited(_viewChangedSub?.cancel());
+    unawaited(_sseSub?.cancel());
     super.dispose();
   }
 }

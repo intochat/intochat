@@ -14,6 +14,7 @@ using IntoChat.Sdk.Tools.Work;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
 using Orleans;
 
 namespace IntoChat.Software.Assistant.Internal.Activity;
@@ -58,8 +59,11 @@ internal sealed record ActivityEventDto(
 [JsonSerializable(typeof(ActivityEventDto))]
 internal sealed partial class ActivityJsonContext : JsonSerializerContext;
 
-internal static class BrainActivityEndpoints
+internal static partial class BrainActivityEndpoints
 {
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional grain read '{Source}' failed while building activity snapshot.")]
+    private static partial void LogActivityReadFailed(ILogger logger, string source, Exception ex);
+
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
         var group = BrainRouteGroups.Brain(endpoints, "/activity").AddEndpointFilter(ModuleRouteGuard.Guard);
@@ -68,16 +72,18 @@ internal static class BrainActivityEndpoints
         group.MapPost("/{kind}/{id}/{action}", HandleActionAsync);
     }
 
-    private static async Task<IResult> HandleSnapshotAsync(INeuronProxies brain, CancellationToken ct)
+    private static async Task<IResult> HandleSnapshotAsync(INeuronProxies brain, ILoggerFactory loggerFactory, CancellationToken ct)
     {
-        var snap = await BuildSnapshotAsync(brain, ct);
+        var snap = await BuildSnapshotAsync(brain, loggerFactory.CreateLogger(typeof(BrainActivityEndpoints)), ct);
         return Results.Json(snap, ActivityJsonContext.Default.ActivitySnapshotDto);
     }
 
-    private static IResult HandleEventsAsync(HttpContext http, INeuronProxies brain, IGrainFactory grains, ActivityEventBroker broker, CancellationToken ct)
+    private static IResult HandleEventsAsync(HttpContext http, INeuronProxies brain, IGrainFactory grains, ActivityEventBroker broker, ILoggerFactory loggerFactory, CancellationToken ct)
     {
         var lastEventId = http.Request.Headers["Last-Event-ID"].ToString();
-        return TypedResults.ServerSentEvents(StreamActivityAsync(brain, grains, broker, lastEventId, ct), eventType: "activity");
+        return TypedResults.ServerSentEvents(
+            StreamActivityAsync(brain, grains, broker, loggerFactory.CreateLogger(typeof(BrainActivityEndpoints)), lastEventId, ct),
+            eventType: "activity");
     }
 
     private static async Task<IResult> HandleActionAsync(
@@ -127,91 +133,97 @@ internal static class BrainActivityEndpoints
         }
     }
 
-    private static async Task<ActivitySnapshotDto> BuildSnapshotAsync(INeuronProxies brain, CancellationToken ct)
+    private static async Task<ActivitySnapshotDto> BuildSnapshotAsync(INeuronProxies brain, ILogger logger, CancellationToken ct)
     {
         var brainId = new BrainId(OrleansCallerAmbient.CurrentBrainId());
-        var running = new List<ActivityRunningItemDto>();
 
-        try
+        async Task<TransferSnapshot[]> ReadTransfersAsync()
         {
-            var prov = brain.Get<IModelProvisioner>(new NeuronId(brainId, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey));
-            var transfers = await prov.ListTransfersAsync(ct);
-            foreach (var t in transfers)
-            {
-                if (t.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying or TransferPhase.Paused)
-                {
-                    double? pct = t.TotalBytes > 0 ? Math.Clamp(t.BytesReceived / (double)t.TotalBytes, 0.0, 1.0) : null;
-                    running.Add(new ActivityRunningItemDto(
-                        Kind: "transfer",
-                        Id: t.ModelId.Value,
-                        Title: $"Downloading {t.ModelId.Value}",
-                        Phase: t.Phase.ToString(),
-                        Progress: pct,
-                        Detail: t.SpeedBytesPerSec > 0 ? $"{t.SpeedBytesPerSec / (1024d * 1024d):0.1} MB/s" : t.Error,
-                        CanPause: t.Phase == TransferPhase.Downloading,
-                        CanResume: t.Phase == TransferPhase.Paused,
-                        CanCancel: true));
-                }
-            }
+            try { return await brain.Get<IModelProvisioner>(new NeuronId(brainId, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey)).ListTransfersAsync(ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { LogActivityReadFailed(logger, "provisioner", ex); return []; }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
 
-        try
+        async Task<OrchestrationRunDto[]> ReadOrchestrationsAsync()
         {
-            var orch = brain.Get<IOrchestrator>(new NeuronId(brainId, "ai.orchestrator", "index"));
-            var activeRuns = await orch.Active(ct);
-            foreach (var r in activeRuns)
+            try { return await brain.Get<IOrchestrator>(new NeuronId(brainId, "ai.orchestrator", "index")).Active(ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { LogActivityReadFailed(logger, "orchestrator", ex); return []; }
+        }
+
+        async Task<(ActivityNotificationDto[] Items, int Unread)> ReadNotificationsAsync()
+        {
+            try
             {
-                double? pct = r.Steps.Length > 0
-                    ? r.Steps.Count(static s => string.Equals(s.Phase, OrchestrationPhases.Completed, StringComparison.OrdinalIgnoreCase)) / (double)r.Steps.Length
-                    : null;
+                var inbox = brain.Get<INotificationsInbox>(INotificationsInbox.Key(brainId.Value));
+                var listTask = inbox.ListAsync(50, false, ct);
+                var unreadTask = inbox.UnreadCountAsync(ct);
+                await Task.WhenAll(listTask, unreadTask);
+                var mapped = listTask.Result.Select(static n => new ActivityNotificationDto(n.Id, n.Title, n.Body, n.Category ?? "general", n.Read, n.CreatedUtc, n.ActionUrl)).ToArray();
+                return (mapped, unreadTask.Result);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { LogActivityReadFailed(logger, "notifications", ex); return ([], 0); }
+        }
+
+        async Task<string> ReadAssistantNameAsync()
+        {
+            try
+            {
+                var primary = await brain.Get<IAgentDirectory>(new NeuronId(brainId, IAgentDirectory.TypeName, IAgentDirectory.DefaultKey)).GetPrimaryAsync(ct);
+                return !string.IsNullOrWhiteSpace(primary.DisplayName) ? primary.DisplayName.Trim() : "Ino";
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { LogActivityReadFailed(logger, "agent-directory", ex); return "Ino"; }
+        }
+
+        var transfersTask = ReadTransfersAsync();
+        var orchTask = ReadOrchestrationsAsync();
+        var notesTask = ReadNotificationsAsync();
+        var nameTask = ReadAssistantNameAsync();
+        await Task.WhenAll(transfersTask, orchTask, notesTask, nameTask);
+
+        var running = new List<ActivityRunningItemDto>();
+        foreach (var t in transfersTask.Result)
+        {
+            if (t.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying or TransferPhase.Paused)
+            {
+                double? pct = t.TotalBytes > 0 ? Math.Clamp(t.BytesReceived / (double)t.TotalBytes, 0.0, 1.0) : null;
                 running.Add(new ActivityRunningItemDto(
-                    Kind: "orchestration",
-                    Id: r.RunId,
-                    Title: r.Goal,
-                    Phase: r.Phase,
+                    Kind: "transfer",
+                    Id: t.ModelId.Value,
+                    Title: $"Downloading {t.ModelId.Value}",
+                    Phase: t.Phase.ToString(),
                     Progress: pct,
-                    Detail: r.Summary ?? $"Steps: {r.Steps.Length}",
-                    CanPause: string.Equals(r.Phase, OrchestrationPhases.Running, StringComparison.OrdinalIgnoreCase),
-                    CanResume: string.Equals(r.Phase, OrchestrationPhases.Paused, StringComparison.OrdinalIgnoreCase),
+                    Detail: t.SpeedBytesPerSec > 0 ? $"{t.SpeedBytesPerSec / (1024d * 1024d):0.1} MB/s" : t.Error,
+                    CanPause: t.Phase == TransferPhase.Downloading,
+                    CanResume: t.Phase == TransferPhase.Paused,
                     CanCancel: true));
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
 
-        var notes = new List<ActivityNotificationDto>();
-        var unread = 0;
-        try
+        foreach (var r in orchTask.Result)
         {
-            var inbox = brain.Get<INotificationsInbox>(INotificationsInbox.Key(brainId.Value));
-            var list = await inbox.ListAsync(50, false, ct);
-            unread = await inbox.UnreadCountAsync(ct);
-            foreach (var n in list)
-            {
-                notes.Add(new ActivityNotificationDto(n.Id, n.Title, n.Body, n.Category ?? "general", n.Read, n.CreatedUtc, n.ActionUrl));
-            }
+            double? pct = r.Steps.Length > 0
+                ? r.Steps.Count(static s => string.Equals(s.Phase, OrchestrationPhases.Completed, StringComparison.OrdinalIgnoreCase)) / (double)r.Steps.Length
+                : null;
+            running.Add(new ActivityRunningItemDto(
+                Kind: "orchestration",
+                Id: r.RunId,
+                Title: r.Goal,
+                Phase: r.Phase,
+                Progress: pct,
+                Detail: r.Summary ?? $"Steps: {r.Steps.Length}",
+                CanPause: string.Equals(r.Phase, OrchestrationPhases.Running, StringComparison.OrdinalIgnoreCase),
+                CanResume: string.Equals(r.Phase, OrchestrationPhases.Paused, StringComparison.OrdinalIgnoreCase),
+                CanCancel: true));
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
 
-        var assistantName = "Ino";
-        try
-        {
-            var dir = brain.Get<IAgentDirectory>(new NeuronId(brainId, IAgentDirectory.TypeName, IAgentDirectory.DefaultKey));
-            var primary = await dir.GetPrimaryAsync(ct);
-            if (!string.IsNullOrWhiteSpace(primary.DisplayName))
-            {
-                assistantName = primary.DisplayName.Trim();
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
-
-        return new ActivitySnapshotDto([.. running], [.. notes], unread, assistantName);
+        var (notes, unread) = notesTask.Result;
+        return new ActivitySnapshotDto([.. running], notes, unread, nameTask.Result);
     }
 
     private static async IAsyncEnumerable<SseItem<string>> StreamActivityAsync(
         INeuronProxies brain,
         IGrainFactory grains,
         ActivityEventBroker broker,
+        ILogger logger,
         string? lastEventId,
         [EnumeratorCancellation] CancellationToken ct)
     {
@@ -219,7 +231,7 @@ internal static class BrainActivityEndpoints
         var brainId = new BrainId(OrleansCallerAmbient.CurrentBrainId());
         long seq = 0;
 
-        var snap = await BuildSnapshotAsync(brain, ct);
+        var snap = await BuildSnapshotAsync(brain, logger, ct);
         yield return new SseItem<string>(
             JsonSerializer.Serialize(new ActivityEventDto("snapshot", Snapshot: snap), ActivityJsonContext.Default.ActivityEventDto),
             eventType: "activity")
@@ -239,11 +251,12 @@ internal static class BrainActivityEndpoints
         var observerRef = grains.CreateObjectReference<ITransferProgressObserver>(observer);
         await prov.SubscribeProgressAsync(observerRef);
         var (subId, brokerReader) = broker.Subscribe(brainId.Value);
+        using var pumpCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var pumpTask = Task.Run(async () =>
         {
             try
             {
-                await foreach (var ev in brokerReader.ReadAllAsync(ct))
+                await foreach (var ev in brokerReader.ReadAllAsync(pumpCts.Token))
                 {
                     _ = merged.Writer.TryWrite(ev);
                 }
@@ -265,11 +278,14 @@ internal static class BrainActivityEndpoints
         }
         finally
         {
+            await pumpCts.CancelAsync();
             broker.Unsubscribe(brainId.Value, subId);
+            merged.Writer.TryComplete();
+            try { await pumpTask; }
+            catch (OperationCanceledException) { }
             try { await prov.UnsubscribeProgressAsync(observerRef); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { _ = ex; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { LogActivityReadFailed(logger, "unsubscribe", ex); }
             grains.DeleteObjectReference<ITransferProgressObserver>(observerRef);
-            _ = pumpTask;
         }
     }
 

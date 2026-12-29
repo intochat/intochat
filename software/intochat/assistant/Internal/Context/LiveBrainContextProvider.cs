@@ -91,77 +91,75 @@ internal sealed class LiveBrainContextProvider(
 
         if (neuronProxies is not null)
         {
-            try
+            async Task<(string? UserName, string? Language)> ReadSettingsAsync()
             {
-                var settings = neuronProxies.Get<IUserSettings>(new NeuronId(brain, "os.settings", IUserSettings.DefaultKey));
-                var snapshot = await settings.Read();
-                if (!string.IsNullOrWhiteSpace(snapshot.DisplayName)
-                    && !string.Equals(snapshot.DisplayName, "User", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(snapshot.DisplayName, "Owner", StringComparison.OrdinalIgnoreCase))
+                try
                 {
-                    userName = snapshot.DisplayName.Trim();
+                    var snapshot = await neuronProxies.Get<IUserSettings>(new NeuronId(brain, "os.settings", IUserSettings.DefaultKey)).Read();
+                    var u = !string.IsNullOrWhiteSpace(snapshot.DisplayName)
+                        && !string.Equals(snapshot.DisplayName, "User", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(snapshot.DisplayName, "Owner", StringComparison.OrdinalIgnoreCase)
+                        ? snapshot.DisplayName.Trim()
+                        : null;
+                    var l = !string.IsNullOrWhiteSpace(snapshot.Language) ? snapshot.Language.Trim() : null;
+                    return (u, l);
                 }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return (null, null); }
+            }
 
-                if (!string.IsNullOrWhiteSpace(snapshot.Language))
+            async Task<bool> ReadStoppedAsync()
+            {
+                try
                 {
-                    language = snapshot.Language.Trim();
+                    var snap = await neuronProxies.Get<IAgentContext>(new NeuronId(brain, "agent-context", SecurityPosture.Key)).Read();
+                    return snap.Entries.Any(SecurityPosture.IsOwnerStop);
                 }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _ = ex;
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return false; }
             }
 
-            try
+            async Task<string?> ReadFocusAsync()
             {
-                var posture = neuronProxies.Get<IAgentContext>(new NeuronId(brain, "agent-context", SecurityPosture.Key));
-                var snap = await posture.Read();
-                if (snap.Entries.Any(SecurityPosture.IsOwnerStop))
+                try
                 {
-                    IsStoppedByOwner = true;
+                    var snap = await neuronProxies.Get<IAgentContext>(new NeuronId(brain, "agent-context", "context/ui.focus")).Read();
+                    var latest = snap.Entries.LastOrDefault(static e => !string.IsNullOrWhiteSpace(e.Text));
+                    return latest?.Text.Trim();
                 }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _ = ex;
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
             }
 
-            try
+            async Task<int> ReadTransfersAsync()
             {
-                var focus = neuronProxies.Get<IAgentContext>(new NeuronId(brain, "agent-context", "context/ui.focus"));
-                var snap = await focus.Read();
-                var latest = snap.Entries.LastOrDefault(static e => !string.IsNullOrWhiteSpace(e.Text));
-                if (latest is not null)
+                try
                 {
-                    uiFocus = latest.Text.Trim();
+                    var transfers = await neuronProxies.Get<IModelProvisioner>(new NeuronId(brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey)).ListTransfersAsync(cancellationToken);
+                    return transfers.Count(static t => t.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying);
                 }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _ = ex;
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return 0; }
             }
 
-            try
+            async Task<int> ReadRunsAsync()
             {
-                var prov = neuronProxies.Get<IModelProvisioner>(new NeuronId(brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey));
-                var transfers = await prov.ListTransfersAsync(cancellationToken);
-                activeTransfers = transfers.Count(static t => t.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _ = ex;
+                try
+                {
+                    var runs = await neuronProxies.Get<IOrchestrator>(new NeuronId(brain, "ai.orchestrator", "index")).Active(cancellationToken);
+                    return runs.Length;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return 0; }
             }
 
-            try
-            {
-                var orch = neuronProxies.Get<IOrchestrator>(new NeuronId(brain, "ai.orchestrator", "index"));
-                var runs = await orch.Active(cancellationToken);
-                activeRuns = runs.Length;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _ = ex;
-            }
+            var settingsTask = ReadSettingsAsync();
+            var stoppedTask = ReadStoppedAsync();
+            var focusTask = ReadFocusAsync();
+            var transfersTask = ReadTransfersAsync();
+            var runsTask = ReadRunsAsync();
+            await Task.WhenAll(settingsTask, stoppedTask, focusTask, transfersTask, runsTask);
+
+            (userName, language) = settingsTask.Result;
+            IsStoppedByOwner = stoppedTask.Result;
+            uiFocus = focusTask.Result;
+            activeTransfers = transfersTask.Result;
+            activeRuns = runsTask.Result;
         }
 
         var name = ResolvedAssistantName;

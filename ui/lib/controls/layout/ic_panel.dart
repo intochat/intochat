@@ -73,6 +73,9 @@ final class IcSplitPane extends StatelessWidget {
     this.ratio = 0.25,
     this.leadingExtent = 260,
     this.gap = 16,
+    this.leadingScrollable = true,
+    this.trailingScrollable = true,
+    this.shellFrame = false,
   });
 
   final Widget leading;
@@ -80,58 +83,104 @@ final class IcSplitPane extends StatelessWidget {
   final double ratio;
   final double leadingExtent;
   final double gap;
+  final bool leadingScrollable;
+  final bool trailingScrollable;
+  final bool shellFrame;
 
   @override
   Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
     return LayoutBuilder(
       builder: (ctx, constraints) {
         final maxW = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 960.0;
         final boundedH = constraints.maxHeight.isFinite;
-        final leadPane = boundedH
+        final rawLead = boundedH && leadingScrollable
             ? SingleChildScrollView(child: leading)
             : leading;
-        final trailPane = boundedH
+        final rawTrail = boundedH && trailingScrollable
             ? SingleChildScrollView(child: trailing)
             : trailing;
+
+        final paneRadius = BorderRadius.circular(t.radii.shellPane);
+        final leadPane = shellFrame
+            ? ClipRRect(
+                borderRadius: paneRadius,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: t.colors.vellumSidebar,
+                    borderRadius: paneRadius,
+                    border: Border.all(color: t.colors.borderSpecular),
+                  ),
+                  child: rawLead,
+                ),
+              )
+            : rawLead;
+        final trailPane = shellFrame
+            ? ClipRRect(
+                borderRadius: paneRadius,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: t.colors.canvas,
+                    borderRadius: paneRadius,
+                    border: Border.all(color: t.colors.border),
+                  ),
+                  child: rawTrail,
+                ),
+              )
+            : rawTrail;
+
+        final effectiveGap = shellFrame ? t.space.p10 : gap;
+        Widget content;
         if (maxW < 560) {
           if (boundedH) {
             final topH = math.min(
               260.0,
-              math.max(120.0, (constraints.maxHeight - gap) * 0.4),
+              math.max(120.0, (constraints.maxHeight - effectiveGap) * 0.4),
             );
-            return Column(
+            content = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: gap,
+              spacing: effectiveGap,
               children: [
                 SizedBox(height: topH, child: leadPane),
                 Expanded(child: trailPane),
               ],
             );
+          } else {
+            content = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: effectiveGap,
+              children: [leadPane, trailPane],
+            );
           }
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: gap,
-            children: [leading, trailing],
+        } else {
+          final maxLead = ratio > 0.5
+              ? math.max(360.0, maxW - 240.0 - effectiveGap)
+              : 360.0;
+          final computed = shellFrame && leadingExtent > 0
+              ? leadingExtent.clamp(180.0, 360.0)
+              : ratio > 0 && ratio < 1
+              ? (maxW * ratio).clamp(180.0, maxLead)
+              : leadingExtent.clamp(180.0, 360.0);
+          content = Row(
+            crossAxisAlignment: boundedH
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.start,
+            spacing: effectiveGap,
+            children: [
+              SizedBox(width: computed, child: leadPane),
+              Expanded(child: trailPane),
+            ],
           );
         }
-        final maxLead = ratio > 0.5
-            ? math.max(360.0, maxW - 240.0 - gap)
-            : 360.0;
-        final computed = ratio > 0 && ratio < 1
-            ? (maxW * ratio).clamp(180.0, maxLead)
-            : leadingExtent.clamp(180.0, 360.0);
-        return Row(
-          crossAxisAlignment: boundedH
-              ? CrossAxisAlignment.stretch
-              : CrossAxisAlignment.start,
-          spacing: gap,
-          children: [
-            SizedBox(width: computed, child: leadPane),
-            Expanded(child: trailPane),
-          ],
+
+        if (!shellFrame) return content;
+        return Container(
+          color: t.colors.vellum,
+          padding: EdgeInsets.all(t.space.p10),
+          child: content,
         );
       },
     );

@@ -148,4 +148,8 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> MeshP2pBlobBytes = Meter.CreateCounter<long>("intochat.mesh.p2p_blob_bytes");
 
     public static readonly Counter<long> MlsEpochCommits = Meter.CreateCounter<long>("intochat.mls.epoch_commits");
+
+    public static readonly Counter<long> ProvisionerRuntimeBinaryInstalled = Meter.CreateCounter<long>("intochat.provisioner.runtime_binary_installed");
+
+    public static readonly Counter<long> ProvisionerHeadVerifiedCount = Meter.CreateCounter<long>("intochat.provisioner.head_verified_count");
 }

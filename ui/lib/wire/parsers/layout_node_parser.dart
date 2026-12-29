@@ -57,6 +57,7 @@ abstract final class UiV5NodeParser {
           content: _node(json['content']) ?? const EmptyStateUiNode(title: ''),
           open: json['open'] == true,
           onDismiss: UiCommand.fromJson(json['onDismiss']),
+          placement: _str(json['placement'], 'below'),
         ),
         'scrollViewer' => ScrollViewerUiNode(
           key: _str(json['key']),

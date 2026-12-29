@@ -1,11 +1,13 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls.dart';
+import 'package:intochat_os_flutter_shell/runtime/host/layout_view_host.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
 abstract final class IcV8ViewHost {
   static Widget build({
     required UiV8ControlNode node,
+    required UiNodeBuilder child,
     required void Function(UiCommand command) onDispatch,
   }) => switch (node) {
     ToggleButtonUiNode n =>
@@ -298,9 +300,10 @@ abstract final class IcV8ViewHost {
           : IcChatComposer(
               key: n.key.isNotEmpty ? ValueKey(n.key) : null,
               value: n.value,
-              placeholder: n.placeholder ?? 'Ask anything...',
+              placeholder: n.placeholder ?? 'Ask anything…',
               mode: n.mode,
               modelLabel: n.modelLabel,
+              brandAsset: n.brandAsset,
               attachments: n.attachments,
               voiceStatus: n.voiceStatus,
               onSubmit: n.enabled && n.onSubmit != null
@@ -315,6 +318,17 @@ abstract final class IcV8ViewHost {
               onSelectModel: n.enabled && n.onSelectModel != null
                   ? () => onDispatch(n.onSelectModel!)
                   : null,
+              onVoice: n.enabled && n.onVoice != null
+                  ? () => onDispatch(n.onVoice!)
+                  : null,
+              popoverContent: n.popoverContent != null
+                  ? child(n.popoverContent!)
+                  : null,
+              popoverOpen: n.popoverOpen,
+              onDismissPopover: n.onDismissPopover != null
+                  ? () => onDispatch(n.onDismissPopover!)
+                  : null,
+              maxWidth: n.maxWidth,
             ),
     MemoryMeterUiNode n => IcMemoryMeter(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
@@ -359,20 +373,29 @@ abstract final class IcV8ViewHost {
             statusDetail: p['statusDetail']?.toString(),
             isConfigured: p['isReady'] == true || p['isConfigured'] == true,
             models: [
-              for (final m in n.models)
-                if ('${m['providerId'] ?? ''}' ==
-                    '${p['id'] ?? p['providerId'] ?? ''}')
-                  IcProviderModelItem(
-                    modelId: '${m['modelId'] ?? ''}',
-                    displayName: '${m['displayName'] ?? ''}',
-                    subtitle: '${m['subtitle'] ?? ''}',
-                    isLocal: m['isLocal'] == true,
-                    tags: m['tags'] is List
-                        ? <String>[for (final t in m['tags'] as List) '$t']
-                        : const <String>[],
-                    selected:
-                        '${m['modelId'] ?? ''}' == (n.activeModelId ?? ''),
-                  ),
+              for (final m in (p['models'] is List
+                  ? [
+                      for (final item in p['models'] as List)
+                        if (item is Map) Map<String, dynamic>.from(item),
+                    ]
+                  : [
+                      for (final item in n.models)
+                        if ('${item['providerId'] ?? ''}' ==
+                            '${p['id'] ?? p['providerId'] ?? ''}')
+                          item,
+                    ]))
+                IcProviderModelItem(
+                  modelId: '${m['modelId'] ?? ''}',
+                  displayName: '${m['displayName'] ?? ''}',
+                  subtitle: '${m['subtitle'] ?? ''}',
+                  isLocal: m['isLocal'] == true,
+                  tags: m['tags'] is List
+                      ? <String>[for (final t in m['tags'] as List) '$t']
+                      : const <String>[],
+                  selected:
+                      m['selected'] == true ||
+                      '${m['modelId'] ?? ''}' == (n.activeModelId ?? ''),
+                ),
             ],
           ),
       ],

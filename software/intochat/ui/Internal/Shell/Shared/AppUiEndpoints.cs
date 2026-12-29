@@ -48,12 +48,6 @@ internal static partial class AppUiEndpoints
             [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
             => ReadNode(kind, name, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct, loggerFactory.CreateLogger(typeof(AppUiEndpoints)),
                 hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault()));
-        apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain,
-            [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
-            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<IResourceGrantStore> grantStores,
-            [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
-            => ReadChild(name, path, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
-                loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault()));
 
         MapScreens(apps);
         MapBrainRoutes(endpoints);

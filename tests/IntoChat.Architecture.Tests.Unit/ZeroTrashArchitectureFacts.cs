@@ -356,4 +356,93 @@ public sealed class ZeroTrashArchitectureFacts
 
         Assert.True(violations.Count == 0, "Hardcoded developer paths or slice test trash found:\n" + string.Join('\n', violations));
     }
+
+    [Fact]
+    public void FlutterUiIsNeuronDrivenWithZeroHardcodedScreenBypasses()
+    {
+        var root = FindRepoRoot();
+        var uiLib = Path.Combine(root, "ui", "lib");
+        Assert.False(Directory.Exists(Path.Combine(uiLib, "features", "chat")), "Hardcoded ui/lib/features/chat bypass must not exist.");
+        Assert.False(Directory.Exists(Path.Combine(uiLib, "features", "activity")), "Hardcoded ui/lib/features/activity polling bypass must not exist.");
+
+        string[] forbiddenSymbols =
+        [
+            "ChatWorkspaceScreen",
+            "StandaloneConsoleScreen",
+            "kConsoleQuickActions",
+            "ActivityAndNotificationsController",
+            "IcThinkingDrawer",
+            "IcToolCallCard",
+            "IcTransferActivityPill",
+            "IcTransferActivityPopover",
+            "IcCommandCenter",
+            "IcAppShell",
+            "IcListView",
+            "IcAvatar",
+            "IcSkeleton",
+            "IcPagerControl",
+            "IcTitleBar",
+            "IcSecureWindow",
+            "IcTeachingTip",
+            "IcTooltip",
+        ];
+
+        var violations = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(uiLib, "*.dart", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+            var text = File.ReadAllText(file);
+            foreach (var sym in forbiddenSymbols)
+            {
+                if (text.Contains(sym, StringComparison.Ordinal))
+                {
+                    violations.Add($"{rel}: forbidden bypassed/deleted UI symbol '{sym}'");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Flutter neuron-first UI purity violations:\n" + string.Join('\n', violations));
+    }
+
+    [Fact]
+    public void ZeroWireframeAnnotationsOrMockLeaksInProductionScreens()
+    {
+        var root = FindRepoRoot();
+        string[] forbiddenMocks = ["AutoFocus [0]", "NORD-4821", "Book1.xlsx", "dark_tokens.json"];
+        var violations = new List<string>();
+
+        foreach (var top in new[] { "software", "sdk", "os", Path.Combine("ui", "lib") })
+        {
+            var topPath = Path.Combine(root, top);
+            if (!Directory.Exists(topPath)) { continue; }
+            foreach (var file in Directory.EnumerateFiles(topPath, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/Specs/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var ext = Path.GetExtension(file);
+                if (!string.Equals(ext, ".cs", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(ext, ".dart", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var text = File.ReadAllText(file);
+                foreach (var mock in forbiddenMocks)
+                {
+                    if (text.Contains(mock, StringComparison.Ordinal))
+                    {
+                        violations.Add($"{rel}: forbidden wireframe/mock leak '{mock}'");
+                    }
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Wireframe annotation or mock leaks found in production code:\n" + string.Join('\n', violations));
+    }
 }

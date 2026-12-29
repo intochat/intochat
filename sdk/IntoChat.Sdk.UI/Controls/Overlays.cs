@@ -22,8 +22,54 @@ public sealed record Popover(
     Node Anchor,
     Node Content,
     bool Open = false,
-    Command? OnDismiss = null) : Node;
+    Command? OnDismiss = null,
+    string Placement = "below") : Node;
 
+public sealed record ActivityRunningEntry(
+    string Kind,
+    string Id,
+    string Title,
+    string Phase,
+    double? Progress = null,
+    string? Detail = null,
+    bool CanPause = false,
+    bool CanResume = false,
+    bool CanCancel = true);
+
+public sealed record ActivityNotificationEntry(
+    string Id,
+    string Title,
+    string Body,
+    string Category,
+    bool Read = false,
+    string? ActionUrl = null);
+
+public sealed record ActivityCenter(
+    string Key,
+    IReadOnlyList<ActivityRunningEntry>? Running = null,
+    IReadOnlyList<ActivityNotificationEntry>? Notifications = null,
+    string? PrimaryLabel = null,
+    bool Open = false,
+    Command? OnToggle = null,
+    Command? OnAction = null,
+    Command? OnMarkRead = null,
+    Command? OnMarkAllRead = null) : Node
+{
+    public bool Equals(ActivityCenter? other) =>
+        other is not null
+        && Key == other.Key
+        && PrimaryLabel == other.PrimaryLabel
+        && Open == other.Open
+        && Equals(OnToggle, other.OnToggle)
+        && Equals(OnAction, other.OnAction)
+        && Equals(OnMarkRead, other.OnMarkRead)
+        && Equals(OnMarkAllRead, other.OnMarkAllRead)
+        && SequenceHash.Equal(Running, other.Running)
+        && SequenceHash.Equal(Notifications, other.Notifications);
+
+    public override int GetHashCode() =>
+        HashCode.Combine(Key, PrimaryLabel, Open, Running?.Count ?? 0, Notifications?.Count ?? 0);
+}
 
 public sealed record ProviderModelItem(
     string ModelId,

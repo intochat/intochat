@@ -11,6 +11,7 @@ export 'package:intochat_os_flutter_shell/wire/ui_command.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/data_nodes.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/layout_nodes.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/control_nodes.dart';
+export 'package:intochat_os_flutter_shell/wire/nodes/shell_and_chat_nodes.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/v18_nodes.dart';
 
 abstract class UiNode {
@@ -45,9 +46,11 @@ final class SplitPaneUiNode extends UiCoreNode {
     required this.ratio,
     required this.leadingExtent,
     required this.gap,
+    this.shellFrame = false,
   });
   final UiNode leading, trailing;
   final double ratio, leadingExtent, gap;
+  final bool shellFrame;
 }
 
 final class GridUiNode extends UiCoreNode {
@@ -66,8 +69,12 @@ final class ColumnUiNode extends UiCoreNode {
     required this.gap,
     required this.padding,
     required this.children,
+    this.align,
+    this.maxWidth,
   });
   final double gap, padding;
+  final String? align;
+  final double? maxWidth;
   final List<UiNode> children;
 }
 
@@ -76,8 +83,10 @@ final class RowUiNode extends UiCoreNode {
     required this.gap,
     required this.padding,
     required this.children,
+    this.justify,
   });
   final double gap, padding;
+  final String? justify;
   final List<UiNode> children;
 }
 
@@ -307,9 +316,15 @@ final class ApprovalCardUiNode extends UiCoreNode {
 }
 
 final class EmptyStateUiNode extends UiCoreNode {
-  const EmptyStateUiNode({required this.title, this.body});
+  const EmptyStateUiNode({
+    required this.title,
+    this.body,
+    this.lottieSource,
+    this.framed = true,
+  });
   final String title;
-  final String? body;
+  final String? body, lottieSource;
+  final bool framed;
 }
 
 final class NeuronRefUiNode extends UiCoreNode {
@@ -346,12 +361,20 @@ final class ListItemUiNode extends UiCoreNode {
     required this.trailingTone,
     required this.selected,
     this.onSelect,
+    this.intent,
+    this.compact = false,
+    this.caretIndicator = false,
+    this.onTrailingAction,
+    this.trailingActionIcon,
+    this.trailingActionTooltip,
   });
   final String key, title;
   final String? subtitle, icon, brandAsset, trailingBadge;
+  final String? trailingActionIcon, trailingActionTooltip;
   final IcStatusTone trailingTone;
-  final bool selected;
-  final UiCommand? onSelect;
+  final bool selected, compact, caretIndicator;
+  final UiCommand? onSelect, onTrailingAction;
+  final UiIntent? intent;
 }
 
 final class SettingRowUiNode extends UiCoreNode {

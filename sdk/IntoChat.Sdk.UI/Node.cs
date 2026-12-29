@@ -86,4 +86,7 @@ namespace IntoChat.Sdk.UI;
 [JsonDerivedType(typeof(ImageGalleryCard), "imageGalleryCard")]
 [JsonDerivedType(typeof(VideoCard), "videoCard")]
 [JsonDerivedType(typeof(EmbeddedAppCard), "embeddedAppCard")]
+[JsonDerivedType(typeof(HeaderBar), "headerBar")]
+[JsonDerivedType(typeof(ChatBubble), "chatBubble")]
+[JsonDerivedType(typeof(ActivityCenter), "activityCenter")]
 public abstract record Node;

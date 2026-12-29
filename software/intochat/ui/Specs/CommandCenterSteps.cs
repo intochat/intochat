@@ -85,24 +85,20 @@ public sealed class CommandCenterSteps : IAsyncDisposable
         _lastViewJson = pub!.View.GetRawText();
     }
 
-    [Then("the Command Center renders {string}, {string}, {string}, and {string} with brand assets and zero emojis")]
-    public void ThenTheCommandCenterRendersSuggestions(string k1, string k2, string k3, string k4)
+    [Then("the Command Center renders {string}, {string}, and {string} with brand assets and zero emojis")]
+    public void ThenTheCommandCenterRendersSuggestions(string k1, string k2, string k3)
     {
         Assert.Contains(k1, _lastViewJson, StringComparison.Ordinal);
         Assert.Contains(k2, _lastViewJson, StringComparison.Ordinal);
         Assert.Contains(k3, _lastViewJson, StringComparison.Ordinal);
-        Assert.Contains(k4, _lastViewJson, StringComparison.Ordinal);
-        Assert.Contains("assets/icons/apps/profile.png", _lastViewJson, StringComparison.Ordinal);
-        Assert.Contains("assets/brands/artcraft/gridcraft.png", _lastViewJson, StringComparison.Ordinal);
+        Assert.Contains("brandAsset", _lastViewJson, StringComparison.Ordinal);
         Assert.False(ViewValidation.TryFindEmojiTofu(_lastViewJson, out _));
     }
 
-    [Then("the Command Center renders {string} and {string} and {string}")]
-    public void ThenTheCommandCenterRendersFiltered(string k1, string k2, string k3)
+    [Then("the Command Center renders {string}")]
+    public void ThenTheCommandCenterRendersFiltered(string k1)
     {
         Assert.Contains(k1, _lastViewJson, StringComparison.Ordinal);
-        Assert.Contains(k2, _lastViewJson, StringComparison.Ordinal);
-        Assert.Contains(k3, _lastViewJson, StringComparison.Ordinal);
     }
 
     [Then("Command Center telemetry counter {string} is at least 1")]

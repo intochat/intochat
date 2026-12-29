@@ -1,4 +1,5 @@
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
@@ -43,12 +44,12 @@ internal sealed record AiProvidersState(
     [property: Id(25)] string MediumResolvedLabel = "Auto",
     [property: Id(26)] string HardResolvedLabel = "Auto",
     [property: Id(27)] string[]? AvailableModelOptions = null,
-    [property: Id(28)] string HardwareTier = "Tier2",
-    [property: Id(29)] string HardwareSummary = "16 GB RAM · Perception pinned to CPU (0 MB GPU VRAM)",
-    [property: Id(30)] double UsedVramGb = 1.8,
-    [property: Id(31)] double TotalVramGb = 16.0,
-    [property: Id(32)] double PerceptionRamGb = 0.9,
-    [property: Id(33)] double TotalRamGb = 32.0,
+    [property: Id(28)] string HardwareTier = "Auto",
+    [property: Id(29)] string HardwareSummary = "Probing local hardware...",
+    [property: Id(30)] double UsedVramGb = 0,
+    [property: Id(31)] double TotalVramGb = 0,
+    [property: Id(32)] double PerceptionRamGb = 0,
+    [property: Id(33)] double TotalRamGb = 0,
     [property: Id(34)] TransferSnapshot[]? ActiveTransfers = null,
     [property: Id(35)] string VisionRoleModel = "auto",
     [property: Id(36)] string HearRoleModel = "parakeet-tdt-0.6b-v3",
@@ -125,6 +126,9 @@ public sealed record SelectAiProvider(string ProviderId = "intochat") : Signal;
 [Signal("settings.ai.search-providers")]
 public sealed record SearchAiProviders(string Value = "") : Signal;
 
+[Signal("settings.ai.set-assistant-name")]
+public sealed record SetAssistantNameSignal(string Value = "") : Signal;
+
 [GrainType("settings.ai")]
 internal sealed class AiProvidersScreen(
     [PersistentState("settings-ai", "brain-state")] IPersistentState<AiProvidersState> state,
@@ -150,8 +154,28 @@ internal sealed class AiProvidersScreen(
             .ToArray();
 
     private string _providerSearchQuery = string.Empty;
+    private string _assistantName = "Ino";
 
     internal string ProviderSearchQuery => _providerSearchQuery;
+
+    [On]
+    public async Task On(SetAssistantNameSignal msg)
+    {
+        var name = (msg.Value ?? string.Empty).Trim();
+        if (name.Length == 0) { return; }
+        _assistantName = name;
+        if (IsAttached)
+        {
+            try
+            {
+                await ResolveContract<IAgentDirectory>(new NeuronId(Id.Brain, IAgentDirectory.TypeName, IAgentDirectory.DefaultKey))
+                    .RenamePrimaryAsync(name);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
+        }
+
+        await ShowEphemeral(State with { LastProbeOk = true, LastProbeText = $"Assistant renamed to {name}." });
+    }
 
     [On]
     public Task On(SelectAiProvider msg)
@@ -303,13 +327,35 @@ internal sealed class AiProvidersScreen(
                 Space.Lg,
                 new Heading("IntoChat AI & Local Models", 2, "Hardware-tiered local AI, 8 cognitive roles, and non-blocking live model downloads."),
                 Layout.Panel(
+                    key: "panel:assistant-identity",
+                    title: "Personal Assistant Identity",
+                    subtitle: "Stored in IAgentDirectory and shared across Chat, Voice, and Memory.",
+                    child: new TextBox(
+                        Key: "textbox:assistant-name",
+                        Label: "Assistant Name",
+                        Value: _assistantName,
+                        Placeholder: "Ino",
+                        OnSubmit: Sends(new SetAssistantNameSignal()))),
+                Layout.Panel(
                     key: "panel:hardware-residency",
                     title: $"On-Device Hardware · {s.HardwareTier}",
                     subtitle: s.HardwareSummary,
                     child: Layout.VStack(
                         Space.Sm,
-                        new MemoryMeter("meter:vram", "GPU VRAM (Active LLM)", s.UsedVramGb, s.TotalVramGb, Accent: "primary", Subtitle: "1.8 GiB desktop reserve"),
-                        new MemoryMeter("meter:cpu-perception", "CPU RAM (VAD + STT + TTS + Embed)", s.PerceptionRamGb, s.TotalRamGb, Accent: "done", Subtitle: "0 MB GPU VRAM"))),
+                        new MemoryMeter(
+                            "meter:vram",
+                            "GPU VRAM (Active LLM)",
+                            s.UsedVramGb,
+                            s.TotalVramGb,
+                            Accent: "primary",
+                            Subtitle: s.TotalVramGb > 0 ? $"{s.TotalVramGb:0.#} GiB detected" : "CPU-only (0 GiB VRAM detected)"),
+                        new MemoryMeter(
+                            "meter:cpu-perception",
+                            "System RAM",
+                            s.PerceptionRamGb,
+                            s.TotalRamGb > 0 ? s.TotalRamGb : Math.Round(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024d * 1024d * 1024d), 1),
+                            Accent: "done",
+                            Subtitle: "CPU perception (0 MB GPU VRAM)"))),
                 Layout.Panel(
                     key: "panel:intochat-inference",
                     title: "IntoChat Automatic",
@@ -392,9 +438,11 @@ internal sealed class AiProvidersScreen(
         var activeById = (s.ActiveTransfers ?? [])
             .ToDictionary(static t => t.ModelId.Value, StringComparer.OrdinalIgnoreCase);
 
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var rows = new List<Node>(CuratedDownloads.Length);
         foreach (var (id, name, license, bytes) in CuratedDownloads)
         {
+            seenIds.Add(id);
             activeById.TryGetValue(id, out var snap);
             var phase = snap?.Phase.ToString() ?? "Queued";
             var received = snap?.BytesReceived ?? 0L;
@@ -413,6 +461,28 @@ internal sealed class AiProvidersScreen(
                 LicenseBadge: license,
                 Sha256Verified: verified,
                 Error: snap?.Error,
+                OnInstall: ScreenCommands.Sends(new InstallLocalModel(id)),
+                OnPause: ScreenCommands.Sends(new PauseLocalModel(id)),
+                OnResume: ScreenCommands.Sends(new ResumeLocalModel(id)),
+                OnCancel: ScreenCommands.Sends(new UninstallLocalModel(id))));
+        }
+
+        foreach (var snap in s.ActiveTransfers ?? [])
+        {
+            var id = snap.ModelId.Value;
+            if (!seenIds.Add(id)) { continue; }
+            rows.Add(new DownloadProgressRow(
+                Key: $"row:download:{id}",
+                ModelId: id,
+                DisplayName: id,
+                Phase: snap.Phase.ToString(),
+                BytesReceived: snap.BytesReceived,
+                TotalBytes: snap.TotalBytes,
+                SpeedBytesPerSec: snap.SpeedBytesPerSec,
+                EtaSeconds: snap.EtaSeconds,
+                LicenseBadge: null,
+                Sha256Verified: snap.Phase == TransferPhase.Ready,
+                Error: snap.Error,
                 OnInstall: ScreenCommands.Sends(new InstallLocalModel(id)),
                 OnPause: ScreenCommands.Sends(new PauseLocalModel(id)),
                 OnResume: ScreenCommands.Sends(new ResumeLocalModel(id)),
@@ -895,6 +965,40 @@ internal sealed class AiProvidersScreen(
             var snap = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
                 .ReadRouterAsync(ct);
             next = ApplyRouterSnapshot(next, snap);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+
+        try
+        {
+            var primary = await ResolveContract<IAgentDirectory>(new NeuronId(Id.Brain, IAgentDirectory.TypeName, IAgentDirectory.DefaultKey))
+                .GetPrimaryAsync(ct);
+            if (!string.IsNullOrWhiteSpace(primary.DisplayName))
+            {
+                _assistantName = primary.DisplayName.Trim();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+
+        try
+        {
+            var hw = await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey))
+                .ProbeHardwareAsync(ct);
+            var ramGb = Math.Round(hw.RamBytes / (1024d * 1024d * 1024d), 1);
+            var vramGb = Math.Round(hw.VramBytes / (1024d * 1024d * 1024d), 1);
+            var accels = hw.Accelerators is { Length: > 0 } ? string.Join(", ", hw.Accelerators) : "Cpu";
+            next = next with
+            {
+                HardwareTier = $"Tier{hw.RecommendedTier}",
+                HardwareSummary = $"{ramGb:0.#} GB RAM · {accels} · Perception on CPU (0 MB GPU VRAM)",
+                TotalRamGb = ramGb,
+                TotalVramGb = vramGb,
+            };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

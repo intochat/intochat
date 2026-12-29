@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Theme;
 
@@ -68,6 +68,12 @@ public sealed record Column(IReadOnlyList<Node> Children) : Node
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<double>? Extents { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Align { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? MaxWidth { get; init; }
+
     public bool Equals(Column? other) =>
         other is not null
         && Children.SequenceEqual(other.Children)
@@ -86,6 +92,9 @@ public sealed record Row(IReadOnlyList<Node> Children) : Node
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<double>? Extents { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Justify { get; init; }
 
     public bool Equals(Row? other) =>
         other is not null
@@ -113,7 +122,18 @@ public sealed record SplitPane(
     Node Trailing,
     double Ratio = 0.25,
     double LeadingExtent = 280,
-    double Gap = 16) : Node;
+    double Gap = 16,
+    bool ShellFrame = false) : Node;
+
+public sealed record HeaderBar(
+    string Key,
+    string Title,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Subtitle = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Node>? Actions = null) : Node
+{
+    public bool Equals(HeaderBar? other) => other is not null && Key == other.Key && Title == other.Title && Subtitle == other.Subtitle && SequenceHash.Equal(Actions, other.Actions);
+    public override int GetHashCode() => HashCode.Combine(Key, Title, Subtitle, Actions is null ? 0 : SequenceHash.Of(Actions));
+}
 
 public sealed record Divider(string? Label = null) : Node;
 

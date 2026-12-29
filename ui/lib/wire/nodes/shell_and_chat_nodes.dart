@@ -1,0 +1,65 @@
+import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
+
+sealed class UiShellChatNode extends UiNode {
+  const UiShellChatNode();
+}
+
+final class HeaderBarUiNode extends UiShellChatNode {
+  const HeaderBarUiNode({
+    required this.key,
+    required this.title,
+    this.subtitle,
+    this.actions = const [],
+  });
+
+  final String key;
+  final String title;
+  final String? subtitle;
+  final List<UiNode> actions;
+}
+
+final class ChatBubbleUiNode extends UiShellChatNode {
+  const ChatBubbleUiNode({
+    required this.key,
+    required this.role,
+    required this.text,
+    this.authorName,
+    this.brandAsset,
+    this.modelLabel,
+    this.copyText,
+    this.content = const [],
+  });
+
+  final String key;
+  final String role;
+  final String text;
+  final String? authorName;
+  final String? brandAsset;
+  final String? modelLabel;
+  final String? copyText;
+  final List<UiNode> content;
+}
+
+final class ActivityCenterUiNode extends UiShellChatNode {
+  const ActivityCenterUiNode({
+    required this.key,
+    this.running = const [],
+    this.notifications = const [],
+    this.primaryLabel,
+    this.open = false,
+    this.onToggle,
+    this.onAction,
+    this.onMarkRead,
+    this.onMarkAllRead,
+  });
+
+  final String key;
+  final List<Map<String, dynamic>> running;
+  final List<Map<String, dynamic>> notifications;
+  final String? primaryLabel;
+  final bool open;
+  final UiCommand? onToggle;
+  final UiCommand? onAction;
+  final UiCommand? onMarkRead;
+  final UiCommand? onMarkAllRead;
+}

@@ -5,8 +5,11 @@ using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Telemetry;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 using Orleans.Runtime;
+using Orleans.Utilities;
 
 namespace IntoChat.Software.Assistant.Internal.Provisioning;
 
@@ -288,40 +291,31 @@ internal sealed class ProvisionerState
 internal sealed class ModelProvisioner(
     [PersistentState("model-provisioner", "brain-state")] IPersistentState<ProvisionerState> state,
     HardwareProbeService probe,
-    ResumableCasDownloader downloader) : Neuron<ProvisionerState>(state), IModelProvisioner
+    ResumableCasDownloader downloader,
+    ILogger<ModelProvisioner>? logger = null) : Neuron<ProvisionerState>(state), IModelProvisioner
 {
     private const int MaxTrackedModels = 128;
-    private readonly ConcurrentDictionary<ITransferProgressObserver, byte> _observers = new();
+    private readonly ObserverManager<ITransferProgressObserver> _observers = new(
+        TimeSpan.FromMinutes(10),
+        logger ?? NullLogger<ModelProvisioner>.Instance);
 
     public Task SubscribeProgressAsync(ITransferProgressObserver observer)
     {
         ArgumentNullException.ThrowIfNull(observer);
-        _observers[observer] = 0;
+        _observers.Subscribe(observer, observer);
         return Task.CompletedTask;
     }
 
     public Task UnsubscribeProgressAsync(ITransferProgressObserver observer)
     {
         ArgumentNullException.ThrowIfNull(observer);
-        _observers.TryRemove(observer, out _);
+        _observers.Unsubscribe(observer);
         return Task.CompletedTask;
     }
 
     public Task NotifyProgressAsync(TransferProgressTick tick)
     {
-        foreach (var observer in _observers.Keys)
-        {
-            try
-            {
-                observer.OnProgress(tick);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                _ = ex;
-                _observers.TryRemove(observer, out _);
-            }
-        }
-
+        _observers.Notify(o => o.OnProgress(tick));
         return Task.CompletedTask;
     }
 
@@ -384,17 +378,10 @@ internal sealed class ModelProvisioner(
         return await OfflinePackCodec.ExportAsync(manifest, modelDir, destinationPackPath, signingKey: null, ct);
     }
 
-    public async Task<TransferSnapshot[]> ListTransfersAsync(CancellationToken ct = default)
-    {
-        var results = new List<TransferSnapshot>(State.TrackedModelIds.Count);
-        foreach (var id in State.TrackedModelIds)
-        {
-            var snap = await GetTransfer(new ModelId(id)).ReadAsync(ct);
-            results.Add(snap);
-        }
-
-        return [.. results];
-    }
+    public Task<TransferSnapshot[]> ListTransfersAsync(CancellationToken ct = default)
+        => State.TrackedModelIds.Count == 0
+            ? Task.FromResult(Array.Empty<TransferSnapshot>())
+            : Task.WhenAll(State.TrackedModelIds.Select(id => GetTransfer(new ModelId(id)).ReadAsync(ct)));
 
     public async Task<int> ReconcileTransfersAsync(CancellationToken ct = default)
     {

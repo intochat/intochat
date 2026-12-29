@@ -2,9 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls.dart';
-import 'package:intochat_os_flutter_shell/shell/console_catalog.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 
-/// Borderless System Tray Quick Launch Flyout window (FigCraft Page 11 / 07b).
+/// Borderless System Tray Quick Launch Flyout window driven by live desktop
+/// projection tiles from Kernel.
 final class TrayFlyoutScreen extends StatelessWidget {
   const TrayFlyoutScreen({
     super.key,
@@ -12,23 +13,24 @@ final class TrayFlyoutScreen extends StatelessWidget {
     required this.onOpenSettings,
     required this.onQuit,
     required this.onDismiss,
+    this.apps = const [],
   });
 
   final ValueChanged<String> onLaunchApp;
   final VoidCallback onOpenSettings;
   final VoidCallback onQuit;
   final VoidCallback onDismiss;
+  final List<DesktopAppTile> apps;
 
   @override
   Widget build(BuildContext context) {
     final tiles = [
-      for (final a
-          in kConsoleQuickActions.where((x) => x.group == 'App').take(8))
+      for (final a in apps.take(8))
         IcQuickLaunchTile(
-          id: a.command,
-          label: a.label.split(' ').first,
-          icon: a.icon,
-          brandAsset: a.brandAsset,
+          id: '/open ${a.id}',
+          label: a.title.split(' ').first,
+          icon: a.icon ?? 'sparkles',
+          brandAsset: 'assets/icons/svg/${a.id}.svg',
         ),
     ];
 

@@ -153,6 +153,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.AddHttpClient<ArtifactDownloadHttpClient>(static c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.TryAddSingleton<HardwareProbeService>();
         services.TryAddSingleton<ResumableCasDownloader>();
+        services.TryAddSingleton<RuntimeBinaryProvisioner>();
         services.TryAddSingleton<ModelTransferQueue>();
         services.TryAddSingleton<LocalMemoryGovernor>();
         services.AddHostedService(static sp => sp.GetRequiredService<LocalMemoryGovernor>());

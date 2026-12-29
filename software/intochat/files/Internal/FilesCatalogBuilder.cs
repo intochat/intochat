@@ -32,58 +32,6 @@ internal static class FilesCatalogBuilder
 {
     public const int MaxVisibleEntries = 18;
 
-    private static readonly FilesEntryRecord[] StarterShowcase =
-    [
-        CreateShowcaseEntry(
-            id: "local:downloads/Book1.xlsx",
-            name: "Book1.xlsx",
-            mountId: "local",
-            sourceBadge: "Local · Downloads",
-            sourceDetail: "This PC · Downloads",
-            custodyLabel: "OwnerTrusted (Direct Ctrl+S)",
-            sizeBytes: 43_827,
-            modifiedLabel: "Today, 14:22",
-            usedInLabel: "2 Chats · Q4 Forecast Space",
-            fullPath: @"C:\Users\Owner\Downloads\Book1.xlsx",
-            shaSeed: "book1-xlsx-showcase-v16"),
-        CreateShowcaseEntry(
-            id: "local:design/IntoChat OS UI Kit.figcraft",
-            name: "IntoChat OS UI Kit.figcraft",
-            mountId: "local",
-            sourceBadge: "Local · Design",
-            sourceDetail: @"Local · E:\design",
-            custodyLabel: "OwnerTrusted (Direct Ctrl+S)",
-            sizeBytes: 2_243_952,
-            modifiedLabel: "Today, 11:08",
-            usedInLabel: "1 Chat · Design System",
-            fullPath: @"E:\design\IntoChat OS UI Kit.figcraft",
-            shaSeed: "figcraft-ui-kit-v16"),
-        CreateShowcaseEntry(
-            id: "gdrive:Q4_Targets_2026.pdf",
-            name: "Q4_Targets_2026.pdf",
-            mountId: "gdrive",
-            sourceBadge: "Google Drive",
-            sourceDetail: "Google Drive · My Drive",
-            custodyLabel: "OAuth PIN-Vault Lease",
-            sizeBytes: 626_688,
-            modifiedLabel: "Yesterday, 18:40",
-            usedInLabel: "Q4 Planning Thread",
-            fullPath: "storage://gdrive/Q4_Targets_2026.pdf",
-            shaSeed: "q4-targets-2026-pdf-v16"),
-        CreateShowcaseEntry(
-            id: "mesh:Investor_Deck.deckcraft",
-            name: "Investor_Deck.deckcraft",
-            mountId: "mesh",
-            sourceBadge: "Mesh · Ingrid",
-            sourceDetail: "Shared via Mesh · Ingrid",
-            custodyLabel: "Encrypted Mesh Relay Lease",
-            sizeBytes: 5_033_164,
-            modifiedLabel: "Yesterday, 09:15",
-            usedInLabel: "Board Review Space",
-            fullPath: "storage://mesh/ingrid/Investor_Deck.deckcraft",
-            shaSeed: "investor-deck-v16"),
-    ];
-
     public static async Task<(FilesEntryRecord[] Entries, string[] LeasedFolders)> HydrateAsync(
         BrainId brain,
         IStorageMounts? mounts,
@@ -164,11 +112,6 @@ internal static class FilesCatalogBuilder
             {
                 _ = ex;
             }
-        }
-
-        if (entries.Count == 0)
-        {
-            return (StarterShowcase, ["Downloads"]);
         }
 
         return ([.. entries], leasedFolders.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
@@ -331,41 +274,5 @@ internal static class FilesCatalogBuilder
         }
 
         return "workspace";
-    }
-
-    private static FilesEntryRecord CreateShowcaseEntry(
-        string id,
-        string name,
-        string mountId,
-        string sourceBadge,
-        string sourceDetail,
-        string custodyLabel,
-        long sizeBytes,
-        string modifiedLabel,
-        string usedInLabel,
-        string fullPath,
-        string shaSeed)
-    {
-        var assoc = FileAssociationCatalog.Resolve(name);
-        var fullSha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(shaSeed))).ToLowerInvariant();
-        var shortSha = $"{fullSha[..4]}...{fullSha[^4..]}";
-        return new FilesEntryRecord(
-            Id: id,
-            Name: name,
-            MountId: mountId,
-            SourceBadge: sourceBadge,
-            SourceDetail: sourceDetail,
-            CustodyLabel: custodyLabel,
-            SizeBytes: sizeBytes,
-            ModifiedLabel: modifiedLabel,
-            UsedInLabel: usedInLabel,
-            Sha256Short: shortSha,
-            FullSha256: fullSha,
-            FullDisplayPath: fullPath,
-            AppId: assoc.AppId,
-            AppDisplayName: assoc.AppDisplayName,
-            IconAsset: assoc.IconAsset,
-            Category: assoc.Category,
-            IsAppTile: assoc.IconAsset.StartsWith("assets/icons/apps/", StringComparison.Ordinal));
     }
 }

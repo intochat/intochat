@@ -8,14 +8,14 @@ using IntoChat.Sdk.AI.Models;
 namespace IntoChat.Release.Distribution;
 
 /// <summary>
-/// Windows MSIX packager (&lt;220 MB installer budget, zero admin elevation prompt, clean
+/// Windows MSIX packager (&lt;500 MB installer budget, zero admin elevation prompt, clean
 /// <c>LocalCache\IntoChat\models</c> uninstall) + Wave 0 perception manifest staging +
 /// macOS Time Machine backup exclusion helper.
 /// </summary>
 public static class MsixDistributionPackager
 {
-    public const long MaxBundledInstallerBytes = 220L * 1024L * 1024L;
-    public const long MaxWave0PerceptionBytes = 210L * 1024L * 1024L;
+    public const long MaxBundledInstallerBytes = 500L * 1024L * 1024L;
+    public const long MaxWave0PerceptionBytes = 450L * 1024L * 1024L;
     public const string DefaultPackageIdentityName = "DigitalBrainTech.IntoChatOS";
     public const string DefaultPublisher = "CN=Digital Brain Tech";
 

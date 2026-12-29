@@ -1,8 +1,9 @@
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Theme;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
@@ -41,45 +42,14 @@ internal sealed record CommandCatalogEntry(
     string Subtitle,
     string BrandAsset,
     string TrailingBadge,
-    string Action,
+    Intent Intent,
     string Keywords);
 
 [GrainType("app.console")]
 [Screen("app.console", Title = "Command Center", Icon = "terminal", Category = "System", Dock = 1)]
 internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
 {
-    private static readonly CommandCatalogEntry[] CuratedSuggestions =
-    [
-        new("row:profile", "Owner Profile & 2FA", "Profile", BrandAssets.App("profile"), "Enter", "open:settings/people", "profile owner 2fa account identity"),
-        new("row:settings-artcraft", "Settings · ArtCraft Direct Save", "Setting", BrandAssets.App("settings"), "Ctrl+,", "open:settings/artcraft", "settings artcraft direct save preferences"),
-        new("row:recent-book1", "GridCraft — Book1.xlsx", "Recent File", BrandAssets.Studio("gridcraft"), "Enter", "open:gridcraft", "gridcraft book1 xlsx spreadsheet recent file"),
-        new("row:devtools", "DevTools · Aspire & Orleans", "App", BrandAssets.App("devtools"), "Enter", "open:devtools", "devtools aspire orleans launchpad stack"),
-    ];
-
-    private static readonly CommandCatalogEntry[] AllEntries =
-    [
-        .. CuratedSuggestions,
-        new("row:marketplace-dark", "Marketplace · Dark Themes", "App", BrandAssets.App("marketplace"), "Enter", "open:marketplace", "dark theme appearance marketplace store"),
-        new("row:file-dark-tokens", "dark_tokens.json", "File · Workspace", BrandAssets.App("files"), "Enter", "open:files", "dark tokens json file workspace"),
-        new("row:app-chat", "Chat & Assistant", "App", BrandAssets.App("chat"), "Enter", "open:chat", "chat assistant message"),
-        new("row:app-settings", "Settings", "App", BrandAssets.App("settings"), "Ctrl+,", "open:settings", "settings preferences configuration"),
-        new("row:app-marketplace", "Marketplace", "App", BrandAssets.App("marketplace"), "Enter", "open:marketplace", "marketplace apps store plugins connectors"),
-        new("row:app-files", "Files Explorer", "App", BrandAssets.App("files"), "Enter", "open:files", "files explorer drive storage"),
-        new("row:app-notes", "Notes", "App", BrandAssets.App("notes"), "Enter", "open:notes", "notes journal markdown"),
-        new("row:app-tasks", "Tasks", "App", BrandAssets.App("tasks"), "Enter", "open:tasks", "tasks todo kanban"),
-        new("row:app-spaces", "Spaces", "App", BrandAssets.App("spaces"), "Enter", "open:spaces", "spaces channels team"),
-        new("row:app-markdraw", "Markdraw", "App", BrandAssets.App("markdraw"), "Enter", "open:markdraw", "markdraw whiteboard diagram"),
-        new("row:app-calculator", "Calculator", "App", BrandAssets.App("calculator"), "Enter", "open:calculator", "calculator math"),
-        new("row:app-data-studio", "Data Studio", "App", BrandAssets.App("data_studio"), "Enter", "open:data-studio", "data studio sql postgres sqlite qdrant clickhouse"),
-        new("row:app-memory", "Brain Memory", "App", BrandAssets.App("brain"), "Enter", "open:memory", "brain memory episodic knowledge"),
-        new("row:app-calls", "Calls", "App", BrandAssets.App("calls"), "Enter", "open:calls", "calls voice video meeting"),
-        new("row:app-browser", "Arc Browser", "App", BrandAssets.App("browser"), "Enter", "open:browser", "browser web arc"),
-        new("row:app-gallery", "Smart Gallery", "App", BrandAssets.App("gallery"), "Enter", "open:gallery", "gallery photos media"),
-        new("row:app-mesh", "Mesh Devices", "App", BrandAssets.App("mesh_devices"), "Enter", "open:mesh", "mesh devices nodes pairing"),
-        new("row:app-vault", "Secure Vault", "App", BrandAssets.App("vault"), "Enter", "open:vault-prompt", "vault secrets passwords"),
-        new("row:studio-figcraft", "FigCraft", "Studio", BrandAssets.Studio("figcraft"), "Enter", "open:figcraft", "figcraft design studio"),
-        new("row:studio-effectcraft", "EffectCraft", "Studio", BrandAssets.Studio("effectcraft"), "Enter", "open:effectcraft", "effectcraft motion lottie studio"),
-    ];
+    private CommandCatalogEntry[] _entries = [];
 
     [ActivatorUtilitiesConstructor]
     public CommandCenterScreen(
@@ -103,8 +73,18 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             new("search", "Search apps, files, settings, or ask Assistant."),
         ]);
 
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    {
+        await base.OnActivateAsync(cancellationToken);
+        await HydrateEntriesAsync(cancellationToken);
+    }
+
     [On]
-    public Task Open(CommandCenterOpen _) => Show(State);
+    public async Task Open(CommandCenterOpen _)
+    {
+        await HydrateEntriesAsync(CancellationToken.None);
+        await ShowEphemeral(State);
+    }
 
     [On]
     public Task OnSearch(CommandCenterSearch msg)
@@ -124,7 +104,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             ];
         }
 
-        return Show(State with { Query = query, RecentQueries = recent });
+        return ShowEphemeral(State with { Query = query, RecentQueries = recent });
     }
 
     [On]
@@ -138,7 +118,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
     public Task OnSelect(CommandCenterSelect msg)
     {
         ArgumentNullException.ThrowIfNull(msg);
-        return Show(State with { LastAction = msg.Value ?? string.Empty });
+        return ShowEphemeral(State with { LastAction = msg.Value ?? string.Empty });
     }
 
     [On]
@@ -147,28 +127,28 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
         ArgumentNullException.ThrowIfNull(msg);
         var query = string.IsNullOrWhiteSpace(msg.Query) ? State.Query.Trim() : msg.Query.Trim();
         IntoChatTelemetry.UiCommandCenterQueries.Add(1);
-        return Show(State with { LastAction = $"ask:{query}" });
+        return ShowEphemeral(State with { LastAction = $"ask:{query}" });
     }
 
     protected override View Render(CommandCenterState s)
     {
+        var entries = _entries.Length > 0 ? _entries : BuildEntriesFromRegistry();
         var trimmed = (s.Query ?? string.Empty).Trim();
-        var items = BuildRows(s, trimmed);
+        var items = BuildRows(s, entries, trimmed);
 
         var children = new List<Node>(items.Count + 2)
         {
             Layout.HStack(
                 Space.Sm,
-                new BrandIcon("icon:command-center", "assets/icons/apps/command_center.png", Size: 22, IsAppTile: true),
+                new BrandIcon("icon:command-center", BrandAssets.App("command_center"), Size: 22, IsAppTile: true),
                 new Heading("Command Center", 3),
-                new Badge("AutoFocus [0]", "accent"),
                 new KeyCap("Ctrl + /")),
             new TextBox(
                 "textbox:query",
                 "Command Center",
                 Kind: TextBoxKind.Search,
                 Value: s.Query,
-                Placeholder: "Search apps, files, settings, or ask Assistant...",
+                Placeholder: "Search apps, settings, or ask Assistant...",
                 OnSubmit: Sends(new CommandCenterSearch()),
                 LiveChange: true),
         };
@@ -177,15 +157,91 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
         return new View("Command Center (Ctrl + /)", Layout.VStack(Space.Sm, [.. children]));
     }
 
-    private static List<Node> BuildRows(CommandCenterState s, string trimmed)
+    private async Task HydrateEntriesAsync(CancellationToken ct)
+    {
+        var list = new List<CommandCatalogEntry>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (IsAttached)
+        {
+            try
+            {
+                var installed = await ResolveContract<IInstalledApps>(new NeuronId(Id.Brain, "apps.installed", IInstalledApps.DefaultKey)).List().WaitAsync(ct);
+                foreach (var tile in installed)
+                {
+                    if (string.IsNullOrWhiteSpace(tile.Id) || string.Equals(tile.Id, "console", StringComparison.OrdinalIgnoreCase) || !seen.Add(tile.Id))
+                    {
+                        continue;
+                    }
+
+                    list.Add(ToCatalogEntry(tile.Id, tile.Title, tile.Category ?? "App", tile.Description));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        if (list.Count == 0)
+        {
+            list.AddRange(BuildEntriesFromRegistry());
+        }
+
+        _entries = [.. list];
+    }
+
+    private static CommandCatalogEntry[] BuildEntriesFromRegistry()
+    {
+        var list = new List<CommandCatalogEntry>
+        {
+            new("row:new-chat", "New Chat", "Command", BrandAssets.App("chat"), "Ctrl+N", new Intent(IntentKind.OpenWindow, "new-chat"), "new chat conversation assistant"),
+            new("row:settings-ai", "Settings · AI & Providers", "Setting", BrandAssets.App("settings"), "Enter", new Intent(IntentKind.OpenSettings, "ai"), "ai models providers ollama openai google"),
+            new("row:app-settings", "Settings", "Setting", BrandAssets.App("settings"), "Ctrl+,", new Intent(IntentKind.OpenSettings, null), "settings preferences profile"),
+        };
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "console", "settings" };
+        foreach (var (_, factory) in ScreenPackageRegistry.Registered)
+        {
+            var bundle = factory();
+            var id = bundle.Name;
+            if (string.IsNullOrWhiteSpace(id) || bundle.Manifest.Headless || !seen.Add(id))
+            {
+                continue;
+            }
+
+            list.Add(ToCatalogEntry(id, string.IsNullOrWhiteSpace(bundle.Manifest.Title) ? id : bundle.Manifest.Title, bundle.Manifest.Category ?? "App", bundle.Manifest.Description));
+        }
+
+        return [.. list];
+    }
+
+    private static CommandCatalogEntry ToCatalogEntry(string id, string title, string category, string? description)
+    {
+        var norm = id.Trim().ToLowerInvariant();
+        var isSettings = string.Equals(norm, "settings", StringComparison.OrdinalIgnoreCase);
+        var intent = isSettings ? new Intent(IntentKind.OpenSettings, null) : new Intent(IntentKind.OpenWindow, norm);
+        var brand = norm.EndsWith("craft", StringComparison.OrdinalIgnoreCase) ? BrandAssets.Studio(norm) : BrandAssets.App(norm);
+        return new CommandCatalogEntry(
+            Key: $"row:app-{norm}",
+            Title: title,
+            Subtitle: category,
+            BrandAsset: brand,
+            TrailingBadge: isSettings ? "Ctrl+," : "Enter",
+            Intent: intent,
+            Keywords: $"{norm} {title} {category} {description}");
+    }
+
+    private static List<Node> BuildRows(CommandCenterState s, CommandCatalogEntry[] entries, string trimmed)
     {
         var rows = new List<Node>();
         if (trimmed.Length == 0)
         {
-            for (var i = 0; i < CuratedSuggestions.Length; i++)
+            for (var i = 0; i < Math.Min(8, entries.Length); i++)
             {
-                rows.Add(ToListItem(CuratedSuggestions[i], selected: i == 0));
+                rows.Add(ToListItem(entries[i], selected: i == 0));
             }
+
             return rows;
         }
 
@@ -202,7 +258,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
         }
 
         var firstListItem = rows.Count == 0;
-        foreach (var entry in AllEntries)
+        foreach (var entry in entries)
         {
             if (entry.Title.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
                 || entry.Subtitle.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
@@ -219,22 +275,22 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
                 Key: "row:ask-assistant",
                 Title: $"Ask Assistant: \"{trimmed}\"",
                 Subtitle: "Default Assistant Action",
-                BrandAsset: "assets/icons/apps/chat.png",
+                BrandAsset: BrandAssets.App("chat"),
                 TrailingBadge: "Enter",
                 Selected: true,
-                OnSelect: ScreenCommands.Sends(new CommandCenterAskAssistant(trimmed))));
+                Intent: new Intent(IntentKind.OpenWindow, $"ask:{trimmed}")));
         }
 
         return rows;
     }
 
     private static ListItem ToListItem(CommandCatalogEntry entry, bool selected)
-        => new ListItem(
+        => new(
             Key: entry.Key,
             Title: entry.Title,
             Subtitle: entry.Subtitle,
             BrandAsset: entry.BrandAsset,
             TrailingBadge: entry.TrailingBadge,
             Selected: selected,
-            OnSelect: ScreenCommands.Sends(new CommandCenterSelect(entry.Action)));
+            Intent: entry.Intent);
 }

@@ -1,26 +1,21 @@
-import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
-
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
-import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
-import 'package:intochat_os_flutter_shell/features/chat/chat_repository.dart';
-import 'package:intochat_os_flutter_shell/features/chat/chat_view_model.dart';
-import 'package:intochat_os_flutter_shell/features/chat/chat_workspace_screen.dart';
-import 'package:intochat_os_flutter_shell/features/activity/activity_and_notifications_controller.dart';
 import 'package:intochat_os_flutter_shell/shell/floating_companion_screen.dart';
-import 'package:intochat_os_flutter_shell/shell/standalone_console_screen.dart';
+import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
+import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/surface_host.dart';
 import 'package:intochat_os_flutter_shell/shell/tray_flyout_screen.dart';
-import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
-import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
 final class IntoChatApp extends StatefulWidget {
   const IntoChatApp({
@@ -51,9 +46,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   late final DesktopWindowService _windows;
   late final IcThemeController _themeController;
   late final KernelScreenRepository _screenRepo;
-  late final ChatViewModel _chatVm;
-  late final ActivityAndNotificationsController _activity;
   final ScreenWindowCatalog _windowCatalog = ScreenWindowCatalog();
+  List<DesktopAppTile> _desktopTiles = const [];
   DockedSurface? _dockedSurface;
   DockedSurface? _sheetSurface;
   bool _consoleOpen = false;
@@ -81,33 +75,22 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _windows = widget.windowService ?? DesktopWindowService();
     _themeController = widget.themeController ?? IcThemeController();
     _screenRepo = KernelScreenRepository(_client);
-    _chatVm = ChatViewModel(BrainChatRepository(_client));
-    _activity = ActivityAndNotificationsController(_client);
-    _chatVm.addListener(_syncCompanionMood);
 
     _windows.listenHostCommands(_handleHostCommand);
     if (!_isOrb) {
       unawaited(_bootstrapSession());
-      _activity.start();
     }
   }
 
   Future<void> _bootstrapSession() async {
     await _client.authenticateLocalPresence();
-    final specs = await _client.fetchWindowSpecs();
-    if (specs.isNotEmpty) {
-      _windowCatalog.updateAll(specs);
+    final projection = await _client.fetchDesktopProjection();
+    if (projection.windowSpecs.isNotEmpty) {
+      _windowCatalog.updateAll(projection.windowSpecs);
     }
-  }
-
-  void _syncCompanionMood() {
-    if (_isOrb || _isConsole || kIsWeb) return;
-    final mood = _chatVm.errorMessage != null
-        ? 'error'
-        : _chatVm.isStreaming
-        ? (_chatVm.streamText.isNotEmpty ? 'speaking' : 'thinking')
-        : 'idle';
-    unawaited(_windows.pushCompanionState(persona: _activeMascot, state: mood));
+    if (mounted && projection.tiles.isNotEmpty) {
+      setState(() => _desktopTiles = projection.tiles);
+    }
   }
 
   void _handleHostCommand(String cmd) {
@@ -141,10 +124,20 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     } else if (cmd.startsWith('ask:')) {
       final prompt = cmd.substring('ask:'.length).trim();
       if (prompt.isNotEmpty) {
-        unawaited(_chatVm.sendMessage.execute(prompt));
+        unawaited(
+          _screenRepo.dispatch(
+            'ino',
+            UiCommand(target: '.', signal: 'chat.screen.send', value: prompt),
+          ),
+        );
       }
     } else if (cmd == 'newChat') {
-      unawaited(_chatVm.createNewChat.execute());
+      unawaited(
+        _screenRepo.dispatch(
+          'ino',
+          const UiCommand(target: '.', signal: 'chat.screen.new'),
+        ),
+      );
     }
   }
 
@@ -162,9 +155,6 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   @override
   void dispose() {
-    _chatVm.removeListener(_syncCompanionMood);
-    _chatVm.dispose();
-    _activity.dispose();
     if (widget.kernelClient == null) unawaited(_client.dispose());
     if (widget.themeController == null) _themeController.dispose();
     super.dispose();
@@ -238,7 +228,6 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     }
 
     final shouldPopOut = forcePopOut ?? true;
-
     if (!kIsWeb && shouldPopOut) {
       final opened = await _windows.openWindow(
         appId: norm,
@@ -284,56 +273,33 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     }
   }
 
-  void _handleConsoleSubmit(String text) {
-    if (text == '/new') {
-      if (_isConsole && !kIsWeb) {
-        unawaited(_windows.sendHostCommand('newChat'));
-        unawaited(_windows.focusMainWindow());
-      } else {
-        unawaited(_chatVm.createNewChat.execute());
-      }
-    } else if (text == '/toggle theme') {
-      if (_isConsole && !kIsWeb) {
-        unawaited(_windows.sendHostCommand('toggleTheme'));
-      } else {
+  void _handleScreenIntent(UiIntent intent) {
+    final k = intent.kind.toLowerCase();
+    final arg = intent.arg?.trim() ?? '';
+    if (k == 'opensettings') {
+      if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
+      unawaited(_openSettings(arg.isEmpty ? null : arg));
+      return;
+    }
+    if (k == 'openwindow' || k == 'navigate') {
+      if (arg.isEmpty) return;
+      if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
+      if (arg == 'console') {
+        if (mounted) setState(() => _consoleOpen = true);
+      } else if (arg == 'toggle-theme') {
         _toggleTheme();
-      }
-    } else if (text == '/toggle companion') {
-      if (_isConsole && !kIsWeb) {
-        unawaited(_windows.sendHostCommand('toggleCompanionOrb'));
-      } else {
+      } else if (arg == 'toggle-companion') {
         _orbVisible = !_orbVisible;
         unawaited(_windows.setCompanionOrbVisible(_orbVisible));
-      }
-    } else if (text.startsWith('/open ')) {
-      final raw = text.substring(6).trim();
-      if (raw.toLowerCase().startsWith('settings/')) {
-        final pane = raw.substring('settings/'.length).trim();
-        if (_isConsole && !kIsWeb) {
-          unawaited(_windows.sendHostCommand('openApp:settings/$pane'));
-        } else {
-          unawaited(_openSettings(pane));
-        }
+      } else if (arg == 'new-chat') {
+        _handleHostCommand('newChat');
+      } else if (arg.startsWith('ask:')) {
+        _handleHostCommand(arg);
+      } else if (_windowApp != null && !kIsWeb) {
+        unawaited(_windows.sendHostCommand('openApp:$arg'));
       } else {
-        final app = raw.split('/').first;
-        if (_isConsole && !kIsWeb) {
-          unawaited(_windows.sendHostCommand('openApp:$app'));
-        } else {
-          unawaited(_openApp(app));
-        }
+        unawaited(_openApp(arg));
       }
-    } else {
-      if (_isConsole && !kIsWeb) {
-        unawaited(_windows.sendHostCommand('ask:$text'));
-        unawaited(_windows.focusMainWindow());
-      } else {
-        unawaited(_chatVm.sendMessage.execute(text));
-      }
-    }
-    if (_isConsole) {
-      unawaited(_windows.hideConsoleWindow());
-    } else if (mounted) {
-      setState(() => _consoleOpen = false);
     }
   }
 
@@ -358,20 +324,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       initialPane: appId == 'settings' ? initialPane : null,
       repository: _screenRepo,
       onClose: onClose,
-      onIntent: (intent) {
-        final k = intent.kind.toLowerCase();
-        if ((k == 'openwindow' || k == 'navigate') &&
-            intent.arg != null &&
-            intent.arg!.isNotEmpty) {
-          if (_windowApp != null && !kIsWeb) {
-            unawaited(_windows.sendHostCommand('openApp:${intent.arg!}'));
-          } else {
-            unawaited(_openApp(intent.arg!));
-          }
-        } else if (k == 'opensettings') {
-          unawaited(_openSettings(intent.arg));
-        }
-      },
+      onIntent: _handleScreenIntent,
     );
   }
 
@@ -381,14 +334,22 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (_isOrb) {
       home = FloatingCompanionScreen(windowService: _windows);
     } else if (_isConsole) {
-      home = StandaloneConsoleScreen(
-        onSubmit: _handleConsoleSubmit,
-        onDismiss: () => unawaited(_windows.hideConsoleWindow()),
+      home = NeuronWindowScreen(
+        appId: 'console',
+        repository: _screenRepo,
+        onClose: () => unawaited(_windows.hideConsoleWindow()),
+        onIntent: (intent) {
+          _handleScreenIntent(intent);
+          unawaited(_windows.hideConsoleWindow());
+        },
       );
     } else if (_isTray) {
       home = TrayFlyoutScreen(
+        apps: _desktopTiles,
         onLaunchApp: (cmd) {
-          _handleConsoleSubmit(cmd);
+          if (cmd.startsWith('/open ')) {
+            _handleHostCommand('openApp:${cmd.substring(6).trim()}');
+          }
           unawaited(_windows.hideConsoleWindow());
         },
         onOpenSettings: () {
@@ -402,22 +363,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       home = _buildAppSurface(_windowApp!);
     } else {
       home = SurfaceHost(
-        primary: ListenableBuilder(
-          listenable: _activity,
-          builder: (_, _) => ChatWorkspaceScreen(
-            viewModel: _chatVm,
-            activityController: _activity,
-            userName: _client.displayName ?? 'Owner',
-            assistantName: _activity.assistantName,
-            onOpenSettings: (pane) => unawaited(_openSettings(pane)),
-            onOpenApp: (app) => unawaited(_openApp(app)),
-            onToggleTheme: _toggleTheme,
-            onToggleCompanion: () {
-              _orbVisible = !_orbVisible;
-              unawaited(_windows.setCompanionOrbVisible(_orbVisible));
-            },
-            onOpenConsole: () => setState(() => _consoleOpen = true),
-          ),
+        primary: NeuronWindowScreen(
+          appId: 'ino',
+          repository: _screenRepo,
+          onIntent: _handleScreenIntent,
         ),
         docked: _dockedSurface,
         sheet: _sheetSurface,
@@ -428,9 +377,11 @@ final class _IntoChatAppState extends State<IntoChatApp> {
           initialPane: surface.initialPane,
           onClose: onClose,
         ),
-        consoleBuilder: (_) => StandaloneConsoleScreen(
-          onSubmit: _handleConsoleSubmit,
-          onDismiss: () => setState(() => _consoleOpen = false),
+        consoleBuilder: (_) => NeuronWindowScreen(
+          appId: 'console',
+          repository: _screenRepo,
+          onClose: () => setState(() => _consoleOpen = false),
+          onIntent: _handleScreenIntent,
         ),
         onCloseDocked: () => setState(() => _dockedSurface = null),
         onPopOutDocked: (surface) => unawaited(_popOutDocked(surface)),
