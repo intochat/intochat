@@ -12,7 +12,7 @@ body:
     id: problem
     attributes:
       label: Problem & Value
-      description: What problem does this solve, and how does it align with VISION.md or design/SPEC.md?
+      description: What problem does this solve, and how does it align with VISION.md or docs/specs/product-spec.md?
     validations:
       required: true
   - type: textarea

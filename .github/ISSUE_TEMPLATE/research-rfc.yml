@@ -1,0 +1,40 @@
+name: Research / RFC
+description: Propose an R&D spike, mathematical proof, benchmark, or Architecture Decision Record (ADR).
+title: "rfc: "
+labels: ["triage", "area:research"]
+body:
+  - type: dropdown
+    id: artifact
+    attributes:
+      label: Target Artifact
+      options:
+        - docs/adr/ (Architecture Decision Record)
+        - docs/research/ (Math, Benchmarks, Empirical Proof)
+        - docs/specs/ (Normative Subsystem Spec)
+        - docs/v2/ (v2.0 Sovereign Ecosystem Blueprint)
+    validations:
+      required: true
+  - type: dropdown
+    id: horizon
+    attributes:
+      label: Vision Horizon
+      options:
+        - v1.0 GoLive (M11)
+        - v1.0 AfterGoLive & Cloud (M12)
+        - v2.0 Sovereign Ecosystem (M13)
+    validations:
+      required: true
+  - type: textarea
+    id: hypothesis
+    attributes:
+      label: Hypothesis / Question
+      description: What architectural, mathematical, or product question are we investigating?
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Success / Falsification Criteria
+      description: Concrete benchmarks, proofs, or trade-off criteria that settle the decision.
+    validations:
+      required: true

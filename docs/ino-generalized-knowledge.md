@@ -6,13 +6,13 @@
 2. **Division of Labor (`Graph B` + `Roslyn`)**: `Graph B` provides `< 5 ms`, `0`-token associative orientation (*which files, contracts, and invariants matter and why*), while `IRoslyn` / `IRoslynSolution` verifies exact live syntax, callers, and compiler diagnostics in one surgical call.
 3. **Non-Destructive Evolution**: File edits (`sha_old -> sha_new`), deletions, and failed paths attach `-1.0f` inhibitory edges via `IResonanceField.Inhibit` (`KnotInhibition`) so `@Ino` never hallucinates retired abstractions.
 4. **Constitutional & Structural Graph**:
-   - **Self-Model & Observations**: `IntoChatSelfModelConstitution` (`src/IntoChat.OS.Core/Contexts/AI/Resonance/Domain/IntoChatSelfModelConstitution.cs`) seeds `12` constitutional architecture Zettel-Knots on `BrainMindAggregate` hydration; `IResonanceField.Observe` (`KnotObservation`) and `IResonanceField.Inhibit` (`KnotInhibition`) evolve `Graph B` non-destructively.
+   - **Self-Model & Observations**: `IntoChatSelfModelConstitution` (`os/IntoChat.OS/Contexts/AI/Resonance/Domain/IntoChatSelfModelConstitution.cs`) seeds `12` constitutional architecture Zettel-Knots on `BrainMindAggregate` hydration; `IResonanceField.Observe` (`KnotObservation`) and `IResonanceField.Inhibit` (`KnotInhibition`) evolve `Graph B` non-destructively.
    - **Two-Speed `< 5 s` Project X-Ray**: `IResonanceField.StartProjectXRay` runs synchronous 0-token structural skeleton indexing alongside non-blocking `IWork`-tracked deep STE-100 Zettel distillation, paired with reactive C# skills (`ISkill` via `Brain.On<TSignal>()` and `.feature` BDD verification on `TestOS`).
-   - **Portable `SkillBundle` Expertise**: Signed `.intochatskill` `SkillBundle` packages (`src/Modules/Workspace/Contracts/Catalog/Marketplace/SkillBundleContracts.cs`) combine compiled Venn decision heads (`CompiledHeadBlobRef` / `SkillWeightBlob`), portable `GiExportedExpertisePack` (`IResonanceField.ExportExperienceExpertise` / `ImportExperienceExpertise`, stripped of private transcripts and local paths), reactive scripts, and `.feature` specs—verified by `ISkillPackager`, `ISkillMastery` (`SkillMasteryNeuron`), `SelfHostingExpertiseAndScreenAccessFacts` (`tests/IntoChat.OS.Tests.Unit/Modules/AI/SelfHostingExpertiseAndScreenAccessFacts.cs`), and `LocalQwenCompoundingIntelligenceFacts` (`tests/IntoChat.OS.Tests.E2E/CognitiveGym/LocalQwenCompoundingIntelligenceFacts.cs`).
+   - **Portable `SkillBundle` Expertise**: Signed `.intochatskill` `SkillBundle` packages (`software/Workspace/Contracts/Catalog/Marketplace/SkillBundleContracts.cs`) combine compiled Venn decision heads (`CompiledHeadBlobRef` / `SkillWeightBlob`), portable `GiExportedExpertisePack` (`IResonanceField.ExportExperienceExpertise` / `ImportExperienceExpertise`, stripped of private transcripts and local paths), reactive scripts, and `.feature` specs—verified by `ISkillPackager`, `ISkillMastery` (`SkillMasteryNeuron`), `SelfHostingExpertiseAndScreenAccessFacts` (`tests/IntoChat.OS.Tests.Unit/Modules/AI/SelfHostingExpertiseAndScreenAccessFacts.cs`), and `LocalQwenCompoundingIntelligenceFacts` (`tests/IntoChat.OS.Tests.E2E/CognitiveGym/LocalQwenCompoundingIntelligenceFacts.cs`).
 
 ## Two-Phase `AIContextProvider` Lifecycle (`ResonanceContextProvider`)
 
-Every Ino turn in `InoAgentRuntime` (`src/IntoChat.OS.Core/Contexts/AI/Agents/InoAgentRuntime.cs`) and `AgentTurnEngineNeuron` (`src/IntoChat.OS.Core/Contexts/AI/Agents/AgentTurnEngineNeuron.cs`) runs on `Microsoft.Agents.AI`'s `ChatClientAgent` with `ResonanceContextProvider` (`src/IntoChat.OS.Core/Contexts/AI/Resonance/Application/ResonanceTurnPipeline.cs`), an official `Microsoft.Agents.AI.AIContextProvider`:
+Every Ino turn in `InoAgentRuntime` (`os/IntoChat.OS/Contexts/AI/Agents/InoAgentRuntime.cs`) and `AgentTurnEngineNeuron` (`os/IntoChat.OS/Contexts/AI/Agents/AgentTurnEngineNeuron.cs`) runs on `Microsoft.Agents.AI`'s `ChatClientAgent` with `ResonanceContextProvider` (`os/IntoChat.OS/Contexts/AI/Resonance/Application/ResonanceTurnPipeline.cs`), an official `Microsoft.Agents.AI.AIContextProvider`:
 
 1. **Pre-Turn Context & Routing (`ProvideAIContextAsync`)**:
    - Computes 0-token `IEntityPerception` features (`InspectCodeTaskAsync` -> `code-stack-768` or `InspectImageAsync` -> `image-spectral-64`).
@@ -26,7 +26,7 @@ Every Ino turn in `InoAgentRuntime` (`src/IntoChat.OS.Core/Contexts/AI/Agents/In
    - Extracts tool call traces (`FunctionCallContent` / `FunctionResultContent`) and reply text.
    - If the turn faulted (`context.InvokeException` is non-null), forwards a `-1.0` `DecisionOutcome` to `IDecisionGate.RecordOutcomeWithReceiptAsync`.
    - On System-2 completion, records the settled episode via `IResonanceField.RecordEpisode` and refreshes compiled head metadata via `IDecisionGate.ReadHeadsAsync`.
-   - Constructs an immutable `GiTurnReceipt` (`src/Modules/AI/Contracts/Resonance/GiTurnReceipt.cs`), which `AgentTurnEngineNeuron` attaches to both `IConversation.AttachGiReceipt` (`ConversationNeuron`) and `ICodebaseSession.AttachGiReceipt` (`CodebaseSessionNeuron`).
+   - Constructs an immutable `GiTurnReceipt` (`software/AI/Contracts/Resonance/GiTurnReceipt.cs`), which `AgentTurnEngineNeuron` attaches to both `IConversation.AttachGiReceipt` (`ConversationNeuron`) and `ICodebaseSession.AttachGiReceipt` (`CodebaseSessionNeuron`).
 
 ## `GiTurnReceipt` Telemetry & Visible Surfaces
 
@@ -39,25 +39,25 @@ Each turn emits a `GiTurnReceipt` carrying:
 Three surfaces render `GiTurnReceipt` telemetry live:
 
 1. **Flutter Chat**: `GiTurnReceiptDto` (`ui/lib/workspace/chat/chat_workspace_client.dart`) maps onto `UiGiTurnReceipt` inside `ChatThreadView` (`ui/lib/workspace/chat/chat_thread_view.dart`) and renders as an expandable GI receipt chip on `UiAssistantMessage` (`ui/lib/src/design/patterns/conversation_patterns.dart`).
-2. **Codebase (`app.codebase`)**: `CodebaseSessionScreen` (`src/IntoChat.OS.Core/Features/Codebase/Screens/CodebaseSessionScreen.cs`) displays the latest receipt from `CodebaseScreenState.RecentGiReceipts` with `+1` / `-1` `CodebaseGiFeedback` buttons (`codebase.gi-feedback`).
-3. **Aspire (`app.aspire`)**: `AspireApp` (`src/IntoChat.OS.Core/Components/Aspire/Screens/AspireApp.cs`) surfaces the Brain / GI Observatory (`CompiledVennHeadCount`, `AutoRecompileCount`, `LatestAutoCompileVersion`, and `RecentGiReceipts` aggregated across `IDecisionGate`, `ICodebaseSession`, and `IConversation`).
+2. **Codebase (`app.codebase`)**: `CodebaseSessionScreen` (`software/intochat/Codebase/Screens/CodebaseSessionScreen.cs`) displays the latest receipt from `CodebaseScreenState.RecentGiReceipts` with `+1` / `-1` `CodebaseGiFeedback` buttons (`codebase.gi-feedback`).
+3. **Aspire (`app.aspire`)**: `AspireApp` (`os/IntoChat.OS/Components/Aspire/Screens/AspireApp.cs`) surfaces the Brain / GI Observatory (`CompiledVennHeadCount`, `AutoRecompileCount`, `LatestAutoCompileVersion`, and `RecentGiReceipts` aggregated across `IDecisionGate`, `ICodebaseSession`, and `IConversation`).
 
 ## Closed-Loop `+1.0` / `-1.0` Feedback & Venn Head Recompilation
 
-Every `+1.0` or `-1.0` verdict closes the loop between `IDecisionGate` (`src/Modules/AI/Contracts/Decisions/IDecisionGate.cs` / `DecisionGateNeuron` in `src/IntoChat.OS.Core/Contexts/AI/Decisions/DecisionGateNeuron.cs`) and `IResonanceField`:
+Every `+1.0` or `-1.0` verdict closes the loop between `IDecisionGate` (`software/AI/Contracts/Decisions/IDecisionGate.cs` / `DecisionGateNeuron` in `os/IntoChat.OS/Contexts/AI/Decisions/DecisionGateNeuron.cs`) and `IResonanceField`:
 
 - `IDecisionGate.RecordOutcomeWithReceiptAsync(DecisionOutcome)` appends the scored `DecisionOutcome` (`VectorTag`-checked), automatically runs `CompileHeadAsync` once a domain reaches cold-start threshold (`3` outcomes without a personal head) or every `8` outcomes thereafter, and returns `DecisionOutcomeResult` (`TriggeredRecompile`, `CompiledHeadId`, `AutoCompileVersion`).
 - Positive feedback (`+1.0`) also records a `KnotObservation` via `IResonanceField.Observe`, while negative feedback (`-1.0`) records a `-1.0f` `KnotInhibition` via `IResonanceField.Inhibit`.
 - The loop is wired across three entry points:
-  - **Codebase**: `CodebaseSessionScreen` (`+1` / `-1` buttons -> `CodebaseGiFeedback`), `CodebaseSessionNeuron.RecordTurnOutcome` (`src/IntoChat.OS.Core/Contexts/Workspace/Session/CodebaseSessionNeuron.cs`), task completion/cancellation forwarding (`CompleteTask` -> `+1.0`, `CancelTask` -> `-1.0`), and the `codebase_record_outcome` MCP tool in `CodebaseTools` (`src/IntoChat.OS.Kernel/Mcp/Tools/CodebaseTools.cs`).
-  - **Training Gym**: `TrainingGymNeuron` (`ai.training-gym`, `src/IntoChat.OS.Core/Contexts/AI/Resonance/Application/TrainingGymNeuron.cs`) executing `ITrainingGym` curriculum epochs (`RunEpoch`, `RecordVerdict`, `EvaluateHeldOut`, `ReadScorecards`).
-  - **MCP Tools**: `record_turn_outcome` and `record_decision_feedback` (plus `gym_run_epoch`, `gym_record_verdict`, `gym_eval_heldout`, `gym_read_scorecards`) in `TrainingGymTools` (`src/IntoChat.OS.Kernel/Mcp/Tools/TrainingGymTools.cs`).
+  - **Codebase**: `CodebaseSessionScreen` (`+1` / `-1` buttons -> `CodebaseGiFeedback`), `CodebaseSessionNeuron.RecordTurnOutcome` (`os/IntoChat.OS/Contexts/Workspace/Session/CodebaseSessionNeuron.cs`), task completion/cancellation forwarding (`CompleteTask` -> `+1.0`, `CancelTask` -> `-1.0`), and the `codebase_record_outcome` MCP tool in `CodebaseTools` (`os/IntoChat.Kernel/Mcp/Tools/CodebaseTools.cs`).
+  - **Training Gym**: `TrainingGymNeuron` (`ai.training-gym`, `os/IntoChat.OS/Contexts/AI/Resonance/Application/TrainingGymNeuron.cs`) executing `ITrainingGym` curriculum epochs (`RunEpoch`, `RecordVerdict`, `EvaluateHeldOut`, `ReadScorecards`).
+  - **MCP Tools**: `record_turn_outcome` and `record_decision_feedback` (plus `gym_run_epoch`, `gym_record_verdict`, `gym_eval_heldout`, `gym_read_scorecards`) in `TrainingGymTools` (`os/IntoChat.Kernel/Mcp/Tools/TrainingGymTools.cs`).
 
 ## Owner Guide: Live GI & Closed-Loop Training on `E:\intochat\intochat`
 
 1. **Boot the kernel and inspect baseline GI readiness**:
    - Desktop shell + kernel: `dotnet run intochat.cs local` (or headless kernel + `/mcp` on `http://localhost:5080`: `dotnet run intochat.cs headless`).
-   - Check the baseline scorecard from CLI or HTTP (`src/IntoChat.OS.Core/Contexts/AI/AIModule.cs`):
+   - Check the baseline scorecard from CLI or HTTP (`os/IntoChat.OS/Contexts/AI/AIModule.cs`):
      - `dotnet run intochat.cs gi-scorecard` (or `dotnet run intochat.cs gi-scorecard --url http://127.0.0.1:5080`, backed by `GET /ai/gi/scorecard`).
 2. **Bind `E:\intochat\intochat` and verify/master `intochat/codebase-guardian`**:
    - Open **Codebase** (`app.codebase` / `CodebaseSessionScreen`) and click **Open Current Workspace** (`CodebaseOpen`), or call MCP `codebase_open` with `repository: "E:\\intochat\\intochat"`.

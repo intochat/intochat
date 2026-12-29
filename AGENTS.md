@@ -4,7 +4,8 @@ This file is the canonical engineering contract for **all autonomous coding agen
 
 > **Start here for context:**
 > - Product Vision (v1.0 & v2.0): [VISION.md](VISION.md) · [docs/v2/README.md](docs/v2/README.md) · [docs/general-intelligence.md](docs/general-intelligence.md)
-> - Design System & Product Spec: [design/DESIGN.md](design/DESIGN.md) · [design/SPEC.md](design/SPEC.md) · [design/EXPORT.md](design/EXPORT.md)
+> - Specs, ADRs & Research: [docs/specs/product-spec.md](docs/specs/product-spec.md) · [docs/adr/README.md](docs/adr/README.md) · [docs/research/benchmarks.md](docs/research/benchmarks.md)
+> - Design System: [design/DESIGN.md](design/DESIGN.md) · [design/EXPORT.md](design/EXPORT.md)
 > - Autonomous Workflow: [docs/development-workflow.md](docs/development-workflow.md)
 
 ---

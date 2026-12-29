@@ -34,16 +34,16 @@ There are **zero Azure Container Apps Session Pools (`Microsoft.App/sessionPools
    - `SandboxModuleHosting` runs `IntoChat.OS.Sandbox` inside a hardened local Docker container (`--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, `--memory=512m`, `--cpus=1.0`, `--tmpfs /tmp:rw,noexec,nosuid,size=64m`).
    - `SandboxKernelProjection` sets `IntoChatOS__Modules__sandbox__Options__Url` on the Kernel to point to the `sandbox` container's HTTP endpoint (`/apps/deploy`, `/apps/dispatch`, `/apps/unload`) authenticated with `X-Sandbox-Enroll-Key`.
 2. **Cloud & Desktop Default (`--unit-host` Child Process)**:
-   - Inside the unified `os` container image (`src/IntoChat.OS.Kernel/Dockerfile`) and the Windows desktop bundle (`os/` + `unithost/`), `IntoChat.OS.Sandbox` is pre-published at `/app/unithost` (`unithost/IntoChat.OS.Sandbox`).
+   - Inside the unified `os` container image (`os/IntoChat.Kernel/Dockerfile`) and the Windows desktop bundle (`os/` + `unithost/`), `IntoChat.OS.Sandbox` is pre-published at `/app/unithost` (`unithost/IntoChat.OS.Sandbox`).
    - When `SandboxOptions.Url` is unset, `HttpSandboxRuntimeBridge` spawns `/app/unithost/IntoChat.OS.Sandbox --unit-host` as an environment-scrubbed (`ChildEnvironmentPolicy`), job-object-governed child process communicating over NDJSON stdin/stdout pipes with zero network sockets and zero extra container cost.
 3. **Optional Separate Sandbox Container App in Azure**:
-   - Because `IntoChat.OS.Sandbox` has its own `src/IntoChat.OS.Sandbox/Dockerfile` and HTTP API, a deployment can also run `intochat-<env>-sandbox` as an internal-ingress Container App in `intochat-<env>-env` and set `IntoChatOS__Modules__sandbox__Options__Url=http://intochat-<env>-sandbox` if physical container-level isolation is desired in the cloud.
+   - Because `IntoChat.OS.Sandbox` has its own `os/IntoChat.Sandbox/Dockerfile` and HTTP API, a deployment can also run `intochat-<env>-sandbox` as an internal-ingress Container App in `intochat-<env>-env` and set `IntoChatOS__Modules__sandbox__Options__Url=http://intochat-<env>-sandbox` if physical container-level isolation is desired in the cloud.
 4. **Sovereign Bare-Metal Appliance (`sovereign` topology)**:
-   - On the bare-metal Sovereign OS image (`SovereignOsImagePackager` in `src/IntoChat.OS.Core/Contexts/Release/Distribution/SovereignOsImagePackager.cs`), `PosixSandboxCommandBuilder` (`src/IntoChat.OS.Core/Contexts/Infrastructure/Platform/Execution/PosixSandboxCommandBuilder.cs`) confines `IntoChat.OS.Sandbox` with `bubblewrap` (`--unshare-all`, `--unshare-net`, `--cap-drop ALL`, and the `SeccompBpfProgram` syscall filter), while local GPU/PAIR runtimes execute inside the default-route-free `GpuNamespaceJailManager` (`intochat-gpu-ns`). See [Self-Hosting IntoChat OS](self-hosting.md) for 3-mode USB flashing, `OsInstallerApp`, and `boot-vm` verification.
+   - On the bare-metal Sovereign OS image (`SovereignOsImagePackager` in `os/IntoChat.OS/Contexts/Release/Distribution/SovereignOsImagePackager.cs`), `PosixSandboxCommandBuilder` (`os/IntoChat.OS/Contexts/Infrastructure/Platform/Execution/PosixSandboxCommandBuilder.cs`) confines `IntoChat.OS.Sandbox` with `bubblewrap` (`--unshare-all`, `--unshare-net`, `--cap-drop ALL`, and the `SeccompBpfProgram` syscall filter), while local GPU/PAIR runtimes execute inside the default-route-free `GpuNamespaceJailManager` (`intochat-gpu-ns`). See [Self-Hosting IntoChat OS](self-hosting.md) for 3-mode USB flashing, `OsInstallerApp`, and `boot-vm` verification.
 
 ### Credential vaults
 
-A brain keeps its own sealed vault; an operator may add a self-hosted external vault, which the kernel binds from configuration (`src/IntoChat.OS.Core/Contexts/Infrastructure/Secrets/Contracts/SecretsBackendHosting.cs`):
+A brain keeps its own sealed vault; an operator may add a self-hosted external vault, which the kernel binds from configuration (`os/IntoChat.OS/Contexts/Infrastructure/Secrets/Contracts/SecretsBackendHosting.cs`):
 
 | Provider | Kernel keys | Reference scheme |
 |---|---|---|
@@ -54,7 +54,7 @@ A local run can host either container itself. Set `IntoChatOS:Secrets:Vaultwarde
 
 ### Azure cost guardrails
 
-`IntoChatOsStack` (`src/IntoChat.OS.AppHost/Deployment/IntoChatOsStack.cs`) reads `COST_GUARDRAILS_ENABLED`, `COST_ALERT_EMAILS` and `COST_MONTHLY_BUDGET` into a `CostGuardrailsOptions` and passes it to `CostGuardrailsFactory.CreateGuardrails` (`framework/src/DigitalBrain.Deployment.Pulumi/Resources/CostGuardrailsFactory.cs`), which creates two resource-group-scoped resources:
+`IntoChatOsStack` (`tools/IntoChat.Aspire/Deployment/IntoChatOsStack.cs`) reads `COST_GUARDRAILS_ENABLED`, `COST_ALERT_EMAILS` and `COST_MONTHLY_BUDGET` into a `CostGuardrailsOptions` and passes it to `CostGuardrailsFactory.CreateGuardrails` (`framework/src/DigitalBrain.Deployment.Pulumi/Resources/CostGuardrailsFactory.cs`), which creates two resource-group-scoped resources:
 
 - **Consumption budget (`CreateBudget`)**: an Azure `Budget` when a positive `MonthlyBudgetAmount` and at least one `AlertEmails` address are configured, notifying those addresses at each `AlertThresholdsPercent` of actual spend (default `[80, 100]`).
 - **Container Apps policy (`CreateContainerAppsConsumptionPolicy`)**: one custom policy, `deny-aca-oversized`, that denies `Microsoft.App/managedEnvironments` whose workload profile is not `Consumption`, and `Microsoft.App/containerApps` whose `maxReplicas`, `cpu` or `memory` exceeds `MaxReplicasLimit` (3), `MaxContainerCpu` (2.0) or `MaxContainerMemoryGi` (4.0).
@@ -67,11 +67,11 @@ The same `COST_MONTHLY_BUDGET` is the deployment-wide compute cap for every brai
 
 ## 3. Commands (`aspire do pulumi` & CLI)
 
-From `src/IntoChat.OS.AppHost` (or the repository root via `dotnet run --project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj --`):
+From `tools/IntoChat.Aspire` (or the repository root via `dotnet run --project tools/IntoChat.Aspire/IntoChat.OS.AppHost.csproj --`):
 
 ```powershell
 # 1. Synthesize artifacts/pulumi/<env>/Pulumi.yaml + Pulumi.<env>.yaml + import.<env>.json (no Azure call)
-dotnet run --project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj -- pulumi --env test --synth-only
+dotnet run --project tools/IntoChat.Aspire/IntoChat.OS.AppHost.csproj -- pulumi --env test --synth-only
 
 # 2. Preview infrastructure changes via Aspire 17.1 pipeline step
 aspire do pulumi-preview
@@ -89,7 +89,7 @@ aspire do pulumi-destroy
 To deploy to a brand-new environment/resource group (for example `intochat-test2` in `polandcentral`):
 
 ```powershell
-dotnet run --project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj -- pulumi --env test2
+dotnet run --project tools/IntoChat.Aspire/IntoChat.OS.AppHost.csproj -- pulumi --env test2
 ```
 
 

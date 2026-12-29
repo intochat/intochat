@@ -6,8 +6,8 @@ Roslyn/CodeGraph snapshots, and a read-only projection of `IWork` tasks. Ino, vo
 ## One owner
 
 - `CodebaseSession` is the aggregate and application service hosted by the `codebase.session` neuron
-  (`src/IntoChat.OS.Core/Contexts/Workspace/Session/CodebaseSessionNeuron.cs`). Its persisted record is
-  `CodebaseSessionInfo` in `src/Modules/Workspace/Contracts/Catalog/Session/CodebaseSessionContracts.cs`.
+  (`os/IntoChat.OS/Contexts/Workspace/Session/CodebaseSessionNeuron.cs`). Its persisted record is
+  `CodebaseSessionInfo` in `software/Workspace/Contracts/Catalog/Session/CodebaseSessionContracts.cs`.
 - `codebase.view` (`ICodebaseSessionView`) is the read-only contract for Ino tools, MCP and screen tools.
 - Crossing the boundary is a signal: `CodebaseSelectionChanged` (`codebase.selection.changed`),
   `CodebaseSessionOpened` and `CodebaseTasksChanged`.
@@ -19,11 +19,11 @@ Roslyn/CodeGraph snapshots, and a read-only projection of `IWork` tasks. Ino, vo
 
 ## Screen
 
-`CodebaseSessionScreen` (`src/IntoChat.OS.Core/Features/Codebase/Screens/CodebaseSessionScreen.cs`, app id `codebase`) is
+`CodebaseSessionScreen` (`software/intochat/Codebase/Screens/CodebaseSessionScreen.cs`, app id `codebase`) is
 drawn only with the existing controls and `View` nodes: `ITreeControl` (`tree`), `IDiffControl` (`diff`), `IKanbanControl`
 (`tasks`), `ISearchBoxControl` (`search`). No Dart widget or business logic is added. When no repository is bound yet,
 both `CodebaseSessionScreen` (`CodebaseOpen`) and `EngineerScreen` (`EngineerOpenRepo` in
-`src/IntoChat.OS.Core/Features/SoftwareEngineering/Screens/EngineerScreen.cs`) provide a one-click **Open Current Workspace**
+`software/intochat/SoftwareEngineering/Screens/EngineerScreen.cs`) provide a one-click **Open Current Workspace**
 action (`ResolveDefaultWorkspacePath`) to bind the active checkout. Selection, expanded folders, `GiTurnReceipt` telemetry
 (`RecentGiReceipts`, attached via `ICodebaseSession.AttachGiReceipt`), `+1` / `-1` closed-loop feedback (`CodebaseGiFeedback` ->
 `ICodebaseSession.RecordTurnOutcome` -> `IDecisionGate.RecordOutcomeWithReceiptAsync` + `IResonanceField`), and tasks flow
@@ -46,11 +46,11 @@ The AppHost registers an isolated candidate only when asked (`IntoChatOS:Candida
 
 - brain `candidate` and kernel `kernel-candidate`, `WithExplicitStart()`, its own home, `os-candidate` cluster and
   service id, host port `5082` (`CandidateHosting` in
-  `src/IntoChat.OS.AppHost/Hosting/Composition/CandidateHosting.cs`); the stable `kernel` on `:5080` is untouched.
+  `tools/IntoChat.Aspire/Hosting/Composition/CandidateHosting.cs`); the stable `kernel` on `:5080` is untouched.
 - `aspire do verify-candidate` builds the candidate from the worktree, probes `:5082`, runs the deterministic MCP
   simulation, compares `/ai/gi/scorecard` with the stable baseline and writes
   `artifacts/candidate-verification/report.json` (`CandidateVerificationExtensions` in
-  `src/IntoChat.OS.AppHost/Hosting/Pipelines/CandidateVerificationExtensions.cs`).
+  `tools/IntoChat.Aspire/Hosting/Pipelines/CandidateVerificationExtensions.cs`).
 - Replicas (`WithReplicas`) are only for stateless resources: a stateful kernel/Orleans brain home is never shared across
   replicas.
 
@@ -59,11 +59,11 @@ The AppHost registers an isolated candidate only when asked (`IntoChatOS:Candida
 1. Stable brain: `dotnet run intochat.cs headless`; kernel on `http://localhost:5080`, MCP at `/mcp` and
    `/brains/{brainId}/mcp`.
 2. Candidate: set `IntoChatOS:Candidate:Enabled=true`, start `kernel-candidate` from the dashboard, then
-   `dotnet tool run aspire -- do verify-candidate --apphost src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj --non-interactive`.
+   `dotnet tool run aspire -- do verify-candidate --apphost tools/IntoChat.Aspire/IntoChat.OS.AppHost.csproj --non-interactive`.
 3. Codebase & GI MCP tools: `codebase_view`, `codebase_open`, `codebase_select`, `codebase_search`, `codebase_tasks`,
-   `codebase_trash`, `codebase_record_outcome` (`CodebaseTools` in `src/IntoChat.OS.Kernel/Mcp/Tools/CodebaseTools.cs`), and
+   `codebase_trash`, `codebase_record_outcome` (`CodebaseTools` in `os/IntoChat.Kernel/Mcp/Tools/CodebaseTools.cs`), and
    `record_turn_outcome`, `record_decision_feedback` (`TrainingGymTools` in
-   `src/IntoChat.OS.Kernel/Mcp/Tools/TrainingGymTools.cs`) for `+1.0` / `-1.0` closed-loop Venn head recompilation. A
+   `os/IntoChat.Kernel/Mcp/Tools/TrainingGymTools.cs`) for `+1.0` / `-1.0` closed-loop Venn head recompilation. A
    `codebase_trash` call returns the pending plan id promptly; the person answers it through
    `POST /brains/{id}/confirmations/{planId}` (presence header or signed-in shell) or, with `IntoChatOS:Edge:TrustLoopbackAgents=true`
    on a local loopback run, through the owner-person MCP tools `confirmations_list` and `confirmations_decide`. Only a

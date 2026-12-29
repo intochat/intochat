@@ -11,7 +11,7 @@ Code made at run time is C# source held in a brain, not in this repository. The 
 - Capability inspection extracts exact `ScopedContracts` (`Brain.Get<T>`), subscribed signal aliases (`Brain.On<T>`), `[PersonOnly]` calls, and the SHA-256 digest.
 - Before the Kernel accepts, stores, or deploys any compiled assembly bytes returned by `IntoChat.OS.Sandbox`, `PeMetadataSafetyVerifier` re-verifies the `SHA-256` source hash, `1 MiB` PE size cap, absence of `PinvokeImpl` native imports or explicit overlapping field layouts, and every referenced assembly against `SandboxAdmittedReferences` (`IntoChat.OS.Host.Surface`).
 
-The Roslyn workspace module (`src/Modules/Roslyn`) is an AOT-compatible Kernel proxy module (`RoslynNeuron` and `CodeGraphNeuron`) that forwards solution/code-graph/worktree operations over `IRoslynSandboxBridge` (`POST /roslyn/{operation}`) to `SandboxRoslynHost` inside `IntoChat.OS.Sandbox`, keeping `Microsoft.CodeAnalysis` and `Microsoft.Build` completely out of `IntoChat.OS.Kernel`.
+The Roslyn workspace module (`software/Roslyn`) is an AOT-compatible Kernel proxy module (`RoslynNeuron` and `CodeGraphNeuron`) that forwards solution/code-graph/worktree operations over `IRoslynSandboxBridge` (`POST /roslyn/{operation}`) to `SandboxRoslynHost` inside `IntoChat.OS.Sandbox`, keeping `Microsoft.CodeAnalysis` and `Microsoft.Build` completely out of `IntoChat.OS.Kernel`.
 
 ## Behavior host: mount and run
 
@@ -27,10 +27,10 @@ The Roslyn workspace module (`src/Modules/Roslyn`) is an AOT-compatible Kernel p
 
 The kernel then deploys the assembly through `ISandboxRuntimeBridge`, implemented by `HttpSandboxRuntimeBridge`. Where it runs depends on `SandboxOptions`:
 
-- When `Url` is set, the kernel posts to a sandbox worker at that address, for example a container built from `src/IntoChat.OS.Sandbox/Dockerfile`. The worker serves `/apps/deploy`, `/apps/dispatch`, `/apps/unload`, `/compiler/compile`, and `/roslyn/{operation}`. When an enroll key is configured, each request must carry `X-Sandbox-Enroll-Key` (validated in constant time).
+- When `Url` is set, the kernel posts to a sandbox worker at that address, for example a container built from `os/IntoChat.Sandbox/Dockerfile`. The worker serves `/apps/deploy`, `/apps/dispatch`, `/apps/unload`, `/compiler/compile`, and `/roslyn/{operation}`. When an enroll key is configured, each request must carry `X-Sandbox-Enroll-Key` (validated in constant time).
 - Otherwise `LocalConfinedSandboxHost` starts `IntoChat.OS.Sandbox` as a confined child process (`bwrap --unshare-net` + Unix Domain Sockets + cgroup v2 on Linux; dynamic loopback + Job Object on Windows) with a scrubbed environment (`ChildEnvironmentPolicy`) so the kernel's secrets never reach it.
 
-Both sides use typed source-generated JSON contexts (`SandboxWireJsonContext` in `src/IntoChat.OS.Contracts/Sandbox/Wire/SandboxWire.cs` and `RoslynWireJsonContext` in `src/Modules/Roslyn/Contracts/Wire/RoslynWire.cs`).
+Both sides use typed source-generated JSON contexts (`SandboxWireJsonContext` in `sdk/IntoChat/Sandbox/Wire/SandboxWire.cs` and `RoslynWireJsonContext` in `software/Roslyn/Contracts/Wire/RoslynWire.cs`).
 
 Inside the worker, `AppSandboxHost` loads each user app into its own collectible `AppLoadContext`. That context refuses to load process, networking, Roslyn/MSBuild, kernel, and Orleans runtime assemblies. From the OS it admits `IntoChat.OS`, `IntoChat.OS.UI`, `IntoChat.OS.Contracts`, and each module's or component's `Contracts` assembly (except identity's), never a module implementation. The `notifications@1` slot interface is in `IntoChat.OS.Modules.Workspace.Contracts` for that reason.
 

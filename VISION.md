@@ -72,9 +72,11 @@ Building directly on v1.0's `DigitalBrain` kernel, `Orleans` single-node micro-s
 
 | Document | Purpose |
 | :--- | :--- |
-| [docs/general-intelligence.md](docs/general-intelligence.md) | Compounded General Intelligence, `DigitalBrain` physics, `.intochatskill` bundles, and `AccessGate` |
+| [docs/specs/product-spec.md](docs/specs/product-spec.md) | Normative v1.0 product & UX specification (windowing, messaging, voice, AI fabric, MCP, ArtCraft) |
+| [docs/specs/digitalbrain-spec.md](docs/specs/digitalbrain-spec.md) | `DigitalBrain` & DGI specification (frozen kernel, CSR, Venn-Abers, 4-layer hybrid memory) |
+| [docs/research/general-intelligence-math.md](docs/research/general-intelligence-math.md) | Knot-based GI mathematical basis, Laplacian eigenbasis, and hardware compute partition |
+| [docs/adr/README.md](docs/adr/README.md) | Settled Architecture Decision Records (ADRs) & explicitly rejected alternatives |
 | [docs/v2/README.md](docs/v2/README.md) | Complete v2.0 Sovereign Decentralized Ecosystem Manifesto, Replacement Matrix & P0–P4 Roadmap |
 | [docs/development-workflow.md](docs/development-workflow.md) | Autonomous Agent Workflow (Antigravity + Stitch Loop), GitHub Milestones/Epics/Sub-issues, and GitHub Packages |
 | [AGENTS.md](AGENTS.md) | Universal engineering invariants, 5-layer repo topology, and verification commands for all coding agents |
-| [design/DESIGN.md](design/DESIGN.md) & [design/SPEC.md](design/SPEC.md) | Canonical `WarmPaper` design language, tokens, and product behavior specification |
-| [design/EXPORT.md](design/EXPORT.md) | FigCraft → Flutter & `.NET` token/control export runbook |
+| [design/DESIGN.md](design/DESIGN.md) & [design/EXPORT.md](design/EXPORT.md) | Canonical V8 `WarmPaper` design language, UI voice, and FigCraft token export runbook |

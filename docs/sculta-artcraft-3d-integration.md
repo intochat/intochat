@@ -20,7 +20,7 @@ This document summarizes the licensing, technical architecture, and cross-platfo
 IntoChat is **MIT-licensed** (`LICENSE`), while `sculta` is **GPL-3.0**:
 
 - **Keep `sculta` out-of-process:** Do **not** compile or link `sculta`'s Rust code directly into IntoChat's own binaries, as that would trigger GPL-3.0 copyleft on the combined work.
-- **Aggregate / Container Isolation:** Running `sculta` as a separate container or sidecar process communicating over standard CLI, stdio MCP, or HTTP (matching IntoChat's existing ArtCraft container hosting in `src/IntoChat.OS.AppHost/Hosting/Modules/ArtCraft/ArtCraftModuleHosting.cs`) keeps it cleanly separated so IntoChat itself can remain MIT-licensed.
+- **Aggregate / Container Isolation:** Running `sculta` as a separate container or sidecar process communicating over standard CLI, stdio MCP, or HTTP (matching IntoChat's existing ArtCraft container hosting in `tools/IntoChat.Aspire/Hosting/Modules/ArtCraft/ArtCraftModuleHosting.cs`) keeps it cleanly separated so IntoChat itself can remain MIT-licensed.
 - **Distribution Obligations:** If IntoChat distributes `sculta` binaries or Docker images containing `sculta`, you must comply with GPL-3.0 for `sculta` itself:
   - Include the GPL-3.0 license text and copyright notices.
   - Provide or offer the corresponding source code for the exact `sculta` build shipped (including any modifications made to `sculta`).
@@ -35,7 +35,7 @@ Because `sculta` is headless (no GUI of its own), it pairs with a lightweight 3D
 
 1. **Backend (`sculta` Container + MCP):**
    - Host `sculta` as an isolated ArtCraft studio container.
-   - Expose its modeling tools through IntoChat's MCP layer (similar to `src/IntoChat.OS.Kernel/Mcp/Tools/ArtCraftTools.cs`).
+   - Expose its modeling tools through IntoChat's MCP layer (similar to `os/IntoChat.Kernel/Mcp/Tools/ArtCraftTools.cs`).
    - When an agent creates or edits a 3D model, `sculta` evaluates the script and writes `model.glb` (plus an optional `preview.png`) into the studio workspace.
 2. **Live Update Notification:**
    - The kernel notifies the Flutter shell via `IStudioDocumentNotifier` whenever `model.glb` updates.

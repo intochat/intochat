@@ -2,27 +2,32 @@
 
 IntoChat is an AI-native Operating System built on the product-agnostic **`DigitalBrain`** cognitive runtime (`framework/`).
 
-## North Star & Strategy
+## 1. North Star & Strategy
 
-- [Product Vision (v1.0 & v2.0)](../VISION.md): core thesis, 4 orthogonal invariants, GoLive → AfterGoLive rollout, and v2.0 sovereign horizon.
-- [Compounded General Intelligence](general-intelligence.md): `DigitalBrain` physics, Procrustes gauge, Venn-Abers calibration, `.intochatskill` bundles, and `AccessGate`.
-- [IntoChat OS v2.0 Blueprint](v2/README.md): Sovereign Decentralized Ecosystem manifesto, 4-Ring micro-OS, `MeshValue`/`MeshRef`/`MeshCow`, `SovereignCausalLedger`, and 12-vector red-team hardening.
-- [Autonomous Development Workflow](development-workflow.md): GitHub Milestones/Epics/Sub-issues, Antigravity + Stitch Loop division of labor, FigCraft sync, and GitHub Packages.
-- [Design System & Product Spec](../design/README.md): canonical `WarmPaper` design language ([DESIGN.md](../design/DESIGN.md)), product behavior ([SPEC.md](../design/SPEC.md)), and FigCraft export runbook ([EXPORT.md](../design/EXPORT.md)).
+- [Product Vision (v1.0 & v2.0)](../VISION.md) — core thesis, 4 orthogonal invariants, GoLive → AfterGoLive rollout, and v2.0 sovereign horizon.
+- [Compounded General Intelligence](general-intelligence.md) — `DigitalBrain` physics, Procrustes gauge, Venn-Abers calibration, `.intochatskill` bundles, and `AccessGate`.
+- [IntoChat OS v2.0 Blueprint](v2/README.md) — Sovereign Decentralized Ecosystem manifesto, 4-Ring micro-OS, `MeshValue`/`MeshRef`/`MeshCow`, `SovereignCausalLedger`, and 12-vector red-team hardening.
 
-## Technical Reference
+## 2. Normative Specs (`docs/specs/`)
 
-- [Getting started](getting-started.md): run IntoChat from a clone.
-- [Concepts](concepts.md): brain, where it runs, connection, capability, friends and groups, app, Ino.
-- [Architecture](architecture.md): 5-layer topology and runtime composition.
-- [Modules & Software](modules.md): `ISoftware` packages, connectors, and capabilities.
-- [Ino and memory](ino-and-memory.md): the agent and `RelateDB` private memory.
-- [Calls](calls.md): LiveKit rooms, live speaker-attributed transcription, and group assistant.
-- [Sandbox and live behaviors](sandbox-and-live-behaviors.md): out-of-process `.pe` scripts and reactive behaviors.
-- [Self-hosting and .NET Aspire](self-hosting.md): container hosting, Aspire Software Projector, and package distribution.
-- [Deployment and Pulumi IaC](deployment.md): environment deployment and Pulumi synthesis.
-- [Native AOT readiness](native-aot-readiness.md): Native AOT compilation (`PublishAot=true`) and desktop packaging.
-- [Go-public launch checklist](go-public-launch-checklist.md): pre-release automated & external gates.
+- [Product & Feature Specification](specs/product-spec.md) — dual windowing, CommandPalette, 5 messaging modes, voice/calls, AI fabric, bidirectional MCP, and `ArtCraft` studios.
+- [DigitalBrain & DGI Specification](specs/digitalbrain-spec.md) — frozen kernel, CSR conduction, unified Orleans persistence, Venn-Abers calibration, and 4-layer hybrid memory.
+- [ISoftware & SDK Authoring Standard](specs/software-sdk-standard.md) — `software/<owner>/<name>/` layout, `ISoftware<TOptions, TValidator>`, `SecretSlotAuthHandler`, and `AddSoftwareHttpClient`.
+- [Isolation Tiers & Ring-0 Custody](specs/isolation-and-custody.md) — mechanism glossary, `SoftwareIsolation` confinement matrix, and Stage-0 bootstrap invariants.
+
+## 3. Research, Math & ADRs (`docs/research/`, `docs/adr/`)
+
+- [Knot-Based GI Math & Hardware Compute Partition](research/general-intelligence-math.md) — 7-layer node architecture, Graph Laplacian, bounded Hebbian plasticity, and Silicon Execution Unit Matrix.
+- [Empirical Benchmarks & Hardware Proofs](research/benchmarks.md) — local Qwen 14B cognitive gym (`5.3% → 100% Pass@1`), cold-brain transfer, and zero-drop rolling kernel proofs.
+- [Market, Persona & Founding Routing Validation](research/market-and-persona-validation.md) — persona beachhead fit, pricing validation, and *Jeff vs. Van* empirical routing origin.
+- [Architecture Decision Records (ADRs)](adr/README.md) — settled decisions (`0001`–`0008`) with explicit rejected alternatives.
+- [Authoring Templates](_templates/adr-template.md) — reusable templates for ADRs, specs, and research notes (`docs/_templates/`).
+
+## 4. Design System & Guides
+
+- [Design System (`design/DESIGN.md`)](../design/DESIGN.md) & [FigCraft Export Runbook (`design/EXPORT.md`)](../design/EXPORT.md)
+- [Autonomous Development Workflow](development-workflow.md) — GitHub Milestones/Epics/Sub-issues, Antigravity + Stitch Loop, and GitHub Packages.
+- [Getting started](getting-started.md) · [Concepts](concepts.md) · [Architecture](architecture.md) · [Modules & Software](modules.md) · [Ino and memory](ino-and-memory.md) · [Calls](calls.md) · [Sandbox and live behaviors](sandbox-and-live-behaviors.md) · [Self-hosting and .NET Aspire](self-hosting.md) · [Deployment and Pulumi IaC](deployment.md) · [Native AOT readiness](native-aot-readiness.md) · [Go-public launch checklist](go-public-launch-checklist.md)
 
 ## 5-Layer Repository Topology
 

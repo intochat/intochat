@@ -17,7 +17,7 @@ description: Universal GitHub Issue-driven development skill for IntoChat (INTAK
 ---
 
 ## Mode 1 — `INTAKE` (Universal Entry Point)
-1. Ground against [VISION.md](../../../VISION.md), [docs/v2/README.md](../../../docs/v2/README.md), and [design/SPEC.md](../../../design/SPEC.md) (read only what is relevant).
+1. Ground against [VISION.md](../../../VISION.md), [docs/v2/README.md](../../../docs/v2/README.md), and [docs/specs/product-spec.md](../../../docs/specs/product-spec.md) (read only what is relevant).
 2. Inspect affected code via **Passenger MCP** (`find_symbol`, `usages`, `outline`) or **Dart MCP** (`lsp`, `analyze_files`).
 3. Create structured GitHub Issue(s) in `intochat/intochat` under the active Milestone (`M11` / `M12` / `M13`):
    - Multi-feature initiatives → **Epic** + child **Sub-issues** (`github-mcp-server:sub_issue_write` or `gh`).

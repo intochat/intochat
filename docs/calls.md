@@ -110,14 +110,14 @@ The local archive is read with `GET /ai/calls/archive` (list) and `GET /ai/calls
 
 ## Code map
 
-- Domain: `src/IntoChat.OS.Core/Contexts/AI/Calls/Domain` (`CallRoom`, `CallAuthority`, `CallSession`,
+- Domain: `os/IntoChat.OS/Contexts/AI/Calls/Domain` (`CallRoom`, `CallAuthority`, `CallSession`,
   `CallTurnPolicy`, `CallFloor`, `CallTranscriptLedger`, `TranscriptSegment`, `Pcm16Wav`,
   `CallParticipantRole`).
-- Application: `src/IntoChat.OS.Core/Contexts/AI/Calls/Application` (`ICallRoomRepository`, `ICallTranscriptWriter`,
+- Application: `os/IntoChat.OS/Contexts/AI/Calls/Application` (`ICallRoomRepository`, `ICallTranscriptWriter`,
   `CallPrompt`, `CallRecordRecorder`, `CallArchiveSync`, `CallMemoryIndexer`, `JoinCallHandler`,
   `StartCallHandler`).
-- Infrastructure: `src/IntoChat.OS.Core/Contexts/AI/Calls/Infrastructure` (`CallRoomNeuron`,
+- Infrastructure: `os/IntoChat.OS/Contexts/AI/Calls/Infrastructure` (`CallRoomNeuron`,
   `CallTranscriptNeuron`, `CallArchiveNeuron`, `InoLiveKitSessionHost`, `LiveKitTranscriptWriter`,
   `ParticipantSpeechTranscriber`, `RealtimeVoiceTurnEngine`, `LiveKitAudioBridge`).
-- Contracts: `src/Modules/AI/Contracts/Calls` (`ICallRoom`, `ICallTranscript`, `ICallArchive`,
+- Contracts: `software/AI/Contracts/Calls` (`ICallRoom`, `ICallTranscript`, `ICallArchive`,
   `CallTranscriptLine`, `CallRecordDto`, `CallShareDto`).

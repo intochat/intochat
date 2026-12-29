@@ -1,26 +1,23 @@
 # IntoChat Design System
 
-Canonical FigCraft UI kit, design tokens, product behavior specification, and Code Connect manifest for **IntoChat OS**. Read [SPEC.md](SPEC.md) for product behavior decisions, [DESIGN.md](DESIGN.md) for the IntoChat design language (tokens, type, layout, components, and states), and [EXPORT.md](EXPORT.md) for syncing FigCraft into `ui/` and `sdk/IntoChat.Sdk.UI/`.
+Canonical FigCraft UI kit, V8 visual design language, design tokens, and Code Connect manifest for **IntoChat OS**. Read [DESIGN.md](DESIGN.md) for visual tokens, typography, and UI voice, [EXPORT.md](EXPORT.md) for syncing FigCraft into `ui/` and `sdk/IntoChat.Sdk.UI/`, and [docs/specs/product-spec.md](../docs/specs/product-spec.md) for product behavior.
 
 ## Layout
 
 | Path | Purpose |
 | :--- | :--- |
 | `IntoChat.figcraft` | Single canonical FigCraft design system & UI kit (Git LFS tracked; edited natively via FigCraft MCP) |
-| `DESIGN.md` | IntoChat design language specification (WarmPaper/WarmInk modes, V8 typography, layout, states) |
-| `SPEC.md` | Product behavior specification and interaction decisions |
+| `DESIGN.md` | Canonical V8 visual design language (4 collections, 12 modes, 4 font voices, Neuron-First `Ic*` rules, UI voice) |
 | `EXPORT.md` | Canonical FigCraft → Flutter (`ui/lib/{theme,controls}`) & .NET (`sdk/IntoChat.Sdk.UI`) export runbook |
-| `SCENARIOS.md` | Canonical scripted UX scenarios and card inventory |
 | `figcraft.connect.json` | Code Connect manifest mapping FigCraft components to `IntoChat.Sdk.UI.Controls` & Flutter `controls.dart` |
 | `exports/` | Read-only exports from `IntoChat.figcraft` (`figcraft_tokens.g.dart`, `figcraft_variables.json`) |
 | `assets/` | Brand logos (`brand/`, `brand/artcraft-logos/`), UI icons (`icons/`), and V8 fonts (`fonts/`) |
-| `docs/` | Reference copy and supporting design specs |
 | `plugins/` | Native FigCraft WASM plugins (`intochat-design-suite`, `intochat-review-badge`) |
 
 ## Dual-Agent Design Workflow (Antigravity + Stitch Loop)
 
-- **Antigravity (Local Desktop + FigCraft MCP)**: Edits `design/IntoChat.figcraft` natively via the local `figcraft` MCP (`http://127.0.0.1:31607/servers/figcraft/mcp`), exports tokens (`figcraft_tokens.g.dart` + `figcraft_variables.json`), runs `dart run tool/sync_tokens.dart` in `ui/`, and verifies live visual parity against the running desktop window.
-- **Stitch Loop (Cloud Linux Sandbox)**: Cannot reach local `127.0.0.1:31607`, so it consumes the committed design contract directly from this directory (`DESIGN.md`, `SPEC.md`, `figcraft.connect.json`, `exports/figcraft_variables.json`) and verifies token/wire parity via `dart run tool/generate_wire.dart --verify` and Flutter Web tests.
+- **Antigravity (Local Desktop + FigCraft MCP):** Edits `design/IntoChat.figcraft` natively via the local `figcraft` MCP (`http://127.0.0.1:31607/servers/figcraft/mcp`), exports tokens (`figcraft_tokens.g.dart` + `figcraft_variables.json`), runs `dart run tool/sync_tokens.dart` in `ui/`, and verifies live visual parity against the running desktop window.
+- **Stitch Loop (Cloud Linux Sandbox):** Consumes the committed design contract directly from this directory (`DESIGN.md`, `figcraft.connect.json`, `exports/figcraft_variables.json`) and [docs/specs/product-spec.md](../docs/specs/product-spec.md), verifying token/wire parity via `dart run tool/generate_wire.dart --verify` and Flutter Web tests.
 
 ## Rules
 

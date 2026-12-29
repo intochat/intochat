@@ -17,7 +17,7 @@ body:
     id: goal
     attributes:
       label: Outcome & Strategic Fit
-      description: Link to VISION.md, docs/v2/, or design/SPEC.md and state the measurable outcome.
+      description: Link to VISION.md, docs/v2/, or docs/specs/product-spec.md and state the measurable outcome.
     validations:
       required: true
   - type: textarea

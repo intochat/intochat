@@ -16,7 +16,7 @@ You choose where your brain runs:
 
 The shell speaks one protocol in all three. Only the brain's address differs. On phones the shell connects to a brain that runs elsewhere; the kernel does not run on phones.
 
-In code this choice is the topology, set with `IntoChatOS:Topology` (`IntoChatOSNames.TopologyKey`). The values are `local`, `local+cloud` and `cloud` (`IntoChatOSNames`); unset means `local`. The `local` and `local+cloud` topologies run in `IntoChat.OS.Kernel` (`Program.cs` configures the host via `KernelHost` in `src/IntoChat.OS.Kernel/KernelHost.cs`, which filters discovered modules with `LoadsUnder` and applies `LocalRunDefaults`); the hosted `cloud` topology runs in IntoChat Cloud on top of `KernelHost` (container images backed by Azure Storage and Key Vault also run with `IntoChatOS__Topology=cloud`). The launcher in `intochat.cs` starts the kernel with `local` and keeps state under `~/.intochat`.
+In code this choice is the topology, set with `IntoChatOS:Topology` (`IntoChatOSNames.TopologyKey`). The values are `local`, `local+cloud` and `cloud` (`IntoChatOSNames`); unset means `local`. The `local` and `local+cloud` topologies run in `IntoChat.OS.Kernel` (`Program.cs` configures the host via `KernelHost` in `os/IntoChat.Kernel/KernelHost.cs`, which filters discovered modules with `LoadsUnder` and applies `LocalRunDefaults`); the hosted `cloud` topology runs in IntoChat Cloud on top of `KernelHost` (container images backed by Azure Storage and Key Vault also run with `IntoChatOS__Topology=cloud`). The launcher in `intochat.cs` starts the kernel with `local` and keeps state under `~/.intochat`.
 
 ## Connection
 
@@ -65,29 +65,29 @@ Neurons whose contracts carry `[Offered]` (such as `ITable`) can also be shared 
 
 ## Component
 
-A component is the one packaging unit that replaces the module and the system app, one at a time. It lives in `src/Components/<Name>` and owns everything about one capability:
+A component is the one packaging unit that replaces the module and the system app, one at a time. It lives in `software/<Name>` and owns everything about one capability:
 
 - **Contracts**: the neuron interfaces, signals and records other code may use, in `Contracts/IntoChat.<Name>.Contracts.csproj`. Other modules and components are meant to reference a component only through this assembly; nothing checks that direction now that `ComponentFacts` is gone.
 - **Neurons**: the implementation, in `Neurons/` inside `IntoChat.<Name>.csproj`.
 - **Signals**: the facts its neurons publish, declared beside the contracts.
 - **Screens**: the apps a person opens, in `Screens/`. A screen is a neuron whose name starts `app.`; C# decides what is on screen and Flutter draws it.
 
-Aspire is the example: `src/Components/Aspire` holds the contracts (`IAspire`, `ICandidate`, `ICandidates`, `IDeployment`), the telemetry, candidate and deployment neurons, the locations candidates boot on (`LocalSlotCandidateSandbox`, `AcaJobCandidateSandbox`, each an `IWorkspaceSandbox` that `EngineerLiveVerifier` probes through), and the `app.aspire` screen (`AspireApp`). `IAspire` reads the running app's resources, logs and traces. Its one writing verb is `Restart`: a person who calls it directly restarts the resource at once; any other caller gets `"pending"` and the restart runs when a person approves it. Refusals are returned values, not exceptions. See [modules](modules.md) for the shape a component follows.
+Aspire is the example: `software/Aspire` holds the contracts (`IAspire`, `ICandidate`, `ICandidates`, `IDeployment`), the telemetry, candidate and deployment neurons, the locations candidates boot on (`LocalSlotCandidateSandbox`, `AcaJobCandidateSandbox`, each an `IWorkspaceSandbox` that `EngineerLiveVerifier` probes through), and the `app.aspire` screen (`AspireApp`). `IAspire` reads the running app's resources, logs and traces. Its one writing verb is `Restart`: a person who calls it directly restarts the resource at once; any other caller gets `"pending"` and the restart runs when a person approves it. Refusals are returned values, not exceptions. See [modules](modules.md) for the shape a component follows.
 
-Only Aspire has moved so far. Every other module is still in `src/Modules` and every other system app in `src/IntoChat.OS.Core/Features`; the two layouts coexist.
+Only Aspire has moved so far. Every other module is still in `src/Modules` and every other system app in `software/intochat`; the two layouts coexist.
 
 ## App
 
 An app is a DigitalBrain app that runs in a brain. There are two kinds:
 
-- **System apps** are compiled into the product and ship with it. Most still have a folder in `src/IntoChat.OS.Core/Features`, for example `Settings`, `Tasks`, `Creator`, `Gallery` and `SoftwareEngineering`. A moved app is a screen of its component, for example `AspireApp` in `src/IntoChat.OS.Core/Components/Aspire/Screens`; the module that owns it registers it, so it ships whenever that module is loaded. A brain that stored the shipped, unedited app before the move keeps working, because the check on a host-loaded shipped app does not resolve its stored type name and does not rewrite it; an edited copy of a moved app does not, because its stored type name no longer resolves and the app shows as failed.
+- **System apps** are compiled into the product and ship with it. Most still have a folder in `software/intochat`, for example `Settings`, `Tasks`, `Creator`, `Gallery` and `SoftwareEngineering`. A moved app is a screen of its component, for example `AspireApp` in `os/IntoChat.OS/Components/Aspire/Screens`; the module that owns it registers it, so it ships whenever that module is loaded. A brain that stored the shipped, unedited app before the move keeps working, because the check on a host-loaded shipped app does not resolve its stored type name and does not rewrite it; an edited copy of a moved app does not, because its stored type name no longer resolves and the app shows as failed.
 - **Apps made at runtime** are synapse units. They are not source in this repository. A unit is loaded inside the kernel process behind an allow-list; an app package runs in the sandbox worker, outside the kernel. See [sandbox and live behaviors](sandbox-and-live-behaviors.md).
 
 Apps can declare their neuron dependencies as `AppSlot` entries in `AppManifest.Slots`. `AppNeuron` binds each slot through `IInstalls` using typed `Binding` targets (`BindingTarget.Local` for a neuron in the same brain, or `BindingTarget.Offered` for a neuron offered by a friend via `IOffers`). An app's connection slots (`BindingTarget.Connection`) are recorded in the same `IInstalls` record, which is the only place they are kept: the app's view reads them from it, the runtime resolves the app's slots from it, and deleting the app removes the record.
 
 ## Script
 
-A script is a small C# file that runs outside the brain as its client: it follows signals with `await foreach` and calls neurons and agents over the kernel's gRPC edge (`Brain` in `src/IntoChat.OS.Client`). The brain keeps a position for each stream a script follows (each `On` alias set, brain-wide or from one publisher) as a held stream (`IScriptCursor` over `IHeldSynapses`), so streams a script reads at the same time never skip each other's signals, and the journal keeps what the script has not read, so a script that stops continues where it left off; an event can come again after a crash, so a script keys its effects by the event. A script acts as the app `script.<name>` and hears and calls only what its person granted it. Examples and how to approve and run them: `examples/scripts/README.md`.
+A script is a small C# file that runs outside the brain as its client: it follows signals with `await foreach` and calls neurons and agents over the kernel's gRPC edge (`Brain` in `sdk/IntoChat.Client`). The brain keeps a position for each stream a script follows (each `On` alias set, brain-wide or from one publisher) as a held stream (`IScriptCursor` over `IHeldSynapses`), so streams a script reads at the same time never skip each other's signals, and the journal keeps what the script has not read, so a script that stops continues where it left off; an event can come again after a crash, so a script keys its effects by the event. A script acts as the app `script.<name>` and hears and calls only what its person granted it. Examples and how to approve and run them: `examples/scripts/README.md`.
 
 ## Ino
 

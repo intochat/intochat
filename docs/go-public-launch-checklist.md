@@ -15,7 +15,7 @@ powershell -ExecutionPolicy Bypass -File eng/release/verify-launch-gates.ps1 -Ru
 - [ ] **Lottie & motion hygiene:** `ui/assets/lottie/orbit.lottie` is removed, **100%** of `ui/assets/lottie/*` assets are `<= 51,200 bytes` (`50 KB`), and `0` Rive packages exist in `ui/pubspec.yaml`.
 - [ ] **C# build & formatting:**
   ```powershell
-  dotnet build src/IntoChat.OS.Core/IntoChat.OS.Core.csproj -c Release
+  dotnet build os/IntoChat.OS/IntoChat.OS.Core.csproj -c Release
   dotnet format whitespace IntoChat.slnx --verify-no-changes
   ```
 - [ ] **Flutter UI quality:**
