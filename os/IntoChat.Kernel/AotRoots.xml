@@ -1,0 +1,20 @@
+<linker>
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.ValueTuple`1" preserve="all" />
+    <type fullname="System.ValueTuple`2" preserve="all" />
+    <type fullname="System.ValueTuple`3" preserve="all" />
+    <type fullname="System.ValueTuple`4" preserve="all" />
+    <type fullname="System.ValueTuple`5" preserve="all" />
+    <type fullname="System.ValueTuple`6" preserve="all" />
+    <type fullname="System.ValueTuple`7" preserve="all" />
+    <type fullname="System.ValueTuple`8" preserve="all" />
+    <type fullname="System.Tuple`1" preserve="all" />
+    <type fullname="System.Tuple`2" preserve="all" />
+    <type fullname="System.Tuple`3" preserve="all" />
+    <type fullname="System.Tuple`4" preserve="all" />
+    <type fullname="System.Tuple`5" preserve="all" />
+    <type fullname="System.Tuple`6" preserve="all" />
+    <type fullname="System.Tuple`7" preserve="all" />
+    <type fullname="System.Tuple`8" preserve="all" />
+  </assembly>
+</linker>

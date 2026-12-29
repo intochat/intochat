@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using IntoChat.Invocation;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Theme;

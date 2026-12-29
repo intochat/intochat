@@ -1,4 +1,4 @@
-﻿using Orleans.Concurrency;
+using Orleans.Concurrency;
 using Orleans;
 using IntoChat.Software.UI.Internal;
 using IntoChat.Contracts;

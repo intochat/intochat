@@ -11,26 +11,91 @@ abstract final class IcV8ViewHost {
     required UiNodeBuilder child,
     required void Function(UiCommand command) onDispatch,
   }) => switch (node) {
-    ToggleButtonUiNode n => !n.visible ? const SizedBox.shrink() : IcToggleButton(
-      semanticsId: n.key, label: n.label, isPressed: n.isPressed, icon: n.icon, size: n.size, tooltip: n.tooltip,
-      onChanged: n.enabled && n.onToggle != null ? (v) => onDispatch(n.onToggle!.withValue('$v')) : null,
-    ),
-    SplitButtonUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcSplitButton(
-      semanticsId: n.key, label: n.label, tone: n.tone, icon: n.icon, size: n.size, loading: n.loading,
-      items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
-      onPressed: n.enabled && n.command != null ? () => onDispatch(n.command!) : null,
-      onSelected: n.enabled ? (item) { if (n.onSelectItem != null) onDispatch(n.onSelectItem!.withValue(item.id)); } : null,
-    )),
-    DropDownButtonUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcDropDownButton(
-      semanticsId: n.key, label: n.label, tone: n.tone, icon: n.icon, size: n.size, enabled: n.enabled,
-      items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
-      onSelected: n.enabled ? (item) { if (n.onSelectItem != null) onDispatch(n.onSelectItem!.withValue(item.id)); } : null,
-    )),
-    ButtonGroupUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcButtonGroup(
-      semanticsId: n.key, selectedId: n.selectedId, size: n.size, enabled: n.enabled,
-      items: [for (final it in n.items) IcButtonGroupItem(id: it.id, label: it.label, icon: it.icon, disabled: it.disabled)],
-      onSelected: n.enabled && n.onSelect != null ? (id) => onDispatch(n.onSelect!.withValue(id)) : null,
-    )),
+    ToggleButtonUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : IcToggleButton(
+              semanticsId: n.key,
+              label: n.label,
+              isPressed: n.isPressed,
+              icon: n.icon,
+              size: n.size,
+              tooltip: n.tooltip,
+              onChanged: n.enabled && n.onToggle != null
+                  ? (v) => onDispatch(n.onToggle!.withValue('$v'))
+                  : null,
+            ),
+    SplitButtonUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : _withTooltip(
+              n.tooltip,
+              IcSplitButton(
+                semanticsId: n.key,
+                label: n.label,
+                tone: n.tone,
+                icon: n.icon,
+                size: n.size,
+                loading: n.loading,
+                items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
+                onPressed: n.enabled && n.command != null
+                    ? () => onDispatch(n.command!)
+                    : null,
+                onSelected: n.enabled
+                    ? (item) {
+                        if (n.onSelectItem != null) {
+                          onDispatch(n.onSelectItem!.withValue(item.id));
+                        }
+                      }
+                    : null,
+              ),
+            ),
+    DropDownButtonUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : _withTooltip(
+              n.tooltip,
+              IcDropDownButton(
+                semanticsId: n.key,
+                label: n.label,
+                tone: n.tone,
+                icon: n.icon,
+                size: n.size,
+                enabled: n.enabled,
+                items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
+                onSelected: n.enabled
+                    ? (item) {
+                        if (n.onSelectItem != null) {
+                          onDispatch(n.onSelectItem!.withValue(item.id));
+                        }
+                      }
+                    : null,
+              ),
+            ),
+    ButtonGroupUiNode n =>
+      !n.visible
+          ? const SizedBox.shrink()
+          : _withTooltip(
+              n.tooltip,
+              IcButtonGroup(
+                semanticsId: n.key,
+                selectedId: n.selectedId,
+                size: n.size,
+                enabled: n.enabled,
+                items: [
+                  for (final it in n.items)
+                    IcButtonGroupItem(
+                      id: it.id,
+                      label: it.label,
+                      icon: it.icon,
+                      disabled: it.disabled,
+                    ),
+                ],
+                onSelected: n.enabled && n.onSelect != null
+                    ? (id) => onDispatch(n.onSelect!.withValue(id))
+                    : null,
+              ),
+            ),
     MenuFlyoutUiNode n =>
       !n.open
           ? const SizedBox.shrink()
@@ -57,7 +122,8 @@ abstract final class IcV8ViewHost {
                 enabled: n.enabled,
                 autofocus: n.autofocus,
                 onChanged: n.liveChange && (n.onChange ?? n.onSubmit) != null
-                    ? (v) => onDispatch((n.onChange ?? n.onSubmit)!.withValue(v))
+                    ? (v) =>
+                          onDispatch((n.onChange ?? n.onSubmit)!.withValue(v))
                     : null,
                 onSubmitted: n.onSubmit != null
                     ? (v) => onDispatch(n.onSubmit!.withValue(v))
@@ -330,17 +396,18 @@ abstract final class IcV8ViewHost {
             statusDetail: p['statusDetail']?.toString(),
             isConfigured: p['isReady'] == true || p['isConfigured'] == true,
             models: [
-              for (final m in (p['models'] is List
-                  ? [
-                      for (final item in p['models'] as List)
-                        if (item is Map) Map<String, dynamic>.from(item),
-                    ]
-                  : [
-                      for (final item in n.models)
-                        if ('${item['providerId'] ?? ''}' ==
-                            '${p['id'] ?? p['providerId'] ?? ''}')
-                          item,
-                    ]))
+              for (final m
+                  in (p['models'] is List
+                      ? [
+                          for (final item in p['models'] as List)
+                            if (item is Map) Map<String, dynamic>.from(item),
+                        ]
+                      : [
+                          for (final item in n.models)
+                            if ('${item['providerId'] ?? ''}' ==
+                                '${p['id'] ?? p['providerId'] ?? ''}')
+                              item,
+                        ]))
                 IcProviderModelItem(
                   modelId: '${m['modelId'] ?? ''}',
                   displayName: '${m['displayName'] ?? ''}',

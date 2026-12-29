@@ -39,10 +39,8 @@ final class IcImageGalleryCard extends StatelessWidget {
     if (overlay == null) return;
     late OverlayEntry entry;
     entry = OverlayEntry(
-      builder: (ctx) => _IcLightboxOverlay(
-        item: img,
-        onClose: () => entry.remove(),
-      ),
+      builder: (ctx) =>
+          _IcLightboxOverlay(item: img, onClose: () => entry.remove()),
     );
     overlay.insert(entry);
   }

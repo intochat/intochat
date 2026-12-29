@@ -155,11 +155,20 @@ public static class OsBundleStage
         Directory.CreateDirectory(layout.RuntimeBinDir);
         Directory.CreateDirectory(layout.CliDir);
 
-        var kernelProj = Path.Combine(options.RepoRoot, "os", "IntoChat.Kernel", "IntoChat.Kernel.csproj");
         var osProj = Path.Combine(options.RepoRoot, "os", "IntoChat.OS", "IntoChat.OS.csproj");
-        await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, ct).ConfigureAwait(false);
+        var kernelProj = Path.Combine(options.RepoRoot, "os", "IntoChat.Kernel", "IntoChat.Kernel.csproj");
+        var sandboxProj = Path.Combine(options.RepoRoot, "os", "IntoChat.Sandbox", "IntoChat.Sandbox.csproj");
+        var version = options.Stamp.Version;
+
+        var osOutDir = layout.IsMacAppBundle ? layout.MacOsExecutablesDir : layout.RootDir;
+        await PublishDotnetAsync(osProj, options.Configuration, rid, osOutDir, options.RepoRoot, version, ct).ConfigureAwait(false);
+        SetExecutableIfPosix(Path.Combine(osOutDir, options.Platform.OsLauncherExecutableName()));
+
+        await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, version, ct).ConfigureAwait(false);
         SetExecutableIfPosix(Path.Combine(layout.KernelDir, options.Platform.KernelExecutableName()));
-        await PublishDotnetAsync(osProj, options.Configuration, rid, layout.UnitHostDir, options.RepoRoot, ct).ConfigureAwait(false);
+
+        await PublishDotnetAsync(sandboxProj, options.Configuration, rid, layout.UnitHostDir, options.RepoRoot, version, ct).ConfigureAwait(false);
+        SetExecutableIfPosix(Path.Combine(layout.UnitHostDir, options.Platform.IsWindowsDesktop() ? "IntoChat.Sandbox.exe" : "IntoChat.Sandbox"));
     }
 
     private static void SetExecutableIfPosix(string path)
@@ -199,8 +208,8 @@ public static class OsBundleStage
         }
     }
 
-    private static Task PublishDotnetAsync(string project, string configuration, string rid, string outputDir, string repoRoot, CancellationToken ct)
-        => CompanionArchiveExtractor.RunCheckedAsync("dotnet", ["publish", project, "-c", configuration, "-r", rid, "-o", outputDir, "-p:DebugType=none", "--nologo", "--self-contained", "-p:PublishReadyToRun=true"], repoRoot, ct);
+    private static Task PublishDotnetAsync(string project, string configuration, string rid, string outputDir, string repoRoot, string version, CancellationToken ct)
+        => CompanionArchiveExtractor.RunCheckedAsync("dotnet", ["publish", project, "-c", configuration, "-r", rid, "-o", outputDir, "-p:DebugType=none", $"-p:IntoChatOSVersion={version}", "-p:IntoChatOSProductionOnly=true", "--nologo", "--self-contained", "-p:PublishReadyToRun=true"], repoRoot, ct);
 
     private static async Task BuildFlutterDesktopShellAsync(string uiDir, OsBundleLayout layout, ClientPlatform platform, CancellationToken ct)
     {

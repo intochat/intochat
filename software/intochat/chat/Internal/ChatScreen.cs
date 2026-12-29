@@ -213,39 +213,39 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                     null));
                 break;
             case AgentTurnEventKind.ToolCallCompleted:
-            {
-                var idx = _streamTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
-                var status = ev.Succeeded == false ? "failed" : "completed";
-                if (idx >= 0)
                 {
-                    _streamTools[idx] = _streamTools[idx] with { Status = status, OutputPreview = ev.Text };
-                }
-                else
-                {
-                    _streamTools.Add(new ChatToolCallDto(ev.CallId ?? "tool", ev.ToolName ?? "tool", ev.ArgumentsJson ?? "{}", status, ev.Text));
-                }
+                    var idx = _streamTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
+                    var status = ev.Succeeded == false ? "failed" : "completed";
+                    if (idx >= 0)
+                    {
+                        _streamTools[idx] = _streamTools[idx] with { Status = status, OutputPreview = ev.Text };
+                    }
+                    else
+                    {
+                        _streamTools.Add(new ChatToolCallDto(ev.CallId ?? "tool", ev.ToolName ?? "tool", ev.ArgumentsJson ?? "{}", status, ev.Text));
+                    }
 
-                break;
-            }
+                    break;
+                }
             case AgentTurnEventKind.ToolApprovalRequested:
-            {
-                var idx = _streamTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
-                if (idx >= 0)
                 {
-                    _streamTools[idx] = _streamTools[idx] with { Status = "approval_required" };
-                }
-                else
-                {
-                    _streamTools.Add(new ChatToolCallDto(
-                        ev.CallId ?? Guid.NewGuid().ToString("N"),
-                        ev.ToolName ?? "tool",
-                        ev.ArgumentsJson ?? "{}",
-                        "approval_required",
-                        ev.Text));
-                }
+                    var idx = _streamTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
+                    if (idx >= 0)
+                    {
+                        _streamTools[idx] = _streamTools[idx] with { Status = "approval_required" };
+                    }
+                    else
+                    {
+                        _streamTools.Add(new ChatToolCallDto(
+                            ev.CallId ?? Guid.NewGuid().ToString("N"),
+                            ev.ToolName ?? "tool",
+                            ev.ArgumentsJson ?? "{}",
+                            "approval_required",
+                            ev.Text));
+                    }
 
-                break;
-            }
+                    break;
+                }
         }
 
         ScheduleCoalescedFlush();
