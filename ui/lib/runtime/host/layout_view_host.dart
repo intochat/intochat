@@ -163,6 +163,7 @@ abstract final class IcV5ViewHost {
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       tabs: n.tabs,
       onSelect: (id) => onDispatch(n.onSelect.withValue(id)),
+      onRename: n.onRename != null ? (v) => onDispatch(n.onRename!.withValue(v)) : null,
       onClose: n.onClose != null ? (id) => onDispatch(n.onClose!.withValue(id)) : null,
       onAdd: n.onAdd != null ? () => onDispatch(n.onAdd!) : null,
     ),

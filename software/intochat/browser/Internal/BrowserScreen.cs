@@ -167,7 +167,7 @@ internal sealed class BrowserScreen(
             ? new SplitPane(
                 Leading: new Viewport("viewport:browser-primary", active.Title, active.Url, AllowPopOut: true),
                 Trailing: new Viewport("viewport:browser-secondary", "Split Pane · Companion URL", s.SecondaryUrl, AllowPopOut: true),
-                Ratio: 0.50)
+                Ratio: 0.50, ShellFrame: true)
             : new Viewport("viewport:browser-primary", active.Title, active.Url, AllowPopOut: true);
 
         var mainNodes = new List<Node> { toolbar, viewportStage };

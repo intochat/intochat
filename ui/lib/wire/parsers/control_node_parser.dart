@@ -3,6 +3,7 @@ import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_chat_composer.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_select.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
+import 'package:intochat_os_flutter_shell/wire/parsers/ui_node_parser.dart';
 
 abstract final class UiV8NodeParser {
   static UiNode? tryParse(String kind, Map<String, dynamic> json) =>
@@ -80,6 +81,7 @@ abstract final class UiV8NodeParser {
           enabled: json['enabled'] != false,
           visible: json['visible'] != false,
           tooltip: _strOrNull(json['tooltip']),
+          autofocus: json['autoFocus'] == true,
         ),
         'passwordBox' => PasswordBoxUiNode(
           key: _str(json['key']),
@@ -304,6 +306,9 @@ abstract final class UiV8NodeParser {
           interactiveByDefault: json['interactiveByDefault'] != false,
           onExpand: UiCommand.fromJson(json['onExpand']),
           onOpenFull: UiCommand.fromJson(json['onOpenFull']),
+          content: json['content'] is Map
+              ? UiNodeParser.parse(Map<String, dynamic>.from(json['content'] as Map))
+              : null,
         ),
         _ => null,
       };

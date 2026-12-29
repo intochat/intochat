@@ -155,11 +155,12 @@ final class SearchBoxUiNode extends UiV8ControlNode {
     this.enabled = true,
     this.visible = true,
     this.tooltip,
+    this.autofocus = false,
   });
 
   final String key;
   final String? value, placeholder, shortcutHint, tooltip;
-  final bool liveChange, enabled, visible;
+  final bool liveChange, enabled, visible, autofocus;
   final UiCommand? onSubmit, onChange;
 }
 

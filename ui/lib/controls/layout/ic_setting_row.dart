@@ -5,6 +5,17 @@ import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
+final class _IcSettingSectionScope extends InheritedWidget {
+  const _IcSettingSectionScope({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_IcSettingSectionScope>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(_IcSettingSectionScope oldWidget) => false;
+}
+
 /// Apple/Fluent inset-grouped settings section (UI Kit V8 Page 06a).
 final class IcSettingSection extends StatelessWidget {
   const IcSettingSection({
@@ -35,15 +46,17 @@ final class IcSettingSection extends StatelessWidget {
             borderRadius: BorderRadius.circular(t.radii.cardV81),
             border: Border.all(color: t.colors.border),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) Container(height: 1, color: t.colors.border),
-                children[i],
+          child: _IcSettingSectionScope(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) Container(height: 1, color: t.colors.border),
+                  children[i],
+                ],
               ],
-            ],
+            ),
           ),
         ),
         ?footer,
@@ -110,9 +123,11 @@ final class IcSettingRow extends StatelessWidget {
           ],
         );
 
+        final effectiveDivider =
+            showDivider && !_IcSettingSectionScope.of(context);
         return Container(
           padding: EdgeInsets.symmetric(vertical: t.space.p12),
-          decoration: showDivider
+          decoration: effectiveDivider
               ? BoxDecoration(
                   border: Border(bottom: BorderSide(color: t.colors.border)),
                 )

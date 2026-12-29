@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls.dart';
+import 'package:intochat_os_flutter_shell/controls/overlays/ic_hover_hint.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/layout_view_host.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
@@ -10,82 +11,26 @@ abstract final class IcV8ViewHost {
     required UiNodeBuilder child,
     required void Function(UiCommand command) onDispatch,
   }) => switch (node) {
-    ToggleButtonUiNode n =>
-      !n.visible
-          ? const SizedBox.shrink()
-          : IcToggleButton(
-              semanticsId: n.key,
-              label: n.label,
-              isPressed: n.isPressed,
-              icon: n.icon,
-              size: n.size,
-              tooltip: n.tooltip,
-              onChanged: n.enabled && n.onToggle != null
-                  ? (v) => onDispatch(n.onToggle!.withValue('$v'))
-                  : null,
-            ),
-    SplitButtonUiNode n =>
-      !n.visible
-          ? const SizedBox.shrink()
-          : IcSplitButton(
-              semanticsId: n.key,
-              label: n.label,
-              tone: n.tone,
-              icon: n.icon,
-              size: n.size,
-              loading: n.loading,
-              items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
-              onPressed: n.enabled && n.command != null
-                  ? () => onDispatch(n.command!)
-                  : null,
-              onSelected: n.enabled
-                  ? (item) {
-                      if (n.onSelectItem != null) {
-                        onDispatch(n.onSelectItem!.withValue(item.id));
-                      }
-                    }
-                  : null,
-            ),
-    DropDownButtonUiNode n =>
-      !n.visible
-          ? const SizedBox.shrink()
-          : IcDropDownButton(
-              semanticsId: n.key,
-              label: n.label,
-              tone: n.tone,
-              icon: n.icon,
-              size: n.size,
-              enabled: n.enabled,
-              items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
-              onSelected: n.enabled
-                  ? (item) {
-                      if (n.onSelectItem != null) {
-                        onDispatch(n.onSelectItem!.withValue(item.id));
-                      }
-                    }
-                  : null,
-            ),
-    ButtonGroupUiNode n =>
-      !n.visible
-          ? const SizedBox.shrink()
-          : IcButtonGroup(
-              semanticsId: n.key,
-              selectedId: n.selectedId,
-              size: n.size,
-              enabled: n.enabled,
-              items: [
-                for (final it in n.items)
-                  IcButtonGroupItem(
-                    id: it.id,
-                    label: it.label,
-                    icon: it.icon,
-                    disabled: it.disabled,
-                  ),
-              ],
-              onSelected: n.enabled && n.onSelect != null
-                  ? (id) => onDispatch(n.onSelect!.withValue(id))
-                  : null,
-            ),
+    ToggleButtonUiNode n => !n.visible ? const SizedBox.shrink() : IcToggleButton(
+      semanticsId: n.key, label: n.label, isPressed: n.isPressed, icon: n.icon, size: n.size, tooltip: n.tooltip,
+      onChanged: n.enabled && n.onToggle != null ? (v) => onDispatch(n.onToggle!.withValue('$v')) : null,
+    ),
+    SplitButtonUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcSplitButton(
+      semanticsId: n.key, label: n.label, tone: n.tone, icon: n.icon, size: n.size, loading: n.loading,
+      items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
+      onPressed: n.enabled && n.command != null ? () => onDispatch(n.command!) : null,
+      onSelected: n.enabled ? (item) { if (n.onSelectItem != null) onDispatch(n.onSelectItem!.withValue(item.id)); } : null,
+    )),
+    DropDownButtonUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcDropDownButton(
+      semanticsId: n.key, label: n.label, tone: n.tone, icon: n.icon, size: n.size, enabled: n.enabled,
+      items: _toMenuItems(n.items, n.onSelectItem, onDispatch),
+      onSelected: n.enabled ? (item) { if (n.onSelectItem != null) onDispatch(n.onSelectItem!.withValue(item.id)); } : null,
+    )),
+    ButtonGroupUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcButtonGroup(
+      semanticsId: n.key, selectedId: n.selectedId, size: n.size, enabled: n.enabled,
+      items: [for (final it in n.items) IcButtonGroupItem(id: it.id, label: it.label, icon: it.icon, disabled: it.disabled)],
+      onSelected: n.enabled && n.onSelect != null ? (id) => onDispatch(n.onSelect!.withValue(id)) : null,
+    )),
     MenuFlyoutUiNode n =>
       !n.open
           ? const SizedBox.shrink()
@@ -101,37 +46,44 @@ abstract final class IcV8ViewHost {
     SearchBoxUiNode n =>
       !n.visible
           ? const SizedBox.shrink()
-          : IcTextBox(
-              semanticsId: n.key,
-              kind: IcTextBoxKind.search,
-              value: n.value,
-              placeholder: n.placeholder ?? 'Search…',
-              shortcutHint: n.shortcutHint,
-              enabled: n.enabled,
-              onChanged: n.liveChange && (n.onChange ?? n.onSubmit) != null
-                  ? (v) => onDispatch((n.onChange ?? n.onSubmit)!.withValue(v))
-                  : null,
-              onSubmitted: n.onSubmit != null
-                  ? (v) => onDispatch(n.onSubmit!.withValue(v))
-                  : null,
+          : _withTooltip(
+              n.tooltip,
+              IcTextBox(
+                semanticsId: n.key,
+                kind: IcTextBoxKind.search,
+                value: n.value,
+                placeholder: n.placeholder ?? 'Search…',
+                shortcutHint: n.shortcutHint,
+                enabled: n.enabled,
+                autofocus: n.autofocus,
+                onChanged: n.liveChange && (n.onChange ?? n.onSubmit) != null
+                    ? (v) => onDispatch((n.onChange ?? n.onSubmit)!.withValue(v))
+                    : null,
+                onSubmitted: n.onSubmit != null
+                    ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                    : null,
+              ),
             ),
     PasswordBoxUiNode n =>
       !n.visible
           ? const SizedBox.shrink()
-          : IcTextBox(
-              semanticsId: n.key,
-              label: n.label,
-              kind: IcTextBoxKind.secret,
-              value: n.value,
-              placeholder: n.placeholder,
-              sealed: n.sealed,
-              revealable: n.revealable,
-              helper: n.helper,
-              error: n.error,
-              enabled: n.enabled,
-              onSubmitted: n.onSubmit != null
-                  ? (v) => onDispatch(n.onSubmit!.withValue(v))
-                  : null,
+          : _withTooltip(
+              n.tooltip,
+              IcTextBox(
+                semanticsId: n.key,
+                label: n.label,
+                kind: IcTextBoxKind.secret,
+                value: n.value,
+                placeholder: n.placeholder,
+                sealed: n.sealed,
+                revealable: n.revealable,
+                helper: n.helper,
+                error: n.error,
+                enabled: n.enabled,
+                onSubmitted: n.onSubmit != null
+                    ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                    : null,
+              ),
             ),
     PinInputUiNode n =>
       !n.visible
@@ -171,17 +123,20 @@ abstract final class IcV8ViewHost {
     NumberBoxUiNode n =>
       !n.visible
           ? const SizedBox.shrink()
-          : IcNumberBox(
-              key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-              label: n.label,
-              value: n.value,
-              min: n.min,
-              max: n.max,
-              step: n.step,
-              unit: n.unit,
-              onChanged: n.enabled && n.onChange != null
-                  ? (v) => onDispatch(n.onChange!.withValue('$v'))
-                  : null,
+          : _withTooltip(
+              n.tooltip,
+              IcNumberBox(
+                key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+                label: n.label,
+                value: n.value,
+                min: n.min,
+                max: n.max,
+                step: n.step,
+                unit: n.unit,
+                onChanged: n.enabled && n.onChange != null
+                    ? (v) => onDispatch(n.onChange!.withValue('$v'))
+                    : null,
+              ),
             ),
     TagInputUiNode n =>
       !n.visible
@@ -359,6 +314,7 @@ abstract final class IcV8ViewHost {
 
   static Widget buildV18({
     required UiV18Node node,
+    required UiNodeBuilder child,
     required void Function(UiCommand command) onDispatch,
   }) => switch (node) {
     ProviderModelPickerUiNode n => IcProviderModelPicker(
@@ -464,8 +420,14 @@ abstract final class IcV8ViewHost {
       interactiveByDefault: n.interactiveByDefault,
       onExpand: n.onExpand != null ? () => onDispatch(n.onExpand!) : null,
       onPopOut: n.onOpenFull != null ? () => onDispatch(n.onOpenFull!) : null,
+      child: n.content != null ? child(n.content!) : null,
     ),
   };
+
+  static Widget _withTooltip(String? tip, Widget child) =>
+      tip != null && tip.isNotEmpty
+      ? IcHoverHint(message: tip, child: child)
+      : child;
 
   static List<IcMenuItem> _toMenuItems(
     List<MenuItemUiModel> items,

@@ -6,10 +6,17 @@ import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 @immutable
 final class IcSelectOption {
-  const IcSelectOption({required this.id, required this.label});
+  const IcSelectOption({
+    required this.id,
+    required this.label,
+    this.icon,
+    this.subtitle,
+  });
 
   final String id;
   final String label;
+  final String? icon;
+  final String? subtitle;
 }
 
 final class IcSelect extends StatefulWidget {
@@ -188,18 +195,50 @@ final class _IcSelectState extends State<IcSelect> {
                                           ),
                                         ),
                                         child: Row(
+                                          spacing: t.space.p8,
                                           children: [
+                                            if (opt.icon != null &&
+                                                opt.icon!.isNotEmpty)
+                                              IcIcon(
+                                                name: opt.icon!,
+                                                size: 14,
+                                                color:
+                                                    opt.id == widget.selectedId
+                                                    ? t.colors.accent
+                                                    : t.colors.inkMuted,
+                                              ),
                                             Expanded(
-                                              child: Text(
-                                                opt.label,
-                                                style: t.type.controlLabel
-                                                    .copyWith(
-                                                      color:
-                                                          opt.id ==
-                                                              widget.selectedId
-                                                          ? t.colors.accent
-                                                          : t.colors.ink,
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    opt.label,
+                                                    style: t.type.controlLabel
+                                                        .copyWith(
+                                                          color:
+                                                              opt.id ==
+                                                                  widget
+                                                                      .selectedId
+                                                              ? t.colors.accent
+                                                              : t.colors.ink,
+                                                        ),
+                                                  ),
+                                                  if (opt.subtitle != null &&
+                                                      opt.subtitle!.isNotEmpty)
+                                                    Text(
+                                                      opt.subtitle!,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: t.type.caption
+                                                          .copyWith(
+                                                            color:
+                                                                t.colors.inkMuted,
+                                                          ),
                                                     ),
+                                                ],
                                               ),
                                             ),
                                             if (opt.id == widget.selectedId)

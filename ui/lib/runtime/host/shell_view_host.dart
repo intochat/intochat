@@ -73,6 +73,8 @@ abstract final class IcShellViewHost {
     return IcPopover(
       anchor: pill,
       open: true,
+      placement: 'below-end',
+      framed: false,
       onDismiss: n.onToggle != null ? () => onDispatch(n.onToggle!) : null,
       content: IcActivityCenterPopover(
         running: running,
@@ -87,6 +89,12 @@ abstract final class IcShellViewHost {
             : null,
         onMarkAllRead: n.onMarkAllRead != null
             ? () => onDispatch(n.onMarkAllRead!)
+            : null,
+        onClearNotifications: n.onClearNotifications != null
+            ? () => onDispatch(n.onClearNotifications!)
+            : null,
+        onOpenActionUrl: n.onOpenActionUrl != null
+            ? (url) => onDispatch(n.onOpenActionUrl!.withValue(url))
             : null,
         onClose: () {
           if (n.onToggle != null) onDispatch(n.onToggle!);

@@ -52,11 +52,11 @@ internal sealed class CompanionSettingsScreen(
         Layout.VStack(
             Space.Lg,
             new Heading("Desktop & Mascots", 2, "Command Center (Ctrl + /) and 10 Living 60fps Lottie Mascots."),
-            Layout.Panel(
-                key: "panel:companion-toggle",
-                title: "Desktop Shell",
-                child: Layout.VStack(
-                    Space.Sm,
+            new SettingSection(
+                Key: "panel:companion-toggle",
+                Eyebrow: "Desktop Shell",
+                Children:
+                [
                     new SettingRow(
                         Key: "row:orb-enabled",
                         Title: "Show Floating 60fps Lottie Companion",
@@ -71,7 +71,8 @@ internal sealed class CompanionSettingsScreen(
                         Key: "row:minimize-tray",
                         Title: "Minimize to System Tray on Close",
                         Description: "Keeps notifications, calls, and mesh sync active in background.",
-                        Control: new Toggle("toggle:minimize-tray", "Minimize to Tray", s.MinimizeToTray, Sends(new SetMinimizeToTraySignal(!s.MinimizeToTray)))))),
+                        Control: new Toggle("toggle:minimize-tray", "Minimize to Tray", s.MinimizeToTray, Sends(new SetMinimizeToTraySignal(!s.MinimizeToTray)))),
+                ]),
             Layout.Panel(
                 key: "panel:mascots",
                 title: "Living Mascots (10 FigCraft 60fps Lottie)",

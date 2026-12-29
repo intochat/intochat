@@ -158,17 +158,24 @@ final class _IcActivityCenterPopoverState
           Row(
             spacing: t.space.p8,
             children: [
-              _TabChip(
-                label: 'Running (${widget.running.length})',
-                selected: _tab == 0,
-                onTap: () => setState(() => _tab = 0),
+              Expanded(
+                child: Wrap(
+                  spacing: t.space.p6,
+                  runSpacing: t.space.p4,
+                  children: [
+                    _TabChip(
+                      label: 'Running (${widget.running.length})',
+                      selected: _tab == 0,
+                      onTap: () => setState(() => _tab = 0),
+                    ),
+                    _TabChip(
+                      label: 'Notifications (${widget.notifications.length})',
+                      selected: _tab == 1,
+                      onTap: () => setState(() => _tab = 1),
+                    ),
+                  ],
+                ),
               ),
-              _TabChip(
-                label: 'Notifications (${widget.notifications.length})',
-                selected: _tab == 1,
-                onTap: () => setState(() => _tab = 1),
-              ),
-              const Spacer(),
               IcIconButton(
                 icon: 'x',
                 tooltip: 'Close',
@@ -340,6 +347,15 @@ final class _IcActivityCenterPopoverState
                         size: IcControlSize.sm,
                         tone: IcButtonTone.ghost,
                         onPressed: () => widget.onMarkRead!(n.id),
+                      ),
+                    if (n.actionUrl != null &&
+                        n.actionUrl!.isNotEmpty &&
+                        widget.onOpenActionUrl != null)
+                      IcButton(
+                        label: 'Open',
+                        size: IcControlSize.sm,
+                        tone: IcButtonTone.ghost,
+                        onPressed: () => widget.onOpenActionUrl!(n.actionUrl!),
                       ),
                   ],
                 ),

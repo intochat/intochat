@@ -180,7 +180,7 @@ internal sealed class MarkdrawScreen(
         root.Add(new SplitPane(
             Leading: Layout.VStack(Space.Sm, [.. canvasNodes]),
             Trailing: inspector,
-            Ratio: 0.72));
+            Ratio: 0.72, ShellFrame: true));
 
         return new View("Markdraw", Layout.VStack(Space.Md, [.. root]));
     }

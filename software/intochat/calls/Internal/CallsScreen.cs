@@ -263,7 +263,7 @@ internal sealed class CallsScreen(
         rootNodes.Add(new SplitPane(
             Leading: Layout.VStack(Space.Md, participantGrid, dockWithPopover),
             Trailing: new Panel("panel:live-transcript", [Layout.VStack(Space.Sm, [.. transcriptNodes])], Title: "Live Transcript"),
-            Ratio: 0.68));
+            Ratio: 0.68, ShellFrame: true));
 
         if (s.SFrameInspectorOpen)
         {

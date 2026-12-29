@@ -182,7 +182,8 @@ public sealed record SettingRow(
     string Title,
     Node Control,
     string? Description = null,
-    string? Icon = null) : Node;
+    string? Icon = null,
+    bool ShowDivider = true) : Node;
 
 public sealed record DockPanel(
     string Key,

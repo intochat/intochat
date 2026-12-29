@@ -51,6 +51,8 @@ final class ActivityCenterUiNode extends UiShellChatNode {
     this.onAction,
     this.onMarkRead,
     this.onMarkAllRead,
+    this.onClearNotifications,
+    this.onOpenActionUrl,
   });
 
   final String key;
@@ -62,4 +64,6 @@ final class ActivityCenterUiNode extends UiShellChatNode {
   final UiCommand? onAction;
   final UiCommand? onMarkRead;
   final UiCommand? onMarkAllRead;
+  final UiCommand? onClearNotifications;
+  final UiCommand? onOpenActionUrl;
 }

@@ -30,6 +30,8 @@ abstract final class UiShellNodeParser {
           onAction: UiCommand.fromJson(json['onAction']),
           onMarkRead: UiCommand.fromJson(json['onMarkRead']),
           onMarkAllRead: UiCommand.fromJson(json['onMarkAllRead']),
+          onClearNotifications: UiCommand.fromJson(json['onClearNotifications']),
+          onOpenActionUrl: UiCommand.fromJson(json['onOpenActionUrl']),
         ),
         _ => null,
       };

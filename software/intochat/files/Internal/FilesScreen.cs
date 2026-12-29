@@ -144,7 +144,7 @@ internal sealed class FilesScreen(
                 Leading: string.Equals(s.ViewMode, "grid", StringComparison.OrdinalIgnoreCase)
                     ? RenderThumbnailGrid(visible, selected)
                     : RenderFileList(visible, selected),
-                Trailing: RenderRichInspector(selected))));
+                Trailing: RenderRichInspector(selected)), ShellFrame: true));
 
         if (s.ContextMenuFileId is { Length: > 0 } ctxId
             && allEntries.FirstOrDefault(e => string.Equals(e.Id, ctxId, StringComparison.OrdinalIgnoreCase)) is { } ctxFile)

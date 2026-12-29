@@ -58,6 +58,8 @@ final class _IcChatComposerState extends State<IcChatComposer> {
     text: widget.value ?? '',
   );
   final FocusNode _focus = FocusNode();
+  final LayerLink _link = LayerLink();
+  final OverlayPortalController _portal = OverlayPortalController();
   bool _focused = false;
 
   @override
@@ -66,6 +68,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
     _focus.addListener(() {
       if (mounted) setState(() => _focused = _focus.hasFocus);
     });
+    _syncPortal();
   }
 
   @override
@@ -77,6 +80,22 @@ final class _IcChatComposerState extends State<IcChatComposer> {
         _controller.text != widget.value) {
       _controller.text = widget.value!;
     }
+    if (old.popoverOpen != widget.popoverOpen ||
+        old.popoverContent != widget.popoverContent) {
+      _syncPortal();
+    }
+  }
+
+  void _syncPortal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final shouldShow = widget.popoverOpen && widget.popoverContent != null;
+      if (shouldShow) {
+        if (!_portal.isShowing) _portal.show();
+      } else {
+        if (_portal.isShowing) _portal.hide();
+      }
+    });
   }
 
   @override
@@ -284,58 +303,106 @@ final class _IcChatComposerState extends State<IcChatComposer> {
       ),
     );
 
-    final inner = CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (widget.popoverOpen) widget.onDismissPopover?.call();
-        },
-      },
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: t.space.p8,
-        children: [
-          if (widget.popoverOpen && widget.popoverContent != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: t.colors.surface,
-                  borderRadius: BorderRadius.circular(t.radii.card),
-                  border: Border.all(color: t.colors.border),
-                  boxShadow: t.elevation.md,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.onDismissPopover != null)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            t.space.p8,
-                            t.space.p6,
-                            t.space.p8,
-                            0,
-                          ),
-                          child: IcIconButton(
-                            icon: 'x',
-                            tooltip: 'Dismiss',
-                            size: 22,
-                            onPressed: widget.onDismissPopover,
-                          ),
-                        ),
-                      ),
-                    widget.popoverContent!,
-                  ],
+    Widget buildPopoverCard() => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: widget.maxWidth ?? 760),
+      child: Container(
+        decoration: BoxDecoration(
+          color: t.colors.surface,
+          borderRadius: BorderRadius.circular(t.radii.card),
+          border: Border.all(color: t.colors.border),
+          boxShadow: t.elevation.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.onDismissPopover != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    t.space.p8,
+                    t.space.p6,
+                    t.space.p8,
+                    0,
+                  ),
+                  child: IcIconButton(
+                    icon: 'x',
+                    tooltip: 'Dismiss',
+                    size: 22,
+                    onPressed: widget.onDismissPopover,
+                  ),
                 ),
               ),
-            ),
-          pill,
-        ],
+            widget.popoverContent!,
+          ],
+        ),
       ),
     );
+
+    final hasOverlay = Overlay.maybeOf(context) != null;
+    final Widget inner = hasOverlay
+        ? CompositedTransformTarget(
+            link: _link,
+            child: OverlayPortal(
+              controller: _portal,
+              overlayChildBuilder: (_) => IcTheme(
+                data: t,
+                child: CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(LogicalKeyboardKey.escape): () {
+                      widget.onDismissPopover?.call();
+                    },
+                  },
+                  child: Focus(
+                    autofocus: true,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onTap: widget.onDismissPopover,
+                          ),
+                        ),
+                        CompositedTransformFollower(
+                          link: _link,
+                          showWhenUnlinked: false,
+                          targetAnchor: Alignment.topLeft,
+                          followerAnchor: Alignment.bottomLeft,
+                          offset: Offset(0, -t.space.p8),
+                          child: UnconstrainedBox(
+                            alignment: Alignment.bottomLeft,
+                            child: buildPopoverCard(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              child: pill,
+            ),
+          )
+        : CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): () {
+                if (widget.popoverOpen) widget.onDismissPopover?.call();
+              },
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: t.space.p8,
+              children: [
+                if (widget.popoverOpen && widget.popoverContent != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: buildPopoverCard(),
+                  ),
+                pill,
+              ],
+            ),
+          );
 
     return Padding(
       padding: EdgeInsets.fromLTRB(

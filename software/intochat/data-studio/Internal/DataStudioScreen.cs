@@ -267,7 +267,7 @@ internal sealed class DataStudioScreen(
             Leading: Layout.VStack(Space.Sm, [.. sidebarNodes]),
             Trailing: Layout.VStack(Space.Sm, [.. workspaceNodes]),
             Ratio: 0.25,
-            LeadingExtent: 268);
+            LeadingExtent: 268, ShellFrame: true);
 
         var rootNodes = new List<Node> { split };
         if (s.ConnectModalOpen)
