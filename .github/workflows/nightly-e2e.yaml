@@ -13,6 +13,7 @@ on:
 permissions:
   contents: read
   packages: read
+  pull-requests: read
 
 concurrency:
   group: nightly-e2e-${{ github.ref }}
@@ -40,7 +41,7 @@ jobs:
               - 'tests/IntoChat.Tests.E2E/Browser/**'
 
   item-350-browser-e2e:
-    name: Item #350 Playwright E2E Journeys
+    name: 'Item #350 Playwright E2E Journeys'
     needs: [changes]
     if: ${{ always() && (github.event_name != 'pull_request' || needs.changes.outputs.browser == 'true') }}
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-latest"') }}
