@@ -37,7 +37,7 @@ public static class AotJsonConverters
     {
         var name = useExactName ? propertyName : options.PropertyNamingPolicy?.ConvertName(propertyName) ?? propertyName;
         writer.WritePropertyName(name);
-        JsonSerializer.Serialize(writer, value, (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T)));
+        JsonSerializer.Serialize(writer, value, options.GetTypeInfo<T>());
     }
 
     public static bool TryGetProp(JsonElement root, string propertyName, JsonSerializerOptions options, out JsonElement element)
@@ -80,7 +80,7 @@ public static class AotJsonConverters
             return default!;
         }
 
-        return element.Deserialize((JsonTypeInfo<T>)options.GetTypeInfo(typeof(T)))!;
+        return element.Deserialize(options.GetTypeInfo<T>())!;
     }
 
     private sealed class ArrayJsonConverter<T> : JsonConverter<T[]>
@@ -90,7 +90,7 @@ public static class AotJsonConverters
             if (reader.TokenType == JsonTokenType.Null) { return null; }
             using var doc = JsonDocument.ParseValue(ref reader);
             if (doc.RootElement.ValueKind != JsonValueKind.Array) { return []; }
-            var elemInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+            var elemInfo = options.GetTypeInfo<T>();
             var list = new List<T>(doc.RootElement.GetArrayLength());
             foreach (var item in doc.RootElement.EnumerateArray())
             {
@@ -102,7 +102,7 @@ public static class AotJsonConverters
         public override void Write(Utf8JsonWriter writer, T[] value, JsonSerializerOptions options)
         {
             writer.WriteStartArray();
-            var elemInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+            var elemInfo = options.GetTypeInfo<T>();
             foreach (var item in value)
             {
                 JsonSerializer.Serialize(writer, item, elemInfo);
@@ -118,7 +118,7 @@ public static class AotJsonConverters
             if (reader.TokenType == JsonTokenType.Null) { return null; }
             using var doc = JsonDocument.ParseValue(ref reader);
             if (doc.RootElement.ValueKind != JsonValueKind.Array) { return []; }
-            var elemInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+            var elemInfo = options.GetTypeInfo<T>();
             var list = new List<T>(doc.RootElement.GetArrayLength());
             foreach (var item in doc.RootElement.EnumerateArray())
             {
@@ -130,7 +130,7 @@ public static class AotJsonConverters
         public override void Write(Utf8JsonWriter writer, List<T> value, JsonSerializerOptions options)
         {
             writer.WriteStartArray();
-            var elemInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+            var elemInfo = options.GetTypeInfo<T>();
             foreach (var item in value)
             {
                 JsonSerializer.Serialize(writer, item, elemInfo);
@@ -146,7 +146,7 @@ public static class AotJsonConverters
             if (reader.TokenType == JsonTokenType.Null) { return null; }
             using var doc = JsonDocument.ParseValue(ref reader);
             if (doc.RootElement.ValueKind != JsonValueKind.Array) { return []; }
-            var elemInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+            var elemInfo = options.GetTypeInfo<T>();
             var list = new List<T>(doc.RootElement.GetArrayLength());
             foreach (var item in doc.RootElement.EnumerateArray())
             {
@@ -158,7 +158,7 @@ public static class AotJsonConverters
         public override void Write(Utf8JsonWriter writer, IReadOnlyList<T> value, JsonSerializerOptions options)
         {
             writer.WriteStartArray();
-            var elemInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+            var elemInfo = options.GetTypeInfo<T>();
             foreach (var item in value)
             {
                 JsonSerializer.Serialize(writer, item, elemInfo);
@@ -174,7 +174,7 @@ public static class AotJsonConverters
             if (reader.TokenType == JsonTokenType.Null) { return null; }
             using var doc = JsonDocument.ParseValue(ref reader);
             if (doc.RootElement.ValueKind != JsonValueKind.Object) { return []; }
-            var elemInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+            var elemInfo = options.GetTypeInfo<T>();
             var dict = new Dictionary<string, T>(StringComparer.Ordinal);
             foreach (var prop in doc.RootElement.EnumerateObject())
             {
@@ -186,7 +186,7 @@ public static class AotJsonConverters
         public override void Write(Utf8JsonWriter writer, Dictionary<string, T> value, JsonSerializerOptions options)
         {
             writer.WriteStartObject();
-            var elemInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+            var elemInfo = options.GetTypeInfo<T>();
             foreach (var pair in value)
             {
                 writer.WritePropertyName(pair.Key);
@@ -203,7 +203,7 @@ public static class AotJsonConverters
             if (reader.TokenType == JsonTokenType.Null) { return null; }
             using var doc = JsonDocument.ParseValue(ref reader);
             if (doc.RootElement.ValueKind != JsonValueKind.Object) { return new Dictionary<string, T>(StringComparer.Ordinal); }
-            var elemInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+            var elemInfo = options.GetTypeInfo<T>();
             var dict = new Dictionary<string, T>(StringComparer.Ordinal);
             foreach (var prop in doc.RootElement.EnumerateObject())
             {
@@ -215,7 +215,7 @@ public static class AotJsonConverters
         public override void Write(Utf8JsonWriter writer, IReadOnlyDictionary<string, T> value, JsonSerializerOptions options)
         {
             writer.WriteStartObject();
-            var elemInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+            var elemInfo = options.GetTypeInfo<T>();
             foreach (var pair in value)
             {
                 writer.WritePropertyName(pair.Key);

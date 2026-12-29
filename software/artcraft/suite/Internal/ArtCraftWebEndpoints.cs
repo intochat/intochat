@@ -73,14 +73,9 @@ internal static class ArtCraftWebEndpoints
                 return Results.NotFound();
             }
 
-            var rel = string.IsNullOrWhiteSpace(asset) ? "index.html" : asset.TrimStart('/');
-            if (rel.Contains("..", StringComparison.Ordinal))
-            {
-                return Results.BadRequest();
-            }
-
-            var full = Path.GetFullPath(Path.Combine(root, rel));
-            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            var rel = NormalizeStudioAssetRelPath(asset);
+            var full = ResolveStudioAssetPath(root, rel);
+            if (full is null)
             {
                 return Results.BadRequest();
             }
@@ -88,7 +83,8 @@ internal static class ArtCraftWebEndpoints
             ctx.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
             ctx.Response.Headers["Cross-Origin-Embedder-Policy"] = "require-corp";
             ctx.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
-            ctx.Response.Headers["Cache-Control"] = rel.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            ctx.Response.Headers["Cache-Control"] = ShouldRevalidateAsset(rel)
                 ? "no-cache"
                 : "public, max-age=31536000, immutable";
 
@@ -96,6 +92,7 @@ internal static class ArtCraftWebEndpoints
             var acceptBr = ctx.Request.Headers.AcceptEncoding.ToString().Contains("br", StringComparison.OrdinalIgnoreCase);
             if (acceptBr && File.Exists(full + ".br"))
             {
+                ctx.Response.Headers.Vary = "Accept-Encoding";
                 ctx.Response.Headers.ContentEncoding = "br";
                 return Results.File(full + ".br", contentType);
             }
@@ -678,6 +675,49 @@ internal static class ArtCraftWebEndpoints
         return sb.ToString();
     }
 
+    internal static string NormalizeStudioAssetRelPath(string? asset)
+        => string.IsNullOrWhiteSpace(asset) ? "index.html" : asset.TrimStart('/').Replace('\\', '/');
+
+    internal static string? ResolveStudioAssetPath(string root, string? asset)
+    {
+        var rel = NormalizeStudioAssetRelPath(asset);
+        if (rel.Contains("..", StringComparison.Ordinal) || rel.Contains('\0', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var fullRoot = Path.GetFullPath(root);
+        var rootWithSep = fullRoot.EndsWith(Path.DirectorySeparatorChar)
+            ? fullRoot
+            : fullRoot + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(Path.Combine(fullRoot, rel));
+        if (!full.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (!File.Exists(full) && !File.Exists(full + ".br")
+            && rel.StartsWith("app/snippets/", StringComparison.OrdinalIgnoreCase))
+        {
+            var fallback = Path.GetFullPath(Path.Combine(fullRoot, rel["app/".Length..]));
+            if (fallback.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+            {
+                full = fallback;
+            }
+        }
+
+        return full;
+    }
+
+    internal static bool ShouldRevalidateAsset(string normalizedRel)
+    {
+        var rel = NormalizeStudioAssetRelPath(normalizedRel);
+        return rel.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+            || rel.Equals("app/parts.txt", StringComparison.OrdinalIgnoreCase)
+            || rel.Equals("app/photocraft-web.js", StringComparison.OrdinalIgnoreCase)
+            || rel.Equals("fonts/manifest.txt", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string ResolveContentType(string path)
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
@@ -687,6 +727,11 @@ internal static class ArtCraftWebEndpoints
             ".js" or ".mjs" => "text/javascript; charset=utf-8",
             ".wasm" => "application/wasm",
             ".css" => "text/css; charset=utf-8",
+            ".txt" => "text/plain; charset=utf-8",
+            ".ico" => "image/x-icon",
+            ".ttf" => "font/ttf",
+            ".otf" => "font/otf",
+            ".woff2" => "font/woff2",
             ".svg" => "image/svg+xml",
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",

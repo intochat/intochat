@@ -3,8 +3,8 @@ using System.Collections.Concurrent;
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
-using System.Text;
-using System.Text.Json;
+using Anthropic;
+using Anthropic.Core;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Secrets;
@@ -131,7 +131,7 @@ internal sealed class SmartRoutingChatClientFactory(
 
     internal static IChatClient BuildGuardedChatClient(
         IChatClient rawClient,
-        ResiliencePipeline resiliencePipeline,
+        ResiliencePipeline? resiliencePipeline,
         bool applyOllamaContextFloor,
         int minContextTokens = 16_384,
         int maxContextTokens = 131_072)
@@ -139,8 +139,12 @@ internal sealed class SmartRoutingChatClientFactory(
         var builder = rawClient.AsBuilder()
             .UseOpenTelemetry(
                 sourceName: IntoChatTelemetry.ServiceName,
-                configure: static o => o.EnableSensitiveData = false)
-            .Use(inner => new PollyResilienceChatClient(inner, resiliencePipeline));
+                configure: static o => o.EnableSensitiveData = false);
+
+        if (resiliencePipeline is not null)
+        {
+            builder = builder.Use(inner => new PollyResilienceChatClient(inner, resiliencePipeline));
+        }
 
         if (applyOllamaContextFloor)
         {
@@ -250,13 +254,13 @@ internal sealed class SmartRoutingChatClientFactory(
                 ModelRole.Hard => "anthropic/claude-opus-4.5",
                 _ => "openrouter/auto",
             };
-            candidates.Add((CreateOpenAiCompatible(openRouter.Http, model, "openrouter"), model));
+            candidates.Add((CreateOpenAiCompatible(openRouter.Http, model), model));
         }
 
         if (await HasSecretAsync(brain, "provider.anthropic.api_key", ct).ConfigureAwait(false))
         {
             var model = role == ModelRole.Hard ? "claude-opus-4-6" : "claude-sonnet-4-6";
-            candidates.Add((BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, model), GetPipeline("anthropic"), applyOllamaContextFloor: false), model));
+            candidates.Add((CreateAnthropicClient(model), model));
         }
 
         if (await HasSecretAsync(brain, "provider.openai.api_key", ct).ConfigureAwait(false))
@@ -268,12 +272,12 @@ internal sealed class SmartRoutingChatClientFactory(
         if (await HasSecretAsync(brain, "provider.google.api_key", ct).ConfigureAwait(false))
         {
             var model = role == ModelRole.Hard ? "gemini-2.5-pro" : "gemini-2.5-flash";
-            candidates.Add((CreateOpenAiCompatible(google.Http, model, "google"), model));
+            candidates.Add((CreateOpenAiCompatible(google.Http, model), model));
         }
 
         if (await HasSecretAsync(brain, "provider.host.api_key", ct).ConfigureAwait(false))
         {
-            candidates.Add((CreateOpenAiCompatible(cloudPro.Http, "intochat/auto", "intochat-cloud"), "intochat/auto"));
+            candidates.Add((CreateOpenAiCompatible(cloudPro.Http, "intochat/auto"), "intochat/auto"));
         }
     }
 
@@ -339,12 +343,12 @@ internal sealed class SmartRoutingChatClientFactory(
 
         if (modelId.Contains('/', StringComparison.Ordinal))
         {
-            return (CreateOpenAiCompatible(openRouter.Http, modelId, "openrouter"), modelId);
+            return (CreateOpenAiCompatible(openRouter.Http, modelId), modelId);
         }
 
         if (modelId.StartsWith("claude", StringComparison.OrdinalIgnoreCase))
         {
-            return (BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, modelId), GetPipeline("anthropic"), applyOllamaContextFloor: false), modelId);
+            return (CreateAnthropicClient(modelId), modelId);
         }
 
         if (modelId.StartsWith("gpt", StringComparison.OrdinalIgnoreCase)
@@ -357,10 +361,10 @@ internal sealed class SmartRoutingChatClientFactory(
 
         if (modelId.StartsWith("gemini", StringComparison.OrdinalIgnoreCase))
         {
-            return (CreateOpenAiCompatible(google.Http, modelId, "google"), modelId);
+            return (CreateOpenAiCompatible(google.Http, modelId), modelId);
         }
 
-        return (CreateOpenAiCompatible(cloudPro.Http, modelId, "intochat-cloud"), modelId);
+        return (CreateOpenAiCompatible(cloudPro.Http, modelId), modelId);
     }
 
     private async Task<bool> HasIntoChatInferenceAsync(BrainId brain, CancellationToken ct)
@@ -397,7 +401,17 @@ internal sealed class SmartRoutingChatClientFactory(
             Transport = new HttpClientPipelineTransport(http),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-        return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), GetPipeline("intochat"), applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), resiliencePipeline: null, applyOllamaContextFloor: false);
+    }
+
+    private IChatClient CreateAnthropicClient(string modelId)
+    {
+        var sdkClient = new AnthropicClient(new ClientOptions
+        {
+            HttpClient = anthropic.Http,
+            ApiKey = "egress-bound",
+        });
+        return BuildGuardedChatClient(sdkClient.AsIChatClient(modelId), resiliencePipeline: null, applyOllamaContextFloor: false);
     }
 
     private IChatClient CreateOpenAiClient(string modelId)
@@ -413,10 +427,10 @@ internal sealed class SmartRoutingChatClientFactory(
                 Transport = new HttpClientPipelineTransport(openAiCompatible.Http),
             };
             var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-            return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), GetPipeline("openai"), applyOllamaContextFloor: false);
+            return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), resiliencePipeline: null, applyOllamaContextFloor: false);
         }
 
-        return CreateOpenAiCompatible(openAi.Http, modelId, "openai");
+        return CreateOpenAiCompatible(openAi.Http, modelId);
     }
 
     private IChatClient CreateOllamaClient(Uri endpoint, string tag)
@@ -465,7 +479,7 @@ internal sealed class SmartRoutingChatClientFactory(
         }
     }
 
-    private IChatClient CreateOpenAiCompatible(HttpClient http, string modelId, string providerId)
+    private static IChatClient CreateOpenAiCompatible(HttpClient http, string modelId)
     {
         var clientOptions = new OpenAIClientOptions
         {
@@ -473,7 +487,7 @@ internal sealed class SmartRoutingChatClientFactory(
             Transport = new HttpClientPipelineTransport(http),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-        return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), GetPipeline(providerId), applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), resiliencePipeline: null, applyOllamaContextFloor: false);
     }
 }
 
@@ -677,130 +691,5 @@ internal sealed class OrderedFailoverChatClient(IReadOnlyList<(IChatClient Clien
         {
             client.Dispose();
         }
-    }
-}
-
-internal sealed class AnthropicMessagesSseChatClient(HttpClient http, string modelId) : IChatClient
-{
-    public async Task<ChatResponse> GetResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        CancellationToken cancellationToken = default)
-    {
-        var sb = new StringBuilder();
-        await foreach (var update in GetStreamingResponseAsync(messages, options, cancellationToken))
-        {
-            if (!string.IsNullOrEmpty(update.Text))
-            {
-                sb.Append(update.Text);
-            }
-        }
-
-        return new ChatResponse(new ChatMessage(ChatRole.Assistant, sb.ToString())) { ModelId = modelId };
-    }
-
-    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        var payload = BuildPayload(messages, options);
-        using var req = new HttpRequestMessage(HttpMethod.Post, "v1/messages")
-        {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
-        };
-        req.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
-
-        using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        resp.EnsureSuccessStatusCode();
-
-        await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-
-        while (await reader.ReadLineAsync(cancellationToken) is { } line)
-        {
-            if (!line.StartsWith("data: ", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var json = line[6..].Trim();
-            if (json.Length == 0 || json == "[DONE]")
-            {
-                continue;
-            }
-
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("type", out var typeProp) || typeProp.GetString() != "content_block_delta")
-            {
-                continue;
-            }
-
-            if (!root.TryGetProperty("delta", out var delta) || !delta.TryGetProperty("type", out var deltaType))
-            {
-                continue;
-            }
-
-            var kind = deltaType.GetString();
-            if (kind == "thinking_delta" && delta.TryGetProperty("thinking", out var thinking) && thinking.GetString() is { Length: > 0 } thought)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(thought)]) { ModelId = modelId };
-            }
-            else if (kind == "signature_delta" && delta.TryGetProperty("signature", out var sig) && sig.GetString() is { Length: > 0 } signature)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(string.Empty) { ProtectedData = signature }]) { ModelId = modelId };
-            }
-            else if (kind == "text_delta" && delta.TryGetProperty("text", out var text) && text.GetString() is { Length: > 0 } chunk)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, chunk) { ModelId = modelId };
-            }
-        }
-    }
-
-    public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-    public void Dispose() { }
-
-    private string BuildPayload(IEnumerable<ChatMessage> messages, ChatOptions? options)
-    {
-        using var ms = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(ms))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("model", modelId);
-            writer.WriteNumber("max_tokens", options?.MaxOutputTokens ?? 2048);
-            writer.WriteBoolean("stream", true);
-
-            var systemParts = new List<string>();
-            writer.WriteStartArray("messages");
-            foreach (var msg in messages)
-            {
-                if (msg.Role == ChatRole.System)
-                {
-                    if (!string.IsNullOrWhiteSpace(msg.Text))
-                    {
-                        systemParts.Add(msg.Text);
-                    }
-
-                    continue;
-                }
-
-                writer.WriteStartObject();
-                writer.WriteString("role", msg.Role == ChatRole.Assistant ? "assistant" : "user");
-                writer.WriteString("content", msg.Text ?? string.Empty);
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-            if (systemParts.Count > 0)
-            {
-                writer.WriteString("system", string.Join("\n\n", systemParts));
-            }
-
-            writer.WriteEndObject();
-        }
-
-        return Encoding.UTF8.GetString(ms.ToArray());
     }
 }

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.Metrics;
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Storage.Cas;

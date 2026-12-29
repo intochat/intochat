@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.DataStudio.Contracts;
+using IntoChat.Software.DataStudio.Contracts;
 using IntoChat.Software.DataStudio.Internal;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Storage;

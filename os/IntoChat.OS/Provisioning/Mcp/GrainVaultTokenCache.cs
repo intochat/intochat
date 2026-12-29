@@ -24,7 +24,7 @@ public sealed class GrainVaultTokenCache(
     ISealedTokenStore store) : ITokenCache
 {
     private static readonly JsonTypeInfo<TokenContainer> TokenContainerJson =
-        (JsonTypeInfo<TokenContainer>)McpJsonUtilities.DefaultOptions.GetTypeInfo(typeof(TokenContainer));
+        McpJsonUtilities.DefaultOptions.GetTypeInfo<TokenContainer>();
 
     private readonly string _secretName = $"mcp.oauth:{serverId}";
 

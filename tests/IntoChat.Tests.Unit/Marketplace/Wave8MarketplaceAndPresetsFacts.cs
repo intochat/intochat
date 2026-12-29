@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Orleans;
 using System.Text.Json;
 using IntoChat.Software.Marketplace.Internal;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.Metrics;
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Invocation;
 using IntoChat.Sdk.AI.Knowledge;

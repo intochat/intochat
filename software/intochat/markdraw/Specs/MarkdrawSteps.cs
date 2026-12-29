@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.Markdraw.Contracts;
+using IntoChat.Software.Markdraw.Contracts;
 using IntoChat.Software.Markdraw.Internal;
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;

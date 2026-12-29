@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Sdk.Cloud.Mesh;
 using System.Security.Cryptography;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;

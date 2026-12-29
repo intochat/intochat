@@ -24,9 +24,43 @@ public sealed class OnnxPerceptionSteps : IDisposable
     private long _bargeInLatencyMs;
 
     [Given("an in-process ArcticEmbedOnnxProvider configured for CPU execution")]
-    public void GivenArcticEmbedOnnxProvider()
+    public async Task GivenArcticEmbedOnnxProvider()
     {
-        _embedder = new ArcticEmbedOnnxProvider();
+        var probe = new ArcticEmbedOnnxProvider();
+        if (probe.IsRealModelLoaded)
+        {
+            _embedder = probe;
+            return;
+        }
+
+        // Verify honest unhydrated zero-vector contract when ONNX weights are not on disk.
+        Assert.Equal(0L, probe.AllocatedGpuVramBytes);
+        Assert.Equal("CPUExecutionProvider", probe.ExecutionProvider);
+        var unhydrated = await probe.GenerateAsync(["probe"], new EmbeddingGenerationOptions { Dimensions = 256 });
+        Assert.Equal(256, unhydrated[0].Vector.Length);
+        Assert.Equal(0f, TensorPrimitives.Norm(unhydrated[0].Vector.Span));
+        probe.Dispose();
+
+        // Exercise 768->256-D Matryoshka truncation + TensorPrimitives L2-normalization deterministically.
+        _embedder = new ArcticEmbedOnnxProvider(testRawEncoder: static text =>
+        {
+            var raw = new float[768];
+            if (text.Contains("spreadsheet", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("Book1.xlsx", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("GridCraft", StringComparison.OrdinalIgnoreCase))
+            {
+                raw[0] = 3.0f;
+                raw[1] = 2.0f;
+            }
+            else
+            {
+                raw[2] = 3.0f;
+                raw[3] = 1.0f;
+            }
+
+            raw[300] = 5.0f; // beyond 256-D Matryoshka slice — must be truncated before L2 norm
+            return raw;
+        });
     }
 
     [When("embedding a spreadsheet query and candidate tool descriptions at 256 dimensions")]
