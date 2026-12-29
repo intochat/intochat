@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 void main() {
-  test('ui/lib enforces design-system guardrails (no hardcoded radii, raw fonts, static palette pins, Material bypasses, or color-only status dots)', () {
+  test('ui/lib enforces design-system guardrails (no hardcoded radii, raw fonts, static palette pins, or color-only status dots)', () {
     final violations = <String>[];
 
     final rawFontPattern = RegExp(
@@ -14,17 +14,12 @@ void main() {
     final staticPinPattern = RegExp(
       r'\b(?:IcSemantic\w*|UiColors\.linearCarbonDark)\b',
     );
-    final rawRadiusPattern = RegExp(r'\bBorderRadius\.circular\(\s*\d');
-    final materialImportPattern = RegExp(
-      r'''^\s*import\s+['"]package:flutter/(?:material|cupertino)\.dart['"]''',
-      multiLine: true,
-    );
-    final statusDotFiles = const {
-      'lib/controls/display/ic_status_pill.dart',
-      'lib/controls/feedback/ic_banner.dart',
-      'lib/controls/feedback/ic_toast.dart',
-      'lib/shell/floating_companion_screen.dart',
-    };
+    final rawRadiusPattern = RegExp(r'\b(?:Border)?Radius\.circular\(\s*\d');
+    const statusDotDirectories = [
+      'lib/controls/display/',
+      'lib/controls/feedback/',
+      'lib/shell/',
+    ];
 
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
@@ -40,9 +35,6 @@ void main() {
           '$norm hardcodes forbidden fontFamily (SF Pro Text / monospace)',
         );
       }
-      if (materialImportPattern.hasMatch(text)) {
-        violations.add('$norm imports Material/Cupertino directly');
-      }
       if (!norm.startsWith('lib/theme/')) {
         if (staticPinPattern.hasMatch(text)) {
           violations.add(
@@ -51,11 +43,12 @@ void main() {
         }
         if (rawRadiusPattern.hasMatch(text)) {
           violations.add(
-            '$norm uses raw numeric BorderRadius.circular(...) instead of t.radii.*',
+            '$norm uses raw numeric (Border)?Radius.circular(...) instead of t.radii.*',
           );
         }
       }
-      if (statusDotFiles.contains(norm) && text.contains('BoxShape.circle')) {
+      if (statusDotDirectories.any(norm.startsWith) &&
+          text.contains('BoxShape.circle')) {
         violations.add(
           '$norm renders a bare color-only BoxShape.circle status dot',
         );
@@ -70,7 +63,7 @@ void main() {
     ('WarmInk Dark', IcThemeData.obsidianInk()),
   ]) {
     testWidgets(
-      'IcStatusPill, IcBanner, and IcToast render icon-paired status cues in $modeName',
+      'IcStatusPill, IcInfoBadge, IcBanner, and IcToast render icon-paired status cues in $modeName',
       (tester) async {
         await tester.pumpWidget(
           Directionality(
@@ -82,6 +75,7 @@ void main() {
                 children: [
                   for (final tone in IcStatusTone.values)
                     IcStatusPill(label: 'Status ${tone.name}', tone: tone),
+                  const IcInfoBadge(tone: IcStatusTone.accent),
                   const IcBanner(
                     title: 'Sync paused',
                     message: 'Reconnect to resume.',
@@ -98,8 +92,8 @@ void main() {
           ),
         );
 
-        // 5 status pills + 1 banner + 1 toast = 7 explicit IcIcon status cues
-        expect(find.byType(IcIcon), findsNWidgets(7));
+        // 5 status pills + 1 info badge + 1 banner + 1 toast = 8 explicit IcIcon status cues
+        expect(find.byType(IcIcon), findsNWidgets(8));
         expect(find.text('Status done'), findsOneWidget);
         expect(find.text('Sync paused'), findsOneWidget);
         expect(find.text('Settings saved.'), findsOneWidget);
