@@ -13,7 +13,7 @@ inputs:
     description: Glob pattern for MTP test modules
     required: true
   extra-args:
-    description: Optional extra arguments passed after --
+    description: Optional whitespace-delimited extra arguments passed after -- (single-token arguments only; arguments containing spaces are not supported)
     required: false
     default: ''
   azurite:

@@ -54,17 +54,21 @@ jobs:
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/setup-toolchain
       - name: Restore, build solution & verify OpenAPI contract
+        env:
+          PACKAGING: ${{ inputs.packaging }}
         run: |
           dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
           opt_flag=""
-          if [ "${{ inputs.packaging }}" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
+          if [ "$PACKAGING" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
             opt_flag="-p:Optimize=false"
           fi
           dotnet build IntoChat.slnx -c Release --no-restore $opt_flag -p:DebugType=none -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true -p:IntoChatOSNightly=false
           dotnet run eng/openapi.cs -- --skip-build --configuration Release
       - name: Pack packages (full on master/packaging, template-only on PRs)
+        env:
+          PACKAGING: ${{ inputs.packaging }}
         run: |
-          if [ "${{ inputs.packaging }}" = "true" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
+          if [ "$PACKAGING" = "true" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
             dotnet pack IntoChat.slnx -c Release --no-build -o artifacts/packages -p:DebugType=none -p:IncludeSymbols=false -p:IntoChatOSNightly=false
           else
             for pkg in DigitalBrain DigitalBrain.Engine DigitalBrain.Testing DigitalBrain.Runtime.Orleans DigitalBrain.Analyzers; do
