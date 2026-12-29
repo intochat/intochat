@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Identity.Relay;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -11,7 +12,8 @@ public sealed class CapabilityGrantVerifierFacts
     [Fact]
     public void Constructor_ThrowsArgumentNullException_WhenTrustPolicyIsNull()
     {
-        Assert.Throws<ArgumentNullException>(() => new CapabilityGrantVerifier(TimeProvider.System, trustPolicy: null!));
+        Assert.Throws<ArgumentNullException>(() => new CapabilityGrantVerifier(trustPolicy: null!, TimeProvider.System));
+        Assert.Throws<ArgumentNullException>(() => new CapabilityGrantVerifier(trustPolicy: null!));
     }
 
     [Fact]
@@ -19,7 +21,7 @@ public sealed class CapabilityGrantVerifierFacts
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var policy = new InMemoryTrustPolicy();
-        var verifier = new CapabilityGrantVerifier(clock, policy);
+        var verifier = new CapabilityGrantVerifier(policy, clock);
 
         using var untrustedKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var spki = untrustedKey.ExportSubjectPublicKeyInfo();
@@ -46,7 +48,7 @@ public sealed class CapabilityGrantVerifierFacts
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var policy = new InMemoryTrustPolicy();
-        var verifier = new CapabilityGrantVerifier(clock, policy);
+        var verifier = new CapabilityGrantVerifier(policy, clock);
 
         using var aliceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var aliceSpki = aliceKey.ExportSubjectPublicKeyInfo();
@@ -75,7 +77,7 @@ public sealed class CapabilityGrantVerifierFacts
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var policy = new InMemoryTrustPolicy();
-        var verifier = new CapabilityGrantVerifier(clock, policy);
+        var verifier = new CapabilityGrantVerifier(policy, clock);
 
         using var ownerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var ownerSpki = ownerKey.ExportSubjectPublicKeyInfo();
@@ -114,6 +116,67 @@ public sealed class CapabilityGrantVerifierFacts
         var freshDecision = verifier.Verify(freshGrant, ownerSpki, MeshScopes.ShardReadWrite);
         Assert.True(freshDecision.Allowed);
         Assert.Equal(CapabilityGrantFailure.None, freshDecision.Failure);
+    }
+
+    [Fact]
+    public void Verify_RejectsFutureDatedIssuedAtBeyondClockSkew_AndAllowsWithinClockSkew()
+    {
+        var now = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FakeTimeProvider(now);
+        var policy = new InMemoryTrustPolicy();
+        var verifier = new CapabilityGrantVerifier(policy, clock);
+
+        using var ownerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var ownerSpki = ownerKey.ExportSubjectPublicKeyInfo();
+        policy.Trust("brain-owner", ownerSpki, minimumEpoch: 0);
+
+        var withinSkewIssuedAt = now + CapabilityGrantVerifier.MaxClockSkew;
+        var withinSkewGrant = CapabilityGrantVerifier.MintGrant(
+            grantId: "grant-within-skew",
+            issuerBrainId: BrainId.Parse("brain-owner"),
+            issuerSigningKey: ownerKey,
+            subjectPeerId: "peer-owner",
+            subjectPublicKeySpki: ownerSpki,
+            allowedScopes: [MeshScopes.ShardReadWrite],
+            maxStorageBytes: 1024 * 1024,
+            maxRequestsPerMinute: 60,
+            issuedAtUtc: withinSkewIssuedAt,
+            expiresAtUtc: withinSkewIssuedAt.AddHours(1),
+            revocationEpoch: 0);
+
+        var withinSkewDecision = verifier.Verify(withinSkewGrant, ownerSpki, MeshScopes.ShardReadWrite);
+        Assert.True(withinSkewDecision.Allowed);
+        Assert.Equal(CapabilityGrantFailure.None, withinSkewDecision.Failure);
+
+        var beyondSkewIssuedAt = now + CapabilityGrantVerifier.MaxClockSkew + TimeSpan.FromSeconds(1);
+        var futureGrant = CapabilityGrantVerifier.MintGrant(
+            grantId: "grant-future",
+            issuerBrainId: BrainId.Parse("brain-owner"),
+            issuerSigningKey: ownerKey,
+            subjectPeerId: "peer-owner",
+            subjectPublicKeySpki: ownerSpki,
+            allowedScopes: [MeshScopes.ShardReadWrite],
+            maxStorageBytes: 1024 * 1024,
+            maxRequestsPerMinute: 60,
+            issuedAtUtc: beyondSkewIssuedAt,
+            expiresAtUtc: beyondSkewIssuedAt.AddHours(1),
+            revocationEpoch: 0);
+
+        var futureDecision = verifier.Verify(futureGrant, ownerSpki, MeshScopes.ShardReadWrite);
+        Assert.False(futureDecision.Allowed);
+        Assert.Equal(CapabilityGrantFailure.NotYetValid, futureDecision.Failure);
+    }
+
+    [Fact]
+    public void ServiceCollection_AddSingletonCapabilityGrantVerifier_ActivatesWithoutExplicitClock()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<ICapabilityGrantTrustPolicy>(new InMemoryTrustPolicy());
+        services.AddSingleton<CapabilityGrantVerifier>();
+
+        using var provider = services.BuildServiceProvider();
+        var verifier = provider.GetRequiredService<CapabilityGrantVerifier>();
+        Assert.NotNull(verifier);
     }
 
     private sealed class InMemoryTrustPolicy : ICapabilityGrantTrustPolicy

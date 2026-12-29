@@ -1,4 +1,4 @@
-﻿using IntoChat.Invocation;
+using IntoChat.Invocation;
 using IntoChat.Software.Mesh.Contracts;
 using IntoChat.Software.Mesh.Internal;
 using IntoChat.Sdk.Cloud.Mesh;
@@ -89,8 +89,8 @@ public sealed partial class MeshSoftware : ISoftware
         {
             var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
             return new CapabilityGrantVerifier(
-                sp.GetService<TimeProvider>() ?? TimeProvider.System,
-                trust);
+                trust,
+                sp.GetService<TimeProvider>() ?? TimeProvider.System);
         });
 
         _ = MeshEgress.AddMeshEgressClient(services, MeshPeerClient.DefaultEgressName, sp =>

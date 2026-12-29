@@ -45,6 +45,7 @@ public enum CapabilityGrantFailure
     ScopeDenied,
     RateLimited,
     StorageQuotaExceeded,
+    NotYetValid,
 }
 
 public readonly record struct CapabilityGrantDecision(
@@ -62,9 +63,10 @@ public interface ICapabilityGrantTrustPolicy
 }
 
 public sealed class CapabilityGrantVerifier(
-    TimeProvider? clock,
-    ICapabilityGrantTrustPolicy trustPolicy)
+    ICapabilityGrantTrustPolicy trustPolicy,
+    TimeProvider? clock = null)
 {
+    public static readonly TimeSpan MaxClockSkew = TimeSpan.FromMinutes(5);
     private const int MaxRateWindowKeys = 4096;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ICapabilityGrantTrustPolicy _trustPolicy = trustPolicy ?? throw new ArgumentNullException(nameof(trustPolicy));
@@ -121,6 +123,8 @@ public sealed class CapabilityGrantVerifier(
         PeerCapabilityGrant grant, string requiredScope, long projectedStorageBytes, bool consumeRateBudget)
     {
         var now = _clock.GetUtcNow();
+        if (grant.ExpiresAtUtc <= grant.IssuedAtUtc) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.MalformedGrant); }
+        if (grant.IssuedAtUtc > now + MaxClockSkew) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.NotYetValid); }
         if (now >= grant.ExpiresAtUtc) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.Expired); }
         if (grant.RevocationEpoch < _trustPolicy.GetMinimumRevocationEpoch(grant.IssuerBrainId))
         {

@@ -71,8 +71,8 @@ public sealed class IrohNatTraversalAndRelayFallbackSteps : IDisposable
         // Allow peer-a as trusted grant issuer on peer-b
         _trustB.ApplySnapshot(new BrainId("peer-a"), _trustA.LocalNodeTlsSpki, new MeshStatusSnapshot(0, [peerATarget]));
 
-        var verifierA = new CapabilityGrantVerifier(TimeProvider.System, _trustA);
-        var verifierB = new CapabilityGrantVerifier(TimeProvider.System, _trustB);
+        var verifierA = new CapabilityGrantVerifier(_trustA, TimeProvider.System);
+        var verifierB = new CapabilityGrantVerifier(_trustB, TimeProvider.System);
         var dummyClient = new MeshPeerClient(new NoOpEgress());
         _transportA = new IrohMeshTransport(_trustA, dummyClient, verifierA, _nodeA, TimeProvider.System);
         _transportB = new IrohMeshTransport(_trustB, dummyClient, verifierB, _nodeB, TimeProvider.System);

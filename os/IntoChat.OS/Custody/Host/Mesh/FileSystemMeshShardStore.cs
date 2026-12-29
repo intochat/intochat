@@ -76,6 +76,10 @@ public sealed class FileSystemMeshShardStore(string rootDirectory) : IMeshShardS
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerScopeId);
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentException.ThrowIfNullOrWhiteSpace(manifest.BrainId);
+        if (manifest.OwnerPublicKeySpki is not { Length: > 0 } || !ZeroKnowledgeShardSealer.VerifyManifest(manifest))
+        {
+            throw new CryptographicException("EncryptedBrainManifest failed owner key or signature verification.");
+        }
 
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -89,7 +93,6 @@ public sealed class FileSystemMeshShardStore(string rootDirectory) : IMeshShardS
                 if (existing is not null)
                 {
                     if (existing.OwnerPublicKeySpki is not { Length: > 0 }
-                        || manifest.OwnerPublicKeySpki is not { Length: > 0 }
                         || !CryptographicOperations.FixedTimeEquals(existing.OwnerPublicKeySpki, manifest.OwnerPublicKeySpki))
                     {
                         throw new CryptographicException("EncryptedBrainManifest OwnerPublicKeySpki does not match the existing manifest owner.");
