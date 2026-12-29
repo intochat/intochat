@@ -1,4 +1,7 @@
-﻿using IntoChat.Sdk.Sandbox.Apps;
+﻿using System.Net.ServerSentEvents;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
+using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Software.UI.Internal.Shell.Screens;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Theme;
@@ -14,6 +17,11 @@ using IntoChat.Sdk.Tools;
 using IntoChat.Host.Kernel;
 using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Invocation;
+using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Software.UI.Contracts;
@@ -27,6 +35,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using Orleans;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 using HostUnitAlias = IntoChat.Sdk.Sandbox.Primitives.UnitAlias;
 
@@ -49,6 +58,46 @@ internal static partial class AppUiEndpoints
             CancellationToken ct) => RespondUiAsync(() => ReadViewAsync(
                 name, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct,
                 hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), loggerFactory.CreateLogger(typeof(AppUiEndpoints)))));
+
+        apps.MapGet("/{name}/events", (
+            HttpContext http,
+            string name,
+            INeuronProxies brain,
+            IGrainFactory grains,
+            [FromServices] IEnumerable<IHostedAppTypes> hosted,
+            [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
+            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons,
+            [FromServices] ILoggerFactory loggerFactory,
+            CancellationToken ct) => TypedResults.ServerSentEvents(
+                StreamScreenEventsAsync(
+                    name, childPath: null, brain, grains,
+                    IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(),
+                    http.Request.Headers["Last-Event-ID"].ToString(),
+                    hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(),
+                    loggerFactory.CreateLogger(typeof(AppUiEndpoints)), ct),
+                eventType: "view"));
+
+        apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain,
+            [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
+            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<IResourceGrantStore> grantStores,
+            [FromServices] ILoggerFactory loggerFactory, CancellationToken ct) =>
+        {
+            if (path.EndsWith("/events", StringComparison.OrdinalIgnoreCase) && path.Length > "/events".Length)
+            {
+                var childOnly = path[..^"/events".Length];
+                return Task.FromResult<IResult>(TypedResults.ServerSentEvents(
+                    StreamScreenEventsAsync(
+                        name, childPath: childOnly, brain, http.RequestServices.GetRequiredService<IGrainFactory>(),
+                        IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(),
+                        http.Request.Headers["Last-Event-ID"].ToString(),
+                        hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(),
+                        loggerFactory.CreateLogger(typeof(AppUiEndpoints)), ct),
+                    eventType: "view"));
+            }
+
+            return ReadChild(name, path, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
+                loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault());
+        });
 
         apps.MapPost("/{name}/request", (
             string name,
@@ -251,6 +300,126 @@ internal static partial class AppUiEndpoints
         {
             if (logger is not null) { WarnScreenWithoutOpen(logger, error); }
         }
+    }
+
+    internal static async IAsyncEnumerable<SseItem<string>> StreamScreenEventsAsync(
+        string name,
+        string? childPath,
+        INeuronProxies brain,
+        IGrainFactory grains,
+        string scope,
+        string? lastEventId,
+        IHostedAppTypes? hosted,
+        IScreenTargetResolver? resolver,
+        IHostedNeuronTypes? hostedNeurons,
+        ILogger logger,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var brainId = new BrainId(scope);
+        var resolved = await ScreenViewResolver.ResolveAsync(brainId, name.Trim(), resolver, hosted, ct, hostedNeurons);
+        if (resolved is not { Kind: ScreenResolutionKind.Screen, ScreenId: { } screenId })
+        {
+            yield break;
+        }
+
+        var screen = brain.Get<IScreen>(screenId);
+        PublishedView? initial = string.IsNullOrWhiteSpace(childPath)
+            ? await ScreenViewResolver.TryReadScreenAsync(brain, screenId, logger, "Initial screen SSE read failed.", ct, hostedNeurons)
+            : await screen.ReadChild(childPath).WaitAsync(ct);
+
+        _ = long.TryParse(lastEventId, out var lastGen);
+        if (initial is not null && initial.Generation != lastGen)
+        {
+            yield return new SseItem<string>(
+                JsonSerializer.Serialize(ChildKeys.Screen(initial), UiShellJsonContext.Default.PublishedView),
+                eventType: "view")
+            {
+                EventId = initial.Generation.ToString(),
+            };
+        }
+
+        var channel = Channel.CreateBounded<PublishedView>(new BoundedChannelOptions(8)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false,
+        });
+
+        var observer = new ScreenViewChannelObserver(channel.Writer);
+        var observerRef = grains.CreateObjectReference<IScreenViewObserver>(observer);
+        if (string.IsNullOrWhiteSpace(childPath))
+        {
+            await screen.SubscribeView(observerRef).WaitAsync(ct);
+        }
+        else
+        {
+            await screen.SubscribeChildView(childPath, observerRef).WaitAsync(ct);
+        }
+
+        using var renewCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var renewTask = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMinutes(3));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(renewCts.Token))
+                {
+                    if (string.IsNullOrWhiteSpace(childPath))
+                    {
+                        await screen.SubscribeView(observerRef).WaitAsync(renewCts.Token);
+                    }
+                    else
+                    {
+                        await screen.SubscribeChildView(childPath, observerRef).WaitAsync(renewCts.Token);
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { WarnScreenRequestForwarding(logger, ex); }
+        }, CancellationToken.None);
+
+        try
+        {
+            await foreach (var pub in channel.Reader.ReadAllAsync(ct))
+            {
+                yield return new SseItem<string>(
+                    JsonSerializer.Serialize(ChildKeys.Screen(pub), UiShellJsonContext.Default.PublishedView),
+                    eventType: "view")
+                {
+                    EventId = pub.Generation.ToString(),
+                };
+            }
+        }
+        finally
+        {
+            await renewCts.CancelAsync();
+            channel.Writer.TryComplete();
+            try { await renewTask; }
+            catch (OperationCanceledException) { }
+            try
+            {
+                if (string.IsNullOrWhiteSpace(childPath))
+                {
+                    await screen.UnsubscribeView(observerRef);
+                }
+                else
+                {
+                    await screen.UnsubscribeChildView(childPath, observerRef);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                WarnScreenRequestForwarding(logger, ex);
+            }
+
+            grains.DeleteObjectReference<IScreenViewObserver>(observerRef);
+        }
+    }
+
+    private sealed class ScreenViewChannelObserver(ChannelWriter<PublishedView> writer) : IScreenViewObserver
+    {
+        public void OnViewChanged(PublishedView view)
+            => _ = writer.TryWrite(view);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Screen request input is not JSON; forwarding raw scalar.")]

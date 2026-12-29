@@ -46,6 +46,7 @@ internal sealed class TurnPipeline(
         Func<IModelRegistry>? getModels = null,
         CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(clock);
         var startTs = Stopwatch.GetTimestamp();
         string? replyId = null;
         if (sink is not null)
@@ -285,7 +286,6 @@ internal sealed class TurnPipeline(
 
             var elapsedMs = Stopwatch.GetElapsedTime(startTs).TotalMilliseconds;
             IntoChatTelemetry.AiTurnDurationMs.Record(elapsedMs, new KeyValuePair<string, object?>("model", modelId));
-            _ = clock.GetUtcNow();
             return new AiAskResult(fullText, ModelId: modelId, Cards: cards.Count > 0 ? [.. cards] : null);
         }
         catch (NoProviderConfiguredException ex)
@@ -459,7 +459,7 @@ internal sealed class TurnPipeline(
                     ? $"@{fileName}"
                     : !string.IsNullOrWhiteSpace(appId)
                         ? $"Open {appId}"
-                        : "@Book1.xlsx";
+                        : "Workbook";
                 cards.Add(new UiCardPayload("hyperlink", title, preview));
             }
         }
@@ -476,12 +476,53 @@ internal sealed class TurnPipeline(
             writer.WriteStartObject();
             foreach (var (k, v) in args)
             {
-                writer.WriteString(k, v?.ToString() ?? string.Empty);
+                writer.WritePropertyName(k);
+                WriteArgValue(writer, v);
             }
 
             writer.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    private static void WriteArgValue(Utf8JsonWriter writer, object? value)
+    {
+        switch (value)
+        {
+            case null:
+                writer.WriteNullValue();
+                break;
+            case JsonElement el:
+                el.WriteTo(writer);
+                break;
+            case string s:
+                writer.WriteStringValue(s);
+                break;
+            case bool b:
+                writer.WriteBooleanValue(b);
+                break;
+            case int i:
+                writer.WriteNumberValue(i);
+                break;
+            case long l:
+                writer.WriteNumberValue(l);
+                break;
+            case double d:
+                writer.WriteNumberValue(d);
+                break;
+            case IEnumerable<string> strings:
+                writer.WriteStartArray();
+                foreach (var item in strings)
+                {
+                    writer.WriteStringValue(item);
+                }
+
+                writer.WriteEndArray();
+                break;
+            default:
+                writer.WriteStringValue(value.ToString() ?? string.Empty);
+                break;
+        }
     }
 }

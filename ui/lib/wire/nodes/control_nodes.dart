@@ -410,22 +410,30 @@ final class ChatComposerUiNode extends UiV8ControlNode {
     this.placeholder,
     this.mode = IcChatComposerMode.idle,
     this.modelLabel,
+    this.brandAsset,
     this.attachments = const [],
     this.voiceStatus,
     this.onSubmit,
     this.onStop,
     this.onAttach,
     this.onSelectModel,
+    this.onVoice,
+    this.popoverContent,
+    this.popoverOpen = false,
+    this.onDismissPopover,
+    this.maxWidth = 760,
     this.enabled = true,
     this.visible = true,
   });
 
   final String key;
-  final String? value, placeholder, modelLabel, voiceStatus;
+  final String? value, placeholder, modelLabel, brandAsset, voiceStatus;
   final IcChatComposerMode mode;
   final List<String> attachments;
-  final UiCommand? onSubmit, onStop, onAttach, onSelectModel;
-  final bool enabled, visible;
+  final UiCommand? onSubmit, onStop, onAttach, onSelectModel, onVoice, onDismissPopover;
+  final UiNode? popoverContent;
+  final bool popoverOpen, enabled, visible;
+  final double? maxWidth;
 }
 
 final class MemoryMeterUiNode extends UiV8ControlNode {

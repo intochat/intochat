@@ -6,6 +6,7 @@ import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 import 'package:intochat_os_flutter_shell/wire/parsers/layout_node_parser.dart';
 import 'package:intochat_os_flutter_shell/wire/parsers/control_node_parser.dart';
+import 'package:intochat_os_flutter_shell/wire/parsers/shell_node_parser.dart';
 
 abstract final class UiNodeParser {
   static UiNode parse(Map<String, dynamic> json) {
@@ -29,6 +30,7 @@ abstract final class UiNodeParser {
         ratio: _num(json['ratio'], 0.25),
         leadingExtent: _num(json['leadingExtent'], 260),
         gap: _num(json['gap'], 16),
+        shellFrame: json['shellFrame'] == true,
       ),
       'grid' => GridUiNode(
         columns: _int(json['columns'], 2),
@@ -38,11 +40,14 @@ abstract final class UiNodeParser {
       'column' => ColumnUiNode(
         gap: _num(json['gap'], 12),
         padding: _num(json['padding'], 0),
+        align: _strOrNull(json['align']),
+        maxWidth: json['maxWidth'] is num ? (json['maxWidth'] as num).toDouble() : null,
         children: _nodes(json['children']),
       ),
       'row' => RowUiNode(
         gap: _num(json['gap'], 12),
         padding: _num(json['padding'], 0),
+        justify: _strOrNull(json['justify']),
         children: _nodes(json['children']),
       ),
       'divider' => DividerUiNode(label: _strOrNull(json['label'])),
@@ -202,6 +207,8 @@ abstract final class UiNodeParser {
       'emptyState' => EmptyStateUiNode(
         title: _str(json['title']),
         body: _strOrNull(json['body']),
+        lottieSource: _strOrNull(json['lottieSource']),
+        framed: json['framed'] != false,
       ),
       'neuronRef' => NeuronRefUiNode(
         refKind: _str(json['refKind'], 'child'),
@@ -227,6 +234,12 @@ abstract final class UiNodeParser {
         trailingTone: _parseStatusTone(json['trailingTone']),
         selected: json['selected'] == true,
         onSelect: UiCommand.fromJson(json['onSelect']),
+        intent: UiIntent.fromJson(json['intent']),
+        compact: json['compact'] == true,
+        caretIndicator: json['caretIndicator'] == true,
+        onTrailingAction: UiCommand.fromJson(json['onTrailingAction']),
+        trailingActionIcon: _strOrNull(json['trailingActionIcon']),
+        trailingActionTooltip: _strOrNull(json['trailingActionTooltip']),
       ),
       'settingRow' => SettingRowUiNode(
         key: _str(json['key']),
@@ -274,7 +287,8 @@ abstract final class UiNodeParser {
         allowPopOut: json['allowPopOut'] != false,
       ),
       _ =>
-        UiV5NodeParser.tryParse(kind, json) ??
+        UiShellNodeParser.tryParse(kind, json) ??
+            UiV5NodeParser.tryParse(kind, json) ??
             UiV8NodeParser.tryParse(kind, json) ??
             TextUiNode(value: _str(json['value'], kind)),
     };

@@ -28,6 +28,7 @@ import 'package:intochat_os_flutter_shell/controls/inputs/ic_toggle.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_web_viewport.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/layout_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/control_view_host.dart';
+import 'package:intochat_os_flutter_shell/runtime/host/shell_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/ic_child_neuron_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
@@ -74,6 +75,14 @@ final class IcViewHost extends StatelessWidget {
     refreshEpoch: refreshEpoch,
   );
 
+  static bool _isFullViewportNode(UiNode n) =>
+      n is DockPanelUiNode ||
+      n is ScrollViewerUiNode ||
+      n is SplitPaneUiNode ||
+      n is MasterDetailUiNode ||
+      n is NavigationViewUiNode ||
+      n is ViewportUiNode;
+
   Widget _buildSettingControl(UiNode ctrl) => switch (ctrl) {
     ToggleUiNode t => IcToggle(
       semanticsId: t.key,
@@ -109,15 +118,29 @@ final class IcViewHost extends StatelessWidget {
             for (final c in n.children)
               if (c is! ModalOverlayUiNode && c is! DrawerUiNode) c,
           ];
-    final col = Column(
+    final crossAlign = switch (n.align?.toLowerCase()) {
+      'center' => CrossAxisAlignment.center,
+      'start' => CrossAxisAlignment.start,
+      'end' => CrossAxisAlignment.end,
+      _ => CrossAxisAlignment.stretch,
+    };
+    Widget col = Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: crossAlign,
       spacing: n.gap,
       children: [
         for (final c in (flowChildren.isEmpty ? overlays : flowChildren))
           _child(c),
       ],
     );
+    if (n.maxWidth != null && n.maxWidth! > 0) {
+      col = Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: n.maxWidth!),
+          child: col,
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.all(n.padding),
       child: overlays.isEmpty || flowChildren.isEmpty
@@ -149,8 +172,19 @@ final class IcViewHost extends StatelessWidget {
         onTrigger: _triggerAction,
       );
     }
+    if (current is UiShellChatNode) {
+      return IcShellViewHost.build(
+        node: current,
+        child: _child,
+        onDispatch: onDispatch,
+      );
+    }
     if (current is UiV8ControlNode) {
-      return IcV8ViewHost.build(node: current, onDispatch: onDispatch);
+      return IcV8ViewHost.build(
+        node: current,
+        child: _child,
+        onDispatch: onDispatch,
+      );
     }
     if (current is UiV18Node) {
       return IcV8ViewHost.buildV18(node: current, onDispatch: onDispatch);
@@ -174,6 +208,9 @@ final class IcViewHost extends StatelessWidget {
         ratio: n.ratio,
         leadingExtent: n.leadingExtent,
         gap: n.gap,
+        shellFrame: n.shellFrame,
+        leadingScrollable: !_isFullViewportNode(n.leading),
+        trailingScrollable: !_isFullViewportNode(n.trailing),
         leading: _child(n.leading),
         trailing: _child(n.trailing),
       ),
@@ -185,12 +222,24 @@ final class IcViewHost extends StatelessWidget {
       ColumnUiNode n => _buildColumn(n),
       RowUiNode n => Padding(
         padding: EdgeInsets.all(n.padding),
-        child: Wrap(
-          spacing: n.gap,
-          runSpacing: n.gap,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [for (final c in n.children) _child(c)],
-        ),
+        child: n.justify != null
+            ? Row(
+                mainAxisAlignment: switch (n.justify!.toLowerCase()) {
+                  'between' => MainAxisAlignment.spaceBetween,
+                  'center' => MainAxisAlignment.center,
+                  'end' => MainAxisAlignment.end,
+                  _ => MainAxisAlignment.start,
+                },
+                crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: n.gap,
+                children: [for (final c in n.children) _child(c)],
+              )
+            : Wrap(
+                spacing: n.gap,
+                runSpacing: n.gap,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [for (final c in n.children) _child(c)],
+              ),
       ),
       DividerUiNode n => IcDivider(label: n.label),
       TextBoxUiNode n => IcTextBox(
@@ -334,7 +383,19 @@ final class IcViewHost extends StatelessWidget {
         rows: n.rows,
         status: n.status,
       ),
-      EmptyStateUiNode n => IcEmptyState(title: n.title, body: n.body),
+      EmptyStateUiNode n => IcEmptyState(
+        title: n.title,
+        body: n.body,
+        framed: n.framed,
+        leading: n.lottieSource != null && n.lottieSource!.isNotEmpty
+            ? IcLottie(
+                asset: n.lottieSource!,
+                width: 72,
+                height: 72,
+                fallbackIcon: 'sparkles',
+              )
+            : null,
+      ),
       NeuronRefUiNode n => IcChildNeuronHost(
         parentAppId: parentAppId ?? '',
         neuronUri: n.neuronUri,
@@ -363,7 +424,16 @@ final class IcViewHost extends StatelessWidget {
         trailingBadge: n.trailingBadge,
         trailingTone: n.trailingTone,
         selected: n.selected,
-        onPressed: n.onSelect != null ? () => onDispatch(n.onSelect!) : null,
+        compact: n.compact,
+        caretIndicator: n.caretIndicator,
+        trailingActionIcon: n.trailingActionIcon,
+        trailingActionTooltip: n.trailingActionTooltip,
+        onTrailingAction: n.onTrailingAction != null
+            ? () => onDispatch(n.onTrailingAction!)
+            : null,
+        onPressed: (n.onSelect != null || n.intent != null)
+            ? () => _triggerAction(n.onSelect, n.intent)
+            : null,
       ),
       SettingRowUiNode n => IcSettingRow(
         title: n.title,

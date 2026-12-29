@@ -56,6 +56,7 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
 
   Future<void> _loadInitial() async {
     await _vm.load();
+    _vm.startWatching();
     final uri = IntoChatOSHostEnv.cliWindowUri?.trim().toLowerCase() ?? '';
     final pane = widget.initialPane?.trim().isNotEmpty == true
         ? widget.initialPane!.trim().toLowerCase()
@@ -80,7 +81,7 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
       _vm.dispose();
       _vm = ScreenViewModel(appId: _normApp, repository: widget.repository);
       if (!ArtCraftViewportScreen.isStudioApp(_normApp)) {
-        unawaited(_vm.load());
+        unawaited(_loadInitial());
       }
     }
   }

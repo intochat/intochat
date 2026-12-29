@@ -7,9 +7,19 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Software.Chat.Contracts;
+using Orleans;
 using Orleans.Concurrency;
 
 namespace IntoChat.Software.Chat.Contracts;
+
+public interface IConversationObserver : IGrainObserver
+{
+    [OneWay]
+    void OnStreamEvent(AgentTurnStreamEvent ev);
+
+    [OneWay]
+    void OnConversationChanged(long revision);
+}
 
 [Shareable, NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
 public interface IConversation : INeuron, IAgentTurnSink
@@ -44,4 +54,10 @@ public interface IConversation : INeuron, IAgentTurnSink
 
     [Shared]
     Task RenameAsync(string title, CancellationToken ct = default);
+
+    [Shared, ReadOnly]
+    Task SubscribeAsync(IConversationObserver observer);
+
+    [Shared, ReadOnly]
+    Task UnsubscribeAsync(IConversationObserver observer);
 }

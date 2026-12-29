@@ -28,15 +28,22 @@ public sealed record StatusPill(
 
 public sealed record Markdown(string Value) : Node;
 
-public sealed record EmptyState(string Title, string? Body = null, IReadOnlyList<Button>? Suggestions = null) : Node
+public sealed record EmptyState(
+    string Title,
+    string? Body = null,
+    IReadOnlyList<Button>? Suggestions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LottieSource = null,
+    bool Framed = true) : Node
 {
     public bool Equals(EmptyState? other) =>
         other is not null
         && Title == other.Title
         && Body == other.Body
+        && LottieSource == other.LottieSource
+        && Framed == other.Framed
         && SequenceHash.Equal(Suggestions, other.Suggestions);
 
-    public override int GetHashCode() => HashCode.Combine(Title, Body, Suggestions?.Count ?? 0);
+    public override int GetHashCode() => HashCode.Combine(Title, Body, LottieSource, Framed, Suggestions?.Count ?? 0);
 }
 
 public sealed record CodeBlock(
@@ -56,7 +63,37 @@ public sealed record ListItem(
     string? TrailingBadge = null,
     string TrailingTone = "neutral",
     bool Selected = false,
-    Command? OnSelect = null) : Node;
+    Command? OnSelect = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Intent? Intent = null,
+    bool Compact = false,
+    bool CaretIndicator = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnTrailingAction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TrailingActionIcon = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TrailingActionTooltip = null) : Node;
+
+public sealed record ChatBubble(
+    string Key,
+    string Role,
+    string Text,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthorName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BrandAsset = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModelLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CopyText = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Node>? Content = null) : Node
+{
+    public bool Equals(ChatBubble? other) =>
+        other is not null
+        && Key == other.Key
+        && Role == other.Role
+        && Text == other.Text
+        && AuthorName == other.AuthorName
+        && BrandAsset == other.BrandAsset
+        && ModelLabel == other.ModelLabel
+        && CopyText == other.CopyText
+        && SequenceHash.Equal(Content, other.Content);
+
+    public override int GetHashCode() => HashCode.Combine(Key, Role, Text, AuthorName, ModelLabel, Content is null ? 0 : SequenceHash.Of(Content));
+}
 
 public sealed record Banner(
     string Key,

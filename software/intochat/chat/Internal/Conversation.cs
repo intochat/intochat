@@ -15,8 +15,11 @@ using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Software.Chat.Options;
 using IntoChat.Telemetry;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
+using Orleans.Utilities;
 
 namespace IntoChat.Software.Chat.Internal;
 
@@ -110,6 +113,32 @@ internal sealed partial class Conversation(
     private DateTimeOffset? _thinkingEndedAt;
     private bool _needsThinkingSeparator;
     private IGrainTimer? _turnWatchdog;
+    private ObserverManager<IConversationObserver>? _observers;
+
+    private ObserverManager<IConversationObserver> Observers
+        => _observers ??= new ObserverManager<IConversationObserver>(
+            TimeSpan.FromMinutes(10),
+            NullLogger.Instance);
+
+    public Task SubscribeAsync(IConversationObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        Observers.Subscribe(observer, observer);
+        return Task.CompletedTask;
+    }
+
+    public Task UnsubscribeAsync(IConversationObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        _observers?.Unsubscribe(observer);
+        return Task.CompletedTask;
+    }
+
+    public override Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
+    {
+        DisarmWatchdog();
+        return base.OnDeactivateAsync(reason, cancellationToken);
+    }
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
@@ -127,6 +156,7 @@ internal sealed partial class Conversation(
                 Revision = State.Revision + 1,
             };
             await Save(cleared, new ConversationChanged(Id.Key, cleared.Revision));
+            _observers?.Notify(o => o.OnConversationChanged(cleared.Revision));
         }
     }
 
@@ -183,6 +213,7 @@ internal sealed partial class Conversation(
 
         var next = State with { Meta = meta, Revision = State.Revision + 1 };
         await Save(next, new ConversationChanged(Id.Key, next.Revision));
+        _observers?.Notify(o => o.OnConversationChanged(next.Revision));
     }
 
     public Task<ChatThreadPageDto> ReadPageAsync(long sinceRevision = 0, CancellationToken ct = default)
@@ -327,11 +358,13 @@ internal sealed partial class Conversation(
         }
 
         _activeBuffer.Append(chunk);
+        var ev = new AgentTurnStreamEvent(replyId, AgentTurnEventKind.TextDelta, chunk);
+        _observers?.Notify(o => o.OnStreamEvent(ev));
         if (signalSink is not null)
         {
             await signalSink.PublishAsync(
                 Id,
-                new ChatTurnStreamed(Id.Key, new AgentTurnStreamEvent(replyId, AgentTurnEventKind.TextDelta, chunk)),
+                new ChatTurnStreamed(Id.Key, ev),
                 ephemeral: true,
                 ct);
         }
@@ -423,6 +456,7 @@ internal sealed partial class Conversation(
                 break;
         }
 
+        _observers?.Notify(o => o.OnStreamEvent(ev));
         if (signalSink is not null)
         {
             await signalSink.PublishAsync(
@@ -768,6 +802,7 @@ internal sealed partial class Conversation(
     internal async Task SaveAndPublishAsync(ConversationState next, IReadOnlyList<Signal> signals, CancellationToken ct)
     {
         await Save(next, signals);
+        _observers?.Notify(o => o.OnConversationChanged(next.Revision));
         if (signalSink is not null)
         {
             for (var i = 0; i < signals.Count; i++)

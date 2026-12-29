@@ -9,6 +9,7 @@ final class IcEmptyState extends StatelessWidget {
     required this.title,
     this.body,
     this.icon,
+    this.leading,
     this.actions = const [],
     this.framed = true,
   });
@@ -16,6 +17,7 @@ final class IcEmptyState extends StatelessWidget {
   final String title;
   final String? body;
   final String? icon;
+  final Widget? leading;
   final List<Widget> actions;
   final bool framed;
 
@@ -24,9 +26,12 @@ final class IcEmptyState extends StatelessWidget {
     final t = IcTheme.of(context);
     final inner = Column(
       mainAxisSize: MainAxisSize.min,
-      spacing: t.space.p6,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      spacing: framed ? t.space.p6 : t.space.p10,
       children: [
-        if (icon != null && icon!.isNotEmpty)
+        if (leading != null)
+          leading!
+        else if (icon != null && icon!.isNotEmpty)
           Container(
             width: 36,
             height: 36,
@@ -38,9 +43,17 @@ final class IcEmptyState extends StatelessWidget {
             ),
             child: IcIcon(name: icon!, size: 18, color: t.colors.inkMuted),
           ),
-        Text(title, textAlign: TextAlign.center, style: t.type.bodyStrong),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: framed ? t.type.bodyStrong : t.type.h1,
+        ),
         if (body != null && body!.isNotEmpty)
-          Text(body!, textAlign: TextAlign.center, style: t.type.caption),
+          Text(
+            body!,
+            textAlign: TextAlign.center,
+            style: framed ? t.type.caption : t.type.bodyMuted,
+          ),
         if (actions.isNotEmpty)
           Padding(
             padding: EdgeInsets.only(top: t.space.p6),
@@ -57,7 +70,7 @@ final class IcEmptyState extends StatelessWidget {
     if (!framed) {
       return Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
+          constraints: const BoxConstraints(maxWidth: 620),
           child: Padding(padding: EdgeInsets.all(t.space.p24), child: inner),
         ),
       );

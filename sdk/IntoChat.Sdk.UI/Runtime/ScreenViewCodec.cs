@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -52,10 +53,13 @@ internal static class ScreenViewCodec
         return slash > 0 && NeuronId.TryParse(id.Key[..slash], null, out var parent) ? parent : null;
     }
 
+    private static readonly ConcurrentDictionary<Type, string> ContractTypeCache = new();
+
     public static string TypeOf(Type contract)
-        => PlainNeuronContracts.TypeOf(contract)
-            ?? contract.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type
-            ?? contract.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias
-            ?? contract.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type
-            ?? throw new InvalidOperationException($"{contract.Name} names no neuron type.");
+        => ContractTypeCache.GetOrAdd(contract, static type =>
+            PlainNeuronContracts.TypeOf(type)
+            ?? type.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type
+            ?? type.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias
+            ?? type.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type
+            ?? throw new InvalidOperationException($"{type.Name} names no neuron type."));
 }

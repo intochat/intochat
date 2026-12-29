@@ -67,6 +67,7 @@ abstract final class IcV5ViewHost {
       anchor: child(n.anchor),
       content: child(n.content),
       open: n.open,
+      placement: n.placement,
       onDismiss: n.onDismiss != null ? () => onDispatch(n.onDismiss!) : null,
     ),
     ScrollViewerUiNode n => IcScrollViewer(

@@ -4,7 +4,7 @@ Feature: Chat UI v5 Provider Router, Clean Sidebar & Inline Neuron Cards
     Given a live ChatScreen is opened for the owner
     Then the ChatScreen sidebar contains "btn:command-center" and "btn:owner-profile" without studio clutter
     When the owner opens the Provider Router popover in ChatScreen
-    Then the ChatScreen popover shows "IntoChat Auto (Smart Router)" and configured providers before unconfigured ones
+    Then the ChatScreen popover shows "IntoChat Auto" and the ProviderModelPicker
 
   Scenario: Conversation persists TaskProgressCard, HyperlinkPill, and inline Neuron UI cards with telemetry
     Given a fresh chat workspace for the owner

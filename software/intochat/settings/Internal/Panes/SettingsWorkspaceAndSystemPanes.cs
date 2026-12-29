@@ -115,9 +115,9 @@ internal static class SettingsWorkspaceAndSystemPanes
                     Space.Sm,
                     new SettingRow(
                         Key: "row:invite-code",
-                        Title: "24h Friend Invite Code (NORD-4821)",
-                        Description: "Share a rotating code to pair trusted friends for E2EE DMs and Spaces.",
-                        Control: new Button("btn:copy-invite-code", "Copy Code", Intent: new Intent(IntentKind.Copy, "NORD-4821"), Variant: ButtonVariant.Secondary, Icon: "copy").WithSize(ControlSize.Sm)),
+                        Title: "24h Friend Invite Code",
+                        Description: "Generate a rotating code in Mesh Devices to pair trusted friends for E2EE DMs and Spaces.",
+                        Control: new Button("btn:open-mesh-pairing", "Open Mesh Devices", Intent: new Intent(IntentKind.OpenWindow, "mesh"), Variant: ButtonVariant.Secondary, Icon: "monitor-smartphone").WithSize(ControlSize.Sm)),
                     new SettingRow(
                         Key: "row:room-safe-ai",
                         Title: "Allow Room-Safe AI in Shared Spaces",

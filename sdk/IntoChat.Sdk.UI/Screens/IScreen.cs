@@ -8,6 +8,12 @@ using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.UI.Screens;
 
+public interface IScreenViewObserver : IGrainObserver
+{
+    [OneWay]
+    void OnViewChanged(PublishedView view);
+}
+
 [Shareable, NeuronAlias("screen")]
 public interface IScreen : IGrainWithStringKey
 {
@@ -25,6 +31,18 @@ public interface IScreen : IGrainWithStringKey
 
     [Shared, ReadOnly]
     Task<PublishedView?> ReadChild(string path);
+
+    [Shared, ReadOnly]
+    Task SubscribeView(IScreenViewObserver observer);
+
+    [Shared, ReadOnly]
+    Task UnsubscribeView(IScreenViewObserver observer);
+
+    [Shared, ReadOnly]
+    Task SubscribeChildView(string path, IScreenViewObserver observer);
+
+    [Shared, ReadOnly]
+    Task UnsubscribeChildView(string path, IScreenViewObserver observer);
 }
 
 public static class ScreenExtensions

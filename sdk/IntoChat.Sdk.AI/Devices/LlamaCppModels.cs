@@ -41,13 +41,13 @@ public static class LlamaCppModels
     public static readonly LlamaCppModelSpec Qwen435BA3BUncensored = new(
         Id: KnownModels.Qwen435BA3BUncensored.Id,
         Weights: new LlamaCppAssetFile(
-            "Qwen4-35B-A3B-Uncensored-AD-IQ4_XS.gguf",
-            new Uri("https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/resolve/b67d10ea4ec58280bf634092cd95f41dd3ae76c2/Qwen4-35B-A3B-Uncensored-AD-IQ4_XS.gguf"),
-            35_430_220_064L,
-            "b67d10ea4ec58280bf634092cd95f41dd3ae76c2cafde725998525240286f30b"),
+            "Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00001-of-00002.gguf",
+            new Uri("https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/resolve/15a106ab34b68be0f4198355b9292c4d92fa9a3b/Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00001-of-00002.gguf"),
+            22_629_933_344L,
+            "75b95aff33b71cbe5d90eb971aa3e98864f77eb46bb27321ff096f10f5f51135"),
         Mmproj: new LlamaCppAssetFile(
             "mmproj-Qwen4-35B-A3B-F16.gguf",
-            new Uri("https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/resolve/b67d10ea4ec58280bf634092cd95f41dd3ae76c2/mmproj-Qwen4-35B-A3B-F16.gguf"),
+            new Uri("https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/resolve/15a106ab34b68be0f4198355b9292c4d92fa9a3b/mmproj-Qwen4-35B-A3B-F16.gguf"),
             899_283_104L,
             "2cbab98319622627295d8bc182e79e504e5417c868633119fe1c0037561f1855"),
         IsSparseMoe: true,
@@ -57,7 +57,7 @@ public static class LlamaCppModels
         Id: KnownModels.Qwen25Coder14BUncensored.Id,
         Weights: new LlamaCppAssetFile(
             "Qwen2.5-Coder-14B-Instruct-Uncensored.Q4_K_M.gguf",
-            new Uri("https://huggingface.co/roleplaiapp/Qwen2.5-Coder-14B-Instruct-Uncensored-Q4_K_M-GGUF/resolve/37767b631dad0cd096953fa1a9c8f0c172cf4df6/Qwen2.5-Coder-14B-Instruct-Uncensored.Q4_K_M.gguf"),
+            new Uri("https://huggingface.co/roleplaiapp/Qwen2.5-Coder-14B-Instruct-Uncensored-Q4_K_M-GGUF/resolve/3fbc1a223a74ae9af5b8ac2e74e8b983424b15a6/Qwen2.5-Coder-14B-Instruct-Uncensored.Q4_K_M.gguf"),
             8_988_110_720L,
             "37767b631dad0cd096953fa1a9c8f0c172cf4df631d0a99fa2f3c1fdbb4797b0"),
         Mmproj: null,
@@ -68,7 +68,7 @@ public static class LlamaCppModels
         Id: KnownModels.MiniCpm515BA25BUncensored.Id,
         Weights: new LlamaCppAssetFile(
             "MiniCPM5-15B-A2.5B-Uncensored-AD-Q4_K_M.gguf",
-            new Uri("https://huggingface.co/AtomicChat/MiniCPM5-15B-A2.5B-Uncensored-GGUF/resolve/291deb09a9f341e0422fd9be8e8889ccca21e63f/MiniCPM5-15B-A2.5B-Uncensored-AD-Q4_K_M.gguf"),
+            new Uri("https://huggingface.co/AtomicChat/MiniCPM5-15B-A2.5B-Uncensored-GGUF/resolve/cdc47a4106408f139b57c5cb36185cd9c2696c0c/MiniCPM5-15B-A2.5B-Uncensored-AD-Q4_K_M.gguf"),
             9_301_334_272L,
             "291deb09a9f341e0422fd9be8e8889ccca21e63fe2793575887c9f2dec94082d"),
         Mmproj: null,
@@ -79,7 +79,7 @@ public static class LlamaCppModels
         Id: KnownModels.Lfm317BUncensored.Id,
         Weights: new LlamaCppAssetFile(
             "LFM3-1.7B-Uncensored-AD-Q4_K_M.gguf",
-            new Uri("https://huggingface.co/AtomicChat/LFM3-1.7B-Uncensored-GGUF/resolve/b22df65673b54ed326f18f74826d76f3b65dadc2/LFM3-1.7B-Uncensored-AD-Q4_K_M.gguf"),
+            new Uri("https://huggingface.co/AtomicChat/LFM3-1.7B-Uncensored-GGUF/resolve/3ad712542eb9de349dbd28f2739b69c925cdec7d/LFM3-1.7B-Uncensored-AD-Q4_K_M.gguf"),
             1_132_208_000L,
             "b22df65673b54ed326f18f74826d76f3b65dadc237ffd6306cd52be04544827d"),
         Mmproj: null,
@@ -90,15 +90,15 @@ public static class LlamaCppModels
     public static readonly LlamaCppModelSpec MuseGlimmer15 = new(
         Id: KnownModels.MuseGlimmer15.Id,
         Weights: new LlamaCppAssetFile(
-            "Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
-            new Uri("https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/resolve/1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e/Muse-Glimmer-1.5-30B-Q4_K_M.gguf"),
-            15_500_000_000L,
-            "a4c8e2f0193b5d7e9f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d"),
+            "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf",
+            new Uri("https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/resolve/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"),
+            15_686_273_440L,
+            "ded20b3bb3e98b9872a53e6e4c59b4b2e4c77d793c9559ac5c534d415addeb91"),
         Mmproj: new LlamaCppAssetFile(
-            "mmproj-Muse-Glimmer-1.5-30B-F16.gguf",
-            new Uri("https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/resolve/1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e/mmproj-Muse-Glimmer-1.5-30B-F16.gguf"),
-            1_500_000_000L,
-            "b5d9f3a1204c6e8f0a2b4d6f8c0e2a4b6d8f0c2e4a6b8d0f2c4e6a8b0d2f4c6e"),
+            "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf",
+            new Uri("https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/resolve/916bf4e6737f6e99751310a7d4c569f21da516aa/mmproj-Muse-Glimmer-1.5-30B-INT4.gguf"),
+            1_664_293_760L,
+            "7b7ccaf0d05732d42c6c41add16616086cffdf426c7c55b9460db82429da2827"),
         IsSparseMoe: false,
         UsesLazyMmap: true,
         MaxContextTokens: 1_048_576,

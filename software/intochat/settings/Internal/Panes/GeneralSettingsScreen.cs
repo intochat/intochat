@@ -1,3 +1,4 @@
+using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
@@ -114,7 +115,16 @@ internal sealed class GeneralSettingsScreen(
     {
         var name = msg.Value.Trim();
         if (name.Length == 0) { return; }
-        await TryUpdateSettingsAsync(s => s.Patch(new PreferencesPatch(AssistantName: name)));
+        if (IsAttached)
+        {
+            try
+            {
+                await ResolveContract<IAgentDirectory>(new NeuronId(Id.Brain, IAgentDirectory.TypeName, IAgentDirectory.DefaultKey))
+                    .RenamePrimaryAsync(name);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
+        }
+
         await Show(State with { AssistantName = name, Status = $"Assistant renamed to {name}." });
     }
 

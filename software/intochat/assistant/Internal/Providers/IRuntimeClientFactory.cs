@@ -95,8 +95,11 @@ internal sealed class OllamaRuntimeClientFactory(
             ? modelId.Value["ollama/".Length..]
             : modelId.Value;
         var uri = options?.Value.OllamaEndpoint ?? ollamaHttp.Http.BaseAddress ?? new Uri("http://localhost:11434/");
+        var ollamaClient = ollamaHttp.Http.BaseAddress is { } existing && Uri.Compare(existing, uri, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
+            ? new OllamaApiClient(ollamaHttp.Http, tag)
+            : new OllamaApiClient(uri, tag);
         return SmartRoutingChatClientFactory.BuildGuardedChatClient(
-            new OllamaApiClient(uri, tag),
+            ollamaClient,
             _pipeline,
             applyOllamaContextFloor: true);
     }

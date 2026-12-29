@@ -4,7 +4,9 @@ import 'package:naked_ui/naked_ui.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_app_tile.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 
 final class IcListItem extends StatelessWidget {
   const IcListItem({
@@ -18,6 +20,11 @@ final class IcListItem extends StatelessWidget {
     this.selected = false,
     this.onPressed,
     this.semanticsId,
+    this.compact = false,
+    this.caretIndicator = false,
+    this.onTrailingAction,
+    this.trailingActionIcon,
+    this.trailingActionTooltip,
   });
 
   final String title;
@@ -29,6 +36,11 @@ final class IcListItem extends StatelessWidget {
   final bool selected;
   final VoidCallback? onPressed;
   final String? semanticsId;
+  final bool compact;
+  final bool caretIndicator;
+  final VoidCallback? onTrailingAction;
+  final String? trailingActionIcon;
+  final String? trailingActionTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -38,25 +50,48 @@ final class IcListItem extends StatelessWidget {
       semanticLabel: semanticsId ?? title,
       builder: (_, state, _) => Container(
         padding: EdgeInsets.symmetric(
-          horizontal: t.space.p10,
-          vertical: t.space.p8,
+          horizontal: compact ? t.space.p8 : t.space.p10,
+          vertical: compact ? t.space.p6 : t.space.p8,
         ),
         decoration: BoxDecoration(
           color: selected
-              ? t.colors.surface
+              ? (caretIndicator ? t.colors.accentSoft : t.colors.surface)
               : state.isHovered
-              ? t.colors.surface.withValues(alpha: 0.65)
+              ? t.colors.overlayHover
               : const Color(0x00000000),
-          borderRadius: BorderRadius.circular(t.radii.card),
+          borderRadius: BorderRadius.circular(compact ? t.radii.md : t.radii.card),
           border: Border.all(
-            color: selected ? t.colors.borderStrong : const Color(0x00000000),
+            color: selected && !caretIndicator
+                ? t.colors.borderStrong
+                : const Color(0x00000000),
           ),
         ),
         child: Row(
-          spacing: t.space.p10,
+          spacing: compact ? t.space.p8 : t.space.p10,
           children: [
-            if (brandAsset != null || icon != null)
-              IcAppTile(brandAsset: brandAsset, icon: icon ?? 'box', size: 32),
+            if (caretIndicator && selected)
+              Container(
+                width: 3,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: t.colors.accent,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            if (brandAsset != null)
+              IcAppTile(
+                brandAsset: brandAsset,
+                icon: icon ?? 'box',
+                size: compact ? 22 : 32,
+              )
+            else if (icon != null)
+              compact
+                  ? IcIcon(
+                      name: icon!,
+                      size: 15,
+                      color: selected ? t.colors.accent : t.colors.inkMuted,
+                    )
+                  : IcAppTile(icon: icon!, size: 32),
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -69,6 +104,9 @@ final class IcListItem extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: t.type.controlLabel.copyWith(
                       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected && caretIndicator
+                          ? t.colors.accent
+                          : t.colors.ink,
                     ),
                   ),
                   if (subtitle != null && subtitle!.isNotEmpty)
@@ -83,6 +121,15 @@ final class IcListItem extends StatelessWidget {
             ),
             if (trailingBadge != null && trailingBadge!.isNotEmpty)
               IcBadge(label: trailingBadge!, tone: trailingTone),
+            if (onTrailingAction != null &&
+                (state.isHovered || selected) &&
+                trailingActionIcon != null)
+              IcIconButton(
+                icon: trailingActionIcon!,
+                tooltip: trailingActionTooltip ?? '',
+                size: 22,
+                onPressed: onTrailingAction,
+              ),
           ],
         ),
       ),

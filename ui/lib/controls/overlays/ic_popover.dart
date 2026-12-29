@@ -11,6 +11,7 @@ final class IcPopover extends StatelessWidget {
     this.title,
     this.open = false,
     this.onDismiss,
+    this.placement = 'below',
   });
 
   final Widget anchor;
@@ -18,6 +19,7 @@ final class IcPopover extends StatelessWidget {
   final String? title;
   final bool open;
   final VoidCallback? onDismiss;
+  final String placement;
 
   @override
   Widget build(BuildContext context) {
@@ -25,52 +27,54 @@ final class IcPopover extends StatelessWidget {
     final surfaceBg = t.brightness == Brightness.dark
         ? t.colors.surfaceElevated
         : t.colors.surface;
+    final popup = Container(
+      padding: EdgeInsets.all(t.space.p12),
+      decoration: BoxDecoration(
+        color: surfaceBg,
+        borderRadius: BorderRadius.circular(t.radii.button),
+        border: Border.all(color: t.colors.border),
+        boxShadow: t.elevation.md,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: t.space.p8,
+        children: [
+          if ((title != null && title!.isNotEmpty) || onDismiss != null)
+            Row(
+              spacing: t.space.p8,
+              children: [
+                if (title != null && title!.isNotEmpty)
+                  Expanded(
+                    child: Text(
+                      title!,
+                      style: t.type.bodyStrong.copyWith(fontSize: 12),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                if (onDismiss != null)
+                  IcIconButton(
+                    icon: 'x',
+                    tooltip: 'Dismiss',
+                    size: 22,
+                    onPressed: onDismiss,
+                  ),
+              ],
+            ),
+          content,
+        ],
+      ),
+    );
+    final above = placement.toLowerCase() == 'above';
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: t.space.p6,
       children: [
+        if (open && above) popup,
         anchor,
-        if (open)
-          Container(
-            padding: EdgeInsets.all(t.space.p12),
-            decoration: BoxDecoration(
-              color: surfaceBg,
-              borderRadius: BorderRadius.circular(t.radii.button),
-              border: Border.all(color: t.colors.border),
-              boxShadow: t.elevation.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: t.space.p8,
-              children: [
-                if ((title != null && title!.isNotEmpty) || onDismiss != null)
-                  Row(
-                    spacing: t.space.p8,
-                    children: [
-                      if (title != null && title!.isNotEmpty)
-                        Expanded(
-                          child: Text(
-                            title!,
-                            style: t.type.bodyStrong.copyWith(fontSize: 12),
-                          ),
-                        )
-                      else
-                        const Spacer(),
-                      if (onDismiss != null)
-                        IcIconButton(
-                          icon: 'x',
-                          tooltip: 'Dismiss',
-                          size: 22,
-                          onPressed: onDismiss,
-                        ),
-                    ],
-                  ),
-                content,
-              ],
-            ),
-          ),
+        if (open && !above) popup,
       ],
     );
   }

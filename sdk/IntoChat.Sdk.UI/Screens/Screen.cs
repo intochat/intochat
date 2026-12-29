@@ -9,7 +9,10 @@ using IntoChat.Sdk.UI.Runtime;
 using IntoChat.Sdk.UI.Signals;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans.Runtime;
+using Orleans.Utilities;
 
 namespace IntoChat.Sdk.UI.Screens;
 
@@ -21,8 +24,14 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
     private PublishedView? _view;
     private Dictionary<string, ScreenChildEntry> _children = new(StringComparer.Ordinal);
     private Dictionary<string, ScreenChildEntry>? _rendering;
+    private ObserverManager<IScreenViewObserver>? _viewObservers;
     private string _cause = "reaction";
     private bool _inHandle;
+
+    private ObserverManager<IScreenViewObserver> ViewObservers
+        => _viewObservers ??= new ObserverManager<IScreenViewObserver>(
+            TimeSpan.FromMinutes(10),
+            (IsAttached ? Services.GetService<ILoggerFactory>()?.CreateLogger(GetType()) : null) ?? NullLogger.Instance);
 
     protected Screen(IPersistentState<TState> state)
         : base(state)
@@ -61,7 +70,8 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         _cause = "reaction";
         if (changed)
         {
-            await Emit(new ViewChanged(Alias, shown.Generation));
+            await EmitEphemeral(new ViewChanged(Alias, shown.Generation));
+            _viewObservers?.Notify(o => o.OnViewChanged(shown));
         }
 
         for (var i = 0; i < facts.Length; i++)
@@ -187,6 +197,38 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         {
             return Task.FromException<PublishedView?>(error);
         }
+    }
+
+    public Task SubscribeView(IScreenViewObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        ViewObservers.Subscribe(observer, observer);
+        return Task.CompletedTask;
+    }
+
+    public Task UnsubscribeView(IScreenViewObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        _viewObservers?.Unsubscribe(observer);
+        return Task.CompletedTask;
+    }
+
+    public Task SubscribeChildView(string path, IScreenViewObserver observer)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(observer);
+        var childEntry = Hop(path, out var rest);
+        var child = ResolveContract<IScreen>(childEntry.Id);
+        return rest == "." ? child.SubscribeView(observer) : child.SubscribeChildView(rest, observer);
+    }
+
+    public Task UnsubscribeChildView(string path, IScreenViewObserver observer)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(observer);
+        var childEntry = Hop(path, out var rest);
+        var child = ResolveContract<IScreen>(childEntry.Id);
+        return rest == "." ? child.UnsubscribeView(observer) : child.UnsubscribeChildView(rest, observer);
     }
 
     private ScreenChildEntry Hop(string target, out string rest)
@@ -317,9 +359,15 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
             throw;
         }
 
+        var changed = !ReferenceEquals(shown, _view);
         _view = shown;
         _children = children;
         _cause = "reaction";
+
+        if (changed)
+        {
+            _viewObservers?.Notify(o => o.OnViewChanged(shown));
+        }
 
         for (var i = 0; i < entry.Count; i++)
         {

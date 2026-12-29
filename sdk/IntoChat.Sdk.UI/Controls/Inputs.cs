@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Theme;
 
@@ -798,7 +798,13 @@ public sealed record ChatComposer : InputControl
         Command? OnAttach = null,
         Command? OnSelectModel = null,
         bool Enabled = true,
-        bool Visible = true)
+        bool Visible = true,
+        string? BrandAsset = null,
+        Command? OnVoice = null,
+        Node? PopoverContent = null,
+        bool PopoverOpen = false,
+        Command? OnDismissPopover = null,
+        double? MaxWidth = 760)
         : base(Key)
     {
         this.Mode = Mode;
@@ -813,6 +819,12 @@ public sealed record ChatComposer : InputControl
         this.OnSelectModel = OnSelectModel;
         this.Enabled = Enabled;
         this.Visible = Visible;
+        this.BrandAsset = BrandAsset;
+        this.OnVoice = OnVoice;
+        this.PopoverContent = PopoverContent;
+        this.PopoverOpen = PopoverOpen;
+        this.OnDismissPopover = OnDismissPopover;
+        this.MaxWidth = MaxWidth;
     }
 
     public string Mode { get; init; }
@@ -843,6 +855,23 @@ public sealed record ChatComposer : InputControl
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnSelectModel { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BrandAsset { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnVoice { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Node? PopoverContent { get; init; }
+
+    public bool PopoverOpen { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnDismissPopover { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? MaxWidth { get; init; }
 
     public bool Equals(ChatComposer? other) =>
         other is not null

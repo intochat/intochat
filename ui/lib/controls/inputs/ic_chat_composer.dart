@@ -1,38 +1,52 @@
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_brand_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 
 enum IcChatComposerMode { idle, focused, streaming }
 
+/// Centered 760px single-row pill composer matching IntoChat.figcraft Page 10 (v8.3 / v1.8).
 final class IcChatComposer extends StatefulWidget {
   const IcChatComposer({
     super.key,
     this.value,
-    this.placeholder = 'Ask anything...',
+    this.placeholder = 'Ask anything…',
     this.mode = IcChatComposerMode.idle,
     this.modelLabel,
+    this.brandAsset,
     this.attachments = const [],
     this.voiceStatus,
     this.onSubmit,
     this.onStop,
     this.onAttach,
     this.onSelectModel,
+    this.onVoice,
+    this.popoverContent,
+    this.popoverOpen = false,
+    this.onDismissPopover,
+    this.maxWidth = 760,
   });
 
   final String? value;
   final String placeholder;
   final IcChatComposerMode mode;
   final String? modelLabel;
+  final String? brandAsset;
   final List<String> attachments;
   final String? voiceStatus;
   final ValueChanged<String>? onSubmit;
   final VoidCallback? onStop;
   final VoidCallback? onAttach;
   final VoidCallback? onSelectModel;
+  final VoidCallback? onVoice;
+  final Widget? popoverContent;
+  final bool popoverOpen;
+  final VoidCallback? onDismissPopover;
+  final double? maxWidth;
 
   @override
   State<IcChatComposer> createState() => _IcChatComposerState();
@@ -84,30 +98,27 @@ final class _IcChatComposerState extends State<IcChatComposer> {
     final isStreaming = widget.mode == IcChatComposerMode.streaming;
     final isFocused =
         !isStreaming && (_focused || widget.mode == IcChatComposerMode.focused);
-
-    return GestureDetector(
+    final pill = GestureDetector(
       onTap: _focus.requestFocus,
       child: AnimatedContainer(
         duration: t.motion.micro,
-        padding: EdgeInsets.fromLTRB(
-          t.space.p14,
-          t.space.p10,
-          t.space.p12,
-          t.space.p10,
+        padding: EdgeInsets.symmetric(
+          horizontal: t.space.p10,
+          vertical: t.space.p8,
         ),
         decoration: BoxDecoration(
           color: isFocused ? t.colors.surface : t.colors.recessed,
-          borderRadius: BorderRadius.circular(t.radii.card),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isFocused ? t.colors.accent : t.colors.border,
-            width: isFocused ? 2.0 : 1.0,
+            width: isFocused ? 1.5 : 1.0,
           ),
           boxShadow: isFocused ? t.focusRing : const [],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: t.space.p8,
+          spacing: t.space.p6,
           children: [
             if (widget.attachments.isNotEmpty)
               Wrap(
@@ -121,7 +132,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: t.colors.recessed,
+                        color: t.colors.surface,
                         borderRadius: BorderRadius.circular(t.radii.sm),
                         border: Border.all(color: t.colors.border),
                       ),
@@ -154,59 +165,22 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                   ),
                   Text(
                     widget.voiceStatus!,
-                    style: t.type.codeInline.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: t.colors.accent,
-                    ),
+                    style: t.type.captionStrong.copyWith(color: t.colors.accent),
                   ),
                 ],
               ),
-            Stack(
-              alignment: Alignment.topLeft,
-              children: [
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: _controller,
-                  builder: (_, val, _) => val.text.isEmpty
-                      ? IgnorePointer(
-                          child: Text(
-                            widget.placeholder,
-                            style: t.type.body.copyWith(
-                              color: t.colors.inkSubtle,
-                            ),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                EditableText(
-                  controller: _controller,
-                  focusNode: _focus,
-                  maxLines: 5,
-                  minLines: 1,
-                  style: t.type.body,
-                  cursorColor: t.colors.accent,
-                  backgroundCursorColor: t.colors.border,
-                  selectionColor: t.colors.accentSoft,
-                  onSubmitted: (_) => _submit(),
-                ),
-              ],
-            ),
             Row(
-              spacing: t.space.p6,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: t.space.p8,
               children: [
-                if (widget.onAttach != null)
-                  IcIconButton(
-                    icon: 'paperclip',
-                    tooltip: 'Attach file',
-                    size: 28,
-                    onPressed: widget.onAttach,
-                  ),
                 if (widget.modelLabel != null && widget.modelLabel!.isNotEmpty)
                   NakedButton(
                     onPressed: widget.onSelectModel,
+                    semanticLabel: 'Select AI model',
                     builder: (_, state, _) => Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: t.space.p8,
-                        vertical: t.space.p4,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
                       ),
                       decoration: BoxDecoration(
                         color: state.isHovered
@@ -216,26 +190,80 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        spacing: 4,
+                        spacing: 6,
                         children: [
+                          IcBrandIcon(
+                            assetId:
+                                widget.brandAsset ??
+                                'assets/icons/svg/intochat.svg',
+                            size: 22,
+                          ),
                           Text(
                             widget.modelLabel!,
-                            style: t.type.keyCap.copyWith(color: t.colors.ink),
+                            style: t.type.controlLabel.copyWith(
+                              color: t.colors.ink,
+                            ),
                           ),
                           IcIcon(
-                            name: 'caret-down',
-                            size: 11,
+                            name: 'chevron-down',
+                            size: 12,
                             color: t.colors.inkMuted,
                           ),
                         ],
                       ),
                     ),
                   ),
-                const Spacer(),
+                if (widget.onAttach != null)
+                  IcIconButton(
+                    icon: 'plus',
+                    tooltip: 'Attach file',
+                    size: 28,
+                    onPressed: widget.onAttach,
+                  ),
+                Expanded(
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _controller,
+                        builder: (_, val, _) => val.text.isEmpty
+                            ? IgnorePointer(
+                                child: Text(
+                                  widget.placeholder,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: t.type.body.copyWith(
+                                    color: t.colors.inkSubtle,
+                                  ),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      EditableText(
+                        controller: _controller,
+                        focusNode: _focus,
+                        maxLines: 5,
+                        minLines: 1,
+                        style: t.type.body,
+                        cursorColor: t.colors.accent,
+                        backgroundCursorColor: t.colors.border,
+                        selectionColor: t.colors.accentSoft,
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.onVoice != null)
+                  IcIconButton(
+                    icon: 'mic',
+                    tooltip: 'Dictate prompt',
+                    size: 28,
+                    onPressed: widget.onVoice,
+                  ),
                 if (isStreaming)
                   IcButton(
                     label: 'Stop',
-                    icon: 'stop',
+                    icon: 'square',
                     tone: IcButtonTone.dangerPrimary,
                     size: IcControlSize.sm,
                     onPressed: widget.onStop,
@@ -251,6 +279,43 @@ final class _IcChatComposerState extends State<IcChatComposer> {
               ],
             ),
           ],
+        ),
+      ),
+    );
+
+    final inner = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: t.space.p8,
+      children: [
+        if (widget.popoverOpen && widget.popoverContent != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              decoration: BoxDecoration(
+                color: t.colors.surface,
+                borderRadius: BorderRadius.circular(t.radii.card),
+                border: Border.all(color: t.colors.border),
+                boxShadow: t.elevation.md,
+              ),
+              child: widget.popoverContent!,
+            ),
+          ),
+        pill,
+      ],
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        t.space.p20,
+        t.space.p8,
+        t.space.p20,
+        t.space.p16,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: widget.maxWidth ?? 760),
+          child: inner,
         ),
       ),
     );

@@ -5,7 +5,22 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import 'package:intochat_os_flutter_shell/runtime/transport/neuron_channel.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/sse_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
+
+final class DesktopAppTile {
+  const DesktopAppTile({
+    required this.id,
+    required this.title,
+    this.icon,
+    this.category,
+  });
+
+  final String id;
+  final String title;
+  final String? icon;
+  final String? category;
+}
 
 final class LeasedFileException implements Exception {
   const LeasedFileException({
@@ -40,6 +55,7 @@ final class KernelClient {
   final bool _ownsHttp;
   final Map<String, String> _cookies = {};
   NeuronLink? _link;
+  SseClient? _sse;
   Future<bool>? _authFuture;
 
   Future<bool> ensureAuthenticated() => !autoAuthenticate
@@ -130,6 +146,45 @@ final class KernelClient {
     }
     final decoded = jsonDecode(res.body);
     return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+  }
+
+  Stream<Map<String, dynamic>> watchScreenView(String appId) async* {
+    await ensureAuthenticated();
+    final encodedBrain = Uri.encodeComponent(brainId);
+    final encodedApp = Uri.encodeComponent(appId);
+    final uri = baseUri.resolve('/brains/$encodedBrain/apps/$encodedApp/events');
+    final sse = _sse ??= SseClient(_http);
+    await for (final ev in sse.connect(uri, headers: _authHeaders)) {
+      if (ev.data.isEmpty) continue;
+      try {
+        final decoded = jsonDecode(ev.data);
+        if (decoded is Map) {
+          yield Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
+    }
+  }
+
+  Stream<Map<String, dynamic>> watchChildScreenView(
+    String parentAppId,
+    String childPath,
+  ) async* {
+    await ensureAuthenticated();
+    final encodedBrain = Uri.encodeComponent(brainId);
+    final encodedApp = Uri.encodeComponent(parentAppId);
+    final uri = baseUri.resolve(
+      '/brains/$encodedBrain/apps/$encodedApp/children/$childPath/events',
+    );
+    final sse = _sse ??= SseClient(_http);
+    await for (final ev in sse.connect(uri, headers: _authHeaders)) {
+      if (ev.data.isEmpty) continue;
+      try {
+        final decoded = jsonDecode(ev.data);
+        if (decoded is Map) {
+          yield Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
+    }
   }
 
   Future<Map<String, dynamic>?> readChildScreenView(
@@ -289,7 +344,8 @@ final class KernelClient {
         : const <String, dynamic>{};
   }
 
-  Future<Map<String, WindowSpec>> fetchWindowSpecs() async {
+  Future<({Map<String, WindowSpec> windowSpecs, List<DesktopAppTile> tiles})>
+  fetchDesktopProjection() async {
     try {
       await ensureAuthenticated();
       final encodedBrain = Uri.encodeComponent(brainId);
@@ -301,28 +357,57 @@ final class KernelClient {
           .timeout(const Duration(seconds: 10));
       _captureCookies(res);
       if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
-        return const <String, WindowSpec>{};
+        return (
+          windowSpecs: const <String, WindowSpec>{},
+          tiles: const <DesktopAppTile>[],
+        );
       }
       final decoded = jsonDecode(res.body);
-      if (decoded is! Map) return const <String, WindowSpec>{};
-      final tiles = decoded['tiles'];
-      if (tiles is! List) return const <String, WindowSpec>{};
+      if (decoded is! Map) {
+        return (
+          windowSpecs: const <String, WindowSpec>{},
+          tiles: const <DesktopAppTile>[],
+        );
+      }
+      final rawTiles = decoded['tiles'];
+      if (rawTiles is! List) {
+        return (
+          windowSpecs: const <String, WindowSpec>{},
+          tiles: const <DesktopAppTile>[],
+        );
+      }
       final map = <String, WindowSpec>{};
-      for (final item in tiles) {
+      final tiles = <DesktopAppTile>[];
+      for (final item in rawTiles) {
         if (item is! Map) continue;
         final id = item['id']?.toString().trim() ?? '';
+        if (id.isEmpty) continue;
+        final normId = ScreenWindowCatalog.normalizeAppId(id);
+        final title = item['title']?.toString().trim();
+        tiles.add(
+          DesktopAppTile(
+            id: normId,
+            title: (title != null && title.isNotEmpty) ? title : normId,
+            icon: item['icon']?.toString(),
+            category: item['category']?.toString(),
+          ),
+        );
         final win = item['window'];
-        if (id.isNotEmpty && win is Map) {
-          map[ScreenWindowCatalog.normalizeAppId(id)] = WindowSpec.fromJson(
-            Map<String, dynamic>.from(win),
-          );
+        if (win is Map) {
+          map[normId] = WindowSpec.fromJson(Map<String, dynamic>.from(win));
         }
       }
-      return map;
+      return (windowSpecs: map, tiles: tiles);
     } catch (_) {
-      return const <String, WindowSpec>{};
+      return (
+        windowSpecs: const <String, WindowSpec>{},
+        tiles: const <DesktopAppTile>[],
+      );
     }
   }
+
+  Future<Map<String, WindowSpec>> fetchWindowSpecs() async =>
+      (await fetchDesktopProjection()).windowSpecs;
 
   Future<({String text, String? error})> transcribeWavBase64(
     String wavBase64,
@@ -354,132 +439,6 @@ final class KernelClient {
     } catch (e) {
       return (text: '', error: e.toString());
     }
-  }
-
-  Future<Map<String, dynamic>?> fetchActivitySnapshot() async {
-    try {
-      await ensureAuthenticated();
-      final encodedBrain = Uri.encodeComponent(brainId);
-      final res = await _http
-          .get(
-            baseUri.resolve('/brains/$encodedBrain/activity/snapshot'),
-            headers: _authHeaders(),
-          )
-          .timeout(const Duration(seconds: 10));
-      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
-        return null;
-      }
-      final decoded = jsonDecode(res.body);
-      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> postOrchestrationCancel(String runId) =>
-      _postBrainJson('/orchestrations/${Uri.encodeComponent(runId)}/cancel');
-
-  Future<void> markAllNotificationsRead() =>
-      _postBrainJson('/notifications/read-all');
-
-  Future<void> _postBrainJson(String suffix) async {
-    try {
-      await ensureAuthenticated();
-      await _http
-          .post(
-            baseUri.resolve('/brains/${Uri.encodeComponent(brainId)}$suffix'),
-            headers: {'content-type': 'application/json', ..._authHeaders()},
-            body: '{}',
-          )
-          .timeout(const Duration(seconds: 10));
-    } catch (_) {}
-  }
-
-  Future<List<Map<String, dynamic>>> listModelTransfers() async {
-    try {
-      await ensureAuthenticated();
-      final encodedBrain = Uri.encodeComponent(brainId);
-      final res = await _http
-          .get(
-            baseUri.resolve('/brains/$encodedBrain/ai/provisioner/transfers'),
-            headers: _authHeaders(),
-          )
-          .timeout(const Duration(seconds: 10));
-      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
-        return const [];
-      }
-      final decoded = jsonDecode(res.body);
-      if (decoded is List) {
-        return [
-          for (final item in decoded)
-            if (item is Map) Map<String, dynamic>.from(item),
-        ];
-      }
-      return const [];
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<void> postProvisionerAction(String action, {String? modelId}) async {
-    try {
-      await ensureAuthenticated();
-      final encodedBrain = Uri.encodeComponent(brainId);
-      await _http
-          .post(
-            baseUri.resolve('/brains/$encodedBrain/ai/provisioner/$action'),
-            headers: {'content-type': 'application/json', ..._authHeaders()},
-            body: modelId != null ? jsonEncode({'model': modelId}) : '{}',
-          )
-          .timeout(const Duration(seconds: 10));
-    } catch (_) {}
-  }
-
-  Future<List<Map<String, dynamic>>> listUnreadAiNotifications() async {
-    try {
-      await ensureAuthenticated();
-      final encodedBrain = Uri.encodeComponent(brainId);
-      final res = await _http
-          .get(
-            baseUri.resolve(
-              '/brains/$encodedBrain/notifications?limit=10&unreadOnly=true',
-            ),
-            headers: _authHeaders(),
-          )
-          .timeout(const Duration(seconds: 10));
-      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
-        return const [];
-      }
-      final decoded = jsonDecode(res.body);
-      final items = decoded is Map ? decoded['items'] : null;
-      if (items is List) {
-        return [
-          for (final item in items)
-            if (item is Map &&
-                (item['category']?.toString() ?? '') == 'ai.models')
-              Map<String, dynamic>.from(item),
-        ];
-      }
-      return const [];
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<void> markNotificationRead(String id) async {
-    try {
-      await ensureAuthenticated();
-      final encodedBrain = Uri.encodeComponent(brainId);
-      final encodedId = Uri.encodeComponent(id);
-      await _http
-          .post(
-            baseUri.resolve(
-              '/brains/$encodedBrain/notifications/$encodedId/read',
-            ),
-            headers: _authHeaders(),
-          )
-          .timeout(const Duration(seconds: 10));
-    } catch (_) {}
   }
 
   Future<void> dispose() async {

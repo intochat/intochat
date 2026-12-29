@@ -66,7 +66,7 @@ final class _IcChildNeuronHostState extends State<IcChildNeuronHost> {
       repository: repo,
       childPath: _childKey,
     );
-    unawaited(_vm!.load());
+    unawaited(_vm!.load().then((_) => _vm?.startWatching()));
   }
 
   @override

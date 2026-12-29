@@ -18,8 +18,10 @@ using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Sdk.Sandbox.Install;
 using IntoChat.Sdk.UI.Signals;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 using Orleans.Runtime;
+using Orleans.Utilities;
 using AppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.Software.UI.Runtime.Views;
@@ -31,6 +33,11 @@ internal sealed class ScreenView(
     [PersistentState("ui-view", "brain-state")] IPersistentState<ViewState> state)
     : UiNeuron<ViewState>(state), IViewGrain
 {
+    private ObserverManager<IScreenViewObserver>? _viewObservers;
+
+    private ObserverManager<IScreenViewObserver> ViewObservers
+        => _viewObservers ??= new ObserverManager<IScreenViewObserver>(TimeSpan.FromMinutes(10), NullLogger.Instance);
+
     public async Task Publish(long generation, View view)
     {
         RequireWriter();
@@ -38,7 +45,28 @@ internal sealed class ScreenView(
         if (generation < Snapshot.Source || json == Snapshot.Json) { return; }
         var next = checked(Snapshot.Generation + 1);
         await Save(new() { Json = json, Generation = next, Source = generation, Changes = Snapshot.Changes + 1 }, new ViewChanged(FullKey, next));
+        _viewObservers?.Notify(o => o.OnViewChanged(new PublishedView(FullKey, next, ViewValidation.Parse(json))));
     }
+
+    public Task SubscribeView(IScreenViewObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        ViewObservers.Subscribe(observer, observer);
+        return Task.CompletedTask;
+    }
+
+    public Task UnsubscribeView(IScreenViewObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        _viewObservers?.Unsubscribe(observer);
+        return Task.CompletedTask;
+    }
+
+    public Task SubscribeChildView(string path, IScreenViewObserver observer)
+        => Get<IScreen>(ResolveChildId(path)).SubscribeView(observer);
+
+    public Task UnsubscribeChildView(string path, IScreenViewObserver observer)
+        => Get<IScreen>(ResolveChildId(path)).UnsubscribeView(observer);
 
     [Orleans.Concurrency.ReadOnly]
     public Task<PublishedView?> Read() => Task.FromResult(Snapshot.Json is { } json
