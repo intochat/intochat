@@ -82,6 +82,18 @@ public sealed record ChatScreenAttachFile(string Value = "") : Signal;
 [Signal("chat.screen.toggle-voice")]
 public sealed record ChatScreenToggleVoice : Signal;
 
+[Signal("chat.screen.start-edit-message")]
+public sealed record ChatScreenStartEditMessage(string Value = "") : Signal;
+
+[Signal("chat.screen.save-edit-message")]
+public sealed record ChatScreenSaveEditMessage(string Value = "") : Signal;
+
+[Signal("chat.screen.cancel-edit-message")]
+public sealed record ChatScreenCancelEditMessage : Signal;
+
+[Signal("chat.screen.delete-message")]
+public sealed record ChatScreenDeleteMessage(string Value = "") : Signal;
+
 [GrainType("app.ino")]
 [Screen("app.ino", Title = "Chat", Icon = "messages-square", Category = "System", Dock = 0)]
 internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversationObserver
@@ -101,6 +113,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     private ChatThreadSummaryDto[] _threads = [];
     private ChatMessageDto[] _messages = [];
     private string? _activeRunId;
+    private string? _editingEntryId;
     private string _streamText = string.Empty;
     private string _streamThinking = string.Empty;
     private List<ChatToolCallDto> _streamTools = [];
@@ -279,6 +292,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         var prompt = (msg.Value ?? string.Empty).Trim();
         if (prompt.Length == 0) { return; }
         var threadId = string.IsNullOrWhiteSpace(State.ActiveThreadId) ? "main" : State.ActiveThreadId;
+        _editingEntryId = null;
         _errorMessage = null;
         if (IsAttached)
         {
@@ -315,6 +329,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             nextId = created.Id;
         }
 
+        _editingEntryId = null;
         ClearStreamBuffers();
         await RefreshFromDomainAsync(State with { ActiveThreadId = nextId, Status = "Ready" }, persistState: true);
         await EnsureConversationSubscriptionAsync(nextId);
@@ -325,6 +340,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     {
         var id = (msg.Value ?? string.Empty).Trim();
         if (id.Length == 0) { return; }
+        _editingEntryId = null;
         ClearStreamBuffers();
         await RefreshFromDomainAsync(State with { ActiveThreadId = id }, persistState: true);
         await EnsureConversationSubscriptionAsync(id);
@@ -905,11 +921,43 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             return Layout.VStack(Space.Md, [.. nodes]);
         }
 
-        foreach (var msg in _messages)
+        var latestUserIdx = Array.FindLastIndex(
+            _messages,
+            static m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
+
+        for (var i = 0; i < _messages.Length; i++)
         {
+            var msg = _messages[i];
+            if (msg.Deleted)
+            {
+                nodes.Add(new ChatBubble(
+                    Key: $"msg:deleted:{msg.EntryId}",
+                    Role: msg.Role,
+                    Text: string.Empty,
+                    Deleted: true));
+                continue;
+            }
+
             if (string.Equals(msg.Role, "user", StringComparison.OrdinalIgnoreCase))
             {
-                nodes.Add(new ChatBubble($"msg:user:{msg.EntryId}", Role: "user", Text: msg.Text));
+                var canMutate = _activeRunId is null;
+                var isEditing = canMutate && string.Equals(_editingEntryId, msg.EntryId, StringComparison.Ordinal);
+                var willRerun = i == latestUserIdx
+                    && _messages.Skip(i + 1).Any(
+                        static m => string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
+
+                nodes.Add(new ChatBubble(
+                    Key: $"msg:user:{msg.EntryId}",
+                    Role: "user",
+                    Text: msg.Text,
+                    CopyText: msg.Text,
+                    Edited: msg.Edited,
+                    IsEditing: isEditing,
+                    EditSaveLabel: isEditing ? (willRerun ? "Save & rerun" : "Save") : null,
+                    OnEdit: canMutate ? ScreenCommands.Sends(new ChatScreenStartEditMessage(msg.EntryId)) : null,
+                    OnSaveEdit: isEditing ? ScreenCommands.Sends(new ChatScreenSaveEditMessage()) : null,
+                    OnCancelEdit: isEditing ? ScreenCommands.Sends(new ChatScreenCancelEditMessage()) : null,
+                    OnDelete: canMutate ? ScreenCommands.Sends(new ChatScreenDeleteMessage(msg.EntryId)) : null));
                 continue;
             }
 
@@ -1114,6 +1162,9 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             OnManageProviders: new Command("app.settings", "settings.open", System.Text.Json.JsonDocument.Parse("""{"section":"ai"}""").RootElement.Clone()),
             OnClose: Sends(new ChatScreenToggleRouter()));
 
+        var canEditLast = _activeRunId is null
+            && _messages.Any(static m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
+
         return new ChatComposer(
             Key: "composer:chat",
             Mode: _activeRunId is not null ? "streaming" : "idle",
@@ -1130,7 +1181,8 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             PopoverContent: popoverContent,
             PopoverOpen: _routerPopoverOpen,
             OnDismissPopover: Sends(new ChatScreenToggleRouter()),
-            MaxWidth: 760);
+            MaxWidth: 760,
+            OnEditLast: canEditLast ? Sends(new ChatScreenStartEditMessage()) : null);
     }
 
     [On]
@@ -1150,6 +1202,117 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     {
         _voiceDictationActive = !_voiceDictationActive;
         return Show(State with { Status = _voiceDictationActive ? "Voice dictation active" : "Ready" });
+    }
+
+    [On]
+    public Task On(ChatScreenStartEditMessage msg)
+    {
+        if (_activeRunId is not null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var requestedId = (msg.Value ?? string.Empty).Trim();
+        var target = requestedId.Length > 0
+            ? _messages.FirstOrDefault(m =>
+                string.Equals(m.EntryId, requestedId, StringComparison.Ordinal)
+                && string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase)
+                && !m.Deleted)
+            : _messages.LastOrDefault(static m =>
+                string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase)
+                && !m.Deleted);
+
+        if (target is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _editingEntryId = target.EntryId;
+        _errorMessage = null;
+        return ShowEphemeral(State);
+    }
+
+    [On]
+    public Task On(ChatScreenCancelEditMessage _)
+    {
+        if (_editingEntryId is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _editingEntryId = null;
+        return ShowEphemeral(State);
+    }
+
+    [On]
+    public async Task On(ChatScreenSaveEditMessage msg)
+    {
+        if (_activeRunId is not null)
+        {
+            return;
+        }
+
+        var entryId = _editingEntryId;
+        var newText = (msg.Value ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(entryId) || newText.Length == 0)
+        {
+            return;
+        }
+
+        _editingEntryId = null;
+        _errorMessage = null;
+        if (IsAttached)
+        {
+            var threadId = string.IsNullOrWhiteSpace(State.ActiveThreadId) ? "main" : State.ActiveThreadId;
+            try
+            {
+                var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, threadId));
+                await conv.EditMessageAsync(entryId, newText);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _errorMessage = ex.Message;
+            }
+        }
+
+        await RefreshFromDomainAsync(State, persistState: false, conversationOnly: true);
+    }
+
+    [On]
+    public async Task On(ChatScreenDeleteMessage msg)
+    {
+        if (_activeRunId is not null)
+        {
+            return;
+        }
+
+        var entryId = (msg.Value ?? string.Empty).Trim();
+        if (entryId.Length == 0)
+        {
+            return;
+        }
+
+        if (string.Equals(_editingEntryId, entryId, StringComparison.Ordinal))
+        {
+            _editingEntryId = null;
+        }
+
+        _errorMessage = null;
+        if (IsAttached)
+        {
+            var threadId = string.IsNullOrWhiteSpace(State.ActiveThreadId) ? "main" : State.ActiveThreadId;
+            try
+            {
+                var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, threadId));
+                await conv.DeleteMessageAsync(entryId);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _errorMessage = ex.Message;
+            }
+        }
+
+        await RefreshFromDomainAsync(State, persistState: false, conversationOnly: true);
     }
 
     private string ResolveModelLabel(string selectedModelId)

@@ -216,6 +216,7 @@ final class IcIcon extends StatelessWidget {
     'more-horizontal' || 'dots-three' => LucideIcons.ellipsis,
     'paperclip' => LucideIcons.paperclip,
     'pause' => LucideIcons.pause,
+    'pencil' || 'edit' || 'edit-2' => LucideIcons.pencil,
     'pen-tool' || 'markdraw' => LucideIcons.penTool,
     'play' => LucideIcons.play,
     'power' => LucideIcons.power,

@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Theme;
 
@@ -82,7 +82,15 @@ public sealed record ChatBubble(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BrandAsset = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModelLabel = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CopyText = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Node>? Content = null) : Node
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Node>? Content = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Edited = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Deleted = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsEditing = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EditSaveLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnEdit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnSaveEdit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnCancelEdit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnDelete = null) : Node
 {
     public bool Equals(ChatBubble? other) =>
         other is not null
@@ -93,9 +101,37 @@ public sealed record ChatBubble(
         && BrandAsset == other.BrandAsset
         && ModelLabel == other.ModelLabel
         && CopyText == other.CopyText
+        && Edited == other.Edited
+        && Deleted == other.Deleted
+        && IsEditing == other.IsEditing
+        && EditSaveLabel == other.EditSaveLabel
+        && Equals(OnEdit, other.OnEdit)
+        && Equals(OnSaveEdit, other.OnSaveEdit)
+        && Equals(OnCancelEdit, other.OnCancelEdit)
+        && Equals(OnDelete, other.OnDelete)
         && SequenceHash.Equal(Content, other.Content);
 
-    public override int GetHashCode() => HashCode.Combine(Key, Role, Text, AuthorName, ModelLabel, Content is null ? 0 : SequenceHash.Of(Content));
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Key);
+        hash.Add(Role);
+        hash.Add(Text);
+        hash.Add(AuthorName);
+        hash.Add(BrandAsset);
+        hash.Add(ModelLabel);
+        hash.Add(CopyText);
+        hash.Add(Edited);
+        hash.Add(Deleted);
+        hash.Add(IsEditing);
+        hash.Add(EditSaveLabel);
+        hash.Add(OnEdit);
+        hash.Add(OnSaveEdit);
+        hash.Add(OnCancelEdit);
+        hash.Add(OnDelete);
+        hash.Add(Content is null ? 0 : SequenceHash.Of(Content));
+        return hash.ToHashCode();
+    }
 }
 
 public sealed record Banner(

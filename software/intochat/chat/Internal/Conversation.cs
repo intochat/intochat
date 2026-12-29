@@ -251,12 +251,7 @@ internal sealed partial class Conversation(
             return existing;
         }
 
-        // Non-negotiable trust invariant: CrossBrainShared rooms NEVER grant OwnerTrusted memory or host tool authority!
-        var turnAuthority = State.Meta.TrustPosture == ThreadTrustPosture.CrossBrainShared
-            ? AgentTurnAuthority.SharedRoomOnly(State.Meta.Title)
-            : AgentTurnAuthority.OwnerTrusted(State.Meta.Kind == ThreadKind.SpecialistAssistant
-                ? $"agent:{State.Meta.LeadAgentHandle}"
-                : "owner");
+        var turnAuthority = BuildTurnAuthority();
 
         var msg = new ChatMessageDto(
             EntryId: $"m-{Guid.NewGuid():N}",
@@ -329,6 +324,7 @@ internal sealed partial class Conversation(
         if (turnDispatcher is not null && dispatchedTurns.Count > 0)
         {
             var history = updatedMessages
+                .Where(static m => !m.Deleted)
                 .Select(static m => new ChatTurnMessage(m.Role, m.AuthorName, m.Text))
                 .ToArray();
             foreach (var req in dispatchedTurns)
@@ -339,6 +335,14 @@ internal sealed partial class Conversation(
 
         return msg;
     }
+
+    private AgentTurnAuthority BuildTurnAuthority() =>
+        // Non-negotiable trust invariant: CrossBrainShared rooms NEVER grant OwnerTrusted memory or host tool authority!
+        State.Meta.TrustPosture == ThreadTrustPosture.CrossBrainShared
+            ? AgentTurnAuthority.SharedRoomOnly(State.Meta.Title)
+            : AgentTurnAuthority.OwnerTrusted(State.Meta.Kind == ThreadKind.SpecialistAssistant
+                ? $"agent:{State.Meta.LeadAgentHandle}"
+                : "owner");
 
     public async Task<string> BeginReplyAsync(string agentHandle, string? inReplyToEntryId = null, CancellationToken ct = default)
     {

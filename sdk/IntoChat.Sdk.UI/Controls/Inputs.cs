@@ -828,7 +828,8 @@ public sealed record ChatComposer : InputControl
         Node? PopoverContent = null,
         bool PopoverOpen = false,
         Command? OnDismissPopover = null,
-        double? MaxWidth = 760)
+        double? MaxWidth = 760,
+        Command? OnEditLast = null)
         : base(Key)
     {
         this.Mode = Mode;
@@ -849,6 +850,7 @@ public sealed record ChatComposer : InputControl
         this.PopoverOpen = PopoverOpen;
         this.OnDismissPopover = OnDismissPopover;
         this.MaxWidth = MaxWidth;
+        this.OnEditLast = OnEditLast;
     }
 
     public string Mode { get; init; }
@@ -897,6 +899,9 @@ public sealed record ChatComposer : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? MaxWidth { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnEditLast { get; init; }
+
     public bool Equals(ChatComposer? other) =>
         other is not null
         && base.Equals(other)
@@ -909,6 +914,7 @@ public sealed record ChatComposer : InputControl
         && Equals(OnStop, other.OnStop)
         && Equals(OnAttach, other.OnAttach)
         && Equals(OnSelectModel, other.OnSelectModel)
+        && Equals(OnEditLast, other.OnEditLast)
         && SequenceHash.Equal(Attachments, other.Attachments);
 
     public override int GetHashCode()
@@ -924,6 +930,7 @@ public sealed record ChatComposer : InputControl
         hash.Add(OnStop);
         hash.Add(OnAttach);
         hash.Add(OnSelectModel);
+        hash.Add(OnEditLast);
         hash.Add(Attachments is null ? 0 : SequenceHash.Of(Attachments));
         return hash.ToHashCode();
     }

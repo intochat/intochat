@@ -422,6 +422,7 @@ final class ChatComposerUiNode extends UiV8ControlNode {
     this.popoverContent,
     this.popoverOpen = false,
     this.onDismissPopover,
+    this.onEditLast,
     this.maxWidth = 760,
     this.enabled = true,
     this.visible = true,
@@ -431,7 +432,7 @@ final class ChatComposerUiNode extends UiV8ControlNode {
   final String? value, placeholder, modelLabel, brandAsset, voiceStatus;
   final IcChatComposerMode mode;
   final List<String> attachments;
-  final UiCommand? onSubmit, onStop, onAttach, onSelectModel, onVoice, onDismissPopover;
+  final UiCommand? onSubmit, onStop, onAttach, onSelectModel, onVoice, onDismissPopover, onEditLast;
   final UiNode? popoverContent;
   final bool popoverOpen, enabled, visible;
   final double? maxWidth;

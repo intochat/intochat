@@ -28,6 +28,14 @@ final class ChatBubbleUiNode extends UiShellChatNode {
     this.modelLabel,
     this.copyText,
     this.content = const [],
+    this.edited = false,
+    this.deleted = false,
+    this.isEditing = false,
+    this.editSaveLabel,
+    this.onEdit,
+    this.onSaveEdit,
+    this.onCancelEdit,
+    this.onDelete,
   });
 
   final String key;
@@ -38,6 +46,14 @@ final class ChatBubbleUiNode extends UiShellChatNode {
   final String? modelLabel;
   final String? copyText;
   final List<UiNode> content;
+  final bool edited;
+  final bool deleted;
+  final bool isEditing;
+  final String? editSaveLabel;
+  final UiCommand? onEdit;
+  final UiCommand? onSaveEdit;
+  final UiCommand? onCancelEdit;
+  final UiCommand? onDelete;
 }
 
 final class ActivityCenterUiNode extends UiShellChatNode {

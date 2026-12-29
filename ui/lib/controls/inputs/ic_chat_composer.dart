@@ -30,6 +30,7 @@ final class IcChatComposer extends StatefulWidget {
     this.popoverContent,
     this.popoverOpen = false,
     this.onDismissPopover,
+    this.onEditLast,
     this.maxWidth = 760,
   });
 
@@ -48,6 +49,7 @@ final class IcChatComposer extends StatefulWidget {
   final Widget? popoverContent;
   final bool popoverOpen;
   final VoidCallback? onDismissPopover;
+  final VoidCallback? onEditLast;
   final double? maxWidth;
 
   @override
@@ -58,10 +60,23 @@ final class _IcChatComposerState extends State<IcChatComposer> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.value ?? '',
   );
-  final FocusNode _focus = FocusNode();
+  late final FocusNode _focus = FocusNode(onKeyEvent: _handleKeyEvent);
   final LayerLink _link = LayerLink();
   final OverlayPortalController _portal = OverlayPortalController();
   bool _focused = false;
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.arrowUp &&
+        _controller.text.isEmpty &&
+        !widget.popoverOpen &&
+        widget.mode != IcChatComposerMode.streaming &&
+        widget.onEditLast != null) {
+      widget.onEditLast!();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   void initState() {
@@ -186,7 +201,9 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                   ),
                   Text(
                     widget.voiceStatus!,
-                    style: t.type.captionStrong.copyWith(color: t.colors.accent),
+                    style: t.type.captionStrong.copyWith(
+                      color: t.colors.accent,
+                    ),
                   ),
                 ],
               ),

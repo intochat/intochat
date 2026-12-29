@@ -25,6 +25,18 @@ abstract final class IcShellViewHost {
       modelLabel: n.modelLabel,
       copyText: n.copyText,
       content: [for (final c in n.content) child(c)],
+      edited: n.edited,
+      deleted: n.deleted,
+      isEditing: n.isEditing,
+      editSaveLabel: n.editSaveLabel,
+      onEdit: n.onEdit != null ? () => onDispatch(n.onEdit!) : null,
+      onSaveEdit: n.onSaveEdit != null
+          ? (value) => onDispatch(n.onSaveEdit!.withValue(value))
+          : null,
+      onCancelEdit: n.onCancelEdit != null
+          ? () => onDispatch(n.onCancelEdit!)
+          : null,
+      onDelete: n.onDelete != null ? () => onDispatch(n.onDelete!) : null,
     ),
     ActivityCenterUiNode n => _buildActivityCenter(n, onDispatch),
   };
