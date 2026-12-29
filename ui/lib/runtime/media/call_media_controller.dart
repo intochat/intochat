@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_formatter.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/audio_out.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/livekit_call_bridge.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/mic_stream.dart';
@@ -125,7 +126,7 @@ final class CallMediaController {
         if (wsPath.isEmpty) {
           await _syncMediaState(
             phase: 'idle',
-            error: 'Server did not return a voice WebSocket URL.',
+            error: "Couldn't start the voice call. The voice service isn't ready yet. Try again.",
           );
           return;
         }
@@ -139,19 +140,23 @@ final class CallMediaController {
         return;
       }
 
-      final reason = (plan['unavailableReason'] ??
-              'No voice provider is configured. Add an OpenAI API key in Settings -> AI Providers or download local Voice Models in Settings -> Voice & Calls.')
-          .toString();
+      final reason =
+          (plan['unavailableReason'] ??
+                  'No voice provider is configured. Add an OpenAI API key in Settings › AI Providers or download local Voice Models in Settings › Voice & Calls.')
+              .toString();
       await _syncMediaState(phase: 'idle', error: reason);
     } catch (e) {
-      await _syncMediaState(phase: 'idle', error: '$e');
+      await _syncMediaState(
+        phase: 'idle',
+        error: FriendlyErrorFormatter.format(
+          e,
+          action: 'start the voice call',
+        ).summary,
+      );
     }
   }
 
-  Future<void> joinGroupRoom(
-    String roomId, {
-    bool videoEnabled = false,
-  }) async {
+  Future<void> joinGroupRoom(String roomId, {bool videoEnabled = false}) async {
     await _teardownActiveSession();
     _activeRoomId = roomId;
     _micMuted = false;
@@ -181,12 +186,19 @@ final class CallMediaController {
         await _connectTalkWebSocket(wsPath, engineLabel: 'Direct Voice');
         return;
       }
-      final reason = (plan['unavailableReason'] ??
-              'Group room transport is not configured.')
-          .toString();
+      final reason =
+          (plan['unavailableReason'] ??
+                  'Group room transport is not configured.')
+              .toString();
       await _syncMediaState(phase: 'idle', error: reason);
     } catch (e) {
-      await _syncMediaState(phase: 'idle', error: '$e');
+      await _syncMediaState(
+        phase: 'idle',
+        error: FriendlyErrorFormatter.format(
+          e,
+          action: 'join the call',
+        ).summary,
+      );
     }
   }
 
@@ -201,8 +213,15 @@ final class CallMediaController {
 
     _eventsSub = socket.events.listen(
       _onTalkEvent,
-      onError: (Object err) =>
-          unawaited(_syncMediaState(phase: 'idle', error: '$err')),
+      onError: (Object err) => unawaited(
+        _syncMediaState(
+          phase: 'idle',
+          error: FriendlyErrorFormatter.format(
+            err,
+            action: 'keep the voice call connected',
+          ).summary,
+        ),
+      ),
       onDone: () => unawaited(_syncMediaState(phase: 'idle')),
     );
     _audioSub = socket.audio.listen((Uint8List pcm) {
@@ -235,9 +254,7 @@ final class CallMediaController {
     });
     final serverUrl = (join['serverUrl'] ?? '').toString().trim();
     final token = (join['token'] ?? '').toString().trim();
-    if (serverUrl.isEmpty ||
-        token.isEmpty ||
-        !serverUrl.startsWith('ws')) {
+    if (serverUrl.isEmpty || token.isEmpty || !serverUrl.startsWith('ws')) {
       await _syncMediaState(
         phase: 'live',
         agentPhase: 'listening',
@@ -261,8 +278,7 @@ final class CallMediaController {
           unawaited(_appendTranscript(speaker, text)),
       onAgentPhase: (phase) =>
           unawaited(_syncMediaState(phase: 'live', agentPhase: phase)),
-      onError: (msg) =>
-          unawaited(_syncMediaState(phase: 'live', error: msg)),
+      onError: (msg) => unawaited(_syncMediaState(phase: 'live', error: msg)),
     );
     await _syncMediaState(
       phase: 'live',

@@ -221,7 +221,7 @@ final class _FloatingCompanionScreenState
         _toolLabel.isNotEmpty
             ? _toolLabel
             : '${(widget.workingProgress * 100).round()}%',
-      CompanionDesktopState.fileDropTarget => 'Drop → Open or Ask',
+      CompanionDesktopState.fileDropTarget => 'Drop › Open or Ask',
       CompanionDesktopState.voiceCaption =>
         _caption.isNotEmpty ? '"$_caption"' : 'Listening…',
       CompanionDesktopState.hoverQuickBar ||

@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
-import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/ic_banner.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_banner.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_formatter.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ui_error_boundary_card.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/ic_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
@@ -164,15 +164,14 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
       listenable: _vm,
       builder: (ctx, _) {
         if (_vm.error != null) {
-          return IcEmptyState(
+          final friendly = FriendlyErrorFormatter.format(
+            _vm.error!,
+            action: 'load $_normApp',
+          );
+          return UiErrorBoundaryCard(
             title: 'Could not load $_normApp',
-            body: _vm.error.toString(),
-            actions: [
-              IcButton(
-                label: 'Try again',
-                onPressed: () => unawaited(_vm.load()),
-              ),
-            ],
+            error: friendly,
+            onRetry: () => unawaited(_vm.load()),
           );
         }
         final view = _vm.view;
@@ -237,6 +236,10 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
         if (actionError == null) {
           return content;
         }
+        final friendlyActionError = FriendlyErrorFormatter.format(
+          actionError,
+          action: 'complete that action',
+        );
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -245,10 +248,9 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
               top: 12,
               left: 16,
               right: 16,
-              child: IcBanner(
+              child: FriendlyErrorBanner(
                 title: 'Action failed',
-                message: actionError.toString(),
-                tone: IcStatusTone.fault,
+                error: friendlyActionError,
                 onDismiss: _vm.clearActionError,
               ),
             ),

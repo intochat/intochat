@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_formatter.dart';
 import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ui_error_boundary_card.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/ic_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
@@ -85,12 +86,14 @@ final class _IcChildNeuronHostState extends State<IcChildNeuronHost> {
       listenable: vm,
       builder: (ctx, _) {
         if (vm.error != null) {
-          return IcEmptyState(
+          final friendly = FriendlyErrorFormatter.format(
+            vm.error!,
+            action: 'load $_childKey',
+          );
+          return UiErrorBoundaryCard(
             title: 'Could not load $_childKey',
-            body: vm.error.toString(),
-            actions: [
-              IcButton(label: 'Retry', onPressed: () => unawaited(vm.load())),
-            ],
+            error: friendly,
+            onRetry: () => unawaited(vm.load()),
           );
         }
         final view = vm.view;

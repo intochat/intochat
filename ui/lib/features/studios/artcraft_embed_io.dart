@@ -8,6 +8,9 @@ import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_banner.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_formatter.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ui_error_boundary_card.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 
 Widget buildArtCraftEmbed({
@@ -52,8 +55,8 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
   StreamSubscription<dynamic>? _webMsgSub;
   bool _ready = false;
   bool _wasmReady = false;
-  String? _error;
-  String? _fileError;
+  FriendlyError? _error;
+  FriendlyError? _fileError;
   String? _leaseRequiredFolder;
   String? _activeDocPath;
 
@@ -84,7 +87,12 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
       });
     } catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.toString());
+      setState(
+        () => _error = FriendlyErrorFormatter.format(
+          err,
+          action: 'start ${widget.studioId}',
+        ),
+      );
     }
   }
 
@@ -172,7 +180,12 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
     } else if (type == '${widget.studioId}:failed') {
       final errText = msg['error']?.toString() ?? 'Studio reported an error.';
       if (mounted) {
-        setState(() => _fileError = errText);
+        setState(
+          () => _fileError = FriendlyErrorFormatter.format(
+            errText,
+            action: 'complete that studio action',
+          ),
+        );
       }
     }
   }
@@ -212,12 +225,18 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
     if (!mounted) return;
     if (err is LeasedFileException) {
       setState(() {
-        _fileError = err.message;
+        _fileError = FriendlyErrorFormatter.format(
+          err.message,
+          action: 'access that document',
+        );
         _leaseRequiredFolder = err.leaseFolder;
       });
     } else {
       setState(() {
-        _fileError = err.toString();
+        _fileError = FriendlyErrorFormatter.format(
+          err,
+          action: 'access that document',
+        );
         _leaseRequiredFolder = null;
       });
     }
@@ -245,32 +264,17 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.all(t.space.p24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: t.space.p12,
-            children: [
-              Text(
-                'Could not initialize ${widget.studioId} WebView2',
-                style: t.type.h2,
-              ),
-              Text(
-                _error!,
-                style: t.type.bodyMuted,
-                textAlign: TextAlign.center,
-              ),
-              IcButton(label: 'Reload Studio', onPressed: widget.onReload),
-            ],
-          ),
-        ),
+      return UiErrorBoundaryCard(
+        title: 'Could not open ${widget.studioId}',
+        error: _error!,
+        retryLabel: 'Reload studio',
+        onRetry: widget.onReload,
       );
     }
     if (!_ready) {
       return Center(
         child: IcStatusPill(
-          label: 'Loading ${widget.studioId} WASM studio…',
+          label: 'Loading ${widget.studioId}…',
           tone: IcStatusTone.thinking,
         ),
       );
@@ -284,57 +288,66 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
             left: 12,
             right: 12,
             top: 10,
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: t.space.p14,
-                vertical: t.space.p10,
-              ),
-              decoration: BoxDecoration(
-                color: t.colors.surface,
-                borderRadius: BorderRadius.circular(t.radii.card),
-                border: Border.all(color: t.colors.fault),
-              ),
-              child: Row(
-                spacing: t.space.p10,
-                children: [
-                  Expanded(
-                    child: Text(
-                      _fileError!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.type.caption.copyWith(color: t.colors.ink),
+            child: _leaseRequiredFolder != null
+                ? Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: t.space.p14,
+                      vertical: t.space.p10,
                     ),
-                  ),
-                  if (_leaseRequiredFolder != null)
-                    IcButton(
-                      label: 'Allow Access & Open',
-                      tone: IcButtonTone.primary,
-                      size: IcControlSize.sm,
-                      onPressed: () => unawaited(_grantLeaseAndReopen()),
-                    )
-                  else
-                    IcButton(
-                      label: 'Retry',
-                      tone: IcButtonTone.secondary,
-                      size: IcControlSize.sm,
-                      onPressed: () {
-                        final p = (_activeDocPath ?? widget.documentPath ?? '')
-                            .trim();
-                        if (p.isNotEmpty) unawaited(_openDocument(p));
-                      },
+                    decoration: BoxDecoration(
+                      color: t.colors.surface,
+                      borderRadius: BorderRadius.circular(t.radii.card),
+                      border: Border.all(color: t.colors.fault),
                     ),
-                  IcButton(
-                    label: 'Dismiss',
-                    tone: IcButtonTone.ghost,
-                    size: IcControlSize.sm,
-                    onPressed: () => setState(() {
+                    child: Row(
+                      spacing: t.space.p10,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _fileError!.summary,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.type.caption.copyWith(color: t.colors.ink),
+                          ),
+                        ),
+                        IcButton(
+                          label: 'Allow Access & Open',
+                          tone: IcButtonTone.primary,
+                          size: IcControlSize.sm,
+                          onPressed: () => unawaited(_grantLeaseAndReopen()),
+                        ),
+                        IcButton(
+                          label: 'Details',
+                          tone: IcButtonTone.ghost,
+                          size: IcControlSize.sm,
+                          onPressed: () => unawaited(
+                            showErrorDiagnosticsDialog(context, _fileError!),
+                          ),
+                        ),
+                        IcButton(
+                          label: 'Dismiss',
+                          tone: IcButtonTone.ghost,
+                          size: IcControlSize.sm,
+                          onPressed: () => setState(() {
+                            _fileError = null;
+                            _leaseRequiredFolder = null;
+                          }),
+                        ),
+                      ],
+                    ),
+                  )
+                : FriendlyErrorBanner(
+                    error: _fileError!,
+                    onRetry: () {
+                      final p = (_activeDocPath ?? widget.documentPath ?? '')
+                          .trim();
+                      if (p.isNotEmpty) unawaited(_openDocument(p));
+                    },
+                    onDismiss: () => setState(() {
                       _fileError = null;
                       _leaseRequiredFolder = null;
                     }),
                   ),
-                ],
-              ),
-            ),
           ),
         Positioned(
           right: 12,
@@ -342,8 +355,8 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
           child: IgnorePointer(
             child: IcStatusPill(
               label: _wasmReady
-                  ? 'craft-web-host · Direct Ctrl+S'
-                  : 'Initializing ${widget.studioId}…',
+                  ? 'Ready · Direct save'
+                  : 'Preparing ${widget.studioId}…',
               tone: _wasmReady ? IcStatusTone.done : IcStatusTone.thinking,
             ),
           ),
