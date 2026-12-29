@@ -15,6 +15,7 @@ namespace IntoChat.Release.Distribution;
 public static class MsixDistributionPackager
 {
     public const long MaxBundledInstallerBytes = 500L * 1024L * 1024L;
+    public const long MaxMsixCoreBudgetBytes = 220L * 1024L * 1024L;
     public const long MaxWave0PerceptionBytes = 450L * 1024L * 1024L;
     public const string DefaultPackageIdentityName = "DigitalBrainTech.IntoChatOS";
     public const string DefaultPublisher = "CN=Digital Brain Tech";
@@ -48,6 +49,65 @@ public static class MsixDistributionPackager
         var json = JsonSerializer.Serialize(wave0, AiContractsJson.Default.ModelManifestArray);
         File.WriteAllText(manifestPath, json, Utf8NoBom);
         return manifestPath;
+    }
+
+    public static void AssertStrictRuntimeBinaries(OsBundleLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var missing = new List<string>();
+        var isWindows = layout.Platform.IsWindowsDesktop();
+
+        var nativeLib = OsBundleStage.ResolveNativeLibraryFileName(layout.Platform, "intochat_net");
+        if (!HasNonEmptyFile(Path.Combine(layout.RuntimeBinDir, nativeLib)))
+        {
+            missing.Add(nativeLib);
+        }
+
+        var llamaServer = isWindows ? "llama-server.exe" : "llama-server";
+        if (!HasNonEmptyFile(Path.Combine(layout.RuntimeBinDir, llamaServer)))
+        {
+            missing.Add(llamaServer);
+        }
+
+        var pgRust = isWindows ? "pgrust.exe" : "pgrust";
+        var postgres = isWindows ? "postgres.exe" : "postgres";
+        if (!HasNonEmptyFile(Path.Combine(layout.RuntimeBinDir, pgRust))
+            && !HasNonEmptyFile(Path.Combine(layout.RuntimeBinDir, postgres)))
+        {
+            missing.Add($"{pgRust} or {postgres}");
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"StrictBundle validation failed: missing or empty runtime binaries in '{layout.RuntimeBinDir}': {string.Join(", ", missing)}.");
+        }
+
+        var totalBytes = ComputeDirectorySizeBytes(layout.RootDir);
+        if (totalBytes > MaxMsixCoreBudgetBytes)
+        {
+            throw new InvalidOperationException(
+                $"StrictBundle validation failed: staged bundle size ({totalBytes} B) exceeds the {MaxMsixCoreBudgetBytes} B (<220 MiB) MSIX core budget.");
+        }
+    }
+
+    private static bool HasNonEmptyFile(string path)
+        => File.Exists(path) && new FileInfo(path).Length > 0;
+
+    private static long ComputeDirectorySizeBytes(string rootDir)
+    {
+        if (!Directory.Exists(rootDir))
+        {
+            return 0;
+        }
+
+        long total = 0;
+        foreach (var file in Directory.EnumerateFiles(rootDir, "*", SearchOption.AllDirectories))
+        {
+            total += new FileInfo(file).Length;
+        }
+
+        return total;
     }
 
     public static string ResolveModelCacheRoot(

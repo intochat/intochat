@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Sockets;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -51,10 +53,28 @@ internal sealed class LocalPostgresHost(
         }
 
         var dataDir = string.IsNullOrWhiteSpace(cfg.DataDirectory)
-            ? Path.Combine(Path.GetTempPath(), "intochat-postgres", ActiveEngine)
+            ? ResolveDefaultDataDirectory(ActiveEngine)
             : cfg.DataDirectory;
         Directory.CreateDirectory(dataDir);
 
+        if (NeedsInitDb(ActiveEngine, dataDir))
+        {
+            var initDbPath = ResolveInitDbPath(binaryPath);
+            if (initDbPath is null)
+            {
+                logger.LogWarning(
+                    "Local Postgres sidecar '{Engine}' data directory '{DataDir}' is uninitialized and 'initdb' was not found alongside '{BinaryPath}'.",
+                    ActiveEngine,
+                    dataDir,
+                    binaryPath);
+                return;
+            }
+
+            await RunInitDbAsync(initDbPath, dataDir, cancellationToken);
+            IntoChatTelemetry.StorageInitDbRuns.Add(1, new KeyValuePair<string, object?>("engine", ActiveEngine));
+        }
+
+        var bootStartedAt = clock.GetTimestamp();
         var port = cfg.LocalPort > 0 ? cfg.LocalPort : 54329;
         var psi = new ProcessStartInfo
         {
@@ -68,7 +88,7 @@ internal sealed class LocalPostgresHost(
         if (string.Equals(ActiveEngine, PostgresModuleOptions.EnginePgRust, StringComparison.OrdinalIgnoreCase))
         {
             psi.ArgumentList.Add("--port");
-            psi.ArgumentList.Add(port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            psi.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
             psi.ArgumentList.Add("--data-dir");
             psi.ArgumentList.Add(dataDir);
         }
@@ -77,7 +97,7 @@ internal sealed class LocalPostgresHost(
             psi.ArgumentList.Add("-D");
             psi.ArgumentList.Add(dataDir);
             psi.ArgumentList.Add("-p");
-            psi.ArgumentList.Add(port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            psi.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
         }
 
         _process = Process.Start(psi);
@@ -88,6 +108,9 @@ internal sealed class LocalPostgresHost(
         }
 
         await WaitForPortReadyAsync(port, TimeSpan.FromSeconds(10), cancellationToken);
+        IntoChatTelemetry.StorageSidecarBootMs.Record(
+            clock.GetElapsedTime(bootStartedAt).TotalMilliseconds,
+            new KeyValuePair<string, object?>("engine", ActiveEngine));
         var dbName = string.IsNullOrWhiteSpace(cfg.DatabaseName) ? "intochat" : cfg.DatabaseName;
         ActiveConnectionString = $"Host=127.0.0.1;Port={port};Database={dbName};Username=postgres;Password=postgres";
         logger.LogInformation("Local Postgres sidecar '{Engine}' started on 127.0.0.1:{Port}.", ActiveEngine, port);
@@ -105,6 +128,52 @@ internal sealed class LocalPostgresHost(
         return ValueTask.CompletedTask;
     }
 
+    internal static string ResolvePersistentDataRoot()
+    {
+        var envHome = Environment.GetEnvironmentVariable("INTOCHAT_HOME");
+        if (!string.IsNullOrWhiteSpace(envHome))
+        {
+            return Path.GetFullPath(envHome.Trim());
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            return Path.Combine(localAppData, "IntoChat.OS");
+        }
+
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return Path.Combine(userProfile, ".intochat-os");
+    }
+
+    internal static string ResolveDefaultDataDirectory(string engine)
+    {
+        var normalizedEngine = string.IsNullOrWhiteSpace(engine)
+            ? PostgresModuleOptions.DefaultEngineForCurrentOs()
+            : engine.Trim().ToLowerInvariant();
+        return Path.Combine(ResolvePersistentDataRoot(), "pgdata", normalizedEngine);
+    }
+
+    internal static bool NeedsInitDb(string engine, string dataDir)
+        => !string.Equals(engine, PostgresModuleOptions.EnginePgRust, StringComparison.OrdinalIgnoreCase)
+            && !File.Exists(Path.Combine(dataDir, "PG_VERSION"));
+
+    internal static string[] BuildInitDbArguments(string dataDir)
+        => ["-D", dataDir, "-U", "postgres", "--auth=trust", "--encoding=UTF8"];
+
+    internal static string? ResolveInitDbPath(string postgresBinaryPath)
+    {
+        var dir = Path.GetDirectoryName(postgresBinaryPath);
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            return null;
+        }
+
+        var initDbName = OperatingSystem.IsWindows() ? "initdb.exe" : "initdb";
+        var candidate = Path.Combine(dir, initDbName);
+        return File.Exists(candidate) ? candidate : null;
+    }
+
     internal static string? ResolveBinaryPath(PostgresModuleOptions cfg, string engine)
     {
         if (string.IsNullOrWhiteSpace(cfg.BinaryDirectory) || !Directory.Exists(cfg.BinaryDirectory))
@@ -118,6 +187,34 @@ internal sealed class LocalPostgresHost(
 
         var candidate = Path.Combine(cfg.BinaryDirectory, exeName);
         return File.Exists(candidate) ? candidate : null;
+    }
+
+    private async Task RunInitDbAsync(string initDbPath, string dataDir, CancellationToken cancellationToken)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = initDbPath,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in BuildInitDbArguments(dataDir))
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        using var proc = Process.Start(psi)
+            ?? throw new InvalidOperationException($"Failed to start initdb at '{initDbPath}'.");
+        await proc.WaitForExitAsync(cancellationToken);
+        if (proc.ExitCode != 0)
+        {
+            var stderr = await proc.StandardError.ReadToEndAsync(cancellationToken);
+            throw new InvalidOperationException(
+                $"initdb exited with code {proc.ExitCode} for '{dataDir}': {stderr.Trim()}");
+        }
+
+        logger.LogInformation("Initialized local PostgreSQL cluster at '{DataDir}' via '{InitDbPath}'.", dataDir, initDbPath);
     }
 
     private async Task WaitForPortReadyAsync(int port, TimeSpan timeout, CancellationToken cancellationToken)

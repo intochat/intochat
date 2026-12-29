@@ -2,7 +2,8 @@ namespace IntoChat.Release.Distribution;
 
 public static class OsBundleStage
 {
-    private static readonly string[] CompanionRuntimeBinaryNames = ["pin-vault", "pin-vault-gui", "ci-runners", "wg-socks"];
+    private static readonly string[] CompanionRuntimeBinaryNames =
+        ["pin-vault", "pin-vault-gui", "ci-runners", "wg-socks", "llama-server", "pgrust", "postgres", "initdb"];
 
     public static string[] AssertInputs(string repoRoot, ClientPlatform platform, bool skipFlutter)
     {
@@ -52,6 +53,11 @@ public static class OsBundleStage
         StageCompanionRuntimeBinariesIfPresent(options.RepoRoot, rid, layout);
         _ = MsixDistributionPackager.StageWave0PerceptionManifest(layout);
         await OsBundleLaunchers.EnsureRootLaunchersAndMainExecutableAsync(layout, cancellationToken).ConfigureAwait(false);
+        if (options.StrictBundle)
+        {
+            MsixDistributionPackager.AssertStrictRuntimeBinaries(layout);
+        }
+
         return layout;
     }
 
@@ -85,7 +91,35 @@ public static class OsBundleStage
         var isWindows = layout.Platform.IsWindowsDesktop();
         string[] candidateDirs = [Path.Combine(repoRoot, "artifacts", "runtime-bin", rid), Path.Combine(repoRoot, "eng", "runtime", rid, "bin"), Path.Combine(repoRoot, "tools", "bin", rid)];
         foreach (var baseName in CompanionRuntimeBinaryNames) { StageSingleCompanionBinaryIfPresent(baseName, isWindows, candidateDirs, layout.RuntimeBinDir); }
+        StageNativeLibrariesIfPresent(repoRoot, rid, layout);
     }
+
+    private static void StageNativeLibrariesIfPresent(string repoRoot, string rid, OsBundleLayout layout)
+    {
+        var libFileName = ResolveNativeLibraryFileName(layout.Platform, "intochat_net");
+        string[] candidateDirs =
+        [
+            Path.Combine(repoRoot, "native", "intochat_net", "target", "release"),
+            Path.Combine(repoRoot, "artifacts", "runtime-bin", rid),
+            Path.Combine(repoRoot, "eng", "runtime", rid, "bin"),
+        ];
+
+        foreach (var dir in candidateDirs)
+        {
+            var source = Path.Combine(dir, libFileName);
+            if (!File.Exists(source)) { continue; }
+            var dest = Path.Combine(layout.RuntimeBinDir, libFileName);
+            File.Copy(source, dest, overwrite: true);
+            return;
+        }
+    }
+
+    internal static string ResolveNativeLibraryFileName(ClientPlatform platform, string baseName)
+        => platform.IsWindowsDesktop()
+            ? $"{baseName}.dll"
+            : platform.IsMacOsDesktop()
+                ? $"lib{baseName}.dylib"
+                : $"lib{baseName}.so";
 
     private static void AddDesktopInputs(string repoRoot, string uiDir, ClientPlatform platform, bool skipFlutter, List<string> inputs)
     {
