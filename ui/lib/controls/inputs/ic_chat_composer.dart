@@ -129,7 +129,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
         ),
         decoration: BoxDecoration(
           color: isFocused ? t.colors.surface : t.colors.recessed,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(t.radii.card),
           border: Border.all(
             color: isFocused ? t.colors.accent : t.colors.border,
             width: isFocused ? 1.5 : 1.0,

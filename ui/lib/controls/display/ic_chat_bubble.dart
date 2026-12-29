@@ -61,7 +61,7 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
               color: t.colors.bubbleMine,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(t.radii.cardV81),
             ),
             child: Text(
               widget.text,

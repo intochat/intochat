@@ -11,6 +11,7 @@ final class IcToast extends StatelessWidget {
     super.key,
     required this.message,
     this.tone = IcStatusTone.done,
+    this.icon,
     this.actionLabel,
     this.onAction,
     this.onDismiss,
@@ -19,6 +20,7 @@ final class IcToast extends StatelessWidget {
 
   final String message;
   final IcStatusTone tone;
+  final String? icon;
   final String? actionLabel;
   final VoidCallback? onAction;
   final VoidCallback? onDismiss;
@@ -45,10 +47,12 @@ final class IcToast extends StatelessWidget {
             child: Row(
               spacing: t.space.p8,
               children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+                IcIcon(
+                  name: (icon != null && icon!.isNotEmpty)
+                      ? icon!
+                      : IcIcon.statusIconForTone(tone),
+                  size: 14,
+                  color: fg,
                 ),
                 Expanded(
                   child: Text(
@@ -85,7 +89,7 @@ final class IcToast extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(t.radii.bar),
                 child: Container(
                   height: 3,
                   color: t.colors.recessed,

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 /// V8 UI Icon renderer: prefers bundled Phosphor UI SVGs (`assets/icons/phosphor/`)
@@ -13,6 +14,16 @@ final class IcIcon extends StatelessWidget {
   final String name;
   final double size;
   final Color? color;
+
+  /// Canonical icon paired with each [IcStatusTone] (DESIGN.md §1 Principle 4/6:
+  /// status color is always paired with an explicit icon, never a color-only dot).
+  static String statusIconForTone(IcStatusTone tone) => switch (tone) {
+    IcStatusTone.done => 'check',
+    IcStatusTone.thinking => 'circle-notch',
+    IcStatusTone.fault => 'warning',
+    IcStatusTone.accent => 'hand',
+    IcStatusTone.neutral => 'dots-three',
+  };
 
   static const Set<String> _phosphorSlugs = {
     'arrow-square-out',

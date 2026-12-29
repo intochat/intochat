@@ -47,14 +47,13 @@ final class IcBanner extends StatelessWidget {
       child: Row(
         spacing: t.space.p8,
         children: [
-          if (icon != null && icon!.isNotEmpty)
-            IcIcon(name: icon!, size: 15, color: fg)
-          else
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
-            ),
+          IcIcon(
+            name: (icon != null && icon!.isNotEmpty)
+                ? icon!
+                : IcIcon.statusIconForTone(tone),
+            size: 15,
+            color: fg,
+          ),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,

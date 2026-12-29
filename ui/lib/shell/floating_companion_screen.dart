@@ -175,7 +175,7 @@ final class _FloatingCompanionScreenState
       mascotBody = Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(t.radii.panel),
           border: Border.all(color: t.colors.accent, width: 2),
           color: t.colors.accent.withValues(alpha: 0.12),
         ),
@@ -228,11 +228,11 @@ final class _FloatingCompanionScreenState
       CompanionDesktopState.idlePresence => '$_displayName · $_moodLabel',
     };
 
-    final dotColor = switch (_mood) {
-      'listening' || 'speaking' => t.colors.accent,
-      'thinking' || 'acting' => t.colors.thinking,
-      'error' => t.colors.fault,
-      _ => t.colors.done,
+    final (statusColor, statusIcon) = switch (_mood) {
+      'listening' || 'speaking' => (t.colors.accent, 'microphone'),
+      'thinking' || 'acting' => (t.colors.thinking, 'circle-notch'),
+      'error' => (t.colors.fault, 'warning'),
+      _ => (t.colors.done, 'check'),
     };
 
     return Container(
@@ -240,7 +240,7 @@ final class _FloatingCompanionScreenState
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: t.colors.vellumPill,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(t.radii.pill),
         border: Border.all(color: t.colors.borderSpecular),
         boxShadow: t.elevation.md,
       ),
@@ -248,14 +248,7 @@ final class _FloatingCompanionScreenState
         mainAxisSize: MainAxisSize.min,
         spacing: 5,
         children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(
-              color: dotColor,
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
+          IcIcon(name: statusIcon, size: 11, color: statusColor),
           Flexible(
             child: Text(
               pillText,

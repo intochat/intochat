@@ -31,9 +31,11 @@ jobs:
         with:
           dotnet: 'false'
           flutter: 'true'
-      - name: Format, analyze, and test
+      - name: Verify token parity, format, analyze, and test
         working-directory: ui
         run: |
+          dart run tool/sync_tokens.dart --verify
+          dart run tool/generate_wire.dart --verify
           dart format --output=none --set-exit-if-changed lib test
           dart analyze --fatal-infos
           flutter test --no-pub --exclude-tags golden --concurrency=4
