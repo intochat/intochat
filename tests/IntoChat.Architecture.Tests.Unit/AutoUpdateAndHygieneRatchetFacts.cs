@@ -27,7 +27,9 @@ public sealed class AutoUpdateAndHygieneRatchetFacts
     {
         var path = Path.Combine(RepoRoot, "os", "IntoChat.OS", "Program.cs");
         var source = File.ReadAllText(path);
-        Assert.Contains("VelopackApp.Build().Run();", source, StringComparison.Ordinal);
+        Assert.Contains("VelopackApp.Build()", source, StringComparison.Ordinal);
+        Assert.Contains(".Run();", source, StringComparison.Ordinal);
+        Assert.Contains("OnBeforeUninstallFastCallback", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -42,6 +44,7 @@ public sealed class AutoUpdateAndHygieneRatchetFacts
     {
         var source = File.ReadAllText(Path.Combine(RepoRoot, "Directory.Packages.props"));
         Assert.DoesNotContain("Microsoft.Orleans.Journaling", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Microsoft.Orleans.DurableJobs", source, StringComparison.Ordinal);
     }
 
     [Fact]

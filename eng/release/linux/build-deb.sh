@@ -31,9 +31,19 @@ mkdir -p \
 
 cp -a "$BUNDLE_DIR/." "$PKG_ROOT/usr/lib/intochat-os/"
 chmod 755 "$PKG_ROOT/usr/lib/intochat-os/intochat" || true
+chmod 755 "$PKG_ROOT/usr/lib/intochat-os/IntoChat.OS" || true
 chmod 755 "$PKG_ROOT/usr/lib/intochat-os/intochat_os_flutter" || true
 chmod 755 "$PKG_ROOT/usr/lib/intochat-os/os/IntoChat.Kernel" || true
 chmod 755 "$PKG_ROOT/usr/lib/intochat-os/unithost/IntoChat.Sandbox" || true
+
+cat > "$PKG_ROOT/DEBIAN/prerm" <<'EOF'
+#!/bin/sh
+set -e
+pkill -TERM -f '/usr/lib/intochat-os/' >/dev/null 2>&1 || true
+sleep 1
+pkill -KILL -f '/usr/lib/intochat-os/' >/dev/null 2>&1 || true
+EOF
+chmod 755 "$PKG_ROOT/DEBIAN/prerm"
 
 cat > "$PKG_ROOT/usr/bin/intochat" <<'EOF'
 #!/bin/sh
@@ -69,7 +79,7 @@ Priority: optional
 Architecture: ${DEB_ARCH}
 Maintainer: IntoChat <support@intochat.io>
 Installed-Size: ${INSTALLED_KB}
-Depends: libc6 (>= 2.35), libgtk-3-0, liblzma5
+Depends: libc6 (>= 2.39), libgtk-3-0t64 | libgtk-3-0, liblzma5, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libasound2t64 | libasound2, libepoxy0
 Recommends: bubblewrap, fuse3 | fuse
 Homepage: https://intochat.io
 Description: IntoChat OS Desktop
@@ -77,8 +87,6 @@ Description: IntoChat OS Desktop
  ArtCraft studios, and hardware-confined sandboxes.
 EOF
 
-VERSIONED_DEB="$OUTPUT_DIR/intochat_${VERSION}_${DEB_ARCH}.deb"
 STABLE_DEB="$OUTPUT_DIR/intochat_${DEB_ARCH}.deb"
-dpkg-deb --build --root-owner-group "$PKG_ROOT" "$VERSIONED_DEB"
-cp -f "$VERSIONED_DEB" "$STABLE_DEB"
-echo "Built $VERSIONED_DEB and $STABLE_DEB"
+dpkg-deb --build --root-owner-group "$PKG_ROOT" "$STABLE_DEB"
+echo "Built $STABLE_DEB"

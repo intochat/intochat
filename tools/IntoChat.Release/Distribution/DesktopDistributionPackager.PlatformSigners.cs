@@ -47,6 +47,8 @@ public static partial class DesktopDistributionPackager
 
         var entitlements = options.EffectiveEntitlementsPath ?? Path.Combine(options.RepoRoot, "ui", "macos", "Runner", "Release.entitlements");
         await SignDirectoryExecutablesAsync(layout.MacResourcesDir, identity, entitlements, options.RepoRoot, ct).ConfigureAwait(false);
+        await SignDirectoryExecutablesAsync(Path.Combine(layout.MacContentsDir, "Frameworks"), identity, entitlements, options.RepoRoot, ct).ConfigureAwait(false);
+        await SignDirectoryExecutablesAsync(layout.MacOsExecutablesDir, identity, entitlements, options.RepoRoot, ct).ConfigureAwait(false);
         await RunCodesignAsync(layout.MacAppBundleDir, identity, entitlements, options.RepoRoot, ct).ConfigureAwait(false);
     }
 

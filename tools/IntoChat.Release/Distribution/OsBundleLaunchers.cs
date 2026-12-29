@@ -11,6 +11,11 @@ internal static class OsBundleLaunchers
         ArgumentNullException.ThrowIfNull(layout);
         if (layout.IsMacAppBundle)
         {
+            if (File.Exists(Path.Combine(layout.MacOsExecutablesDir, "IntoChat.OS")))
+            {
+                OsBundleStage.PatchMacInfoPlistExecutable(Path.Combine(layout.MacContentsDir, "Info.plist"), "IntoChat.OS");
+            }
+
             await WriteMacLaunchersAsync(layout, cancellationToken).ConfigureAwait(false);
             return;
         }

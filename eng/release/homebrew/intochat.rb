@@ -6,7 +6,7 @@ cask "intochat" do
   sha256 arm:   "PENDING_RELEASE_SHA256_OSX_ARM64",
          intel: "PENDING_RELEASE_SHA256_OSX_X64"
 
-  url "https://releases.intochat.io/PENDING_RELEASE_CHANNEL/#{version}/intochat-#{version}-osx-#{arch}.tar.gz"
+  url "https://github.com/intochat/intochat/releases/download/v#{version}/intochat-osx-#{arch}.tar.gz"
   name "IntoChat OS"
   desc "Local-first AI operating system with Ino, live C# micro-apps, and ArtCraft studios"
   homepage "https://intochat.io"
@@ -23,7 +23,7 @@ cask "intochat" do
   end
 
   uninstall quit:   "io.intochat.os",
-            signal: ["TERM", "IntoChat.Kernel"]
+            signal: [["TERM", "IntoChat.OS"], ["TERM", "IntoChat.Kernel"]]
 
   zap trash: [
     "~/.intochat/logs",

@@ -161,8 +161,12 @@ public static class OsBundleStage
         var version = options.Stamp.Version;
 
         var osOutDir = layout.IsMacAppBundle ? layout.MacOsExecutablesDir : layout.RootDir;
-        await PublishDotnetAsync(osProj, options.Configuration, rid, osOutDir, options.RepoRoot, version, ct).ConfigureAwait(false);
+        await PublishDotnetAsync(osProj, options.Configuration, rid, osOutDir, options.RepoRoot, version, ct, winGui: options.Platform.IsWindowsDesktop()).ConfigureAwait(false);
         SetExecutableIfPosix(Path.Combine(osOutDir, options.Platform.OsLauncherExecutableName()));
+        if (layout.IsMacAppBundle)
+        {
+            PatchMacInfoPlistExecutable(Path.Combine(layout.MacContentsDir, "Info.plist"), options.Platform.OsLauncherExecutableName());
+        }
 
         await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, version, ct).ConfigureAwait(false);
         SetExecutableIfPosix(Path.Combine(layout.KernelDir, options.Platform.KernelExecutableName()));
@@ -208,8 +212,45 @@ public static class OsBundleStage
         }
     }
 
-    private static Task PublishDotnetAsync(string project, string configuration, string rid, string outputDir, string repoRoot, string version, CancellationToken ct)
-        => CompanionArchiveExtractor.RunCheckedAsync("dotnet", ["publish", project, "-c", configuration, "-r", rid, "-o", outputDir, "-p:DebugType=none", $"-p:IntoChatOSVersion={version}", "-p:IntoChatOSProductionOnly=true", "--nologo", "--self-contained", "-p:PublishReadyToRun=true"], repoRoot, ct);
+    public static void PatchMacInfoPlistExecutable(string infoPlistPath, string executableName)
+    {
+        if (string.IsNullOrWhiteSpace(infoPlistPath) || !File.Exists(infoPlistPath) || string.IsNullOrWhiteSpace(executableName))
+        {
+            return;
+        }
+
+        var content = File.ReadAllText(infoPlistPath);
+        const string key = "<key>CFBundleExecutable</key>";
+        var keyIndex = content.IndexOf(key, StringComparison.Ordinal);
+        if (keyIndex < 0)
+        {
+            return;
+        }
+
+        var openTag = content.IndexOf("<string>", keyIndex + key.Length, StringComparison.Ordinal);
+        var closeTag = openTag >= 0 ? content.IndexOf("</string>", openTag + "<string>".Length, StringComparison.Ordinal) : -1;
+        if (openTag < 0 || closeTag < 0)
+        {
+            return;
+        }
+
+        var updated = string.Concat(
+            content.AsSpan(0, openTag + "<string>".Length),
+            executableName,
+            content.AsSpan(closeTag));
+        File.WriteAllText(infoPlistPath, updated);
+    }
+
+    private static Task PublishDotnetAsync(string project, string configuration, string rid, string outputDir, string repoRoot, string version, CancellationToken ct, bool winGui = false)
+    {
+        List<string> args = ["publish", project, "-c", configuration, "-r", rid, "-o", outputDir, "-p:DebugType=none", $"-p:IntoChatOSVersion={version}", "-p:IntoChatOSProductionOnly=true", "--nologo", "--self-contained", "-p:PublishReadyToRun=true"];
+        if (winGui)
+        {
+            args.Add("-p:IntoChatOSWinGui=true");
+        }
+
+        return CompanionArchiveExtractor.RunCheckedAsync("dotnet", args, repoRoot, ct);
+    }
 
     private static async Task BuildFlutterDesktopShellAsync(string uiDir, OsBundleLayout layout, ClientPlatform platform, CancellationToken ct)
     {
