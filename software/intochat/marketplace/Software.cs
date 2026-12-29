@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.Marketplace.Internal;
+using IntoChat.Software.Marketplace.Internal;
 using IntoChat.Software.Marketplace.Runtime.Shell;
 using IntoChat.Software.Marketplace.Runtime.Software;
 using IntoChat.Software.Marketplace.Runtime.Workspace;

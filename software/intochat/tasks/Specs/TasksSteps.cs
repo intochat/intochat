@@ -1,4 +1,4 @@
-﻿using TaskStatus = IntoChat.Software.Tasks.Contracts.TaskStatus;
+using TaskStatus = IntoChat.Software.Tasks.Contracts.TaskStatus;
 using IntoChat.Software.Tasks.Contracts;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Sdk.Tools;
 using ArtCraft.Software.Suite.Internal.Codecs;

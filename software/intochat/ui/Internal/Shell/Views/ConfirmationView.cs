@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.UI.Internal.Shell.Shared;
+using IntoChat.Software.UI.Internal.Shell.Shared;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;

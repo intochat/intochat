@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using IntoChat.Sdk.AI.Ino;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Sandbox;

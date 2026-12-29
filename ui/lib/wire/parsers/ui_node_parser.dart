@@ -43,7 +43,9 @@ abstract final class UiNodeParser {
         padding: _num(json['padding'], 0),
         extents: _doubles(json['extents']),
         align: _strOrNull(json['align']),
-        maxWidth: json['maxWidth'] is num ? (json['maxWidth'] as num).toDouble() : null,
+        maxWidth: json['maxWidth'] is num
+            ? (json['maxWidth'] as num).toDouble()
+            : null,
         children: _nodes(json['children']),
       ),
       'row' => RowUiNode(
@@ -355,7 +357,10 @@ List<UiNode> _nodes(Object? v) => [
 String _str(Object? v, [String fallback = '']) => v?.toString() ?? fallback;
 String? _strOrNull(Object? v) => v?.toString();
 List<double>? _doubles(Object? raw) => raw is List
-    ? [for (final item in raw) if (item is num) item.toDouble()]
+    ? [
+        for (final item in raw)
+          if (item is num) item.toDouble(),
+      ]
     : null;
 double _num(Object? v, double fallback) => v is num ? v.toDouble() : fallback;
 int _int(Object? v, int fallback) => v is num ? v.toInt() : fallback;

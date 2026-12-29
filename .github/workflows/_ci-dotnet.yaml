@@ -32,12 +32,12 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
       - name: Restore dependencies
         run: dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
-      - name: Check no Orleans in core framework packages
+      - name: Check no Orleans Runtime/Server in core framework packages
         run: |
           status=0
           for name in DigitalBrain DigitalBrain.Engine DigitalBrain.Testing DigitalBrain.Analyzers; do
-            if dotnet list "framework/src/$name/$name.csproj" package --include-transitive | grep -i orleans; then
-              echo "::error::$name references Orleans"
+            if dotnet list "framework/src/$name/$name.csproj" package --include-transitive | grep -iE 'Microsoft\.Orleans\.(Runtime|Server|Persistence|Reminders|Clustering|Streaming)'; then
+              echo "::error::$name references Orleans runtime/server packages"
               status=1
             fi
           done

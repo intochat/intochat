@@ -82,10 +82,8 @@ abstract final class IcFeedbackViewHost {
           onDispatch(n.onSelect!.withValue(item.id));
         }
       },
-      builder: (_, _, toggle) => GestureDetector(
-        onTap: toggle,
-        child: child(n.trigger),
-      ),
+      builder: (_, _, toggle) =>
+          GestureDetector(onTap: toggle, child: child(n.trigger)),
     ),
   };
 

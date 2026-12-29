@@ -11,41 +11,10 @@
     }
   ],
   "paths": {
-    "/api/marketplace/skills": {
-      "post": {
-        "tags": [
-          "MarketplaceSkillEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SoftwareSkillManifest"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "413": {
-            "description": "Payload Too Large"
-          }
-        }
-      }
-    },
     "/ai/gi/scorecard": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "GiScorecardEndpoints"
         ],
         "responses": {
           "200": {
@@ -54,36 +23,58 @@
         }
       }
     },
-    "/ai/attachments/chunked/init": {
-      "post": {
+    "/artcraft/{studioId}": {
+      "get": {
         "tags": [
-          "AttachmentEndpoints"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChunkedInitRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/attachments/chunked/{uploadId}": {
-      "put": {
-        "tags": [
-          "AttachmentEndpoints"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
-            "name": "uploadId",
+            "name": "studioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/artcraft/{studioId}/host.html": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "studioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/artcraft/{studioId}/bridge": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "studioId",
             "in": "path",
             "required": true,
             "schema": {
@@ -91,400 +82,124 @@
             }
           },
           {
-            "name": "offset",
+            "name": "brain",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/artcraft/{studioId}/{asset}": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "studioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/artcraft/leased-file": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "studio",
             "in": "query",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/attachments/chunked/{uploadId}/complete": {
-      "post": {
-        "tags": [
-          "AttachmentEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "uploadId",
-            "in": "path",
-            "required": true,
-            "schema": {
               "type": "string"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/join": {
-      "post": {
-        "tags": [
-          "CallsEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/assistant": {
-      "post": {
-        "tags": [
-          "CallsEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/leave": {
-      "post": {
-        "tags": [
-          "CallsEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/readiness": {
-      "get": {
-        "tags": [
-          "CallsEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/start": {
-      "post": {
-        "tags": [
-          "CallsEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/{roomId}": {
-      "get": {
-        "tags": [
-          "CallsEndpoints"
-        ],
-        "parameters": [
+          },
           {
-            "name": "roomId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/archive": {
-      "get": {
-        "tags": [
-          "CallsArchiveAndInviteEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/archive/{roomId}": {
-      "get": {
-        "tags": [
-          "CallsArchiveAndInviteEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "roomId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/sync": {
-      "post": {
-        "tags": [
-          "CallsArchiveAndInviteEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/{roomId}/transcript": {
-      "get": {
-        "tags": [
-          "CallsArchiveAndInviteEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "roomId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/{roomId}/invite": {
-      "post": {
-        "tags": [
-          "CallsArchiveAndInviteEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "roomId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/calls/join-by-invite": {
-      "post": {
-        "tags": [
-          "CallsArchiveAndInviteEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/mesh/v1/calls/{callId}/signal": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "callId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/mesh/v1/calls/{callId}/signal/{peerId}": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "callId",
-            "in": "path",
+            "name": "path",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string"
             }
           },
-          {
-            "name": "peerId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/speech": {
-      "post": {
-        "tags": [
-          "AiMediaExtension"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/artcraft/catalog.json": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/artcraft/{appId}": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "appId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/artcraft/{appId}/index.html": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "appId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/artcraft/{appId}/{assetPath}": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "appId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "assetPath",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brain}/studios/{studioId}/events": {
-      "get": {
-        "tags": [
-          "ArtCraftWebEndpoints"
-        ],
-        "parameters": [
           {
             "name": "brain",
-            "in": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "studio",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string"
             }
           },
           {
-            "name": "studioId",
-            "in": "path",
+            "name": "path",
+            "in": "query",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "saveId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "saveAs",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "brain",
+            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -497,14 +212,26 @@
         }
       }
     },
-    "/brains/{brain}/studios/{studioId}/recents": {
+    "/api/artcraft/lease-folder": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/workspace-files/{relPath}": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
-            "name": "brain",
+            "name": "brainId",
             "in": "path",
             "required": true,
             "schema": {
@@ -512,7 +239,7 @@
             }
           },
           {
-            "name": "studioId",
+            "name": "relPath",
             "in": "path",
             "required": true,
             "schema": {
@@ -526,13 +253,13 @@
           }
         }
       },
-      "post": {
+      "put": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
-            "name": "brain",
+            "name": "brainId",
             "in": "path",
             "required": true,
             "schema": {
@@ -540,7 +267,7 @@
             }
           },
           {
-            "name": "studioId",
+            "name": "relPath",
             "in": "path",
             "required": true,
             "schema": {
@@ -548,268 +275,6 @@
             }
           }
         ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brain}/studios/{studioId}/bridge-ready": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "brain",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "studioId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "brain",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "studioId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brain}/studios/{studioId}/rpc": {
-      "get": {
-        "tags": [
-          "ArtCraftWebEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "brain",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "studioId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}": {
-      "delete": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}/snapshot": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}/frame": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}/open": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrowserOpenRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}/click": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrowserClickRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}/type": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrowserTypeRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "OK"
@@ -852,7 +317,7 @@
     "/auth/check": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -1084,6 +549,68 @@
         }
       }
     },
+    "/.well-known/oauth-protected-resource": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/agui/assistant": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RunAgentInput"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/meta": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "summary": "Get server metadata and configuration",
+        "description": "Returns server metadata including UI mode, version, framework identifier, capabilities, and authentication requirements. Used by the frontend for initialization and feature detection.",
+        "operationId": "GetMeta",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/runtime/status": {
       "get": {
         "tags": [
@@ -1101,6 +628,86 @@
         "tags": [
           "RuntimeShutdownEndpoints"
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/os/updates/status": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/os/updates/check": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/os/updates/apply": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ApplyUpdateRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/os/updates/auto-updates": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SetAutoUpdatesRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -1319,7 +926,7 @@
     "/mesh/v1/shards/{cid}": {
       "head": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1339,7 +946,7 @@
       },
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1359,7 +966,7 @@
       },
       "put": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1381,7 +988,7 @@
     "/mesh/v1/manifests/{brainId}": {
       "put": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1401,7 +1008,7 @@
       },
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1423,7 +1030,7 @@
     "/mesh/v1/envelopes": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -1432,60 +1039,10 @@
         }
       }
     },
-    "/mesh/v1/skills/{sha256}": {
-      "head": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "sha256",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
+    "/brains/{brainId}/ai/provisioner/transfers": {
       "get": {
         "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "sha256",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "sha256",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
+          "ProvisionerEndpoints"
         ],
         "responses": {
           "200": {
@@ -1494,10 +1051,10 @@
         }
       }
     },
-    "/ai/models": {
+    "/brains/{brainId}/ai/provisioner/events": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "ProvisionerEndpoints"
         ],
         "responses": {
           "200": {
@@ -1506,22 +1063,10 @@
         }
       }
     },
-    "/ai/models/readiness": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/attachments": {
+    "/brains/{brainId}/ai/provisioner/install": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "ProvisionerEndpoints"
         ],
         "responses": {
           "200": {
@@ -1530,12 +1075,104 @@
         }
       }
     },
-    "/ai/attachments/{id}": {
+    "/brains/{brainId}/ai/provisioner/pause": {
+      "post": {
+        "tags": [
+          "ProvisionerEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/ai/provisioner/resume": {
+      "post": {
+        "tags": [
+          "ProvisionerEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/ai/provisioner/cancel": {
+      "post": {
+        "tags": [
+          "ProvisionerEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/ai/provisioner/bridge-opt-in": {
+      "post": {
+        "tags": [
+          "ProvisionerEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/ai/provisioner/thinking-toggled": {
+      "post": {
+        "tags": [
+          "ProvisionerEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/activity/snapshot": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "BrainActivityEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/activity/events": {
+      "get": {
+        "tags": [
+          "BrainActivityEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/activity/{kind}/{id}/{action}": {
+      "post": {
+        "tags": [
+          "BrainActivityEndpoints"
         ],
         "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -1543,23 +1180,9 @@
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/ai/attachments/blob/{blobId}": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
+          },
           {
-            "name": "blobId",
+            "name": "action",
             "in": "path",
             "required": true,
             "schema": {
@@ -1577,7 +1200,7 @@
     "/brains/{brainId}/apps/packages/compile": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -1599,7 +1222,7 @@
     "/brains/{brainId}/apps/{name}/signal": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1631,7 +1254,7 @@
     "/brains/{brainId}/apps": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -1643,7 +1266,7 @@
     "/brains/{brainId}/apps/manifest": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -1655,7 +1278,7 @@
     "/brains/{brainId}/apps/{name}": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1675,7 +1298,7 @@
       },
       "delete": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1697,7 +1320,7 @@
     "/brains/{brainId}/apps/{name}/settings": {
       "put": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1729,7 +1352,7 @@
     "/brains/{brainId}/apps/{name}/rollback": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1761,7 +1384,7 @@
     "/brains/{brainId}/apps/{name}/icon": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1783,7 +1406,7 @@
     "/brains/{brainId}/apps/{name}/export": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1805,7 +1428,7 @@
     "/brains/{brainId}/apps/import": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1833,70 +1456,10 @@
         }
       }
     },
-    "/brains/{brainId}/apps/{name}/view": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/apps/{name}/request": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/RequestBody"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/brains/{brainId}/apps/{name}/publish": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1918,7 +1481,7 @@
     "/brains/{brainId}/apps/install": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -1940,7 +1503,7 @@
     "/brains/{brainId}/apps/{name}/update": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1975,392 +1538,10 @@
         }
       }
     },
-    "/brains/{brainId}": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/show": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NeuronCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/back": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NavigationCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/home": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NavigationCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/close": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NeuronCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/apps/connect": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/apps/node": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "kind",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/apps/{name}/children/{path}": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "path",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/apps/desktop/projection": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/workspace/command": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkspaceCommandRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/companion/mascot": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CompanionMascotRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/companion/enabled": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CompanionEnabledRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/compute": {
-      "get": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/act": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ActRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/confirmations/{planId}": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "parameters": [
-          {
-            "name": "planId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfirmationAnswer"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/browsers/connect": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrowserConnect"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/browsers/disconnect": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrowserDisconnect"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/browsers/unavailable": {
-      "post": {
-        "tags": [
-          "IntoChat.Software"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrowserUnavailable"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/brains/{brainId}/notifications": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2393,7 +1574,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -2413,7 +1594,7 @@
       },
       "delete": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -2425,7 +1606,7 @@
     "/brains/{brainId}/notifications/{id}/read": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2447,7 +1628,7 @@
     "/brains/{brainId}/notifications/read-all": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -2459,8 +1640,460 @@
     "/brains/{brainId}/notifications/clear": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/show": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NeuronCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/back": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NavigationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/home": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NavigationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/close": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NeuronCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/apps/connect": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/apps/node": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/apps/{name}/view": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/apps/{name}/events": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/apps/{name}/children/{path}": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/apps/{name}/request": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RequestBody"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/apps/desktop/projection": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/workspace/command": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/workspace/events": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/companion/mascot": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanionMascotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/companion/enabled": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanionEnabledRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/compute": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/act": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/confirmations/{planId}": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "planId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmationAnswer"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -2505,7 +2138,7 @@
     "/brains/{brainId}/secrets": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2565,7 +2198,7 @@
       },
       "delete": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2607,7 +2240,7 @@
     "/brains/{brainId}/connections/requests": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -2747,7 +2380,7 @@
     "/brains/{brainId}/connections/{connectionId}/probe": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2769,7 +2402,7 @@
     "/brains/{brainId}/connections/{connectorId}/{connectionId}/probe": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2799,7 +2432,7 @@
     "/brains/{brainId}/connections/{connectionId}/disconnect": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2821,7 +2454,7 @@
     "/brains/{brainId}/connections/{connectorId}/{connectionId}/disconnect": {
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2851,7 +2484,7 @@
     "/brains/{brainId}/grants": {
       "get": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2871,7 +2504,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.Software"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2931,6 +2564,830 @@
           }
         }
       }
+    },
+    "/ai/calls/join": {
+      "post": {
+        "tags": [
+          "CallsEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/assistant": {
+      "post": {
+        "tags": [
+          "CallsEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/leave": {
+      "post": {
+        "tags": [
+          "CallsEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/readiness": {
+      "get": {
+        "tags": [
+          "CallsEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/start": {
+      "post": {
+        "tags": [
+          "CallsEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/{roomId}": {
+      "get": {
+        "tags": [
+          "CallsEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/archive": {
+      "get": {
+        "tags": [
+          "CallsArchiveAndInviteEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/archive/{roomId}": {
+      "get": {
+        "tags": [
+          "CallsArchiveAndInviteEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/sync": {
+      "post": {
+        "tags": [
+          "CallsArchiveAndInviteEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/{roomId}/transcript": {
+      "get": {
+        "tags": [
+          "CallsArchiveAndInviteEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/{roomId}/invite": {
+      "post": {
+        "tags": [
+          "CallsArchiveAndInviteEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/join-by-invite": {
+      "post": {
+        "tags": [
+          "CallsArchiveAndInviteEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/talk": {
+      "get": {
+        "tags": [
+          "TalkWebSocketEndpoint"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/talk/ticket": {
+      "post": {
+        "tags": [
+          "TalkWebSocketEndpoint"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/transcribe": {
+      "post": {
+        "tags": [
+          "TalkWebSocketEndpoint"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/mesh/v1/calls/{callId}/signal": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/mesh/v1/calls/{callId}/signal/{peerId}": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "peerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/responses": {
+      "post": {
+        "tags": [
+          "ResponsesHttpHandler"
+        ],
+        "summary": "Creates a model response for the given input",
+        "operationId": "CreateResponse",
+        "parameters": [
+          {
+            "name": "stream",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateResponse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/responses/{responseId}": {
+      "get": {
+        "tags": [
+          "ResponsesHttpHandler"
+        ],
+        "summary": "Retrieves a response by ID",
+        "operationId": "GetResponse",
+        "parameters": [
+          {
+            "name": "responseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "stream",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "starting_after",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ResponsesHttpHandler"
+        ],
+        "summary": "Deletes a response",
+        "operationId": "DeleteResponse",
+        "parameters": [
+          {
+            "name": "responseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/responses/{responseId}/cancel": {
+      "post": {
+        "tags": [
+          "ResponsesHttpHandler"
+        ],
+        "summary": "Cancels an in-progress response",
+        "operationId": "CancelResponse",
+        "parameters": [
+          {
+            "name": "responseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/responses/{responseId}/input_items": {
+      "get": {
+        "tags": [
+          "ResponsesHttpHandler"
+        ],
+        "summary": "Lists the input items for a response",
+        "operationId": "ListResponseInputItems",
+        "parameters": [
+          {
+            "name": "responseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/conversations": {
+      "get": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "List conversations for a specific agent (non-standard extension)",
+        "operationId": "ListConversationsByAgent",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Create a new conversation",
+        "operationId": "CreateConversation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConversationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/conversations/{conversationId}": {
+      "get": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Retrieve a conversation by ID",
+        "operationId": "GetConversation",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Update a conversation's metadata or title",
+        "operationId": "UpdateConversation",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConversationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Delete a conversation and all its messages",
+        "operationId": "DeleteConversation",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/conversations/{conversationId}/items": {
+      "post": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Add items to a conversation",
+        "operationId": "CreateItems",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateItemsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "List items in a conversation",
+        "operationId": "ListItems",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/conversations/{conversationId}/items/{itemId}": {
+      "get": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Retrieve a specific item",
+        "operationId": "GetItem",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Delete a specific item",
+        "operationId": "DeleteItem",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/entities": {
+      "get": {
+        "tags": [
+          "Entities"
+        ],
+        "summary": "List all registered entities (agents and workflows)",
+        "operationId": "ListEntities",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/entities/{entityId}/info": {
+      "get": {
+        "tags": [
+          "Entities"
+        ],
+        "summary": "Get detailed information about a specific entity",
+        "operationId": "GetEntityInfo",
+        "parameters": [
+          {
+            "name": "entityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2966,6 +3423,99 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        }
+      },
+      "AgentReference": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AGUIContext": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "AGUIResume": {
+        "type": "object",
+        "properties": {
+          "interruptId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "payload": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "metadata": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          }
+        }
+      },
+      "AGUITool": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "parameters": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "metadata": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
             ]
           }
         }
@@ -3060,8 +3610,20 @@
         }
       },
       "AppLaunch": {
-        "type": "integer",
-        "default": 0
+        "enum": [
+          "Windowed",
+          "Maximized"
+        ],
+        "default": "Windowed"
+      },
+      "ApplyUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "restart": {
+            "type": "boolean",
+            "default": true
+          }
+        }
       },
       "AppOperation": {
         "required": [
@@ -3387,168 +3949,6 @@
           }
         }
       },
-      "BrowserClickRequest": {
-        "type": "object",
-        "properties": {
-          "nx": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "ny": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "selector": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "BrowserConnect": {
-        "required": [
-          "name",
-          "port",
-          "sessionId"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "port": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "sessionId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "BrowserDisconnect": {
-        "required": [
-          "name",
-          "sessionId"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "sessionId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "BrowserOpenRequest": {
-        "required": [
-          "url"
-        ],
-        "type": "object",
-        "properties": {
-          "url": {
-            "type": "string"
-          }
-        }
-      },
-      "BrowserTypeRequest": {
-        "required": [
-          "text"
-        ],
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string"
-          },
-          "pressEnter": {
-            "type": "boolean",
-            "default": false
-          }
-        }
-      },
-      "BrowserUnavailable": {
-        "required": [
-          "name",
-          "reason"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "reason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "ChunkedInitRequest": {
-        "required": [
-          "fileName",
-          "mediaType",
-          "totalBytes",
-          "conversation"
-        ],
-        "type": "object",
-        "properties": {
-          "fileName": {
-            "type": "string"
-          },
-          "mediaType": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "totalBytes": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "conversation": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "ClaimBrainRequest": {
         "required": [
           "principalId"
@@ -3651,6 +4051,267 @@
           }
         }
       },
+      "ConversationReference": { },
+      "CreateConversationRequest": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "metadata": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CreateItemsRequest": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array"
+          }
+        }
+      },
+      "CreateResponse": {
+        "required": [
+          "input"
+        ],
+        "type": "object",
+        "properties": {
+          "input": {
+            "$ref": "#/components/schemas/ResponseInput"
+          },
+          "agent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentReference"
+              }
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instructions": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "max_output_tokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reasoning": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReasoningOptions"
+              }
+            ]
+          },
+          "store": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "stream": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "previous_response_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "temperature": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "top_p": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "parallel_tool_calls": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "metadata": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "include": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "conversation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConversationReference"
+              }
+            ]
+          },
+          "background": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "max_tool_calls": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "logprobs": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "top_logprobs": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "safety_identifier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prompt_cache_key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prompt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PromptReference"
+              }
+            ]
+          },
+          "service_tier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stream_options": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StreamOptions"
+              }
+            ]
+          },
+          "truncation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "user": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "deprecated": true
+          },
+          "tools": {
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "tool_choice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "text": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TextConfiguration"
+              }
+            ]
+          }
+        }
+      },
       "DevicePollInput": {
         "required": [
           "flowId"
@@ -3686,6 +4347,201 @@
             ]
           },
           "target": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DiscoveryResponse": {
+        "required": [
+          "entities"
+        ],
+        "type": "object",
+        "properties": {
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntityInfo"
+            }
+          }
+        }
+      },
+      "EntityInfo": {
+        "required": [
+          "id",
+          "type",
+          "name",
+          "description",
+          "framework",
+          "tools",
+          "metadata"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "framework": {
+            "type": "string"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "original_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deployment_supported": {
+            "type": "boolean"
+          },
+          "deployment_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instructions": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chat_client_type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "context_providers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "middleware": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "module_path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "required_env_vars": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/EnvVarRequirement"
+            }
+          },
+          "executors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "workflow_dump": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "input_schema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "input_type_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "start_executor_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "EnvVarRequirement": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "required": {
+            "type": "boolean",
+            "default": true
+          },
+          "example": {
             "type": [
               "null",
               "string"
@@ -3761,6 +4617,7 @@
       "GrantMode": {
         "type": "integer"
       },
+      "JsonElement": { },
       "LocalPresenceRequest": {
         "type": "object",
         "properties": {
@@ -3820,6 +4677,32 @@
       "MemoryScope": {
         "type": "integer",
         "default": 0
+      },
+      "MetaResponse": {
+        "type": "object",
+        "properties": {
+          "ui_mode": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "auth_required": {
+            "type": "boolean"
+          }
+        }
       },
       "ModelSelection": {
         "type": "object",
@@ -3931,6 +4814,43 @@
           }
         }
       },
+      "PromptReference": {
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "variables": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ReasoningOptions": {
+        "type": "object",
+        "properties": {
+          "effort": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "RegisterRequest": {
         "required": [
           "principalId"
@@ -3975,6 +4895,87 @@
           }
         }
       },
+      "ResponseInput": { },
+      "ResponseTextFormatConfiguration": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ResponseTextFormatConfigurationResponseTextFormatConfigurationText"
+          },
+          {
+            "$ref": "#/components/schemas/ResponseTextFormatConfigurationResponseTextFormatConfigurationJsonObject"
+          },
+          {
+            "$ref": "#/components/schemas/ResponseTextFormatConfigurationResponseTextFormatConfigurationJsonSchema"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "text": "#/components/schemas/ResponseTextFormatConfigurationResponseTextFormatConfigurationText",
+            "json_object": "#/components/schemas/ResponseTextFormatConfigurationResponseTextFormatConfigurationJsonObject",
+            "json_schema": "#/components/schemas/ResponseTextFormatConfigurationResponseTextFormatConfigurationJsonSchema"
+          }
+        }
+      },
+      "ResponseTextFormatConfigurationResponseTextFormatConfigurationJsonObject": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "json_object"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "ResponseTextFormatConfigurationResponseTextFormatConfigurationJsonSchema": {
+        "required": [
+          "name",
+          "schema"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "json_schema"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "schema": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "strict": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "ResponseTextFormatConfigurationResponseTextFormatConfigurationText": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "text"
+            ],
+            "type": "string"
+          }
+        }
+      },
       "RevokeGrant": {
         "type": "object",
         "properties": {
@@ -4015,6 +5016,79 @@
         "properties": {
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "RunAgentInput": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "protocolVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parentRunId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "messages": {
+            "type": "array"
+          },
+          "tools": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AGUITool"
+            }
+          },
+          "context": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AGUIContext"
+            }
+          },
+          "forwardedProps": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "resume": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AGUIResume"
+            }
           }
         }
       },
@@ -4111,6 +5185,15 @@
           },
           "payloadJson": {
             "type": "string"
+          },
+          "hopCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -4205,6 +5288,17 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "SetAutoUpdatesRequest": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },
@@ -4392,110 +5486,48 @@
                 "$ref": "#/components/schemas/AppAgent"
               }
             ]
+          },
+          "window": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WindowSpec"
+              }
+            ]
           }
         }
       },
-      "SoftwareSkillManifest": {
+      "StreamOptions": {
         "type": "object",
         "properties": {
-          "skillId": {
-            "type": "string"
-          },
-          "publisher": {
-            "type": "string"
-          },
-          "version": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "icon": {
-            "type": "string"
-          },
-          "category": {
-            "type": "string"
-          },
-          "requiredEntityContracts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "compiledHeadCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "zettelCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "ruleCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "scriptCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "featureCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "totalSizeBytes": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "sha256": {
-            "type": "string"
-          },
-          "publishedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "screenAppKeys": {
+          "include_obfuscation": {
             "type": [
               "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
+              "boolean"
+            ]
+          }
+        }
+      },
+      "TextConfiguration": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ResponseTextFormatConfiguration"
+              }
+            ]
           },
-          "ownerRuleCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "verbosity": {
             "type": [
-              "integer",
+              "null",
               "string"
-            ],
-            "format": "int32"
+            ]
           }
         }
       },
@@ -4513,6 +5545,20 @@
           }
         }
       },
+      "UpdateConversationRequest": {
+        "required": [
+          "metadata"
+        ],
+        "type": "object",
+        "properties": {
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "WebViewTicketRequest": {
         "required": [
           "target"
@@ -4521,6 +5567,72 @@
         "properties": {
           "target": {
             "type": "string"
+          }
+        }
+      },
+      "WindowPlacement": {
+        "enum": [
+          "Auto",
+          "CenterMonitor",
+          "CenterParent",
+          "Cascade"
+        ],
+        "default": "Auto"
+      },
+      "WindowRole": {
+        "enum": [
+          "Workspace",
+          "Inspector",
+          "Utility",
+          "Studio",
+          "Sheet"
+        ],
+        "default": "Workspace"
+      },
+      "WindowSpec": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/WindowRole"
+          },
+          "width": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "height": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "minWidth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "minHeight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "placement": {
+            "$ref": "#/components/schemas/WindowPlacement"
           }
         }
       },
@@ -4572,13 +5684,7 @@
   },
   "tags": [
     {
-      "name": "AiMediaExtension"
-    },
-    {
-      "name": "ArtCraftWebEndpoints"
-    },
-    {
-      "name": "AttachmentEndpoints"
+      "name": "BrainActivityEndpoints"
     },
     {
       "name": "CallsArchiveAndInviteEndpoints"
@@ -4590,22 +5696,37 @@
       "name": "ConnectionEndpoints"
     },
     {
+      "name": "Conversations"
+    },
+    {
+      "name": "Entities"
+    },
+    {
+      "name": "GiScorecardEndpoints"
+    },
+    {
       "name": "IdentityEndpoints"
     },
     {
-      "name": "IntoChat.Software"
+      "name": "IntoChat.Kernel"
     },
     {
       "name": "JournalTailEndpoints"
     },
     {
-      "name": "MarketplaceSkillEndpoints"
+      "name": "ProvisionerEndpoints"
+    },
+    {
+      "name": "ResponsesHttpHandler"
     },
     {
       "name": "RuntimeShutdownEndpoints"
     },
     {
       "name": "SandboxEdgeEndpoints"
+    },
+    {
+      "name": "TalkWebSocketEndpoint"
     },
     {
       "name": "VaultEndpoints"

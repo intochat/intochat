@@ -10,7 +10,12 @@ import 'package:intochat_os_flutter_shell/runtime/transport/sse_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
 
 final class DesktopAppTile {
-  const DesktopAppTile({required this.id, required this.title, this.icon, this.category});
+  const DesktopAppTile({
+    required this.id,
+    required this.title,
+    this.icon,
+    this.category,
+  });
   final String id;
   final String title;
   final String? icon;
@@ -18,7 +23,11 @@ final class DesktopAppTile {
 }
 
 final class LeasedFileException implements Exception {
-  const LeasedFileException({required this.statusCode, required this.message, this.leaseFolder});
+  const LeasedFileException({
+    required this.statusCode,
+    required this.message,
+    this.leaseFolder,
+  });
   final int statusCode;
   final String message;
   final String? leaseFolder;
@@ -141,7 +150,9 @@ final class KernelClient {
     await ensureAuthenticated();
     final encodedBrain = Uri.encodeComponent(brainId);
     final encodedApp = Uri.encodeComponent(appId);
-    final uri = baseUri.resolve('/brains/$encodedBrain/apps/$encodedApp/events');
+    final uri = baseUri.resolve(
+      '/brains/$encodedBrain/apps/$encodedApp/events',
+    );
     final sse = _sse ??= SseClient(_http);
     await for (final ev in sse.connect(uri, headers: _authHeaders)) {
       if (ev.data.isEmpty) continue;
@@ -256,9 +267,10 @@ final class KernelClient {
     try {
       final decoded = jsonDecode(body);
       if (decoded is Map) {
-        final msg = (decoded['error'] ?? decoded['message'] ?? decoded['detail'])
-            ?.toString()
-            .trim();
+        final msg =
+            (decoded['error'] ?? decoded['message'] ?? decoded['detail'])
+                ?.toString()
+                .trim();
         if (msg != null && msg.isNotEmpty) return msg;
       }
     } catch (_) {}
@@ -291,11 +303,10 @@ final class KernelClient {
 
   Future<bool> grantFolderLease(String folderPath) async {
     try {
-      await postJson(
-        '/api/artcraft/lease-folder',
-        {'brain': brainId, 'folder': folderPath},
-        timeout: const Duration(seconds: 15),
-      );
+      await postJson('/api/artcraft/lease-folder', {
+        'brain': brainId,
+        'folder': folderPath,
+      }, timeout: const Duration(seconds: 15));
       return true;
     } catch (_) {
       return false;
@@ -368,23 +379,42 @@ final class KernelClient {
         : const <String, dynamic>{};
   }
 
-  Future<({Map<String, WindowSpec> windowSpecs, List<DesktopAppTile> tiles, bool onboardingRequired})>
+  Future<
+    ({
+      Map<String, WindowSpec> windowSpecs,
+      List<DesktopAppTile> tiles,
+      bool onboardingRequired,
+    })
+  >
   fetchDesktopProjection() async {
-    const empty = (windowSpecs: <String, WindowSpec>{}, tiles: <DesktopAppTile>[], onboardingRequired: false);
+    const empty = (
+      windowSpecs: <String, WindowSpec>{},
+      tiles: <DesktopAppTile>[],
+      onboardingRequired: false,
+    );
     try {
       await ensureAuthenticated();
       final encodedBrain = Uri.encodeComponent(brainId);
       final res = await _http
-          .get(baseUri.resolve('/brains/$encodedBrain/apps/desktop/projection'), headers: _authHeaders())
+          .get(
+            baseUri.resolve('/brains/$encodedBrain/apps/desktop/projection'),
+            headers: _authHeaders(),
+          )
           .timeout(const Duration(seconds: 10));
       _captureCookies(res);
-      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) return empty;
+      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
+        return empty;
+      }
       final decoded = jsonDecode(res.body);
       if (decoded is! Map) return empty;
       final onboardingRequired = decoded['onboardingRequired'] == true;
       final rawTiles = decoded['tiles'];
       if (rawTiles is! List) {
-        return (windowSpecs: const <String, WindowSpec>{}, tiles: const <DesktopAppTile>[], onboardingRequired: onboardingRequired);
+        return (
+          windowSpecs: const <String, WindowSpec>{},
+          tiles: const <DesktopAppTile>[],
+          onboardingRequired: onboardingRequired,
+        );
       }
       final map = <String, WindowSpec>{};
       final tiles = <DesktopAppTile>[];
@@ -394,11 +424,24 @@ final class KernelClient {
         if (id.isEmpty) continue;
         final normId = ScreenWindowCatalog.normalizeAppId(id);
         final title = item['title']?.toString().trim();
-        tiles.add(DesktopAppTile(id: normId, title: (title != null && title.isNotEmpty) ? title : normId, icon: item['icon']?.toString(), category: item['category']?.toString()));
+        tiles.add(
+          DesktopAppTile(
+            id: normId,
+            title: (title != null && title.isNotEmpty) ? title : normId,
+            icon: item['icon']?.toString(),
+            category: item['category']?.toString(),
+          ),
+        );
         final win = item['window'];
-        if (win is Map) map[normId] = WindowSpec.fromJson(Map<String, dynamic>.from(win));
+        if (win is Map) {
+          map[normId] = WindowSpec.fromJson(Map<String, dynamic>.from(win));
+        }
       }
-      return (windowSpecs: map, tiles: tiles, onboardingRequired: onboardingRequired);
+      return (
+        windowSpecs: map,
+        tiles: tiles,
+        onboardingRequired: onboardingRequired,
+      );
     } catch (_) {
       return empty;
     }

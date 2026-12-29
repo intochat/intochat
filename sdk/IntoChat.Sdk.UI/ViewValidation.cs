@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Screens;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Invocation;

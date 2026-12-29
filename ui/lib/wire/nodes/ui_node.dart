@@ -66,7 +66,14 @@ final class GridUiNode extends UiCoreNode {
 }
 
 final class ColumnUiNode extends UiCoreNode {
-  const ColumnUiNode({required this.gap, required this.padding, required this.children, this.extents, this.align, this.maxWidth});
+  const ColumnUiNode({
+    required this.gap,
+    required this.padding,
+    required this.children,
+    this.extents,
+    this.align,
+    this.maxWidth,
+  });
   final double gap, padding;
   final List<double>? extents;
   final String? align;
@@ -75,7 +82,13 @@ final class ColumnUiNode extends UiCoreNode {
 }
 
 final class RowUiNode extends UiCoreNode {
-  const RowUiNode({required this.gap, required this.padding, required this.children, this.extents, this.justify});
+  const RowUiNode({
+    required this.gap,
+    required this.padding,
+    required this.children,
+    this.extents,
+    this.justify,
+  });
   final double gap, padding;
   final List<double>? extents;
   final String? justify;
