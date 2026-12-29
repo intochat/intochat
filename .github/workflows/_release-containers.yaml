@@ -28,15 +28,18 @@ on:
         value: ${{ jobs.manifest.outputs.devbox_image }}
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
 
 jobs:
   build-image:
     name: image-${{ matrix.name }}
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -152,6 +155,13 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
+      - name: Attest ${{ matrix.name }} container image provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.registry.outputs.server }}/${{ matrix.name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: false
+
       - name: Record image digest
         run: echo "${{ steps.registry.outputs.server }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}" > "digest-${{ matrix.name }}.txt"
 
@@ -166,6 +176,10 @@ jobs:
     needs: [build-image]
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     outputs:
       os_image: ${{ steps.manifest.outputs.os_image }}
       sandbox_image: ${{ steps.manifest.outputs.sandbox_image }}
@@ -206,6 +220,12 @@ jobs:
           name: release-manifest
           path: release-manifest.json
           retention-days: 30
+
+      - name: Attest release manifest
+        if: inputs.tag != ''
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-manifest.json
 
       - name: Attach release manifest to GitHub Release
         if: inputs.tag != ''

@@ -15,9 +15,7 @@ on:
         type: string
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
 
 env:
   DOTNET_NOLOGO: 'true'
@@ -29,6 +27,11 @@ jobs:
     name: packages-and-kernel
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,6 +50,16 @@ jobs:
         run: |
           dotnet pack IntoChat.slnx -c Release -o artifacts/packages -p:IntoChatOSVersion=${{ inputs.version }} -p:DebugType=none -p:IncludeSymbols=false
 
+      - name: Generate SHA256SUMS for kernel binary and NuGet packages
+        run: |
+          set -euo pipefail
+          (
+            cd artifacts
+            sha256sum kernel-bin.tar.gz
+            (cd packages && sha256sum *.nupkg)
+          ) | sort -k2 > artifacts/SHA256SUMS.packages
+          cat artifacts/SHA256SUMS.packages
+
       - name: Upload Kernel binary and NuGet packages
         uses: actions/upload-artifact@v7
         with:
@@ -54,20 +67,37 @@ jobs:
           path: |
             artifacts/kernel-bin.tar.gz
             artifacts/packages/*.nupkg
+            artifacts/SHA256SUMS.packages
           compression-level: 1
           retention-days: 30
+
+      - name: Attest kernel tarball, NuGet packages, and checksums
+        if: inputs.tag != ''
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            artifacts/kernel-bin.tar.gz
+            artifacts/packages/*.nupkg
+            artifacts/SHA256SUMS.packages
 
       - name: Attach packages to GitHub Release
         if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ inputs.tag }}" artifacts/packages/*.nupkg --repo "${{ github.repository }}" --clobber
+        run: |
+          set -euo pipefail
+          gh release upload "${{ inputs.tag }}" \
+            artifacts/kernel-bin.tar.gz \
+            artifacts/packages/*.nupkg \
+            artifacts/SHA256SUMS.packages \
+            --repo "${{ github.repository }}" --clobber
 
       - name: Push DigitalBrain and IntoChat SDK packages to GitHub Packages
         if: inputs.tag != ''
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           for pkg in artifacts/packages/*.nupkg; do
-            dotnet nuget push "$pkg" --source https://nuget.pkg.github.com/intochat/index.json --api-key "${GITHUB_TOKEN}" --skip-duplicate || echo "::warning::Could not push $pkg to GitHub Packages"
+            dotnet nuget push "$pkg" --source https://nuget.pkg.github.com/intochat/index.json --api-key "${GITHUB_TOKEN}" --skip-duplicate
           done

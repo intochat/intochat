@@ -15,7 +15,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   DOTNET_NOLOGO: 'true'
@@ -84,9 +84,13 @@ jobs:
   publish:
     name: publish-client-assets
     needs: [package-client]
-    if: always() && inputs.tag != ''
+    if: inputs.tag != ''
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -98,10 +102,9 @@ jobs:
           pattern: '*-bundle'
           merge-multiple: true
 
-      - name: Merge SHA256SUMS and upload release assets
+      - name: Merge SHA256SUMS and collect release assets
+        id: prepare
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -132,4 +135,30 @@ jobs:
             [ -f "$optional" ] && assets+=("$optional")
           done
           [ -s SHA256SUMS ] && assets+=(SHA256SUMS)
-          [ "${#assets[@]}" -gt 0 ] && gh release upload "${{ inputs.tag }}" "${assets[@]}" --repo "${{ github.repository }}" --clobber
+          if [ "${#assets[@]}" -gt 0 ]; then
+            printf '%s\n' "${assets[@]}" > release-assets.list
+            {
+              echo "has_assets=true"
+              echo "subject_paths<<EOF"
+              printf '%s\n' "${assets[@]}"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "has_assets=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Attest client release assets
+        if: steps.prepare.outputs.has_assets == 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ steps.prepare.outputs.subject_paths }}
+
+      - name: Upload client release assets
+        if: steps.prepare.outputs.has_assets == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mapfile -t assets < release-assets.list
+          gh release upload "${{ inputs.tag }}" "${assets[@]}" --repo "${{ github.repository }}" --clobber
