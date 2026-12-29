@@ -1,4 +1,4 @@
-﻿using System.IO.Compression;
+using System.IO.Compression;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using Microsoft.Software.Orleans.Kernel;
 using IntoChat.Sdk.Storage.Cas;
@@ -26,6 +26,7 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Kernel;
+using IntoChat.Kernel.Hosting;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Kernel.Composition.Capabilities;
@@ -149,6 +150,7 @@ public static class RuntimeHostExtensions
         RuntimeProtocol.Register(BrainRelayJsonContext.Default);
         RuntimeProtocol.Register(IntoChat.Sdk.Storage.Mesh.MeshJsonContext.Default);
         RuntimeProtocol.Register(IntoChat.Sdk.AI.Models.AiContractsJson.Default);
+        RuntimeProtocol.Register(IntoChat.Updates.AppUpdateJsonContext.Default);
         _ = builder.Services.ConfigureHttpJsonOptions(static options =>
         {
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, KernelMcpJsonContext.Default);
@@ -156,6 +158,7 @@ public static class RuntimeHostExtensions
             options.SerializerOptions.TypeInfoResolverChain.Insert(2, SandboxEdgeJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(3, IntoChat.Sdk.Storage.Mesh.MeshJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(4, IntoChat.Sdk.AI.Models.AiContractsJson.Default);
+            options.SerializerOptions.TypeInfoResolverChain.Insert(5, IntoChat.Updates.AppUpdateJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(RuntimeProtocol.Json.TypeInfoResolver!);
         });
     }
@@ -264,6 +267,7 @@ public static class RuntimeHostExtensions
         builder.Services.TryAddSingleton<IntoChat.Host.Http.Surface.NeuronSurface>();
         builder.Services.TryAddSingleton<IntoChat.Sdk.Tools.ISoftwareContractDispatcher, IntoChat.Host.Http.Surface.NeuronSurfaceContractDispatcher>();
         _ = builder.Services.AddKernelBrainRelayTransport();
+        _ = builder.Services.AddAppUpdater();
         _ = builder.Services.AddHealthChecks().AddCheck<OrleansSiloHealthCheck>("orleans-silo");
     }
 
@@ -283,6 +287,7 @@ public static class RuntimeHostExtensions
         _ = app.MapRuntimeProbes();
         _ = app.MapDownloadHub();
         RuntimeShutdownEndpoints.Map(app);
+        app.MapAppUpdaterEndpoints();
         SandboxEdgeEndpoints.Map(app);
         GiScorecardEndpoints.Map(app);
         _ = IntoChat.Host.Mesh.MeshHttpEndpoints.MapBrainMesh(app, "/mesh/v1", app.Services.GetService<TimeProvider>());

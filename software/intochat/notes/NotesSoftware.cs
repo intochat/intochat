@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.Notes.Contracts;
+using IntoChat.Software.Notes.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;

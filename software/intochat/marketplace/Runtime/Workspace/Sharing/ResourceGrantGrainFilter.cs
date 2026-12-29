@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;

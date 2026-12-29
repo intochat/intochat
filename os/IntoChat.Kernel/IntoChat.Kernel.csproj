@@ -48,6 +48,8 @@
     <PackageReference Include="Microsoft.Agents.AI.Hosting.OpenAI" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' != 'true' And '$(IntoChatOSProductionOnly)' != 'true'">
     <PackageReference Include="Microsoft.Orleans.DurableJobs" />
   </ItemGroup>
   <ItemGroup Condition="'$(IntoChatOSBundleAzureStorage)' == 'true'">
@@ -155,6 +157,17 @@
     <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
     <InternalsVisibleTo Include="IntoChat.Architecture.Tests.Unit" />
   </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <TrimmerRootDescriptor Include="AotRoots.xml" />
+  </ItemGroup>
+  <Target Name="RootOrleansApplicationPartsForAot"
+          BeforeTargets="PrepareForILLink;ComputeManagedAssemblyToLink;WriteIlcRspFileForCompilation"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <TrimmerRootAssembly Include="@(ReferencePath->'%(FileName)')"
+                           Condition="$([System.String]::Copy('%(FileName)').StartsWith('Orleans.'))" />
+    </ItemGroup>
+  </Target>
   <Target Name="UnrollFirstPartyIlcWarnings"
           BeforeTargets="WriteIlcRspFileForCompilation"
           Condition="'$(PublishAot)' == 'true'">

@@ -146,6 +146,7 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
 
             // Poll IModelTransfer.ReadAsync until startup reconciliation completes HTTP Range resume + SHA-256 verification
             string? phase = null;
+            string? lastTransferJson = null;
             var pollSw = Stopwatch.StartNew();
             while (pollSw.Elapsed < TimeSpan.FromSeconds(20))
             {
@@ -156,8 +157,10 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
                     ["method"] = nameof(IModelTransfer.ReadAsync),
                     ["arguments"] = "{}",
                 }, ct);
+                lastTransferJson = transferDoc.RootElement.GetRawText();
                 phase = transferDoc.RootElement.GetProperty("phase").GetString();
-                if (string.Equals(phase, "Ready", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(phase, "Ready", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(phase, "Failed", StringComparison.OrdinalIgnoreCase))
                 {
                     break;
                 }
@@ -165,7 +168,7 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
                 await Task.Delay(150, ct);
             }
 
-            Assert.Equal("Ready", phase);
+            Assert.True(string.Equals(phase, "Ready", StringComparison.Ordinal), $"Expected Ready, got {phase}. Transfer: {lastTransferJson}");
             Assert.True(rangeServer.ObservedRangeResume, "Expected resumed download to send HTTP Range header.");
             Assert.Equal(cutoffBytes, rangeServer.ObservedRangeFrom);
 

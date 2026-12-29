@@ -86,9 +86,8 @@ final class KernelScreenRepository implements WatchableScreenRepository {
       );
 
   @override
-  Stream<PublishedScreenView> watchScreen(String appId) => _client
-      .watchScreenView(appId)
-      .map(PublishedScreenView.fromPublishedJson);
+  Stream<PublishedScreenView> watchScreen(String appId) =>
+      _client.watchScreenView(appId).map(PublishedScreenView.fromPublishedJson);
 
   @override
   Stream<PublishedScreenView> watchChildScreen(
