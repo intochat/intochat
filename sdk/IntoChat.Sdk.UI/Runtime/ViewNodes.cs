@@ -1,5 +1,5 @@
+using System.Buffers;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Sdk.UI.Runtime;
@@ -149,26 +149,27 @@ internal static class ViewNodes
     public static JsonElement Payload(JsonElement? args, string? fieldValue, string? by)
     {
         if (fieldValue is null && by is null && args is { } only && !HasBy(only)) { return only.Clone(); }
-        var payload = args is { ValueKind: JsonValueKind.Object } given ? JsonObject.Create(given) ?? [] : [];
-        if (fieldValue is not null) { payload["value"] = fieldValue; }
-        List<string>? byKeys = null;
-        foreach (var (key, _) in payload)
+
+        var buffer = new ArrayBufferWriter<byte>(128);
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            if (string.Equals(key, By, StringComparison.OrdinalIgnoreCase))
+            writer.WriteStartObject();
+            if (args is { ValueKind: JsonValueKind.Object } given)
             {
-                byKeys ??= [];
-                byKeys.Add(key);
+                foreach (var member in given.EnumerateObject())
+                {
+                    if (string.Equals(member.Name, By, StringComparison.OrdinalIgnoreCase)) { continue; }
+                    if (fieldValue is not null && string.Equals(member.Name, "value", StringComparison.OrdinalIgnoreCase)) { continue; }
+                    member.WriteTo(writer);
+                }
             }
+
+            if (fieldValue is not null) { writer.WriteString("value", fieldValue); }
+            if (by is not null) { writer.WriteString(By, by); }
+            writer.WriteEndObject();
         }
 
-        if (byKeys is not null)
-        {
-            foreach (var key in byKeys) { _ = payload.Remove(key); }
-        }
-
-        if (by is not null) { payload[By] = by; }
-        using var doc = JsonDocument.Parse(payload.ToJsonString());
-        return doc.RootElement.Clone();
+        return JsonElement.Parse(buffer.WrittenSpan);
     }
 
     public static bool DeclaresBy(JsonElement root)

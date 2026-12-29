@@ -237,8 +237,27 @@ final class KernelClient {
         .timeout(const Duration(seconds: 25));
     _captureCookies(res);
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw StateError('Act $signal failed with HTTP ${res.statusCode}');
+      final detail = _extractErrorMessage(res.body);
+      throw StateError(
+        detail == null
+            ? 'Act $signal failed with HTTP ${res.statusCode}'
+            : 'Act $signal failed with HTTP ${res.statusCode}: $detail',
+      );
     }
+  }
+
+  static String? _extractErrorMessage(String body) {
+    if (body.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map) {
+        final msg = (decoded['error'] ?? decoded['message'] ?? decoded['detail'])
+            ?.toString()
+            .trim();
+        if (msg != null && msg.isNotEmpty) return msg;
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<List<int>> readLeasedFileBytes({

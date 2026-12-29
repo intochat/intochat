@@ -1,4 +1,5 @@
 using IntoChat.Software.Assistant.Contracts;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -35,6 +36,9 @@ internal sealed class TurnPipeline(
     ILocalFolderLeaseBroker? leaseBroker = null,
     INeuronProxies? neuronProxies = null)
 {
+    private const int MaxSessionMessages = 40;
+    private readonly ConcurrentDictionary<string, string> _detachedSessions = new(StringComparer.Ordinal);
+
     public async Task<AiAskResult> ExecuteTurnAsync(
         BrainId brain,
         Func<IDecisionGate> getDecisionGate,
@@ -44,7 +48,8 @@ internal sealed class TurnPipeline(
         IAgentTurnSink? sink,
         Action<string>? onReplyStarted = null,
         Func<IModelRegistry>? getModels = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Func<ChatResponseUpdate, CancellationToken, ValueTask>? onResponseUpdate = null)
     {
         ArgumentNullException.ThrowIfNull(clock);
         var startTs = Stopwatch.GetTimestamp();
@@ -150,31 +155,45 @@ internal sealed class TurnPipeline(
             {
                 MaxAutoApprovalIterations = 10,
             });
-            var session = await agent.CreateSessionAsync(ct);
+
+            var persistSession = !string.IsNullOrWhiteSpace(req.ConversationId)
+                && !string.Equals(req.ConversationId, "direct", StringComparison.OrdinalIgnoreCase);
+            var sessionKey = persistSession ? $"{req.AgentHandle}:{req.ConversationId}" : null;
+            var session = await LoadOrCreateSessionAsync(agent, brain, sessionKey, ct);
+            var hasPersistedHistory = session.TryGetInMemoryChatHistory(out var existingHistory)
+                && existingHistory is { Count: > 0 };
 
             var messages = new List<ChatMessage>();
-            foreach (var h in history)
-            {
-                if (string.IsNullOrWhiteSpace(h.Text))
-                {
-                    continue;
-                }
-
-                var role = string.Equals(h.Role, "assistant", StringComparison.OrdinalIgnoreCase)
-                    ? ChatRole.Assistant
-                    : ChatRole.User;
-                messages.Add(new ChatMessage(role, h.Text));
-            }
-
-            if (messages.Count == 0 || !string.Equals(messages[^1].Text, req.Prompt, StringComparison.Ordinal))
+            if (hasPersistedHistory)
             {
                 var userContents = await BuildUserContentsAsync(req.Prompt, req.AttachmentPaths, ct);
                 messages.Add(new ChatMessage(ChatRole.User, userContents));
             }
-            else if (req.AttachmentPaths is { Length: > 0 })
+            else
             {
-                var userContents = await BuildUserContentsAsync(req.Prompt, req.AttachmentPaths, ct);
-                messages[^1] = new ChatMessage(ChatRole.User, userContents);
+                foreach (var h in history)
+                {
+                    if (string.IsNullOrWhiteSpace(h.Text))
+                    {
+                        continue;
+                    }
+
+                    var role = string.Equals(h.Role, "assistant", StringComparison.OrdinalIgnoreCase)
+                        ? ChatRole.Assistant
+                        : ChatRole.User;
+                    messages.Add(new ChatMessage(role, h.Text));
+                }
+
+                if (messages.Count == 0 || !string.Equals(messages[^1].Text, req.Prompt, StringComparison.Ordinal))
+                {
+                    var userContents = await BuildUserContentsAsync(req.Prompt, req.AttachmentPaths, ct);
+                    messages.Add(new ChatMessage(ChatRole.User, userContents));
+                }
+                else if (req.AttachmentPaths is { Length: > 0 })
+                {
+                    var userContents = await BuildUserContentsAsync(req.Prompt, req.AttachmentPaths, ct);
+                    messages[^1] = new ChatMessage(ChatRole.User, userContents);
+                }
             }
 
             var buffer = new StringBuilder();
@@ -183,6 +202,13 @@ internal sealed class TurnPipeline(
 
             await foreach (var update in agent.RunStreamingAsync(messages, session, cancellationToken: ct))
             {
+                if (onResponseUpdate is not null && update.Contents.Count > 0)
+                {
+                    await onResponseUpdate(
+                        new ChatResponseUpdate(update.Role ?? ChatRole.Assistant, [.. update.Contents]) { ModelId = modelId },
+                        ct);
+                }
+
                 foreach (var content in update.Contents)
                 {
                     switch (content)
@@ -275,6 +301,11 @@ internal sealed class TurnPipeline(
             }
 
             var fullText = buffer.ToString();
+            if (sessionKey is not null)
+            {
+                await PersistSessionAsync(agent, session, brain, sessionKey, ct);
+            }
+
             if (sink is not null && replyId is not null)
             {
                 await sink.CompleteReplyAsync(
@@ -333,6 +364,87 @@ internal sealed class TurnPipeline(
             ExplicitModel: explicitModel);
 
         return ExecuteTurnAsync(brain, getDecisionGate, getMemory, req, [], sink: null, ct: ct);
+    }
+
+    private async Task<AgentSession> LoadOrCreateSessionAsync(
+        AIAgent agent,
+        BrainId brain,
+        string? sessionKey,
+        CancellationToken ct)
+    {
+        if (sessionKey is null)
+        {
+            return await agent.CreateSessionAsync(ct);
+        }
+
+        string? savedJson = null;
+        if (neuronProxies is not null)
+        {
+            try
+            {
+                var sessionGrain = neuronProxies.Get<IAgentThreadSession>(
+                    new NeuronId(brain, IAgentThreadSession.TypeName, sessionKey));
+                savedJson = await sessionGrain.ReadSessionJsonAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+        else
+        {
+            _ = _detachedSessions.TryGetValue($"{brain.Value}:{sessionKey}", out savedJson);
+        }
+
+        if (!string.IsNullOrWhiteSpace(savedJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(savedJson);
+                return await agent.DeserializeSessionAsync(doc.RootElement, cancellationToken: ct);
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
+            {
+                _ = ex;
+            }
+        }
+
+        return await agent.CreateSessionAsync(ct);
+    }
+
+    private async Task PersistSessionAsync(
+        AIAgent agent,
+        AgentSession session,
+        BrainId brain,
+        string sessionKey,
+        CancellationToken ct)
+    {
+        try
+        {
+            if (session.TryGetInMemoryChatHistory(out var finalHistory)
+                && finalHistory is { Count: > MaxSessionMessages })
+            {
+                session.SetInMemoryChatHistory(
+                    finalHistory.GetRange(finalHistory.Count - MaxSessionMessages, MaxSessionMessages));
+            }
+
+            var serialized = await agent.SerializeSessionAsync(session, cancellationToken: ct);
+            var json = serialized.GetRawText();
+            if (neuronProxies is not null)
+            {
+                var sessionGrain = neuronProxies.Get<IAgentThreadSession>(
+                    new NeuronId(brain, IAgentThreadSession.TypeName, sessionKey));
+                await sessionGrain.SaveSessionJsonAsync(json, ct);
+            }
+            else
+            {
+                _detachedSessions[$"{brain.Value}:{sessionKey}"] = json;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
     }
 
     public async Task<string?> GenerateTitleAsync(

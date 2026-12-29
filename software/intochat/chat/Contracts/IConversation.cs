@@ -15,10 +15,10 @@ namespace IntoChat.Software.Chat.Contracts;
 public interface IConversationObserver : IGrainObserver
 {
     [OneWay]
-    void OnStreamEvent(AgentTurnStreamEvent ev);
+    Task OnStreamEvent(AgentTurnStreamEvent ev);
 
     [OneWay]
-    void OnConversationChanged(long revision);
+    Task OnConversationChanged(long revision);
 }
 
 [Shareable, NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
@@ -55,9 +55,9 @@ public interface IConversation : INeuron, IAgentTurnSink
     [Shared]
     Task RenameAsync(string title, CancellationToken ct = default);
 
-    [Shared, ReadOnly]
+    [Shared, AlwaysInterleave]
     Task SubscribeAsync(IConversationObserver observer);
 
-    [Shared, ReadOnly]
+    [Shared, AlwaysInterleave]
     Task UnsubscribeAsync(IConversationObserver observer);
 }

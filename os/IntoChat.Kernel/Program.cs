@@ -15,7 +15,14 @@ IBootstrapStrategy? bootstrap = null;
 try
 {
     bootstrap = KernelBootstrapHosting.SelectBootstrapStrategy(args);
-    var builder = WebApplication.CreateBuilder(args);
+    var builder = WebApplication.CreateSlimBuilder(args);
+    builder.WebHost.UseKestrelHttpsConfiguration();
+#if !INTOCHAT_OS_AOT
+    if (builder.Environment.IsDevelopment())
+    {
+        builder.WebHost.UseStaticWebAssets();
+    }
+#endif
     _ = builder.RegisterEnvironmentProfile(bootstrap);
     builder.AddIntoChatOSKernel();
 

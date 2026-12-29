@@ -11,7 +11,7 @@ namespace IntoChat.Sdk.UI.Screens;
 public interface IScreenViewObserver : IGrainObserver
 {
     [OneWay]
-    void OnViewChanged(PublishedView view);
+    Task OnViewChanged(PublishedView view);
 }
 
 [Shareable, NeuronAlias("screen")]
@@ -32,16 +32,16 @@ public interface IScreen : IGrainWithStringKey
     [Shared, ReadOnly]
     Task<PublishedView?> ReadChild(string path);
 
-    [Shared, ReadOnly]
+    [Shared, AlwaysInterleave]
     Task SubscribeView(IScreenViewObserver observer);
 
-    [Shared, ReadOnly]
+    [Shared, AlwaysInterleave]
     Task UnsubscribeView(IScreenViewObserver observer);
 
-    [Shared, ReadOnly]
+    [Shared, AlwaysInterleave]
     Task SubscribeChildView(string path, IScreenViewObserver observer);
 
-    [Shared, ReadOnly]
+    [Shared, AlwaysInterleave]
     Task UnsubscribeChildView(string path, IScreenViewObserver observer);
 }
 

@@ -74,8 +74,7 @@ internal static partial class AppUiEndpoints
                     IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(),
                     http.Request.Headers["Last-Event-ID"].ToString(),
                     hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(),
-                    loggerFactory.CreateLogger(typeof(AppUiEndpoints)), ct),
-                eventType: "view"));
+                    loggerFactory.CreateLogger(typeof(AppUiEndpoints)), ct)));
 
         apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain,
             [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
@@ -91,8 +90,7 @@ internal static partial class AppUiEndpoints
                         IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(),
                         http.Request.Headers["Last-Event-ID"].ToString(),
                         hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(),
-                        loggerFactory.CreateLogger(typeof(AppUiEndpoints)), ct),
-                    eventType: "view"));
+                        loggerFactory.CreateLogger(typeof(AppUiEndpoints)), ct)));
             }
 
             return ReadChild(name, path, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
@@ -418,8 +416,11 @@ internal static partial class AppUiEndpoints
 
     private sealed class ScreenViewChannelObserver(ChannelWriter<PublishedView> writer) : IScreenViewObserver
     {
-        public void OnViewChanged(PublishedView view)
-            => _ = writer.TryWrite(view);
+        public Task OnViewChanged(PublishedView view)
+        {
+            _ = writer.TryWrite(view);
+            return Task.CompletedTask;
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Screen request input is not JSON; forwarding raw scalar.")]

@@ -7,6 +7,9 @@ namespace IntoChat.Sdk.UI.Screens;
 
 public static class ScreenCommands
 {
+    public static Command Sends<TSignal>() where TSignal : Signal
+        => new(".", SignalAliases.Of(typeof(TSignal)));
+
     public static Command Sends<TSignal>(TSignal signal) where TSignal : Signal
     {
         ArgumentNullException.ThrowIfNull(signal);

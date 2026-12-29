@@ -5,23 +5,28 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Access;
+using IntoChat.Neurons;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 
 namespace Microsoft.Software.Orleans.Filters;
 
-internal sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IIncomingGrainCallFilter
+internal sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient, ICallerCarrier? callerCarrier = null) : IIncomingGrainCallFilter
 {
     private readonly record struct GrainAccessFlags(bool IsInternal, bool IsPersonOnly, bool IsSecret);
 
     private static readonly ConcurrentDictionary<MethodInfo, GrainAccessFlags> FlagsCache = new();
     private readonly ICallerAmbient _callerAmbient = callerAmbient ?? throw new ArgumentNullException(nameof(callerAmbient));
+    private readonly ICallerCarrier? _callerCarrier = callerCarrier;
 
     public Task Invoke(IIncomingGrainCallContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (IsOrleansOrInfrastructure(context)) { return context.Invoke(); }
+        if (IsOrleansOrInfrastructure(context))
+        {
+            return InvokeOrleansCallbackAsync(context);
+        }
 
         var caller = _callerAmbient.Current
             ?? throw new UnauthorizedAccessException($"Unstamped call to '{Name(context)}' carried no caller provenance.");
@@ -30,24 +35,49 @@ internal sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IInco
         return context.Invoke();
     }
 
+    private async Task InvokeOrleansCallbackAsync(IIncomingGrainCallContext context)
+    {
+        if (_callerCarrier is not null
+            && _callerAmbient.Current is null
+            && IsTimerOrReminderCallback(context)
+            && NeuronId.TryParse(context.TargetId.Key.ToString(), null, out var neuronId))
+        {
+            using var kernelScope = _callerCarrier.EnterKernelScope(clearCaller: false);
+            using var callerScope = _callerCarrier.Enter(Caller.OfKernel(neuronId.Brain, via: neuronId));
+            await context.Invoke();
+            return;
+        }
+
+        await context.Invoke();
+    }
+
     private static bool IsOrleansOrInfrastructure(IIncomingGrainCallContext context)
     {
         if (SystemTargetGrainId.TryParse(context.TargetId, out _)) { return true; }
 
         var contract = context.InterfaceMethod.DeclaringType;
-        if (contract == typeof(IRemindable)
-            || contract?.Assembly == typeof(OrleansBrainFactory).Assembly)
+        if (contract is not null
+            && (contract == typeof(IRemindable)
+                || contract.Assembly == typeof(OrleansBrainFactory).Assembly
+                || IsOrleansAssembly(contract)))
         {
             return true;
         }
 
-        if (contract is not null && typeof(IGrainExtension).IsAssignableFrom(contract) && IsOrleansAssembly(contract)) { return true; }
         if (context.Grain is { } grain && IsOrleansAssembly(grain.GetType())) { return true; }
 
         var targetType = context.TargetId.Type.ToString();
         return targetType is not null
             && (targetType.StartsWith("sys.", StringComparison.OrdinalIgnoreCase)
                 || targetType.StartsWith("orleans.", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsTimerOrReminderCallback(IIncomingGrainCallContext context)
+    {
+        var contract = context.InterfaceMethod.DeclaringType;
+        return contract == typeof(IRemindable)
+            || (contract is not null && IsOrleansAssembly(contract)
+                && string.Equals(contract.Name, "IGrainTimerInvoker", StringComparison.Ordinal));
     }
 
     private static bool IsOrleansAssembly(Type type)

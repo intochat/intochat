@@ -1,8 +1,5 @@
-using IntoChat.Software.UI.Contracts;
-using IntoChat.Software.UI.Internal;
-using IntoChat.Sdk.UI;
+using System.Buffers;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace IntoChat.Software.UI.Internal;
 
@@ -11,7 +8,7 @@ internal static class ViewArgs
     public const string By = "by";
     public const string Value = "value";
 
-    public static void RequireUnreserved(JsonElement? args, string? value)
+    public static void RequireUnreserved(JsonElement? args)
     {
         if (args is not { ValueKind: JsonValueKind.Object } given) { return; }
         foreach (var member in given.EnumerateObject())
@@ -20,10 +17,6 @@ internal static class ViewArgs
             {
                 throw new ArgumentException("A view's command cannot declare \"by\": only the edge names who acted.");
             }
-            if (value is not null && member.Value.ValueKind != JsonValueKind.Null && string.Equals(member.Name, Value, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ArgumentException("A view's command already declares \"value\"; a field's text cannot replace it.");
-            }
         }
     }
 
@@ -31,38 +24,70 @@ internal static class ViewArgs
     {
         var joined = value is null ? args : WithValue(args, value);
         if (joined is { ValueKind: not (JsonValueKind.Object or JsonValueKind.Null or JsonValueKind.Undefined) } positional) { return positional; }
-        var payload = joined is { ValueKind: JsonValueKind.Object } given ? JsonObject.Create(given) ?? [] : new JsonObject();
-        foreach (var declared in payload.Select(kv => kv.Key).Where(k => string.Equals(k, By, StringComparison.OrdinalIgnoreCase)).ToArray())
+
+        var buffer = new ArrayBufferWriter<byte>(128);
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            payload.Remove(declared);
+            writer.WriteStartObject();
+            if (joined is { ValueKind: JsonValueKind.Object } given)
+            {
+                foreach (var member in given.EnumerateObject())
+                {
+                    if (!string.Equals(member.Name, By, StringComparison.OrdinalIgnoreCase))
+                    {
+                        member.WriteTo(writer);
+                    }
+                }
+            }
+            if (by is not null)
+            {
+                writer.WriteString(By, by);
+            }
+            writer.WriteEndObject();
         }
-        if (by is not null) { payload[By] = by; }
-        using var doc = JsonDocument.Parse(payload.ToJsonString());
-        return doc.RootElement.Clone();
+
+        return JsonElement.Parse(buffer.WrittenSpan);
     }
 
     public static JsonElement WithValue(JsonElement? args, string value)
     {
-        RequireUnreserved(args, value);
-        if (args is { ValueKind: JsonValueKind.Array } array)
+        RequireUnreserved(args);
+        var buffer = new ArrayBufferWriter<byte>(128);
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            var items = JsonArray.Create(array) ?? [];
-            items.Add((JsonNode?)JsonValue.Create(value));
-            using var arrDoc = JsonDocument.Parse(items.ToJsonString());
-            return arrDoc.RootElement.Clone();
+            if (args is { ValueKind: JsonValueKind.Array } array)
+            {
+                writer.WriteStartArray();
+                foreach (var item in array.EnumerateArray())
+                {
+                    item.WriteTo(writer);
+                }
+                writer.WriteStringValue(value);
+                writer.WriteEndArray();
+            }
+            else
+            {
+                writer.WriteStartObject();
+                if (args is { ValueKind: JsonValueKind.Object } given)
+                {
+                    foreach (var member in given.EnumerateObject())
+                    {
+                        if (!string.Equals(member.Name, Value, StringComparison.OrdinalIgnoreCase))
+                        {
+                            member.WriteTo(writer);
+                        }
+                    }
+                }
+                else if (args is { ValueKind: not (JsonValueKind.Object or JsonValueKind.Null or JsonValueKind.Undefined) } other)
+                {
+                    writer.WritePropertyName("args");
+                    other.WriteTo(writer);
+                }
+                writer.WriteString(Value, value);
+                writer.WriteEndObject();
+            }
         }
 
-        var payload = args is { ValueKind: JsonValueKind.Object } given ? JsonObject.Create(given) ?? [] : new JsonObject();
-        foreach (var existing in payload.Select(kv => kv.Key).Where(k => string.Equals(k, Value, StringComparison.OrdinalIgnoreCase)).ToArray())
-        {
-            payload.Remove(existing);
-        }
-        if (args is { ValueKind: not (JsonValueKind.Object or JsonValueKind.Null or JsonValueKind.Undefined) } other)
-        {
-            payload["args"] = JsonNode.Parse(other.GetRawText());
-        }
-        payload["value"] = value;
-        using var objDoc = JsonDocument.Parse(payload.ToJsonString());
-        return objDoc.RootElement.Clone();
+        return JsonElement.Parse(buffer.WrittenSpan);
     }
 }

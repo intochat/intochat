@@ -59,6 +59,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             typeof(Orchestrator),
             typeof(OrchestrationRun),
             typeof(ToolApprovals),
+            typeof(Internal.Sessions.AgentThreadSession),
         ],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAiAsk).Assembly,
@@ -177,6 +178,12 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddSingleton<IAgentTurnDispatcher, OrleansAgentTurnDispatcher>();
         services.TryAddSingleton<CompositeEmbeddingGenerator>();
         services.TryAddSingleton<TurnPipeline>();
+        services.TryAddKeyedSingleton<Microsoft.Extensions.AI.IChatClient>(
+            StreamingAssistantChatClient.ServiceKey,
+            static (sp, _) => new StreamingAssistantChatClient(
+                sp.GetRequiredService<TurnPipeline>(),
+                sp.GetRequiredService<INeuronProxies>(),
+                sp.GetService<ICallerAmbient>()));
         services.TryAddSingleton<IToolExecutionGate>(sp => new ToolExecutionGate(
             (brainId, convKey) => sp.GetRequiredService<IGrainFactory>().GetGrain<IToolApprovalPolicy>($"{brainId}/{IToolApprovalPolicy.Key(convKey)}"),
             sp.GetService<IFastCdcInformationStore>(),

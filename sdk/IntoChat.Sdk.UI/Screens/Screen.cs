@@ -70,8 +70,12 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         _cause = "reaction";
         if (changed)
         {
+            if (_viewObservers is not null)
+            {
+                await _viewObservers.Notify(o => o.OnViewChanged(shown));
+            }
+
             await EmitEphemeral(new ViewChanged(Alias, shown.Generation));
-            _viewObservers?.Notify(o => o.OnViewChanged(shown));
         }
 
         for (var i = 0; i < facts.Length; i++)
@@ -79,6 +83,8 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
             await Emit(facts[i]);
         }
     }
+
+    protected static Command Sends<TSignal>() where TSignal : Signal => ScreenCommands.Sends<TSignal>();
 
     protected static Command Sends<TSignal>(TSignal signal) where TSignal : Signal => ScreenCommands.Sends(signal);
 
@@ -199,18 +205,30 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         }
     }
 
+    protected bool HasViewObservers => _viewObservers is { Count: > 0 };
+
+    protected virtual Task OnViewObserverSubscribedAsync(int count) => Task.CompletedTask;
+
+    protected virtual Task OnViewObserverUnsubscribedAsync(int count) => Task.CompletedTask;
+
     public Task SubscribeView(IScreenViewObserver observer)
     {
         ArgumentNullException.ThrowIfNull(observer);
+        var wasEmpty = _viewObservers is not { Count: > 0 };
         ViewObservers.Subscribe(observer, observer);
-        return Task.CompletedTask;
+        return wasEmpty ? OnViewObserverSubscribedAsync(ViewObservers.Count) : Task.CompletedTask;
     }
 
     public Task UnsubscribeView(IScreenViewObserver observer)
     {
         ArgumentNullException.ThrowIfNull(observer);
-        _viewObservers?.Unsubscribe(observer);
-        return Task.CompletedTask;
+        if (_viewObservers is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _viewObservers.Unsubscribe(observer);
+        return _viewObservers.Count == 0 ? OnViewObserverUnsubscribedAsync(0) : Task.CompletedTask;
     }
 
     public Task SubscribeChildView(string path, IScreenViewObserver observer)
@@ -366,7 +384,10 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
 
         if (changed)
         {
-            _viewObservers?.Notify(o => o.OnViewChanged(shown));
+            if (_viewObservers is not null)
+            {
+                await _viewObservers.Notify(o => o.OnViewChanged(shown));
+            }
         }
 
         for (var i = 0; i < entry.Count; i++)

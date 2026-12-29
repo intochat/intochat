@@ -74,9 +74,11 @@ public static class ViewValidation
                     }
                     break;
                 case JsonValueKind.Object:
+                    var kind = Text(current, "kind");
+                    var key = Text(current, "key");
                     foreach (var property in current.EnumerateObject())
                     {
-                        if (property.Name is "args" or "svgMarkup") { continue; }
+                        if (IsExemptFromEmojiTofuCheck(kind, key, property.Name)) { continue; }
                         pending.Push(property.Value);
                     }
                     break;
@@ -89,6 +91,16 @@ public static class ViewValidation
             }
         }
     }
+
+    private static bool IsExemptFromEmojiTofuCheck(string? kind, string? key, string propertyName)
+        => propertyName is "args" or "svgMarkup"
+            || (kind == "chatBubble" && propertyName is "text" or "copyText")
+            || (kind == "turnActivity" && propertyName is "thinkingText" or "steps")
+            || (kind == "markdown" && propertyName == "value")
+            || (kind == "codeBlock" && propertyName == "code")
+            || (kind is "textBox" or "textArea" or "searchBox" && propertyName == "value")
+            || (kind == "listItem" && propertyName == "title" && key is not null && key.StartsWith("thread:", StringComparison.Ordinal))
+            || (kind == "headerBar" && propertyName == "title" && string.Equals(key, "header:chat", StringComparison.Ordinal));
 
     public static bool HasChildren(JsonElement root)
     {

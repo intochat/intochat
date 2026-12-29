@@ -45,7 +45,10 @@ internal sealed class ScreenView(
         if (generation < Snapshot.Source || json == Snapshot.Json) { return; }
         var next = checked(Snapshot.Generation + 1);
         await Save(new() { Json = json, Generation = next, Source = generation, Changes = Snapshot.Changes + 1 }, new ViewChanged(FullKey, next));
-        _viewObservers?.Notify(o => o.OnViewChanged(new PublishedView(FullKey, next, ViewValidation.Parse(json))));
+        if (_viewObservers is not null)
+        {
+            await _viewObservers.Notify(o => o.OnViewChanged(new PublishedView(FullKey, next, ViewValidation.Parse(json))));
+        }
     }
 
     public Task SubscribeView(IScreenViewObserver observer)

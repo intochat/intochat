@@ -3,7 +3,7 @@ using IntoChat.Sdk.UI.Runtime;
 
 namespace IntoChat.Sdk.UI.Screens;
 
-[GenerateSerializer, Alias("ui.published-view")]
+[GenerateSerializer, Immutable, Alias("ui.published-view")]
 public sealed record PublishedView([property: Id(0)] string Alias, [property: Id(1)] long Generation, [property: Id(2)] JsonElement View);
 
 public static class PublishedViews

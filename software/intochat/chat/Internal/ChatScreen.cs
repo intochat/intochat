@@ -12,6 +12,8 @@ using IntoChat.Sdk.UI.Theme;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 using Orleans.Runtime;
 
@@ -81,8 +83,10 @@ public sealed record ChatScreenToggleVoice : Signal;
 
 [GrainType("app.ino")]
 [Screen("app.ino", Title = "Chat", Icon = "messages-square", Category = "System", Dock = 0)]
-internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserver
+internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversationObserver
 {
+    private ILogger? _logger;
+    private ILogger Logger => _logger ??= (IsAttached ? Services.GetService<ILoggerFactory>()?.CreateLogger<ChatScreen>() : null) ?? (ILogger)NullLogger.Instance;
     private string _searchQuery = string.Empty;
     private bool _routerPopoverOpen;
     private bool _activityOpen;
@@ -102,6 +106,7 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
     private AgentTaskProgressDto? _activeProgress;
     private string? _errorMessage;
     private string? _subscribedThreadId;
+    private IGrainTimer? _subscriptionRenewTimer;
     private IGrainTimer? _flushTimer;
     private bool _flushPending;
 
@@ -126,18 +131,32 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
     {
         await base.OnActivateAsync(cancellationToken);
         await RefreshFromDomainAsync(State, persistState: false);
+    }
+
+    protected override async Task OnViewObserverSubscribedAsync(int count)
+    {
+        _ = count;
+        await RefreshFromDomainAsync(State, persistState: false);
         await EnsureConversationSubscriptionAsync(State.ActiveThreadId);
+    }
+
+    protected override Task OnViewObserverUnsubscribedAsync(int count)
+    {
+        _ = count;
+        return UnsubscribeConversationAsync();
     }
 
     public override async Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
     {
         _flushTimer?.Dispose();
         _flushTimer = null;
+        _subscriptionRenewTimer?.Dispose();
+        _subscriptionRenewTimer = null;
         await UnsubscribeConversationAsync();
         await base.OnDeactivateAsync(reason, cancellationToken);
     }
 
-    public void OnStreamEvent(AgentTurnStreamEvent ev)
+    public Task OnStreamEvent(AgentTurnStreamEvent ev)
     {
         _activeRunId = ev.ReplyId;
         switch (ev.Kind)
@@ -196,24 +215,25 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
         }
 
         ScheduleCoalescedFlush();
+        return Task.CompletedTask;
     }
 
-    public void OnConversationChanged(long revision)
+    public Task OnConversationChanged(long revision)
     {
         _ = revision;
         CancelPendingFlush();
-        _ = RefreshSafelyAsync();
+        return RefreshSafelyAsync();
     }
 
     private async Task RefreshSafelyAsync()
     {
         try
         {
-            await RefreshFromDomainAsync(State, persistState: false);
+            await RefreshFromDomainAsync(State, persistState: false, conversationOnly: true);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _ = ex;
+            LogRefreshFailed(Logger, ex);
         }
     }
 
@@ -232,10 +252,17 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
         _flushTimer = this.RegisterGrainTimer(
             static async (self, _) =>
             {
-                self._flushPending = false;
-                self._flushTimer?.Dispose();
-                self._flushTimer = null;
-                await self.ShowEphemeral(self.State);
+                try
+                {
+                    self._flushPending = false;
+                    self._flushTimer?.Dispose();
+                    self._flushTimer = null;
+                    await self.ShowEphemeral(self.State);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    LogFlushFailed(self.Logger, ex);
+                }
             },
             this,
             new GrainTimerCreationOptions
@@ -491,6 +518,11 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
     private async Task EnsureConversationSubscriptionAsync(string threadId)
     {
         if (!IsAttached || GrainContext is null) { return; }
+        if (!HasViewObservers)
+        {
+            await UnsubscribeConversationAsync();
+            return;
+        }
         var normalized = string.IsNullOrWhiteSpace(threadId) ? "main" : threadId.Trim();
         if (string.Equals(_subscribedThreadId, normalized, StringComparison.Ordinal)) { return; }
 
@@ -500,15 +532,41 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
             var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, normalized));
             await conv.SubscribeAsync(this.AsReference<IConversationObserver>());
             _subscribedThreadId = normalized;
+            _subscriptionRenewTimer?.Dispose();
+            _subscriptionRenewTimer = this.RegisterGrainTimer(
+                static async (self, _) => await self.RenewConversationSubscriptionAsync(),
+                this,
+                new GrainTimerCreationOptions
+                {
+                    DueTime = TimeSpan.FromMinutes(3),
+                    Period = TimeSpan.FromMinutes(3),
+                    KeepAlive = false,
+                });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _ = ex;
+            LogSubscriptionFailed(Logger, normalized, ex);
+        }
+    }
+
+    private async Task RenewConversationSubscriptionAsync()
+    {
+        if (!IsAttached || GrainContext is null || string.IsNullOrWhiteSpace(_subscribedThreadId)) { return; }
+        try
+        {
+            var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, _subscribedThreadId));
+            await conv.SubscribeAsync(this.AsReference<IConversationObserver>());
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogSubscriptionFailed(Logger, _subscribedThreadId, ex);
         }
     }
 
     private async Task UnsubscribeConversationAsync()
     {
+        _subscriptionRenewTimer?.Dispose();
+        _subscriptionRenewTimer = null;
         if (!IsAttached || GrainContext is null || string.IsNullOrWhiteSpace(_subscribedThreadId)) { return; }
         var prev = _subscribedThreadId;
         _subscribedThreadId = null;
@@ -519,11 +577,11 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _ = ex;
+            LogSubscriptionFailed(Logger, prev, ex);
         }
     }
 
-    private async Task RefreshFromDomainAsync(ChatScreenState seed, bool persistState)
+    private async Task RefreshFromDomainAsync(ChatScreenState seed, bool persistState, bool conversationOnly = false)
     {
         CancelPendingFlush();
         var selectedModel = string.IsNullOrWhiteSpace(seed.SelectedModelId) ? "auto" : seed.SelectedModelId;
@@ -531,138 +589,162 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
 
         if (IsAttached)
         {
-            async Task<ProviderRouterSnapshotDto?> ReadRouterAsync()
-            {
-                try { return await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey)).ReadRouterAsync(); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
-            }
-
             async Task<ChatHistorySnapshotDto?> ReadHistoryAsync()
             {
                 try { return await ResolveContract<IChatHistory>(new NeuronId(Id.Brain, IChatHistory.TypeName, ChatDefaults.HistoryDefaultKey)).ReadHistoryAsync(); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
+                catch (Exception ex) when (ex is not OperationCanceledException) { LogDomainReadFailed(Logger, "history", ex); return null; }
             }
 
             async Task<ChatThreadPageDto?> ReadPageAsync()
             {
                 try { return await ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, threadId)).ReadPageAsync(); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
+                catch (Exception ex) when (ex is not OperationCanceledException) { LogDomainReadFailed(Logger, "conversation", ex); return null; }
             }
 
-            async Task<string?> ReadAssistantNameAsync()
+            if (conversationOnly && _providers.Length > 0)
             {
-                try
+                var narrowHistoryTask = ReadHistoryAsync();
+                var narrowPageTask = ReadPageAsync();
+                await Task.WhenAll(narrowHistoryTask, narrowPageTask);
+
+                if (narrowHistoryTask.Result is { } narrowShelf)
                 {
-                    var def = await ResolveContract<IAgentDirectory>(new NeuronId(Id.Brain, IAgentDirectory.TypeName, IAgentDirectory.DefaultKey)).GetPrimaryAsync();
-                    return !string.IsNullOrWhiteSpace(def.DisplayName) ? def.DisplayName.Trim() : null;
+                    _threads = narrowShelf.Threads;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
-            }
 
-            async Task<string?> ReadOwnerNameAsync()
-            {
-                try
+                if (narrowPageTask.Result is { } narrowPage)
                 {
-                    var s = await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey)).Read();
-                    return !string.IsNullOrWhiteSpace(s.DisplayName) ? s.DisplayName.Trim() : null;
+                    _messages = narrowPage.Messages;
+                    _activeRunId = narrowPage.ActiveRunId;
+                    _streamText = narrowPage.ActiveStreamBuffer ?? string.Empty;
+                    _streamThinking = narrowPage.ActiveThinkingBuffer ?? string.Empty;
+                    _streamTools = narrowPage.ActiveToolCalls is { Length: > 0 } ntc ? [.. ntc] : [];
+                    _activeProgress = narrowPage.ActiveProgress;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
             }
-
-            async Task<TransferSnapshot[]> ReadTransfersAsync()
+            else
             {
-                try { return await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey)).ListTransfersAsync(); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return []; }
-            }
-
-            async Task<OrchestrationRunDto[]> ReadOrchestrationsAsync()
-            {
-                try { return await ResolveContract<IOrchestrator>(new NeuronId(Id.Brain, "ai.orchestrator", "index")).Active(); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return []; }
-            }
-
-            async Task<ActivityNotificationEntry[]> ReadNotificationsAsync()
-            {
-                try
+                async Task<ProviderRouterSnapshotDto?> ReadRouterAsync()
                 {
-                    var items = await ResolveContract<INotificationsInbox>(INotificationsInbox.Key(Id.Brain.Value)).ListAsync(25, false);
-                    return [.. items.Select(static n => new ActivityNotificationEntry(n.Id, n.Title, n.Body, n.Category ?? "general", n.Read, n.ActionUrl))];
+                    try { return await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey)).ReadRouterAsync(); }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { LogDomainReadFailed(Logger, "router", ex); return null; }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return []; }
-            }
 
-            var routerTask = ReadRouterAsync();
-            var historyTask = ReadHistoryAsync();
-            var pageTask = ReadPageAsync();
-            var assistantTask = ReadAssistantNameAsync();
-            var ownerTask = ReadOwnerNameAsync();
-            var transfersTask = ReadTransfersAsync();
-            var orchTask = ReadOrchestrationsAsync();
-            var notesTask = ReadNotificationsAsync();
-            await Task.WhenAll(routerTask, historyTask, pageTask, assistantTask, ownerTask, transfersTask, orchTask, notesTask);
-
-            var running = new List<ActivityRunningEntry>();
-            foreach (var tr in transfersTask.Result)
-            {
-                if (tr.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying or TransferPhase.Paused)
+                async Task<string?> ReadAssistantNameAsync()
                 {
-                    double? pct = tr.TotalBytes > 0 ? Math.Clamp(tr.BytesReceived / (double)tr.TotalBytes, 0.0, 1.0) : null;
+                    try
+                    {
+                        var def = await ResolveContract<IAgentDirectory>(new NeuronId(Id.Brain, IAgentDirectory.TypeName, IAgentDirectory.DefaultKey)).GetPrimaryAsync();
+                        return !string.IsNullOrWhiteSpace(def.DisplayName) ? def.DisplayName.Trim() : null;
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { LogDomainReadFailed(Logger, "assistant", ex); return null; }
+                }
+
+                async Task<string?> ReadOwnerNameAsync()
+                {
+                    try
+                    {
+                        var s = await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey)).Read();
+                        return !string.IsNullOrWhiteSpace(s.DisplayName) ? s.DisplayName.Trim() : null;
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { LogDomainReadFailed(Logger, "owner", ex); return null; }
+                }
+
+                async Task<TransferSnapshot[]> ReadTransfersAsync()
+                {
+                    try { return await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey)).ListTransfersAsync(); }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { LogDomainReadFailed(Logger, "transfers", ex); return []; }
+                }
+
+                async Task<OrchestrationRunDto[]> ReadOrchestrationsAsync()
+                {
+                    try { return await ResolveContract<IOrchestrator>(new NeuronId(Id.Brain, "ai.orchestrator", "index")).Active(); }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { LogDomainReadFailed(Logger, "orchestrations", ex); return []; }
+                }
+
+                async Task<ActivityNotificationEntry[]> ReadNotificationsAsync()
+                {
+                    try
+                    {
+                        var items = await ResolveContract<INotificationsInbox>(INotificationsInbox.Key(Id.Brain.Value)).ListAsync(25, false);
+                        return [.. items.Select(static n => new ActivityNotificationEntry(n.Id, n.Title, n.Body, n.Category ?? "general", n.Read, n.ActionUrl))];
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { LogDomainReadFailed(Logger, "notifications", ex); return []; }
+                }
+
+                var routerTask = ReadRouterAsync();
+                var historyTask = ReadHistoryAsync();
+                var pageTask = ReadPageAsync();
+                var assistantTask = ReadAssistantNameAsync();
+                var ownerTask = ReadOwnerNameAsync();
+                var transfersTask = ReadTransfersAsync();
+                var orchTask = ReadOrchestrationsAsync();
+                var notesTask = ReadNotificationsAsync();
+                await Task.WhenAll(routerTask, historyTask, pageTask, assistantTask, ownerTask, transfersTask, orchTask, notesTask);
+
+                var running = new List<ActivityRunningEntry>();
+                foreach (var tr in transfersTask.Result)
+                {
+                    if (tr.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying or TransferPhase.Paused)
+                    {
+                        double? pct = tr.TotalBytes > 0 ? Math.Clamp(tr.BytesReceived / (double)tr.TotalBytes, 0.0, 1.0) : null;
+                        running.Add(new ActivityRunningEntry(
+                            Kind: "transfer",
+                            Id: tr.ModelId.Value,
+                            Title: $"Downloading {tr.ModelId.Value}",
+                            Phase: tr.Phase.ToString(),
+                            Progress: pct,
+                            Detail: tr.SpeedBytesPerSec > 0 ? $"{tr.SpeedBytesPerSec / (1024d * 1024d):0.1} MB/s" : tr.Error,
+                            CanPause: tr.Phase == TransferPhase.Downloading,
+                            CanResume: tr.Phase == TransferPhase.Paused,
+                            CanCancel: true));
+                    }
+                }
+
+                foreach (var r in orchTask.Result)
+                {
+                    double? pct = r.Steps.Length > 0
+                        ? r.Steps.Count(static st => string.Equals(st.Phase, OrchestrationPhases.Completed, StringComparison.OrdinalIgnoreCase)) / (double)r.Steps.Length
+                        : null;
                     running.Add(new ActivityRunningEntry(
-                        Kind: "transfer",
-                        Id: tr.ModelId.Value,
-                        Title: $"Downloading {tr.ModelId.Value}",
-                        Phase: tr.Phase.ToString(),
+                        Kind: "orchestration",
+                        Id: r.RunId,
+                        Title: r.Goal,
+                        Phase: r.Phase,
                         Progress: pct,
-                        Detail: tr.SpeedBytesPerSec > 0 ? $"{tr.SpeedBytesPerSec / (1024d * 1024d):0.1} MB/s" : tr.Error,
-                        CanPause: tr.Phase == TransferPhase.Downloading,
-                        CanResume: tr.Phase == TransferPhase.Paused,
+                        Detail: r.Summary ?? $"Steps: {r.Steps.Length}",
+                        CanPause: string.Equals(r.Phase, OrchestrationPhases.Running, StringComparison.OrdinalIgnoreCase),
+                        CanResume: string.Equals(r.Phase, OrchestrationPhases.Paused, StringComparison.OrdinalIgnoreCase),
                         CanCancel: true));
                 }
+
+                _runningActivities = [.. running];
+                _notifications = notesTask.Result;
+
+                if (routerTask.Result is { } router)
+                {
+                    _providers = router.Providers;
+                    selectedModel = router.SelectedModelId;
+                }
+
+                if (historyTask.Result is { } shelf)
+                {
+                    _threads = shelf.Threads;
+                }
+
+                if (pageTask.Result is { } page)
+                {
+                    _messages = page.Messages;
+                    _activeRunId = page.ActiveRunId;
+                    _streamText = page.ActiveStreamBuffer ?? string.Empty;
+                    _streamThinking = page.ActiveThinkingBuffer ?? string.Empty;
+                    _streamTools = page.ActiveToolCalls is { Length: > 0 } tc ? [.. tc] : [];
+                    _activeProgress = page.ActiveProgress;
+                }
+
+                if (assistantTask.Result is { } an) { _assistantName = an; }
+                if (ownerTask.Result is { } on) { _ownerName = on; }
             }
-
-            foreach (var r in orchTask.Result)
-            {
-                double? pct = r.Steps.Length > 0
-                    ? r.Steps.Count(static st => string.Equals(st.Phase, OrchestrationPhases.Completed, StringComparison.OrdinalIgnoreCase)) / (double)r.Steps.Length
-                    : null;
-                running.Add(new ActivityRunningEntry(
-                    Kind: "orchestration",
-                    Id: r.RunId,
-                    Title: r.Goal,
-                    Phase: r.Phase,
-                    Progress: pct,
-                    Detail: r.Summary ?? $"Steps: {r.Steps.Length}",
-                    CanPause: string.Equals(r.Phase, OrchestrationPhases.Running, StringComparison.OrdinalIgnoreCase),
-                    CanResume: string.Equals(r.Phase, OrchestrationPhases.Paused, StringComparison.OrdinalIgnoreCase),
-                    CanCancel: true));
-            }
-
-            _runningActivities = [.. running];
-            _notifications = notesTask.Result;
-
-            if (routerTask.Result is { } router)
-            {
-                _providers = router.Providers;
-                selectedModel = router.SelectedModelId;
-            }
-
-            if (historyTask.Result is { } shelf)
-            {
-                _threads = shelf.Threads;
-            }
-
-            if (pageTask.Result is { } page)
-            {
-                _messages = page.Messages;
-                _activeRunId = page.ActiveRunId;
-                _streamText = page.ActiveStreamBuffer ?? string.Empty;
-                _streamThinking = page.ActiveThinkingBuffer ?? string.Empty;
-                _streamTools = page.ActiveToolCalls is { Length: > 0 } tc ? [.. tc] : [];
-                _activeProgress = page.ActiveProgress;
-            }
-
-            if (assistantTask.Result is { } an) { _assistantName = an; }
-            if (ownerTask.Result is { } on) { _ownerName = on; }
         }
 
         var next = seed with { SelectedModelId = selectedModel };
@@ -1100,4 +1182,16 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
 
         return selectedModelId;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ChatScreen refresh failed.")]
+    private static partial void LogRefreshFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ChatScreen streaming flush failed.")]
+    private static partial void LogFlushFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ChatScreen conversation subscription operation failed for thread '{ThreadId}'.")]
+    private static partial void LogSubscriptionFailed(ILogger logger, string threadId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ChatScreen domain read '{Source}' failed.")]
+    private static partial void LogDomainReadFailed(ILogger logger, string source, Exception exception);
 }

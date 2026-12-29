@@ -111,7 +111,10 @@ internal sealed partial class Conversation
         updatedMessages[idx] = msg with { Reactions = [.. reactions] };
         var next = State with { Messages = updatedMessages, Revision = State.Revision + 1 };
         await Save(next, new ConversationChanged(Id.Key, next.Revision));
-        _observers?.Notify(o => o.OnConversationChanged(next.Revision));
+        if (_observers is not null)
+        {
+            await _observers.Notify(o => o.OnConversationChanged(next.Revision));
+        }
     }
 
     public async Task EditMessageAsync(string entryId, string newText, CancellationToken ct = default)
@@ -130,7 +133,10 @@ internal sealed partial class Conversation
         updatedMessages[idx] = State.Messages[idx] with { Text = newText, Edited = true };
         var next = State with { Messages = updatedMessages, Revision = State.Revision + 1 };
         await Save(next, new ConversationChanged(Id.Key, next.Revision));
-        _observers?.Notify(o => o.OnConversationChanged(next.Revision));
+        if (_observers is not null)
+        {
+            await _observers.Notify(o => o.OnConversationChanged(next.Revision));
+        }
     }
 
     public async Task DeleteMessageAsync(string entryId, CancellationToken ct = default)
@@ -148,6 +154,9 @@ internal sealed partial class Conversation
         updatedMessages[idx] = State.Messages[idx] with { Text = string.Empty, Deleted = true };
         var next = State with { Messages = updatedMessages, Revision = State.Revision + 1 };
         await Save(next, new ConversationChanged(Id.Key, next.Revision));
-        _observers?.Notify(o => o.OnConversationChanged(next.Revision));
+        if (_observers is not null)
+        {
+            await _observers.Notify(o => o.OnConversationChanged(next.Revision));
+        }
     }
 }

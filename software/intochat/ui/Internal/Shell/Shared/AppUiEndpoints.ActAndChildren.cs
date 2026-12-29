@@ -83,7 +83,7 @@ internal static partial class AppUiEndpoints
     {
         try
         {
-            ViewArgs.RequireUnreserved(input.Args, input.Value);
+            ViewArgs.RequireUnreserved(input.Args);
             args = input.Value is null ? input.Args : ViewArgs.WithValue(input.Args, input.Value);
             errorResult = null;
             return true;

@@ -15,6 +15,7 @@ using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Software.Chat.Options;
 using IntoChat.Telemetry;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -118,7 +119,7 @@ internal sealed partial class Conversation(
     private ObserverManager<IConversationObserver> Observers
         => _observers ??= new ObserverManager<IConversationObserver>(
             TimeSpan.FromMinutes(10),
-            NullLogger.Instance);
+            (IsAttached ? Services.GetService<ILoggerFactory>()?.CreateLogger<Conversation>() : null) ?? (ILogger)NullLogger.Instance);
 
     public Task SubscribeAsync(IConversationObserver observer)
     {
@@ -156,7 +157,10 @@ internal sealed partial class Conversation(
                 Revision = State.Revision + 1,
             };
             await Save(cleared, new ConversationChanged(Id.Key, cleared.Revision));
-            _observers?.Notify(o => o.OnConversationChanged(cleared.Revision));
+            if (_observers is not null)
+            {
+                await _observers.Notify(o => o.OnConversationChanged(cleared.Revision));
+            }
         }
     }
 
@@ -213,7 +217,10 @@ internal sealed partial class Conversation(
 
         var next = State with { Meta = meta, Revision = State.Revision + 1 };
         await Save(next, new ConversationChanged(Id.Key, next.Revision));
-        _observers?.Notify(o => o.OnConversationChanged(next.Revision));
+        if (_observers is not null)
+        {
+            await _observers.Notify(o => o.OnConversationChanged(next.Revision));
+        }
     }
 
     public Task<ChatThreadPageDto> ReadPageAsync(long sinceRevision = 0, CancellationToken ct = default)
@@ -359,7 +366,10 @@ internal sealed partial class Conversation(
 
         _activeBuffer.Append(chunk);
         var ev = new AgentTurnStreamEvent(replyId, AgentTurnEventKind.TextDelta, chunk);
-        _observers?.Notify(o => o.OnStreamEvent(ev));
+        if (_observers is not null)
+        {
+            await _observers.Notify(o => o.OnStreamEvent(ev));
+        }
         if (signalSink is not null)
         {
             await signalSink.PublishAsync(
@@ -456,7 +466,10 @@ internal sealed partial class Conversation(
                 break;
         }
 
-        _observers?.Notify(o => o.OnStreamEvent(ev));
+        if (_observers is not null)
+        {
+            await _observers.Notify(o => o.OnStreamEvent(ev));
+        }
         if (signalSink is not null)
         {
             await signalSink.PublishAsync(
@@ -802,7 +815,10 @@ internal sealed partial class Conversation(
     internal async Task SaveAndPublishAsync(ConversationState next, IReadOnlyList<Signal> signals, CancellationToken ct)
     {
         await Save(next, signals);
-        _observers?.Notify(o => o.OnConversationChanged(next.Revision));
+        if (_observers is not null)
+        {
+            await _observers.Notify(o => o.OnConversationChanged(next.Revision));
+        }
         if (signalSink is not null)
         {
             for (var i = 0; i < signals.Count; i++)

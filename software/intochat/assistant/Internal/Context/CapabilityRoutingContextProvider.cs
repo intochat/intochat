@@ -38,8 +38,10 @@ internal sealed class CapabilityRoutingContextProvider(
     public const int MaxSelectedTools = 12;
     public const float MinSimilarityThreshold = 0.25f;
     public const int EstimatedTokensPerToolSchema = 165;
+    public const string DiscoveredToolsStateKey = "intochat.capability.discovered-tools";
 
     private readonly HashSet<string> _sessionDiscoveredToolNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly AsyncLocal<AgentSession?> _activeSession = new();
     private Dictionary<string, AITool>? _toolCatalog;
 
     protected override async ValueTask<AIContext> ProvideAIContextAsync(
@@ -49,6 +51,23 @@ internal sealed class CapabilityRoutingContextProvider(
         if (!authority.IsOwnerTrusted)
         {
             return new AIContext();
+        }
+
+        _activeSession.Value = context.Session;
+        if (context.Session is { } session
+            && session.StateBag.TryGetValue<List<string>>(
+                DiscoveredToolsStateKey,
+                out var persisted,
+                AgentAbstractionsJsonUtilities.DefaultOptions)
+            && persisted is { Count: > 0 })
+        {
+            foreach (var name in persisted)
+            {
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    _sessionDiscoveredToolNames.Add(name);
+                }
+            }
         }
 
         var query = context.AIContext?.Messages?.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? turnPrompt;
@@ -227,6 +246,14 @@ internal sealed class CapabilityRoutingContextProvider(
         foreach (var hit in hits)
         {
             _sessionDiscoveredToolNames.Add(hit.Capability.Id);
+        }
+
+        if (_activeSession.Value is { } session && _sessionDiscoveredToolNames.Count > 0)
+        {
+            session.StateBag.SetValue(
+                DiscoveredToolsStateKey,
+                new List<string>(_sessionDiscoveredToolNames),
+                AgentAbstractionsJsonUtilities.DefaultOptions);
         }
 
         return hits.Length == 0

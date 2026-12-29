@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.Sdk.UI.Screens;
 
-[GenerateSerializer, Alias("ui.command")]
+[GenerateSerializer, Immutable, Alias("ui.command")]
 public sealed record Command(
     [property: Id(0)] string Target,
     [property: Id(1)] string Signal,

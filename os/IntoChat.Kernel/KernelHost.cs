@@ -79,7 +79,14 @@ public static class KernelHost
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(args);
-        var builder = WebApplication.CreateBuilder(args);
+        var builder = WebApplication.CreateSlimBuilder(args);
+        builder.WebHost.UseKestrelHttpsConfiguration();
+#if !INTOCHAT_OS_AOT
+        if (builder.Environment.IsDevelopment())
+        {
+            builder.WebHost.UseStaticWebAssets();
+        }
+#endif
         _ = builder.AddIntoChatOSKernel(rootAssembly, configureServices);
         var app = builder.Build();
         _ = app.MapIntoChatOSKernel(beforeAccountSession, configureApp);
