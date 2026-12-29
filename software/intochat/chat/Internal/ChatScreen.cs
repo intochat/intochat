@@ -1,6 +1,7 @@
 using System.Globalization;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Work;
@@ -51,6 +52,9 @@ public sealed record ChatScreenToggleRouter : Signal;
 [Signal("chat.screen.select-model")]
 public sealed record ChatScreenSelectModel(string Value = "") : Signal;
 
+[Signal("chat.screen.install-model")]
+public sealed record ChatScreenInstallModel(string Value = "") : Signal;
+
 [Signal("chat.screen.approve-card")]
 public sealed record ChatScreenApproveCard(string Value = "") : Signal;
 
@@ -69,6 +73,12 @@ public sealed record ChatScreenMarkNotificationRead(string Value = "") : Signal;
 [Signal("chat.screen.mark-all-notifications-read")]
 public sealed record ChatScreenMarkAllNotificationsRead : Signal;
 
+[Signal("chat.screen.attach-file")]
+public sealed record ChatScreenAttachFile(string Value = "") : Signal;
+
+[Signal("chat.screen.toggle-voice")]
+public sealed record ChatScreenToggleVoice : Signal;
+
 [GrainType("app.ino")]
 [Screen("app.ino", Title = "Chat", Icon = "messages-square", Category = "System", Dock = 0)]
 internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserver
@@ -76,6 +86,8 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
     private string _searchQuery = string.Empty;
     private bool _routerPopoverOpen;
     private bool _activityOpen;
+    private readonly List<string> _attachments = [];
+    private bool _voiceDictationActive;
     private ActivityRunningEntry[] _runningActivities = [];
     private ActivityNotificationEntry[] _notifications = [];
     private string _assistantName = "Ino";
@@ -342,6 +354,30 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
         }
 
         await RefreshFromDomainAsync(State with { SelectedModelId = modelId }, persistState: true);
+    }
+
+    [On]
+    public async Task On(ChatScreenInstallModel msg)
+    {
+        var modelId = (msg.Value ?? string.Empty).Trim();
+        if (modelId.Length == 0) { return; }
+
+        IntoChatTelemetry.UiPickerOneClickInstall.Add(1, new KeyValuePair<string, object?>("model", modelId));
+        _routerPopoverOpen = false;
+        if (IsAttached)
+        {
+            try
+            {
+                var prov = ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey));
+                _ = await prov.EnsureInstalledAsync(new ModelId(modelId), promoteRoleWhenReady: true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        await RefreshFromDomainAsync(State with { Status = $"Installing {modelId}…" }, persistState: false);
     }
 
     [On]
@@ -964,33 +1000,82 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
                     IsLocal: m.IsLocal)).ToArray()))
             .ToArray();
 
-        var popoverContent = Layout.VStack(
-            Space.Sm,
+        var installedIds = new HashSet<string>(
+            _providers.SelectMany(static p => p.Models.Select(static m => m.ModelId)),
+            StringComparer.OrdinalIgnoreCase);
+
+        var popoverNodes = new List<Node>
+        {
             new ProviderModelPicker(
                 Key: "picker:models",
                 Providers: pickerGroups,
                 SelectedModelId: s.SelectedModelId,
                 OnSelectModel: Sends(new ChatScreenSelectModel())),
-            new Button(
-                "btn:manage-providers",
-                "Manage AI Providers…",
-                Intent: new Intent(IntentKind.OpenSettings, "ai"),
-                Variant: ButtonVariant.Secondary,
-                Icon: "sliders").WithSize(ControlSize.Sm));
+        };
+
+        var uninstalledCurated = OfficialModelCatalog.CuratedDownloads
+            .Where(m => !installedIds.Contains(m.Id.Value))
+            .Take(3)
+            .ToArray();
+        if (uninstalledCurated.Length > 0)
+        {
+            popoverNodes.Add(new Divider());
+            popoverNodes.Add(new Text("INSTALL LOCAL MODEL") { Role = TextRole.Overline, Tone = "muted" });
+            foreach (var curated in uninstalledCurated)
+            {
+                popoverNodes.Add(new Button(
+                    $"btn:install-model:{curated.Id.Value}",
+                    $"Install {curated.DisplayName}",
+                    Variant: ButtonVariant.Ghost,
+                    Icon: "download").WithSize(ControlSize.Sm).Sends(new ChatScreenInstallModel(curated.Id.Value)));
+            }
+        }
+
+        popoverNodes.Add(new Button(
+            "btn:manage-providers",
+            "Manage AI Providers…",
+            Intent: new Intent(IntentKind.OpenSettings, "ai"),
+            Variant: ButtonVariant.Secondary,
+            Icon: "sliders").WithSize(ControlSize.Sm));
+
+        var popoverContent = Layout.VStack(Space.Sm, [.. popoverNodes]);
 
         return new ChatComposer(
             Key: "composer:chat",
             Mode: _activeRunId is not null ? "streaming" : "idle",
             Placeholder: $"Ask {_assistantName} anything…",
             ModelLabel: activeModelLabel,
+            Attachments: _attachments.Count > 0 ? _attachments.ToArray() : null,
+            VoiceStatus: _voiceDictationActive ? "Listening… tap mic to stop" : null,
             OnSubmit: Sends(new ChatScreenSendPrompt()),
             OnStop: Sends(new ChatScreenStopTurn()),
+            OnAttach: Sends(new ChatScreenAttachFile()),
             OnSelectModel: Sends(new ChatScreenToggleRouter()),
+            OnVoice: Sends(new ChatScreenToggleVoice()),
             BrandAsset: "assets/icons/svg/intochat.svg",
             PopoverContent: popoverContent,
             PopoverOpen: _routerPopoverOpen,
             OnDismissPopover: Sends(new ChatScreenToggleRouter()),
             MaxWidth: 760);
+    }
+
+    [On]
+    public Task On(ChatScreenAttachFile msg)
+    {
+        var item = msg.Value.Trim();
+        if (item.Length > 0 && !_attachments.Any(a => string.Equals(a, item, StringComparison.OrdinalIgnoreCase)))
+        {
+            _attachments.Add(item);
+        }
+
+        return Show(State with { Status = item.Length > 0 ? $"Attached {item}" : "Ready to attach files" });
+    }
+
+    [On]
+    public Task On(ChatScreenToggleVoice _)
+    {
+        _voiceDictationActive = !_voiceDictationActive;
+        return Show(State with { Status = _voiceDictationActive ? "Voice dictation active" : "Ready" });
     }
 
     private string ResolveModelLabel(string selectedModelId)

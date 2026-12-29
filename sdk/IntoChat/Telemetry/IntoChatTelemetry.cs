@@ -156,4 +156,6 @@ public static class IntoChatTelemetry
     public static readonly Histogram<double> StorageSidecarBootMs = Meter.CreateHistogram<double>("intochat.storage.sidecar_boot_ms");
 
     public static readonly Counter<long> StorageInitDbRuns = Meter.CreateCounter<long>("intochat.storage.initdb_runs");
+
+    public static readonly Counter<long> UiPickerOneClickInstall = Meter.CreateCounter<long>("intochat.ui.picker_one_click_install");
 }
