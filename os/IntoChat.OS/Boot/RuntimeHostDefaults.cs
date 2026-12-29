@@ -54,13 +54,21 @@ public static class RuntimeHostDefaults
         app.MapHealthChecks(HostProbePaths.Health).AllowAnonymous();
         app.MapHealthChecks(HostProbePaths.Ready).AllowAnonymous();
         app.MapHealthChecks(HostProbePaths.Alive, new HealthCheckOptions { Predicate = static r => r.Tags.Contains("live") }).AllowAnonymous();
-        app.MapPost("/drain", static ([Microsoft.AspNetCore.Mvc.FromServices] RuntimeDrainState drain) =>
+        app.MapPost("/drain", static (HttpContext http, [Microsoft.AspNetCore.Mvc.FromServices] RuntimeDrainState drain) =>
         {
+            if (!MayDrain(http))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
             drain.MarkDraining();
             return Results.Accepted();
         }).AllowAnonymous().ExcludeFromDescription();
         return app;
     }
+
+    public static bool MayDrain(HttpContext http)
+        => IntoChat.Kernel.RuntimeShutdownEndpoints.IsLoopbackRequest(http);
 }
 
 internal sealed class RuntimeDrainState

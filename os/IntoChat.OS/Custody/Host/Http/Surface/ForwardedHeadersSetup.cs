@@ -62,6 +62,7 @@ public sealed class ForwardedHeadersSetup(IConfiguration configuration, string? 
         foreach (var item in configuration.GetSection(resolvedSection + ":KnownNetworks").GetChildren())
         {
             if (!System.Net.IPNetwork.TryParse(item.Value, out var network)) { throw new InvalidOperationException($"Invalid {resolvedSection}:KnownNetworks entry."); }
+            if (network.PrefixLength == 0) { throw new InvalidOperationException($"{resolvedSection}:KnownNetworks must not contain wildcard network '{item.Value}'."); }
             options.KnownIPNetworks.Add(network);
         }
     }

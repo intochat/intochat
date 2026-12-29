@@ -38,11 +38,27 @@ public static class RuntimeShutdownEndpoints
         _ = group.MapPost("/shutdown", HandleShutdown);
     }
 
+    private static readonly string[] ForwardingHeaders = ["X-Original-For", "X-Forwarded-For", "Forwarded", "CF-Connecting-IP"];
+
     public static bool IsLoopbackRequest(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
+        foreach (var header in ForwardingHeaders)
+        {
+            if (http.Request.Headers.ContainsKey(header))
+            {
+                return false;
+            }
+        }
+
         var remoteIp = http.Connection.RemoteIpAddress;
-        return remoteIp is null || IPAddress.IsLoopback(remoteIp);
+        if (remoteIp is null)
+        {
+            return true;
+        }
+
+        var normalized = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
+        return IPAddress.IsLoopback(normalized);
     }
 
     public static bool HasValidPresenceProof(HttpRequest request, IPresenceProof? proof)
