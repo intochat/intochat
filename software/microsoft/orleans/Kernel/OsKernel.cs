@@ -32,6 +32,8 @@ internal sealed class OsKernel(
     IOperations? operations = null,
     IContractAssemblySource? contractAssemblies = null) : IKernel
 {
+    internal const int MaxDirectoryReadConcurrency = 12;
+
     private readonly Lazy<HashSet<string>> _restrictedTypes = new(() => CollectRestrictedNeuronTypes(contractAssemblies));
 
     public static OsKernel For(IServiceProvider services)
@@ -57,11 +59,52 @@ internal sealed class OsKernel(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brain);
         RequireCallerBrainIfPresent(brain);
-        var types = type is null ? await grains.GetGrain<IInstanceTypes>(brain).List().WaitAsync(cancellationToken) : [type];
-        foreach (var each in types)
+        if (type is not null)
         {
-            foreach (var instance in await grains.GetGrain<IInstanceDirectory>($"{brain}/{each}").List().WaitAsync(cancellationToken))
-            { yield return instance; }
+            foreach (var instance in await grains.GetGrain<IInstanceDirectory>($"{brain}/{type}").List().WaitAsync(cancellationToken))
+            {
+                yield return instance;
+            }
+
+            yield break;
+        }
+
+        var types = await grains.GetGrain<IInstanceTypes>(brain).List().WaitAsync(cancellationToken);
+        if (types.Length == 0)
+        {
+            yield break;
+        }
+
+        if (types.Length == 1)
+        {
+            foreach (var instance in await grains.GetGrain<IInstanceDirectory>($"{brain}/{types[0]}").List().WaitAsync(cancellationToken))
+            {
+                yield return instance;
+            }
+
+            yield break;
+        }
+
+        var batches = new BrainInstance[types.Length][];
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, types.Length),
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = MaxDirectoryReadConcurrency,
+                CancellationToken = cancellationToken,
+            },
+            async (index, ct) =>
+            {
+                batches[index] = await grains.GetGrain<IInstanceDirectory>($"{brain}/{types[index]}").List().WaitAsync(ct);
+            });
+
+        foreach (var batch in batches)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var instance in batch)
+            {
+                yield return instance;
+            }
         }
     }
 
