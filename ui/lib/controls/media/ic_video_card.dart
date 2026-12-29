@@ -20,42 +20,98 @@ final class IcVideoCard extends StatelessWidget {
   final String? title, posterUri, durationLabel;
   final VoidCallback? onOpenInFilmCraft;
 
+  static bool _isNetworkUri(String? uri) =>
+      uri != null && (uri.startsWith('http://') || uri.startsWith('https://'));
+
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     return Container(
-      padding: EdgeInsets.all(t.space.p12),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: t.colors.recessed,
         borderRadius: BorderRadius.circular(t.radii.card),
         border: Border.all(color: t.colors.border),
       ),
-      child: Row(
-        spacing: t.space.p10,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          IcIcon(name: 'video', size: 22, color: t.colors.accent),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
+          SizedBox(
+            height: 160,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                Text(title ?? src, style: t.type.bodyStrong),
+                if (_isNetworkUri(posterUri))
+                  Image.network(
+                    posterUri!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => _posterFallback(t),
+                  )
+                else
+                  _posterFallback(t),
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: t.colors.scrim,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: t.colors.borderSpecular),
+                    ),
+                    child: IcIcon(
+                      name: 'play',
+                      size: 18,
+                      color: t.colors.contrastWell,
+                    ),
+                  ),
+                ),
                 if (durationLabel != null && durationLabel!.isNotEmpty)
-                  IcBadge(label: durationLabel!, tone: IcStatusTone.neutral),
+                  Positioned(
+                    right: 10,
+                    bottom: 10,
+                    child: IcBadge(
+                      label: durationLabel!,
+                      tone: IcStatusTone.neutral,
+                    ),
+                  ),
               ],
             ),
           ),
-          if (onOpenInFilmCraft != null)
-            IcButton(
-              label: 'Open in FilmCraft',
-              icon: 'external-link',
-              size: IcControlSize.sm,
-              tone: IcButtonTone.secondary,
-              onPressed: onOpenInFilmCraft,
+          Padding(
+            padding: EdgeInsets.all(t.space.p12),
+            child: Row(
+              spacing: t.space.p10,
+              children: [
+                IcIcon(name: 'video', size: 18, color: t.colors.accent),
+                Expanded(
+                  child: Text(
+                    title ?? src,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.type.bodyStrong,
+                  ),
+                ),
+                if (onOpenInFilmCraft != null)
+                  IcButton(
+                    label: 'Open in FilmCraft',
+                    icon: 'external-link',
+                    size: IcControlSize.sm,
+                    tone: IcButtonTone.secondary,
+                    onPressed: onOpenInFilmCraft,
+                  ),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
+
+  Widget _posterFallback(IcThemeData t) => Container(
+    color: t.colors.surface,
+    alignment: Alignment.center,
+    child: IcIcon(name: 'film', size: 32, color: t.colors.inkSubtle),
+  );
 }

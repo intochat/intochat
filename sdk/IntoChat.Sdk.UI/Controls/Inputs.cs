@@ -100,17 +100,19 @@ public sealed record Toggle : InputControl
 public sealed record CheckBox : InputControl
 {
     [JsonConstructor]
-    public CheckBox(string Key, string Label, bool IsOn, Command OnToggle, bool Enabled = true)
+    public CheckBox(string Key, string Label, bool IsOn, Command OnToggle, bool Enabled = true, bool Indeterminate = false)
         : base(Key)
     {
         this.Label = Label;
         this.IsOn = IsOn;
         this.OnToggle = OnToggle;
         this.Enabled = Enabled;
+        this.Indeterminate = Indeterminate;
     }
 
     public bool IsOn { get; init; }
     public Command OnToggle { get; init; }
+    public bool Indeterminate { get; init; }
 }
 
 public sealed record Slider : InputControl
@@ -138,7 +140,7 @@ public sealed record Slider : InputControl
 public sealed record Select : InputControl
 {
     [JsonConstructor]
-    public Select(string Key, string Label, string? SelectedId, IReadOnlyList<ComboBoxOption> Options, Command OnSelect, bool Enabled = true)
+    public Select(string Key, string Label, string? SelectedId, IReadOnlyList<ComboBoxOption> Options, Command OnSelect, bool Enabled = true, bool Searchable = false, bool ShowLabel = true)
         : base(Key)
     {
         this.Label = Label;
@@ -146,6 +148,8 @@ public sealed record Select : InputControl
         this.Options = Options;
         this.OnSelect = OnSelect;
         this.Enabled = Enabled;
+        this.Searchable = Searchable;
+        this.ShowLabel = ShowLabel;
     }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -153,6 +157,8 @@ public sealed record Select : InputControl
 
     public IReadOnlyList<ComboBoxOption> Options { get; init; }
     public Command OnSelect { get; init; }
+    public bool Searchable { get; init; }
+    public bool ShowLabel { get; init; } = true;
 
     public bool Equals(Select? other) =>
         other is not null

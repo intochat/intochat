@@ -29,7 +29,9 @@ public sealed record NavigationView(
     string? SearchPlaceholder = "Search...",
     Command? OnSearch = null,
     Command? OnSelect = null,
-    bool ContentFullViewport = false) : Node
+    bool ContentFullViewport = false,
+    bool Compact = false,
+    bool ShowCaret = true) : Node
 {
     public bool Equals(NavigationView? other) =>
         other is not null
@@ -77,7 +79,8 @@ public sealed record BreadcrumbBar(
 public sealed record StatusBar(
     string Key,
     IReadOnlyList<Node> Leading,
-    IReadOnlyList<Node> Trailing) : Node
+    IReadOnlyList<Node> Trailing,
+    bool Framed = false) : Node
 {
     public bool Equals(StatusBar? other) =>
         other is not null
@@ -106,7 +109,9 @@ public sealed record ColoredTabStrip(
     string Key,
     IReadOnlyList<ColoredTab> Tabs,
     Command OnSelect,
-    Command? OnRename = null) : Node
+    Command? OnRename = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnClose = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnAdd = null) : Node
 {
     public bool Equals(ColoredTabStrip? other) =>
         other is not null

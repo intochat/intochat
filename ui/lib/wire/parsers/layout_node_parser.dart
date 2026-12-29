@@ -26,6 +26,8 @@ abstract final class UiV5NodeParser {
           onSearch: UiCommand.fromJson(json['onSearch']),
           onSelect: UiCommand.fromJson(json['onSelect']),
           contentFullViewport: json['contentFullViewport'] == true,
+          compact: json['compact'] == true,
+          showCaret: json['showCaret'] != false,
         ),
         'dockPanel' => DockPanelUiNode(
           key: _str(json['key']),
@@ -50,6 +52,7 @@ abstract final class UiV5NodeParser {
           content: _node(json['content']) ?? const EmptyStateUiNode(title: ''),
           width: _num(json['width'], 380),
           onClose: UiCommand.fromJson(json['onClose']),
+          subtitle: _strOrNull(json['subtitle']),
         ),
         'popover' => PopoverUiNode(
           key: _str(json['key']),
@@ -58,6 +61,7 @@ abstract final class UiV5NodeParser {
           open: json['open'] == true,
           onDismiss: UiCommand.fromJson(json['onDismiss']),
           placement: _str(json['placement'], 'below'),
+          title: _strOrNull(json['title']),
         ),
         'scrollViewer' => ScrollViewerUiNode(
           key: _str(json['key']),
@@ -75,6 +79,7 @@ abstract final class UiV5NodeParser {
           subtitle: _strOrNull(json['subtitle']),
           icon: _strOrNull(json['icon']),
           onToggle: UiCommand.fromJson(json['onToggle']),
+          trailing: _node(json['trailing']),
         ),
         'commandBar' => CommandBarUiNode(
           key: _str(json['key']),
@@ -98,6 +103,7 @@ abstract final class UiV5NodeParser {
           key: _str(json['key']),
           leading: _nodes(json['leading']),
           trailing: _nodes(json['trailing']),
+          framed: json['framed'] == true,
         ),
         'brandIcon' => BrandIconUiNode(
           key: _str(json['key']),
@@ -164,6 +170,10 @@ abstract final class UiV5NodeParser {
           durationLabel: _str(json['durationLabel'], '0:00'),
           transcriptExcerpt: _strOrNull(json['transcriptExcerpt']),
           onPlay: UiCommand.fromJson(json['onPlay']),
+          progress: _num(json['progress'], 0.45),
+          waveform: json['waveform'] is List
+              ? [for (final v in json['waveform'] as List) if (v is num) v.toDouble()]
+              : null,
         ),
         'coloredTabStrip' => ColoredTabStripUiNode(
           key: _str(json['key']),
@@ -182,6 +192,8 @@ abstract final class UiV5NodeParser {
               UiCommand.fromJson(json['onSelect']) ??
               const UiCommand(target: '.', signal: 'tab.select'),
           onRename: UiCommand.fromJson(json['onRename']),
+          onClose: UiCommand.fromJson(json['onClose']),
+          onAdd: UiCommand.fromJson(json['onAdd']),
         ),
         'mediaGrid' => MediaGridUiNode(
           key: _str(json['key']),
@@ -260,6 +272,7 @@ abstract final class UiV5NodeParser {
           items: _treeItems(json['items']),
           selectedId: _strOrNull(json['selectedId']),
           onSelect: UiCommand.fromJson(json['onSelect']),
+          framed: json['framed'] != false,
         ),
         'propertyGrid' => PropertyGridUiNode(
           key: _str(json['key']),

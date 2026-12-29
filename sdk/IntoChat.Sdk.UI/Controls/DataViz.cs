@@ -9,7 +9,10 @@ public sealed record DataTable(
     IReadOnlyList<string> Columns,
     IReadOnlyList<IReadOnlyList<string>> Rows,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? Select = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Key = null) : Node
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Key = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SortColumn = null,
+    bool SortAscending = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnSortColumn = null) : Node
 {
     public bool Equals(DataTable? other) =>
         other is not null
@@ -100,7 +103,8 @@ public sealed record TreeView(
     string Key,
     IReadOnlyList<TreeItemNode> Items,
     string? SelectedId = null,
-    Command? OnSelect = null) : Node
+    Command? OnSelect = null,
+    bool Framed = true) : Node
 {
     public bool Equals(TreeView? other) =>
         other is not null

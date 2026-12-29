@@ -401,6 +401,7 @@ abstract final class IcV8ViewHost {
       ],
       selectedProviderId: n.selectedProviderId,
       selectedModelId: n.activeModelId ?? 'auto',
+      initialQuery: n.searchQuery,
       onSelectModel: (id) {
         if (n.onSelectModel != null) {
           onDispatch(n.onSelectModel!.withValue(id));
@@ -409,6 +410,7 @@ abstract final class IcV8ViewHost {
       onManageProviders: n.onManageProviders != null
           ? () => onDispatch(n.onManageProviders!)
           : null,
+      onClose: n.onClose != null ? () => onDispatch(n.onClose!) : null,
     ),
     TurnActivityUiNode n => IcTurnActivity(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
@@ -436,6 +438,9 @@ abstract final class IcV8ViewHost {
             mediaType: img['mediaType']?.toString(),
           ),
       ],
+      onOpenLightbox: n.onOpenLightbox != null
+          ? (img) => onDispatch(n.onOpenLightbox!.withValue(img.uri))
+          : null,
     ),
     VideoCardUiNode n => IcVideoCard(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
@@ -443,13 +448,21 @@ abstract final class IcV8ViewHost {
       title: n.title,
       durationLabel: n.durationLabel,
       posterUri: n.posterUrl,
+      onOpenInFilmCraft: n.onOpenInFilmCraft != null
+          ? () => onDispatch(n.onOpenInFilmCraft!)
+          : null,
     ),
     EmbeddedAppCardUiNode n => IcInlineAppCard(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       appId: n.appId,
       title: n.title,
+      kind: n.appKind,
+      subtitle: n.subtitle,
       documentPath: n.resourceUri,
+      embedUrl: n.embedUrl,
       height: n.maxHeight,
+      interactiveByDefault: n.interactiveByDefault,
+      onExpand: n.onExpand != null ? () => onDispatch(n.onExpand!) : null,
       onPopOut: n.onOpenFull != null ? () => onDispatch(n.onOpenFull!) : null,
     ),
   };

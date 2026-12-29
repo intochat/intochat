@@ -15,7 +15,8 @@ public sealed record Drawer(
     string Title,
     Node Content,
     double Width = 380,
-    Command? OnClose = null) : Node;
+    Command? OnClose = null,
+    string? Subtitle = null) : Node;
 
 public sealed record Popover(
     string Key,
@@ -23,7 +24,40 @@ public sealed record Popover(
     Node Content,
     bool Open = false,
     Command? OnDismiss = null,
-    string Placement = "below") : Node;
+    string Placement = "below",
+    string? Title = null) : Node;
+
+public sealed record ContentDialog(
+    string Key,
+    string Title,
+    string? Body = null,
+    Node? Content = null,
+    IReadOnlyList<Node>? Actions = null,
+    double Width = 360) : Node
+{
+    public bool Equals(ContentDialog? other) =>
+        other is not null
+        && Key == other.Key
+        && Title == other.Title
+        && Body == other.Body
+        && Equals(Content, other.Content)
+        && Width.Equals(other.Width)
+        && SequenceHash.Equal(Actions, other.Actions);
+
+    public override int GetHashCode() => HashCode.Combine(Key, Title, Body, Width, Actions?.Count ?? 0);
+}
+
+public sealed record HydrationBanner(
+    string Key,
+    string ModelName,
+    double Progress,
+    bool IsReady = false,
+    bool IsVerifying = false,
+    string? SpeedLabel = null,
+    string? EtaLabel = null,
+    Command? OnInstantBridge = null,
+    Command? OnImportOfflinePack = null,
+    Command? OnDismiss = null) : Node;
 
 public sealed record ActivityRunningEntry(
     string Kind,
@@ -95,4 +129,5 @@ public sealed record ProviderModelPicker(
     string? SelectedProviderId = null,
     string? SearchQuery = null,
     Command? OnSelectModel = null,
-    Command? OnManageProviders = null) : Node;
+    Command? OnManageProviders = null,
+    Command? OnClose = null) : Node;

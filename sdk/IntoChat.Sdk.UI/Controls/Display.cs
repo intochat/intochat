@@ -26,14 +26,15 @@ public sealed record StatusPill(
     string Label,
     string? Icon = null) : Node;
 
-public sealed record Markdown(string Value) : Node;
+public sealed record Markdown(string Value, bool Editorial = false) : Node;
 
 public sealed record EmptyState(
     string Title,
     string? Body = null,
     IReadOnlyList<Button>? Suggestions = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LottieSource = null,
-    bool Framed = true) : Node
+    bool Framed = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null) : Node
 {
     public bool Equals(EmptyState? other) =>
         other is not null
@@ -41,9 +42,10 @@ public sealed record EmptyState(
         && Body == other.Body
         && LottieSource == other.LottieSource
         && Framed == other.Framed
+        && Icon == other.Icon
         && SequenceHash.Equal(Suggestions, other.Suggestions);
 
-    public override int GetHashCode() => HashCode.Combine(Title, Body, LottieSource, Framed, Suggestions?.Count ?? 0);
+    public override int GetHashCode() => HashCode.Combine(Title, Body, LottieSource, Framed, Icon, Suggestions?.Count ?? 0);
 }
 
 public sealed record CodeBlock(
@@ -52,7 +54,8 @@ public sealed record CodeBlock(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
     bool ShowLineNumbers = true,
     bool AllowCopy = true,
-    double MaxHeight = 360) : Node;
+    double MaxHeight = 360,
+    bool IsDiff = false) : Node;
 
 public sealed record ListItem(
     string Key,
@@ -100,7 +103,45 @@ public sealed record Banner(
     string Message,
     string Tone = "info",
     string? Title = null,
-    Button? Action = null) : Node;
+    Button? Action = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnDismiss = null) : Node;
+
+public sealed record ProgressBar(
+    string Key,
+    double? Value = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null,
+    bool ShowLabel = true,
+    string Tone = "accent",
+    double Height = 6,
+    bool Animate = true) : Node;
+
+public sealed record ProgressRing(
+    string Key,
+    double Size = 24,
+    double? Value = null,
+    string Tone = "accent",
+    double? StrokeWidth = null,
+    bool Animate = true) : Node;
+
+public sealed record Toast(
+    string Key,
+    string Message,
+    string Tone = "done",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActionLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnAction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnDismiss = null,
+    double? Progress = null) : Node;
+
+public sealed record InfoBadge(
+    int? Count = null,
+    int MaxCount = 99,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null,
+    string Tone = "accent") : Node;
+
+public sealed record BrandAvatar(
+    string Monogram = "IC|",
+    double Size = 32) : Node;
 
 public sealed record Lottie(
     string Key,

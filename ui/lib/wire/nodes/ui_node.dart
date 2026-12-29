@@ -12,6 +12,7 @@ export 'package:intochat_os_flutter_shell/wire/nodes/data_nodes.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/layout_nodes.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/control_nodes.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/shell_and_chat_nodes.dart';
+export 'package:intochat_os_flutter_shell/wire/nodes/feedback_and_chrome_nodes.dart';
 export 'package:intochat_os_flutter_shell/wire/nodes/v18_nodes.dart';
 
 abstract class UiNode {
@@ -106,6 +107,8 @@ final class TextBoxUiNode extends UiCoreNode {
     this.error,
     required this.liveChange,
     required this.enabled,
+    this.visible = true,
+    this.tooltip,
     this.onSubmit,
     this.maxLength,
     this.shortcutHint,
@@ -113,9 +116,9 @@ final class TextBoxUiNode extends UiCoreNode {
   });
   final String key, label;
   final IcTextBoxKind kind;
-  final String? value, placeholder, helper, error, shortcutHint;
+  final String? value, placeholder, helper, error, shortcutHint, tooltip;
   final int? maxLength;
-  final bool liveChange, enabled, sealed;
+  final bool liveChange, enabled, visible, sealed;
   final UiCommand? onSubmit;
 }
 
@@ -127,15 +130,18 @@ final class ButtonUiNode extends UiCoreNode {
     required this.tone,
     this.size = IcControlSize.md,
     required this.enabled,
+    this.visible = true,
+    this.tooltip,
     required this.loading,
+    this.expand = false,
     this.command,
     this.intent,
   });
   final String key, label;
-  final String? icon;
+  final String? icon, tooltip;
   final IcButtonTone tone;
   final IcControlSize size;
-  final bool enabled, loading;
+  final bool enabled, visible, loading, expand;
   final UiCommand? command;
   final UiIntent? intent;
 }
@@ -148,13 +154,14 @@ final class IconButtonUiNode extends UiCoreNode {
     this.tone = IcButtonTone.ghost,
     this.size,
     required this.enabled,
+    this.visible = true,
     this.command,
     this.intent,
   });
   final String key, icon, tooltip;
   final IcButtonTone tone;
   final IcControlSize? size;
-  final bool enabled;
+  final bool enabled, visible;
   final UiCommand? command;
   final UiIntent? intent;
 }
@@ -166,10 +173,11 @@ final class ToggleUiNode extends UiCoreNode {
     required this.isOn,
     this.help,
     required this.enabled,
+    this.visible = true,
     this.onToggle,
   });
   final String key, label;
-  final bool isOn, enabled;
+  final bool isOn, enabled, visible;
   final String? help;
   final UiCommand? onToggle;
 }
@@ -180,10 +188,12 @@ final class CheckBoxUiNode extends UiCoreNode {
     required this.label,
     required this.isOn,
     required this.enabled,
+    this.visible = true,
+    this.indeterminate = false,
     this.onToggle,
   });
   final String key, label;
-  final bool isOn, enabled;
+  final bool isOn, enabled, visible, indeterminate;
   final UiCommand? onToggle;
 }
 
@@ -193,12 +203,15 @@ final class SelectUiNode extends UiCoreNode {
     required this.label,
     this.selectedId,
     required this.enabled,
+    this.visible = true,
+    this.searchable = false,
+    this.showLabel = true,
     required this.options,
     this.onSelect,
   });
   final String key, label;
   final String? selectedId;
-  final bool enabled;
+  final bool enabled, visible, searchable, showLabel;
   final List<IcSelectOption> options;
   final UiCommand? onSelect;
 }
@@ -212,11 +225,12 @@ final class SliderUiNode extends UiCoreNode {
     required this.max,
     required this.step,
     required this.enabled,
+    this.visible = true,
     this.onChange,
   });
   final String key, label;
   final double value, min, max, step;
-  final bool enabled;
+  final bool enabled, visible;
   final UiCommand? onChange;
 }
 
@@ -239,11 +253,16 @@ final class DataTableUiNode extends UiCoreNode {
     required this.columns,
     required this.rows,
     this.select,
+    this.sortColumn,
+    this.sortAscending = true,
+    this.onSortColumn,
   });
   final String title;
   final List<String> columns;
   final List<List<String>> rows;
-  final UiCommand? select;
+  final UiCommand? select, onSortColumn;
+  final String? sortColumn;
+  final bool sortAscending;
 }
 
 final class BadgeUiNode extends UiCoreNode {
@@ -276,16 +295,20 @@ final class TextUiNode extends UiCoreNode {
     required this.value,
     this.tone = 'neutral',
     this.mono = false,
+    this.tabular = false,
+    this.size,
     this.role,
   });
   final String value, tone;
-  final bool mono;
+  final bool mono, tabular;
+  final double? size;
   final String? role;
 }
 
 final class MarkdownUiNode extends UiCoreNode {
-  const MarkdownUiNode({required this.value});
+  const MarkdownUiNode({required this.value, this.editorial = false});
   final String value;
+  final bool editorial;
 }
 
 final class CodeBlockUiNode extends UiCoreNode {
@@ -295,10 +318,11 @@ final class CodeBlockUiNode extends UiCoreNode {
     this.title,
     required this.allowCopy,
     required this.maxHeight,
+    this.isDiff = false,
   });
   final String code, language;
   final String? title;
-  final bool allowCopy;
+  final bool allowCopy, isDiff;
   final double maxHeight;
 }
 
@@ -310,8 +334,15 @@ final class ApprovalCardUiNode extends UiCoreNode {
     required this.summary,
     required this.status,
     required this.rows,
+    this.capabilityLabel,
+    this.onApprove,
+    this.onReject,
+    this.approveLabel,
+    this.rejectLabel,
   });
   final String key, id, title, summary, status;
+  final String? capabilityLabel, approveLabel, rejectLabel;
+  final UiCommand? onApprove, onReject;
   final List<IcApprovalRow> rows;
 }
 
@@ -319,12 +350,15 @@ final class EmptyStateUiNode extends UiCoreNode {
   const EmptyStateUiNode({
     required this.title,
     this.body,
+    this.icon,
     this.lottieSource,
     this.framed = true,
+    this.suggestions = const [],
   });
   final String title;
-  final String? body, lottieSource;
+  final String? body, icon, lottieSource;
   final bool framed;
+  final List<UiNode> suggestions;
 }
 
 final class NeuronRefUiNode extends UiCoreNode {
@@ -397,11 +431,12 @@ final class InlineSaveUiNode extends UiCoreNode {
     required this.value,
     this.placeholder,
     required this.enabled,
+    this.visible = true,
     this.onSave,
   });
   final String key, label, value;
   final String? placeholder;
-  final bool enabled;
+  final bool enabled, visible;
   final UiCommand? onSave;
 }
 
@@ -411,12 +446,15 @@ final class BannerUiNode extends UiCoreNode {
     required this.message,
     required this.tone,
     this.title,
+    this.icon,
     this.action,
+    this.onDismiss,
   });
   final String key, message;
   final IcStatusTone tone;
-  final String? title;
+  final String? title, icon;
   final UiNode? action;
+  final UiCommand? onDismiss;
 }
 
 final class LottieUiNode extends UiCoreNode {

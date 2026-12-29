@@ -14,13 +14,14 @@ final class ProviderModelPickerUiNode extends UiV18Node {
     this.searchQuery,
     this.onSelectModel,
     this.onManageProviders,
+    this.onClose,
   });
 
   final String key;
   final List<Map<String, dynamic>> providers;
   final List<Map<String, dynamic>> models;
   final String? selectedProviderId, activeModelId, searchQuery;
-  final UiCommand? onSelectModel, onManageProviders;
+  final UiCommand? onSelectModel, onManageProviders, onClose;
 }
 
 final class TurnActivityUiNode extends UiV18Node {
@@ -44,11 +45,13 @@ final class ImageGalleryCardUiNode extends UiV18Node {
     required this.key,
     required this.images,
     this.caption,
+    this.onOpenLightbox,
   });
 
   final String key;
   final List<Map<String, dynamic>> images;
   final String? caption;
+  final UiCommand? onOpenLightbox;
 }
 
 final class VideoCardUiNode extends UiV18Node {
@@ -58,10 +61,12 @@ final class VideoCardUiNode extends UiV18Node {
     this.url,
     this.durationLabel,
     this.posterUrl,
+    this.onOpenInFilmCraft,
   });
 
   final String key, title;
   final String? url, durationLabel, posterUrl;
+  final UiCommand? onOpenInFilmCraft;
 }
 
 final class EmbeddedAppCardUiNode extends UiV18Node {
@@ -69,14 +74,19 @@ final class EmbeddedAppCardUiNode extends UiV18Node {
     required this.key,
     required this.appId,
     required this.title,
+    this.appKind = 'artcraft',
     this.subtitle,
     this.resourceUri,
-    this.maxHeight = 420,
+    this.embedUrl,
+    this.maxHeight = 400,
+    this.interactiveByDefault = true,
+    this.onExpand,
     this.onOpenFull,
   });
 
-  final String key, appId, title;
-  final String? subtitle, resourceUri;
+  final String key, appId, title, appKind;
+  final String? subtitle, resourceUri, embedUrl;
   final double maxHeight;
-  final UiCommand? onOpenFull;
+  final bool interactiveByDefault;
+  final UiCommand? onExpand, onOpenFull;
 }
