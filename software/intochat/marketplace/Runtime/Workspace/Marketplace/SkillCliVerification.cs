@@ -28,7 +28,7 @@ internal static class SkillCliVerification
     }
 
     public static async Task<(bool Ok, SoftwareSkillPackage? Bundle, byte[] Bytes, string[] Findings)> VerifyBundleFileAsync(
-        string bundlePath, bool allowUnsigned, CancellationToken ct)
+        string bundlePath, bool allowUnsigned, CancellationToken ct, ISkillSignerTrustStore? trustStore = null)
     {
         var fullPath = Path.GetFullPath(bundlePath.Trim());
         if (!File.Exists(fullPath)) { return (false, null, [], [$"Bundle file '{fullPath}' does not exist."]); }
@@ -39,7 +39,7 @@ internal static class SkillCliVerification
         try { bundle = JsonSerializer.Deserialize(bytes, MarketplaceContractsJson.Default.SoftwareSkillPackage); }
         catch (JsonException ex) { return (false, null, bytes, [$"Invalid SkillBundle JSON: {ex.Message}"]); }
         if (bundle is null || bundle.Manifest is null) { return (false, null, bytes, ["Deserialized SkillBundle or Manifest is null."]); }
-        var findings = CollectBundleFindings(bundle, allowUnsigned);
+        var findings = CollectBundleFindings(bundle, allowUnsigned, trustStore ?? InMemorySkillSignerTrustStore.Empty);
         return (findings.Count == 0, bundle, bytes, [.. findings]);
     }
 
@@ -74,7 +74,7 @@ internal static class SkillCliVerification
         return SkillBundleSigning.SignBundle(unsigned, priv, pub);
     }
 
-    private static List<string> CollectBundleFindings(SoftwareSkillPackage bundle, bool allowUnsigned)
+    private static List<string> CollectBundleFindings(SoftwareSkillPackage bundle, bool allowUnsigned, ISkillSignerTrustStore trustStore)
     {
         var findings = new List<string>();
         var expected = SoftwareSkillPackage.ComputeDigest(bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs, bundle.Expertise, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules);
@@ -82,7 +82,7 @@ internal static class SkillCliVerification
         else if (!string.Equals(bundle.Sha256, expected, StringComparison.OrdinalIgnoreCase)) { findings.Add($"SkillBundle.Sha256 mismatch: expected '{expected}', got '{bundle.Sha256}'."); }
         if (string.IsNullOrWhiteSpace(bundle.Manifest.Sha256)) { findings.Add("Manifest.Sha256 is empty."); }
         else if (!string.Equals(bundle.Manifest.Sha256, expected, StringComparison.OrdinalIgnoreCase)) { findings.Add($"Manifest.Sha256 mismatch: expected '{expected}', got '{bundle.Manifest.Sha256}'."); }
-        var scan = BundlePrivacyAndSafetyScanner.Scan(bundle, null, requireSigned: !allowUnsigned, requireFeatureFiles: true);
+        var scan = BundlePrivacyAndSafetyScanner.Scan(bundle, null, requireSigned: !allowUnsigned, requireFeatureFiles: true, trustStore: trustStore);
         foreach (var item in scan.Findings) { if (!findings.Contains(item, StringComparer.Ordinal)) { findings.Add(item); } }
         return findings;
     }

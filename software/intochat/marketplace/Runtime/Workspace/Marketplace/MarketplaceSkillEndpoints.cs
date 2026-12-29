@@ -48,7 +48,8 @@ internal static class MarketplaceSkillEndpoints
 
     private static async Task<IResult> VerifyAndPersistSkillAsync(HttpContext http, byte[] payload)
     {
-        var (bundle, expectedDigest, error) = SkillBundleHttpValidator.DeserializeAndVerify(payload);
+        var trustStore = http.RequestServices.GetService<ISkillSignerTrustStore>() ?? InMemorySkillSignerTrustStore.Empty;
+        var (bundle, expectedDigest, error) = SkillBundleHttpValidator.DeserializeAndVerify(payload, trustStore);
         if (error is not null || bundle is null || expectedDigest is null) { return error!; }
         var marketplace = http.RequestServices.GetRequiredService<IGrainFactory>().GetGrain<IMarketplace>(IMarketplace.Key);
         await marketplace.UpsertSkill(bundle).ConfigureAwait(false);
