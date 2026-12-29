@@ -52,21 +52,42 @@ This file is the canonical engineering contract for **all autonomous coding agen
 
 ---
 
-## 4. Verification Gates (Run Before Reporting Done)
+## 4. Pre-Commit Hooks & Verification Gates (Run Before Reporting Done)
+
+Register local pre-commit hooks once per clone via [Lefthook](https://github.com/evilmartians/lefthook):
 
 ```bash
-# 1. Targeted build (fast inner loop) or full Release build
+lefthook install
+# Run pre-commit checks manually at any time:
+lefthook run pre-commit
+```
+
+Run the matching CI gates before opening or updating a PR:
+
+```bash
+# 1. Static hygiene & formatting gates (matches .github/workflows/_ci-dotnet.yaml)
+pwsh eng/verify-gates.ps1 -Phase 0 -SkipBuilds
+dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
+dotnet format IntoChat.slnx --verify-no-changes --no-restore --verbosity minimal
+# Auto-fix C# formatting:
+# dotnet format IntoChat.slnx
+
+# 2. Targeted build (fast inner loop) or full Release build
 dotnet build IntoChat.slnx -c Release
 
-# 2. Architecture ratchets (mandatory for any structural, contract, or dependency change)
+# 3. Architecture ratchets (mandatory for any structural, contract, or dependency change)
 dotnet test --project tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj -c Release
 
-# 3. Affected unit / software tests (MTP)
+# 4. Affected unit / software tests (MTP)
 dotnet test --project <path/to/Project.Tests.Unit.csproj> -c Release
 
-# 4. Native AOT check (when touching Kernel, DI, Orleans codecs, or serialization)
+# 5. Native AOT check (when touching Kernel, DI, Orleans codecs, or serialization)
 dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj -c Release -p:IntoChatOSAot=true
 
-# 5. Flutter wire & design token parity (when touching ui/, design/, or sdk/IntoChat.Sdk.UI/)
-cd ui && dart run tool/generate_wire.dart --verify && flutter analyze && flutter test
+# 6. Flutter format, analyzer, wire/token parity & tests (matches .github/workflows/_ci-flutter.yaml)
+cd ui
+dart format --output=none --set-exit-if-changed lib test
+dart analyze --fatal-infos
+dart run tool/generate_wire.dart --verify
+flutter test --no-pub --exclude-tags golden --concurrency=4
 ```

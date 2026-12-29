@@ -646,11 +646,19 @@ function Test-Phase0ConfigAndAssetInvariants {
         Add-Check '.github/dependabot.yaml' $false 'Missing'
     }
 
-    $srcDir = Join-Path $repoRoot 'src'
-    if (Test-Path -LiteralPath $srcDir -PathType Container) {
+    $sourceRoots = @('framework', 'sdk', 'os', 'software', 'tools')
+    $existingSourceRoots = @(
+        foreach ($rootName in $sourceRoots) {
+            $candidate = Join-Path $repoRoot $rootName
+            if (Test-Path -LiteralPath $candidate -PathType Container) { $candidate }
+        }
+    )
+    if ($existingSourceRoots.Count -gt 0) {
         $vladHits = [System.Collections.Generic.List[string]]::new()
         $stack = [System.Collections.Generic.Stack[string]]::new()
-        $stack.Push($srcDir)
+        foreach ($rootDir in $existingSourceRoots) {
+            $stack.Push($rootDir)
+        }
         while ($stack.Count -gt 0) {
             $d = $stack.Pop()
             foreach ($sub in [System.IO.Directory]::EnumerateDirectories($d)) {
@@ -664,11 +672,11 @@ function Test-Phase0ConfigAndAssetInvariants {
                 }
             }
         }
-        Add-Check 'No /home/vlad in src/' ($vladHits.Count -eq 0) $(
+        Add-Check 'No /home/vlad in source roots' ($vladHits.Count -eq 0) $(
             if ($vladHits.Count -eq 0) { 'Zero occurrences' } else { "Found /home/vlad in: $($vladHits -join ', ')" }
         )
     } else {
-        Add-Check 'src/ directory' $false 'Missing'
+        Add-Check 'Source roots (framework/sdk/os/software/tools)' $false 'Missing'
     }
 }
 

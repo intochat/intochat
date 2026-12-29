@@ -53,23 +53,35 @@ description: IntoChat workspace architecture, invariants, tooling, and verificat
 
 ## Verification Gates (Required Before Reporting Done)
 
-Run the narrowest matching gates and never claim done with warnings or failing tests:
+Register local pre-commit hooks once per clone (`lefthook install`) and run `lefthook run pre-commit` before committing. Run the narrowest matching gates and never claim done with warnings or failing tests:
 
 ```powershell
-# 1. Solution Release build (TreatWarningsAsErrors=true)
+# 1. Static hygiene & full C# formatting gates (matches .github/workflows/_ci-dotnet.yaml)
+pwsh eng/verify-gates.ps1 -Phase 0 -SkipBuilds
+dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
+dotnet format IntoChat.slnx --verify-no-changes --no-restore --verbosity minimal
+
+# 2. Solution Release build (TreatWarningsAsErrors=true)
 dotnet build IntoChat.slnx -c Release
 
-# 2. Architecture ratchets (mandatory for any structural/dependency/contract change)
+# 3. Architecture ratchets (mandatory for any structural/dependency/contract change)
 dotnet test --project tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj -c Release
 
-# 3. Affected software or repo tests (MTP)
+# 4. Affected software or repo tests (MTP)
 dotnet test --project <path/to/Project.Tests.Unit.csproj> -c Release
 dotnet test --solution IntoChat.slnx -c Release --no-build -p:IntoChatOSNightly=false -p:IntoChatOSOnlyTier=Unit
 
-# 4. Native AOT check (when touching Kernel, DI, Orleans codecs, or serialization)
+# 5. Native AOT check (when touching Kernel, DI, Orleans codecs, or serialization)
 dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj -c Release -p:IntoChatOSAot=true
 
-# 5. Cross-repo Cloud parity (when touching IntoChat.Sdk.Cloud/Connectors or IntoChatOS:Software:* env keys)
+# 6. Flutter format, analyzer & tests (when touching ui/)
+Set-Location ui
+dart format --output=none --set-exit-if-changed lib test
+dart analyze --fatal-infos
+flutter test --no-pub --exclude-tags golden --concurrency=4
+
+# 7. Cross-repo Cloud parity (when touching IntoChat.Sdk.Cloud/Connectors or IntoChatOS:Software:* env keys)
 dotnet build E:\intochat\cloud\IntoChat.Cloud.slnx -c Release
+dotnet format E:\intochat\cloud\IntoChat.Cloud.slnx --include src/ tests/ --verify-no-changes --no-restore --verbosity minimal
 dotnet test --project E:\intochat\cloud\tests\IntoChat.Cloud.Tests.Unit\IntoChat.Cloud.Tests.Unit.csproj -c Release
 ```

@@ -1,0 +1,14 @@
+pre-commit:
+  parallel: true
+  commands:
+    dotnet-format:
+      glob: "*.cs"
+      run: dotnet format IntoChat.slnx --include {staged_files} --verify-no-changes --no-restore --verbosity minimal
+      fail_text: "C# formatting check failed. Run: dotnet format IntoChat.slnx --include {staged_files}"
+    dart-format:
+      glob: "ui/**/*.dart"
+      run: dart format --output=none --set-exit-if-changed {staged_files}
+      fail_text: "Dart formatting check failed. Run: dart format ui/lib ui/test"
+    verify-gates:
+      run: pwsh eng/verify-gates.ps1 -Phase 0 -SkipBuilds
+      fail_text: "Static hygiene gates failed. Fix reported issues and re-run: pwsh eng/verify-gates.ps1 -Phase 0 -SkipBuilds"

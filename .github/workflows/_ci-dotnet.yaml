@@ -43,7 +43,9 @@ jobs:
           done
           exit $status
       - name: Format check
-        run: dotnet format whitespace IntoChat.slnx --verify-no-changes --no-restore --verbosity minimal
+        run: dotnet format IntoChat.slnx --verify-no-changes --no-restore --verbosity minimal
+      - name: Verify static hygiene gates
+        run: pwsh eng/verify-gates.ps1 -Phase 0 -SkipBuilds
 
   build:
     name: build

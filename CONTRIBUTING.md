@@ -35,23 +35,35 @@ Welcome to **IntoChat**. Before opening an issue or pull request, read:
 
 ## Local Build & Verification
 
-Requires the **.NET 11 Preview SDK** pinned in [global.json](global.json) (and Flutter 3.47+ when touching `ui/`):
+Requires the **.NET 11 SDK** pinned in [global.json](global.json) (and Flutter 3.47+ when touching `ui/`). Register pre-commit hooks once per clone with [Lefthook](https://github.com/evilmartians/lefthook):
 
 ```powershell
-# 1. Fast inner loop: build only the project you changed
+lefthook install
+# Run pre-commit checks manually:
+lefthook run pre-commit
+```
+
+```powershell
+# 1. Static hygiene & full C# formatting gates (matches CI dotnet-lint)
+pwsh eng/verify-gates.ps1 -Phase 0 -SkipBuilds
+dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
+dotnet format IntoChat.slnx --verify-no-changes --no-restore --verbosity minimal
+
+# 2. Fast inner loop: build only the project you changed
 dotnet build <path/to/Project.csproj> -c Release
 
-# 2. Architecture ratchets (mandatory for structural, contract, or dependency changes)
+# 3. Architecture ratchets (mandatory for structural, contract, or dependency changes)
 dotnet test --project tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj -c Release
 
-# 3. Full Release build
+# 4. Full Release build
 dotnet build IntoChat.slnx -c Release
 
-# 4. Flutter wire & design token parity (when touching ui/, design/, or sdk/IntoChat.Sdk.UI/)
+# 5. Flutter format, analyzer, wire & design token parity (when touching ui/, design/, or sdk/IntoChat.Sdk.UI/)
 Set-Location ui
+dart format --output=none --set-exit-if-changed lib test
+dart analyze --fatal-infos
 dart run tool/generate_wire.dart --verify
-flutter analyze
-flutter test
+flutter test --no-pub --exclude-tags golden --concurrency=4
 ```
 
 ---
