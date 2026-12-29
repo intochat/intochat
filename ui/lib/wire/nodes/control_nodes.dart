@@ -423,6 +423,7 @@ final class ChatComposerUiNode extends UiV8ControlNode {
     this.popoverOpen = false,
     this.onDismissPopover,
     this.maxWidth = 760,
+    this.draftRevision = 0,
     this.enabled = true,
     this.visible = true,
   });
@@ -435,6 +436,7 @@ final class ChatComposerUiNode extends UiV8ControlNode {
   final UiNode? popoverContent;
   final bool popoverOpen, enabled, visible;
   final double? maxWidth;
+  final int draftRevision;
 }
 
 final class MemoryMeterUiNode extends UiV8ControlNode {

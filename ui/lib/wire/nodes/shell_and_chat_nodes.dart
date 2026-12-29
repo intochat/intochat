@@ -28,6 +28,11 @@ final class ChatBubbleUiNode extends UiShellChatNode {
     this.modelLabel,
     this.copyText,
     this.content = const [],
+    this.failed = false,
+    this.sending = false,
+    this.errorText,
+    this.attachments = const [],
+    this.actions = const [],
   });
 
   final String key;
@@ -38,6 +43,11 @@ final class ChatBubbleUiNode extends UiShellChatNode {
   final String? modelLabel;
   final String? copyText;
   final List<UiNode> content;
+  final bool failed;
+  final bool sending;
+  final String? errorText;
+  final List<String> attachments;
+  final List<UiNode> actions;
 }
 
 final class ActivityCenterUiNode extends UiShellChatNode {

@@ -284,6 +284,7 @@ abstract final class IcV8ViewHost {
                   ? () => onDispatch(n.onDismissPopover!)
                   : null,
               maxWidth: n.maxWidth,
+              draftRevision: n.draftRevision,
             ),
     MemoryMeterUiNode n => IcMemoryMeter(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,

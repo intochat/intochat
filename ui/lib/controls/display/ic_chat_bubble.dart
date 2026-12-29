@@ -20,6 +20,11 @@ final class IcChatBubble extends StatefulWidget {
     this.modelLabel,
     this.copyText,
     this.content = const [],
+    this.failed = false,
+    this.sending = false,
+    this.errorText,
+    this.attachments = const [],
+    this.actions = const [],
   });
 
   final String role;
@@ -29,6 +34,11 @@ final class IcChatBubble extends StatefulWidget {
   final String? modelLabel;
   final String? copyText;
   final List<Widget> content;
+  final bool failed;
+  final bool sending;
+  final String? errorText;
+  final List<String> attachments;
+  final List<Widget> actions;
 
   @override
   State<IcChatBubble> createState() => _IcChatBubbleState();
@@ -53,20 +63,127 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
     final isUser = widget.role.toLowerCase() == 'user';
 
     if (isUser) {
+      final hasDetails =
+          widget.failed ||
+          widget.sending ||
+          widget.attachments.isNotEmpty ||
+          widget.actions.isNotEmpty ||
+          (widget.errorText != null && widget.errorText!.isNotEmpty);
+
+      final bubble = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: widget.failed ? t.colors.faultSoft : t.colors.bubbleMine,
+          borderRadius: BorderRadius.circular(16),
+          border: widget.failed
+              ? Border.all(color: t.colors.fault, width: 1.5)
+              : null,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: t.space.p6,
+          children: [
+            if (widget.attachments.isNotEmpty)
+              Wrap(
+                spacing: t.space.p6,
+                runSpacing: t.space.p6,
+                children: [
+                  for (final att in widget.attachments)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: t.colors.surface,
+                        borderRadius: BorderRadius.circular(t.radii.sm),
+                        border: Border.all(
+                          color: widget.failed
+                              ? t.colors.fault
+                              : t.colors.border,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 4,
+                        children: [
+                          IcIcon(
+                            name: 'paperclip',
+                            size: 12,
+                            color: t.colors.inkMuted,
+                          ),
+                          Text(
+                            att,
+                            style: t.type.caption.copyWith(color: t.colors.ink),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            if (widget.text.isNotEmpty)
+              Text(
+                widget.text,
+                style: t.type.body.copyWith(
+                  color: widget.failed ? t.colors.ink : t.colors.onBubbleMine,
+                ),
+              ),
+          ],
+        ),
+      );
+
+      if (!hasDetails) {
+        return Align(
+          alignment: Alignment.centerRight,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: bubble,
+          ),
+        );
+      }
+
       return Align(
         alignment: Alignment.centerRight,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: t.colors.bubbleMine,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Text(
-              widget.text,
-              style: t.type.body.copyWith(color: t.colors.onBubbleMine),
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: t.space.p6,
+            children: [
+              bubble,
+              if (widget.failed)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    IcIcon(name: 'warning', size: 13, color: t.colors.fault),
+                    Flexible(
+                      child: Text(
+                        (widget.errorText != null &&
+                                widget.errorText!.isNotEmpty)
+                            ? 'Failed to send · ${widget.errorText!}'
+                            : 'Failed to send',
+                        textAlign: TextAlign.right,
+                        style: t.type.caption.copyWith(color: t.colors.fault),
+                      ),
+                    ),
+                  ],
+                )
+              else if (widget.sending)
+                Text(
+                  'Sending…',
+                  style: t.type.caption.copyWith(color: t.colors.inkMuted),
+                ),
+              if (widget.actions.isNotEmpty)
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: t.space.p6,
+                  runSpacing: t.space.p6,
+                  children: widget.actions,
+                ),
+            ],
           ),
         ),
       );

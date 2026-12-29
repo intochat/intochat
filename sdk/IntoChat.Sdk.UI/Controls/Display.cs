@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Theme;
 
@@ -82,7 +82,12 @@ public sealed record ChatBubble(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BrandAsset = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModelLabel = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CopyText = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Node>? Content = null) : Node
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Node>? Content = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Failed = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Sending = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorText = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Attachments = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Node>? Actions = null) : Node
 {
     public bool Equals(ChatBubble? other) =>
         other is not null
@@ -93,9 +98,29 @@ public sealed record ChatBubble(
         && BrandAsset == other.BrandAsset
         && ModelLabel == other.ModelLabel
         && CopyText == other.CopyText
-        && SequenceHash.Equal(Content, other.Content);
+        && Failed == other.Failed
+        && Sending == other.Sending
+        && ErrorText == other.ErrorText
+        && SequenceHash.Equal(Content, other.Content)
+        && SequenceHash.Equal(Attachments, other.Attachments)
+        && SequenceHash.Equal(Actions, other.Actions);
 
-    public override int GetHashCode() => HashCode.Combine(Key, Role, Text, AuthorName, ModelLabel, Content is null ? 0 : SequenceHash.Of(Content));
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Key);
+        hash.Add(Role);
+        hash.Add(Text);
+        hash.Add(AuthorName);
+        hash.Add(ModelLabel);
+        hash.Add(Failed);
+        hash.Add(Sending);
+        hash.Add(ErrorText);
+        hash.Add(Content is null ? 0 : SequenceHash.Of(Content));
+        hash.Add(Attachments is null ? 0 : SequenceHash.Of(Attachments));
+        hash.Add(Actions is null ? 0 : SequenceHash.Of(Actions));
+        return hash.ToHashCode();
+    }
 }
 
 public sealed record Banner(

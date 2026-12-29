@@ -234,6 +234,7 @@ abstract final class UiV8NodeParser {
           popoverOpen: json['popoverOpen'] == true,
           onDismissPopover: UiCommand.fromJson(json['onDismissPopover']),
           maxWidth: json['maxWidth'] is num ? (json['maxWidth'] as num).toDouble() : 760,
+          draftRevision: _int(json['draftRevision'], 0),
           enabled: json['enabled'] != false,
           visible: json['visible'] != false,
         ),
