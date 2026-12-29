@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_formatter.dart';
+import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/audio_out.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/livekit_call_bridge.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/mic_stream.dart';
@@ -151,6 +151,7 @@ final class CallMediaController {
         error: FriendlyErrorFormatter.format(
           e,
           action: 'start the voice call',
+          nothingChanged: false,
         ).summary,
       );
     }
@@ -197,6 +198,7 @@ final class CallMediaController {
         error: FriendlyErrorFormatter.format(
           e,
           action: 'join the call',
+          nothingChanged: false,
         ).summary,
       );
     }
@@ -219,6 +221,7 @@ final class CallMediaController {
           error: FriendlyErrorFormatter.format(
             err,
             action: 'keep the voice call connected',
+            nothingChanged: false,
           ).summary,
         ),
       ),

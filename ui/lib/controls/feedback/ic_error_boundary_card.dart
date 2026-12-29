@@ -3,26 +3,29 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_banner.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_formatter.dart';
 import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_error_banner.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 
-/// Full-surface error boundary card with plain-language summary, optional retry
-/// action, and expandable technical diagnostics.
-final class UiErrorBoundaryCard extends StatelessWidget {
-  const UiErrorBoundaryCard({
+/// Pure Sovereign full-surface error boundary card with plain-language summary,
+/// optional retry action, and expandable technical diagnostics.
+final class IcErrorBoundaryCard extends StatelessWidget {
+  const IcErrorBoundaryCard({
     super.key,
     required this.title,
-    required this.error,
+    required this.summary,
+    this.technicalDetails,
+    this.statusCode,
     this.onRetry,
     this.retryLabel = 'Try again',
-    this.icon = 'alert-circle',
+    this.icon = 'warning',
     this.framed = true,
   });
 
   final String title;
-  final FriendlyError error;
+  final String summary;
+  final String? technicalDetails;
+  final int? statusCode;
   final VoidCallback? onRetry;
   final String retryLabel;
   final String icon;
@@ -31,12 +34,11 @@ final class UiErrorBoundaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasDetails =
-        error.technicalDetails != null &&
-        error.technicalDetails!.trim().isNotEmpty;
+        technicalDetails != null && technicalDetails!.trim().isNotEmpty;
 
     return IcEmptyState(
       title: title,
-      body: error.summary,
+      body: summary,
       icon: icon,
       framed: framed,
       actions: [
@@ -50,8 +52,14 @@ final class UiErrorBoundaryCard extends StatelessWidget {
           IcButton(
             label: 'Details',
             tone: IcButtonTone.secondary,
-            onPressed: () =>
-                unawaited(showErrorDiagnosticsDialog(context, error)),
+            onPressed: () => unawaited(
+              showIcErrorDiagnosticsDialog(
+                context,
+                summary: summary,
+                technicalDetails: technicalDetails,
+                statusCode: statusCode,
+              ),
+            ),
           ),
       ],
     );

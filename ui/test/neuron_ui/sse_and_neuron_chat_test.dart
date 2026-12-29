@@ -155,7 +155,7 @@ void main() {
       expect(find.text('Action failed'), findsOneWidget);
       expect(find.textContaining('HTTP 400'), findsNothing);
       expect(
-        find.textContaining("Couldn't complete that action. Nothing changed."),
+        find.text("Couldn't complete that action. Nothing changed. Bad value."),
         findsOneWidget,
       );
 

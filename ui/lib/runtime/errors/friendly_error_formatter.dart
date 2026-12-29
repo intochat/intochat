@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/foundation.dart' show immutable, kReleaseMode;
 import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 
-import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_formatter_helpers.dart';
+import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter_helpers.dart';
 
 @immutable
 final class FriendlyError {
@@ -42,24 +42,35 @@ abstract final class FriendlyErrorFormatter {
     caseSensitive: false,
   );
 
+  /// Formats [error] into a plain-language [FriendlyError].
+  ///
+  /// When [nothingChanged] is omitted (`null`), `"Nothing changed."` is only
+  /// asserted for deterministic pre-commit rejections (`400`/`401`/`403`/`404`
+  /// and equivalent gRPC status codes). Timeouts never claim `"Nothing changed."`
+  /// because an Orleans grain turn or side effect may still have committed.
   static FriendlyError format(
     Object error, {
     required String action,
     String? fallbackSummary,
-    bool nothingChanged = true,
+    bool? nothingChanged,
+    bool? redactForProduction,
   }) {
     if (error is FriendlyError) return error;
 
+    final redact = redactForProduction ?? kReleaseMode;
     final cleanAction = action.trim().isEmpty
         ? 'complete that request'
         : action.trim();
-    final unchanged = nothingChanged ? ' Nothing changed.' : '';
+    final explicitUnchanged = nothingChanged == true ? ' Nothing changed.' : '';
 
     if (error is TimeoutException) {
       return FriendlyError(
         summary:
-            "Couldn't $cleanAction.$unchanged The request timed out. Try again.",
-        technicalDetails: capDiagnostics(error.toString()),
+            "Couldn't $cleanAction. The request timed out. Check whether it completed before trying again.",
+        technicalDetails: formatDiagnostics(
+          error.toString(),
+          redactForProduction: redact,
+        ),
         retryable: true,
       );
     }
@@ -69,6 +80,7 @@ abstract final class FriendlyErrorFormatter {
         error,
         action: cleanAction,
         nothingChanged: nothingChanged,
+        redactForProduction: redact,
       );
     }
 
@@ -78,7 +90,8 @@ abstract final class FriendlyErrorFormatter {
     if (unwrapped.isEmpty) {
       return FriendlyError(
         summary:
-            fallbackSummary ?? "Couldn't $cleanAction.$unchanged Try again.",
+            fallbackSummary ??
+            "Couldn't $cleanAction.$explicitUnchanged Try again.",
         retryable: true,
       );
     }
@@ -95,6 +108,7 @@ abstract final class FriendlyErrorFormatter {
         body: body,
         rawDiagnostics: raw,
         nothingChanged: nothingChanged,
+        redactForProduction: redact,
         fallbackSummary: fallbackSummary,
       );
     }
@@ -102,8 +116,8 @@ abstract final class FriendlyErrorFormatter {
     if (_noViewPublishedPattern.hasMatch(unwrapped)) {
       return FriendlyError(
         summary:
-            "Couldn't $cleanAction.$unchanged This screen isn't ready yet. Try again in a moment.",
-        technicalDetails: capDiagnostics(raw),
+            "Couldn't $cleanAction.$explicitUnchanged This screen isn't ready yet. Try again in a moment.",
+        technicalDetails: formatDiagnostics(raw, redactForProduction: redact),
         retryable: true,
       );
     }
@@ -111,8 +125,8 @@ abstract final class FriendlyErrorFormatter {
     if (_orleansTimeoutPattern.hasMatch(unwrapped)) {
       return FriendlyError(
         summary:
-            "Couldn't $cleanAction.$unchanged The request timed out. Try again.",
-        technicalDetails: capDiagnostics(raw),
+            "Couldn't $cleanAction. The request timed out. Check whether it completed before trying again.",
+        technicalDetails: formatDiagnostics(raw, redactForProduction: redact),
         retryable: true,
       );
     }
@@ -120,8 +134,8 @@ abstract final class FriendlyErrorFormatter {
     if (networkErrorPattern.hasMatch(unwrapped)) {
       return FriendlyError(
         summary:
-            "Couldn't $cleanAction.$unchanged Check your connection and try again.",
-        technicalDetails: capDiagnostics(raw),
+            "Couldn't $cleanAction.$explicitUnchanged Check your connection and try again.",
+        technicalDetails: formatDiagnostics(raw, redactForProduction: redact),
         retryable: true,
       );
     }
@@ -135,6 +149,7 @@ abstract final class FriendlyErrorFormatter {
           body: unwrapped,
           rawDiagnostics: raw,
           nothingChanged: nothingChanged,
+          redactForProduction: redact,
           explicitDetail: problem.detail ?? problem.title,
           fallbackSummary: fallbackSummary,
         );
@@ -143,21 +158,21 @@ abstract final class FriendlyErrorFormatter {
 
     final safeMessage = firstSafeHumanMessage([unwrapped]);
     if (safeMessage != null && !looksLikeJson(safeMessage)) {
-      final sentence = safeMessage.endsWith('.')
-          ? safeMessage
-          : '$safeMessage.';
+      final sentence = capitalizeSentence(safeMessage);
       return FriendlyError(
         summary: normalizeSingleLine(
-          "Couldn't $cleanAction.$unchanged $sentence",
+          "Couldn't $cleanAction.$explicitUnchanged $sentence",
         ),
-        technicalDetails: capDiagnostics(raw),
+        technicalDetails: formatDiagnostics(raw, redactForProduction: redact),
         retryable: true,
       );
     }
 
     return FriendlyError(
-      summary: fallbackSummary ?? "Couldn't $cleanAction.$unchanged Try again.",
-      technicalDetails: capDiagnostics(raw),
+      summary:
+          fallbackSummary ??
+          "Couldn't $cleanAction.$explicitUnchanged Try again.",
+      technicalDetails: formatDiagnostics(raw, redactForProduction: redact),
       retryable: true,
     );
   }
@@ -165,17 +180,32 @@ abstract final class FriendlyErrorFormatter {
   static FriendlyError _formatGrpcError(
     GrpcError error, {
     required String action,
-    required bool nothingChanged,
+    required bool? nothingChanged,
+    required bool redactForProduction,
   }) {
-    final unchanged = nothingChanged ? ' Nothing changed.' : '';
-    final details = capDiagnostics(error.toString());
-    return switch (error.code) {
-      StatusCode.deadlineExceeded => FriendlyError(
+    final details = formatDiagnostics(
+      error.toString(),
+      redactForProduction: redactForProduction,
+    );
+    if (error.code == StatusCode.deadlineExceeded) {
+      return FriendlyError(
         summary:
-            "Couldn't $action.$unchanged The request timed out. Try again.",
+            "Couldn't $action. The request timed out. Check whether it completed before trying again.",
         technicalDetails: details,
         retryable: true,
-      ),
+      );
+    }
+    final isPreCommit =
+        error.code == StatusCode.unauthenticated ||
+        error.code == StatusCode.permissionDenied ||
+        error.code == StatusCode.notFound ||
+        error.code == StatusCode.invalidArgument ||
+        error.code == StatusCode.failedPrecondition;
+    final unchanged = (nothingChanged ?? isPreCommit)
+        ? ' Nothing changed.'
+        : '';
+
+    return switch (error.code) {
       StatusCode.unavailable => FriendlyError(
         summary:
             "Couldn't $action.$unchanged The service isn't reachable right now. Check your connection and try again.",
@@ -199,6 +229,12 @@ abstract final class FriendlyErrorFormatter {
         technicalDetails: details,
         retryable: false,
       ),
+      StatusCode.invalidArgument ||
+      StatusCode.failedPrecondition => FriendlyError(
+        summary: "Couldn't $action.$unchanged Check your input and try again.",
+        technicalDetails: details,
+        retryable: false,
+      ),
       StatusCode.resourceExhausted => FriendlyError(
         summary:
             "Couldn't $action.$unchanged Too many requests right now. Wait a moment and try again.",
@@ -218,7 +254,8 @@ abstract final class FriendlyErrorFormatter {
     required int? statusCode,
     required String body,
     required String rawDiagnostics,
-    required bool nothingChanged,
+    required bool? nothingChanged,
+    required bool redactForProduction,
     String? explicitDetail,
     String? fallbackSummary,
   }) {
@@ -236,14 +273,20 @@ abstract final class FriendlyErrorFormatter {
     final baseSummary =
         fallbackSummary ??
         statusSummary(action, resolvedStatus, nothingChanged: nothingChanged);
+
+    final assertUnchanged =
+        resolvedStatus != 408 &&
+        (nothingChanged ?? isPreCommitRejectionStatus(resolvedStatus));
+    final unchanged = assertUnchanged ? ' Nothing changed.' : '';
+
     final summary =
         safeDetail != null &&
             resolvedStatus != null &&
             resolvedStatus >= 400 &&
-            resolvedStatus < 500
+            resolvedStatus < 500 &&
+            resolvedStatus != 408
         ? normalizeSingleLine(
-            "Couldn't $action.${nothingChanged ? ' Nothing changed.' : ''} "
-            '${safeDetail.endsWith('.') ? safeDetail : '$safeDetail.'}',
+            "Couldn't $action.$unchanged ${capitalizeSentence(safeDetail)}",
           )
         : baseSummary;
 
@@ -255,7 +298,12 @@ abstract final class FriendlyErrorFormatter {
 
     return FriendlyError(
       summary: summary,
-      technicalDetails: capDiagnostics(rawDiagnostics),
+      technicalDetails: formatDiagnostics(
+        rawDiagnostics,
+        redactForProduction: redactForProduction,
+        statusCode: resolvedStatus,
+        traceId: problem?.traceId,
+      ),
       statusCode: resolvedStatus,
       retryable: retryable,
     );

@@ -8,9 +8,9 @@ import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_banner.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_formatter.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/ui_error_boundary_card.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_error_banner.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_error_boundary_card.dart';
+import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 
 Widget buildArtCraftEmbed({
@@ -91,6 +91,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
         () => _error = FriendlyErrorFormatter.format(
           err,
           action: 'start ${widget.studioId}',
+          nothingChanged: false,
         ),
       );
     }
@@ -184,6 +185,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
           () => _fileError = FriendlyErrorFormatter.format(
             errText,
             action: 'complete that studio action',
+            nothingChanged: false,
           ),
         );
       }
@@ -228,6 +230,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
         _fileError = FriendlyErrorFormatter.format(
           err.message,
           action: 'access that document',
+          nothingChanged: false,
         );
         _leaseRequiredFolder = err.leaseFolder;
       });
@@ -236,6 +239,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
         _fileError = FriendlyErrorFormatter.format(
           err,
           action: 'access that document',
+          nothingChanged: false,
         );
         _leaseRequiredFolder = null;
       });
@@ -264,9 +268,11 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     if (_error != null) {
-      return UiErrorBoundaryCard(
+      return IcErrorBoundaryCard(
         title: 'Could not open ${widget.studioId}',
-        error: _error!,
+        summary: _error!.summary,
+        technicalDetails: _error!.technicalDetails,
+        statusCode: _error!.statusCode,
         retryLabel: 'Reload studio',
         onRetry: widget.onReload,
       );
@@ -321,7 +327,12 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
                           tone: IcButtonTone.ghost,
                           size: IcControlSize.sm,
                           onPressed: () => unawaited(
-                            showErrorDiagnosticsDialog(context, _fileError!),
+                            showIcErrorDiagnosticsDialog(
+                              context,
+                              summary: _fileError!.summary,
+                              technicalDetails: _fileError!.technicalDetails,
+                              statusCode: _fileError!.statusCode,
+                            ),
                           ),
                         ),
                         IcButton(
@@ -336,8 +347,11 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
                       ],
                     ),
                   )
-                : FriendlyErrorBanner(
-                    error: _fileError!,
+                : IcErrorBanner(
+                    summary: _fileError!.summary,
+                    technicalDetails: _fileError!.technicalDetails,
+                    statusCode: _fileError!.statusCode,
+                    retryable: _fileError!.retryable,
                     onRetry: () {
                       final p = (_activeDocPath ?? widget.documentPath ?? '')
                           .trim();

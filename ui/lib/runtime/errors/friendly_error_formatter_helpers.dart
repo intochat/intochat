@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 const int maxSafeInlineLength = 220;
-const int maxStoredDiagnosticsLength = 16000;
+const int maxDebugDiagnosticsLength = 4000;
+const int maxReleaseDiagnosticsLength = 512;
 
 final RegExp diagnosticMarkerPattern = RegExp(
   r'(?:^|\n)\s*at\s+[\w.<>+]+\(|--- End of stack trace|HEADERS\s*\r?\n\s*===|System\.[A-Za-z0-9_.]+Exception\b|Microsoft\.[A-Za-z0-9_.]+\b|<!doctype\s+html|<html[\s>]|StackTrace:|Response did not arrive on time|IsAlwaysInterleave|neuron\.host/|HTTP\s+\d{3}\b',
@@ -13,12 +14,20 @@ final RegExp networkErrorPattern = RegExp(
   caseSensitive: false,
 );
 
-String statusSummary(
-  String action,
-  int? statusCode, {
-  bool nothingChanged = true,
-}) {
-  final unchanged = nothingChanged ? ' Nothing changed.' : '';
+/// Deterministic pre-commit HTTP rejections where no state mutation occurred.
+bool isPreCommitRejectionStatus(int? statusCode) =>
+    statusCode == 400 ||
+    statusCode == 401 ||
+    statusCode == 403 ||
+    statusCode == 404;
+
+String statusSummary(String action, int? statusCode, {bool? nothingChanged}) {
+  if (statusCode == 408) {
+    return "Couldn't $action. The request timed out. Check whether it completed before trying again.";
+  }
+  final assertUnchanged =
+      nothingChanged ?? isPreCommitRejectionStatus(statusCode);
+  final unchanged = assertUnchanged ? ' Nothing changed.' : '';
   return switch (statusCode) {
     400 => "Couldn't $action.$unchanged Check your input and try again.",
     401 => "Couldn't $action.$unchanged Sign in again and try once more.",
@@ -26,7 +35,6 @@ String statusSummary(
       "Couldn't $action.$unchanged You don't have permission for this right now.",
     404 =>
       "Couldn't $action.$unchanged This item or service isn't available right now.",
-    408 => "Couldn't $action.$unchanged The request timed out. Try again.",
     429 =>
       "Couldn't $action.$unchanged Too many requests right now. Wait a moment and try again.",
     503 =>
@@ -61,9 +69,8 @@ String stripDartErrorPrefixes(String raw) {
   return current;
 }
 
-({String? title, String? detail, int? status})? tryParseProblemDetails(
-  String raw,
-) {
+({String? title, String? detail, int? status, String? traceId})?
+tryParseProblemDetails(String raw) {
   final trimmed = raw.trim();
   if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
   try {
@@ -74,12 +81,18 @@ String stripDartErrorPrefixes(String raw) {
         nonEmptyString(decoded['detail']) ??
         nonEmptyString(decoded['error']) ??
         nonEmptyString(decoded['message']);
+    final traceId =
+        nonEmptyString(decoded['traceId']) ??
+        nonEmptyString(decoded['correlationId']) ??
+        nonEmptyString(decoded['requestId']);
     final rawStatus = decoded['status'];
     final status = rawStatus is int
         ? rawStatus
         : (rawStatus is num ? rawStatus.toInt() : null);
-    if (title == null && detail == null && status == null) return null;
-    return (title: title, detail: detail, status: status);
+    if (title == null && detail == null && status == null && traceId == null) {
+      return null;
+    }
+    return (title: title, detail: detail, status: status, traceId: traceId);
   } catch (_) {
     return null;
   }
@@ -99,6 +112,16 @@ String? firstSafeHumanMessage(List<String?> candidates) {
     return normalizeSingleLine(trimmed);
   }
   return null;
+}
+
+String capitalizeSentence(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return trimmed;
+  final first = trimmed[0];
+  final capitalized = first.toUpperCase() + trimmed.substring(1);
+  final last = capitalized[capitalized.length - 1];
+  if (last == '.' || last == '!' || last == '?') return capitalized;
+  return '$capitalized.';
 }
 
 bool looksLikeJson(String value) {
@@ -132,8 +155,39 @@ String capSummary(String value) {
   return '${value.substring(0, maxSafeInlineLength - 1).trimRight()}…';
 }
 
-String capDiagnostics(String value) {
+String? formatDiagnostics(
+  String value, {
+  required bool redactForProduction,
+  int? statusCode,
+  String? traceId,
+}) {
   final trimmed = value.trim();
-  if (trimmed.length <= maxStoredDiagnosticsLength) return trimmed;
-  return '${trimmed.substring(0, maxStoredDiagnosticsLength)}\n… (truncated)';
+  if (redactForProduction) {
+    final parts = <String>[];
+    if (statusCode != null) parts.add('HTTP $statusCode');
+    if (traceId != null && traceId.isNotEmpty) {
+      parts.add('Reference: $traceId');
+    }
+    if (!diagnosticMarkerPattern.hasMatch(trimmed) &&
+        !trimmed.contains('\n') &&
+        trimmed.isNotEmpty) {
+      parts.add(trimmed);
+    }
+    if (parts.isEmpty) {
+      return 'Internal diagnostics redacted in release build.';
+    }
+    final joined = parts.join('\n');
+    if (joined.length <= maxReleaseDiagnosticsLength) return joined;
+    return '${joined.substring(0, maxReleaseDiagnosticsLength)}…';
+  }
+
+  final buffer = StringBuffer();
+  if (traceId != null && traceId.isNotEmpty && !trimmed.contains(traceId)) {
+    buffer.writeln('Reference: $traceId');
+  }
+  buffer.write(trimmed);
+  final combined = buffer.toString().trim();
+  if (combined.isEmpty) return null;
+  if (combined.length <= maxDebugDiagnosticsLength) return combined;
+  return '${combined.substring(0, maxDebugDiagnosticsLength)}\n… (truncated)';
 }

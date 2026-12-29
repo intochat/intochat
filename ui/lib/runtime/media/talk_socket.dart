@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import 'package:intochat_os_flutter_shell/controls/feedback/friendly_error_formatter.dart';
+import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
 
 import 'talk_ws_io.dart' if (dart.library.js_interop) 'talk_ws_web.dart';
 
@@ -55,6 +55,7 @@ final class WsTalkSocket implements TalkSocket {
               FriendlyErrorFormatter.format(
                 err,
                 action: 'keep the voice session connected',
+                nothingChanged: false,
               ).summary,
             ),
           );
