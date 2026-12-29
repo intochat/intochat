@@ -19,7 +19,7 @@ internal sealed partial class McpClientSession(IEgress? egress = null, ILogger? 
     internal const int MaxText = 128 * 1024;
     private static readonly TimeSpan CallBudget = TimeSpan.FromMinutes(5);
     private static readonly JsonTypeInfo<CallToolResult> CallResultJson =
-        (JsonTypeInfo<CallToolResult>)McpJsonUtilities.DefaultOptions.GetTypeInfo(typeof(CallToolResult));
+        McpJsonUtilities.DefaultOptions.GetTypeInfo<CallToolResult>();
 
     private readonly ILogger _logger = logger ?? NullLogger<McpClientSession>.Instance;
     private McpClient? _client;

@@ -44,60 +44,60 @@ internal sealed class TasksToolContributor(
         switch (toolName.Trim().ToLowerInvariant())
         {
             case "tasks_list":
-            {
-                Contracts.TaskStatus? filter = null;
-                if (arguments.TryGetProperty("status", out var st)
-                    && st.ValueKind == JsonValueKind.String
-                    && Enum.TryParse<Contracts.TaskStatus>(st.GetString(), ignoreCase: true, out var parsed))
                 {
-                    filter = parsed;
-                }
+                    Contracts.TaskStatus? filter = null;
+                    if (arguments.TryGetProperty("status", out var st)
+                        && st.ValueKind == JsonValueKind.String
+                        && Enum.TryParse<Contracts.TaskStatus>(st.GetString(), ignoreCase: true, out var parsed))
+                    {
+                        filter = parsed;
+                    }
 
-                var list = await tasks.ListAsync(filter, ct);
-                return list.Length == 0
-                    ? "No tasks found."
-                    : string.Join("\n", list.Select(static t => $"- [{t.Status}] {t.TaskId}: {t.Title} ({t.Tag})"));
-            }
+                    var list = await tasks.ListAsync(filter, ct);
+                    return list.Length == 0
+                        ? "No tasks found."
+                        : string.Join("\n", list.Select(static t => $"- [{t.Status}] {t.TaskId}: {t.Title} ({t.Tag})"));
+                }
 
             case "tasks_create":
-            {
-                var title = arguments.TryGetProperty("title", out var t) ? t.GetString()?.Trim() : null;
-                if (string.IsNullOrWhiteSpace(title)) { return "Missing required parameter 'title'."; }
-                var desc = arguments.TryGetProperty("description", out var d) ? d.GetString() ?? string.Empty : string.Empty;
-                var tag = arguments.TryGetProperty("tag", out var g) ? g.GetString() ?? "Task" : "Task";
-                var created = await tasks.CreateAsync(title, desc, tag, ct);
-                return $"Created task '{created.TaskId}': {created.Title} [{created.Status}].";
-            }
+                {
+                    var title = arguments.TryGetProperty("title", out var t) ? t.GetString()?.Trim() : null;
+                    if (string.IsNullOrWhiteSpace(title)) { return "Missing required parameter 'title'."; }
+                    var desc = arguments.TryGetProperty("description", out var d) ? d.GetString() ?? string.Empty : string.Empty;
+                    var tag = arguments.TryGetProperty("tag", out var g) ? g.GetString() ?? "Task" : "Task";
+                    var created = await tasks.CreateAsync(title, desc, tag, ct);
+                    return $"Created task '{created.TaskId}': {created.Title} [{created.Status}].";
+                }
 
             case "tasks_transition":
-            {
-                var taskId = arguments.TryGetProperty("taskId", out var id) ? id.GetString()?.Trim() : null;
-                var statusRaw = arguments.TryGetProperty("status", out var s) ? s.GetString()?.Trim() : null;
-                if (string.IsNullOrWhiteSpace(taskId) || !Enum.TryParse<Contracts.TaskStatus>(statusRaw, ignoreCase: true, out var nextStatus))
                 {
-                    return "Missing or invalid 'taskId' or 'status'.";
-                }
+                    var taskId = arguments.TryGetProperty("taskId", out var id) ? id.GetString()?.Trim() : null;
+                    var statusRaw = arguments.TryGetProperty("status", out var s) ? s.GetString()?.Trim() : null;
+                    if (string.IsNullOrWhiteSpace(taskId) || !Enum.TryParse<Contracts.TaskStatus>(statusRaw, ignoreCase: true, out var nextStatus))
+                    {
+                        return "Missing or invalid 'taskId' or 'status'.";
+                    }
 
-                var summary = arguments.TryGetProperty("summary", out var sum) ? sum.GetString() : null;
-                var updated = await tasks.TransitionAsync(taskId, nextStatus, summary, ct);
-                return $"Task '{updated.TaskId}' transitioned to {updated.Status}.";
-            }
+                    var summary = arguments.TryGetProperty("summary", out var sum) ? sum.GetString() : null;
+                    var updated = await tasks.TransitionAsync(taskId, nextStatus, summary, ct);
+                    return $"Task '{updated.TaskId}' transitioned to {updated.Status}.";
+                }
 
             case "tasks_ask":
-            {
-                var taskId = arguments.TryGetProperty("taskId", out var id) ? id.GetString()?.Trim() : null;
-                var question = arguments.TryGetProperty("question", out var q) ? q.GetString()?.Trim() : null;
-                if (string.IsNullOrWhiteSpace(taskId) || string.IsNullOrWhiteSpace(question))
                 {
-                    return "Missing required parameter 'taskId' or 'question'.";
-                }
+                    var taskId = arguments.TryGetProperty("taskId", out var id) ? id.GetString()?.Trim() : null;
+                    var question = arguments.TryGetProperty("question", out var q) ? q.GetString()?.Trim() : null;
+                    if (string.IsNullOrWhiteSpace(taskId) || string.IsNullOrWhiteSpace(question))
+                    {
+                        return "Missing required parameter 'taskId' or 'question'.";
+                    }
 
-                var options = arguments.TryGetProperty("options", out var opts) && opts.ValueKind == JsonValueKind.Array
-                    ? opts.EnumerateArray().Select(static o => o.GetString() ?? string.Empty).Where(static o => o.Length > 0).ToArray()
-                    : ["Approve", "Decline"];
-                var updated = await tasks.AskAsync(taskId, new TaskAskPrompt(question, options), ct);
-                return $"Task '{updated.TaskId}' is now awaiting owner input: {question}";
-            }
+                    var options = arguments.TryGetProperty("options", out var opts) && opts.ValueKind == JsonValueKind.Array
+                        ? opts.EnumerateArray().Select(static o => o.GetString() ?? string.Empty).Where(static o => o.Length > 0).ToArray()
+                        : ["Approve", "Decline"];
+                    var updated = await tasks.AskAsync(taskId, new TaskAskPrompt(question, options), ct);
+                    return $"Task '{updated.TaskId}' is now awaiting owner input: {question}";
+                }
 
             default:
                 return $"Unknown tasks tool '{toolName}'.";

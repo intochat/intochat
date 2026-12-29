@@ -42,7 +42,7 @@ jobs:
           ref: ${{ inputs.commit }}
 
       - if: matrix.platform == 'linux-x64'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev fuse libfuse2 dpkg-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev fuse libfuse2 dpkg-dev zstd
 
       - uses: ./.github/actions/setup-toolchain
         with:
@@ -116,6 +116,7 @@ jobs:
           assets=(
             bundles/*.zip
             bundles/*.exe
+            bundles/*.msix
             bundles/*.nupkg
             bundles/*.tar.gz
             bundles/*.deb

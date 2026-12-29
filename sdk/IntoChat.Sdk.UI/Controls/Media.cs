@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Sdk.UI.Controls;
 

@@ -38,10 +38,10 @@ public sealed class Stage06SettingsAndOnboardingUxE2EFacts
         {
             await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
 
-            // 1. Open Settings -> AI & Providers, set RoutingProfile = local-first, bind Medium = qwen3-8b
+            // 1. Open Settings -> AI & Providers, set RoutingProfile = local-first, bind Medium = qwen3:8b
             await PostScreenActAsync(kernel1, "settings", ".", "settings.select-pane", """{"pane":"ai"}""", ct);
             await PostScreenActAsync(kernel1, "settings", "ai", "settings.ai.set-routing-profile", """{"value":"local-first"}""", ct);
-            await PostScreenActAsync(kernel1, "settings", "ai", "settings.ai.set-role-model", """{"tier":"medium","value":"qwen3-8b"}""", ct);
+            await PostScreenActAsync(kernel1, "settings", "ai", "settings.ai.set-role-model", """{"tier":"medium","value":"qwen3:8b"}""", ct);
 
             // 2. Switch to Voice & Calls via MCP screen_act, set STT/TTS and run latency probe
             var settingsBefore = await CallToolAsync(mcp1, "screen_read", new Dictionary<string, object?>
@@ -109,9 +109,9 @@ public sealed class Stage06SettingsAndOnboardingUxE2EFacts
         Assert.Equal(HttpStatusCode.OK, aiChildResp.StatusCode);
         var aiChildBody = await aiChildResp.Content.ReadAsStringAsync(ct);
         Assert.Contains("local-first", aiChildBody, StringComparison.Ordinal);
-        Assert.Contains("qwen3-8b", aiChildBody, StringComparison.Ordinal);
+        Assert.Contains("qwen3:8b", aiChildBody, StringComparison.Ordinal);
         Assert.Contains("meter:vram", aiChildBody, StringComparison.Ordinal);
-        Assert.Contains("row:download:qwen3-8b", aiChildBody, StringComparison.Ordinal);
+        Assert.Contains("row:download:qwen3:8b", aiChildBody, StringComparison.Ordinal);
 
         kernel2.AssertZeroConsoleErrors();
         otlp.AssertZeroErrors(includeClientSpans: false);

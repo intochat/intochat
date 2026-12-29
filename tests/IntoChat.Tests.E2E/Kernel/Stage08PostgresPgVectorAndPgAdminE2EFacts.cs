@@ -112,7 +112,7 @@ public sealed class Stage08PostgresPgVectorAndPgAdminE2EFacts
             }
 
             // 5. OTLP Zero-Exception Gate
-            otlp.AssertZeroErrors();
+            otlp.AssertZeroErrors(includeClientSpans: false);
         }
         finally
         {

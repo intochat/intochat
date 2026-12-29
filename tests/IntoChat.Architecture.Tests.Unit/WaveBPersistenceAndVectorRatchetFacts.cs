@@ -30,15 +30,17 @@ public sealed class WaveBPersistenceAndVectorRatchetFacts
     }
 
     [Fact]
-    public void PgVectorHybridStore_ImplementsMevdVectorStoreAndIVectorIndex()
+    public void PgVectorHybridStore_ImplementsIVectorIndexWithBoundedFallback()
     {
         var path = Path.Combine(RepoRoot, "software", "intochat", "memory", "Internal", "PgVectorHybridStore.cs");
-        Assert.True(File.Exists(path), $"Expected MEVD PgVectorHybridStore at {path}");
+        Assert.True(File.Exists(path), $"Expected PgVectorHybridStore at {path}");
 
         var source = File.ReadAllText(path);
-        Assert.Contains("VectorStore, IVectorIndex", source, StringComparison.Ordinal);
+        Assert.Contains(": IVectorIndex", source, StringComparison.Ordinal);
         Assert.Contains("memory_vectors", source, StringComparison.Ordinal);
         Assert.Contains("Dimensions = 256", source, StringComparison.Ordinal);
+        Assert.Contains("MaxFallbackScanRows", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("NotSupportedException", source, StringComparison.Ordinal);
     }
 
     [Fact]

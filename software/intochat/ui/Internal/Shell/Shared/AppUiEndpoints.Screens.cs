@@ -1,4 +1,4 @@
-﻿using System.Net.ServerSentEvents;
+using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using IntoChat.Sdk.Sandbox.Apps;

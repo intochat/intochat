@@ -6,10 +6,11 @@ using IntoChat.Sdk.AI.Manifests;
 
 namespace IntoChat.Software.Assistant.Internal.Provisioning;
 
-internal sealed class HardwareProbeService
+internal sealed class HardwareProbeService(TimeProvider? clock = null)
 {
     private const long GiB = 1024L * 1024L * 1024L;
     private static readonly TimeSpan GpuProbeCacheTtl = TimeSpan.FromMinutes(2);
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private (DateTimeOffset CapturedUtc, Accelerator[] Accelerators, long VramBytes)? _cachedGpu;
 
     public HardwareCapabilityProfile Probe(string? modelCacheDir = null)
@@ -41,7 +42,7 @@ internal sealed class HardwareProbeService
             return ([Accelerator.Npu, Accelerator.DirectML, Accelerator.Cpu], 0L);
         }
 
-        var now = TimeProvider.System.GetUtcNow();
+        var now = _clock.GetUtcNow();
         if (_cachedGpu is { } hit && now - hit.CapturedUtc < GpuProbeCacheTtl)
         {
             return (hit.Accelerators, hit.VramBytes);

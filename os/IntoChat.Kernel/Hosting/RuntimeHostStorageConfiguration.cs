@@ -53,8 +53,8 @@ internal static class RuntimeHostStorageConfiguration
         _ = silo.Configure<ClusterMembershipOptions>(membership =>
             OrleansHostHostingExtensions.ConfigureSingleSiloMembership(membership, isDevelopment, isLocalhostSingleSilo));
         if (!isLocalhostSingleSilo) { return; }
-        _ = silo.Configure<SiloMessagingOptions>(static msg => msg.ResponseTimeout = msg.ResponseTimeout < TimeSpan.FromMinutes(15) ? TimeSpan.FromMinutes(15) : msg.ResponseTimeout);
-        _ = silo.Configure<ClientMessagingOptions>(static msg => msg.ResponseTimeout = msg.ResponseTimeout < TimeSpan.FromMinutes(15) ? TimeSpan.FromMinutes(15) : msg.ResponseTimeout);
+        _ = silo.Configure<SiloMessagingOptions>(static msg => msg.ResponseTimeout = msg.ResponseTimeout < TimeSpan.FromMinutes(2) ? TimeSpan.FromMinutes(2) : msg.ResponseTimeout);
+        _ = silo.Configure<ClientMessagingOptions>(static msg => msg.ResponseTimeout = msg.ResponseTimeout < TimeSpan.FromMinutes(2) ? TimeSpan.FromMinutes(2) : msg.ResponseTimeout);
     }
 
     private static List<IOrleansStorageProvider> CollectStorageProviders(ISiloBuilder silo)

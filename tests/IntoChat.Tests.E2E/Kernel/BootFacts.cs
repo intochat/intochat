@@ -82,13 +82,15 @@ public sealed class BootFacts
         await AssertSecretEntryAsync(kernel1.Client, kernel1.Scope, "provider:openai", "9876", "sk-live-survive-9876", ct);
         using (var chat1 = ConnectChat(kernel1))
         {
-            await SendChatPromptAsync(chat1, kernel1.Scope, "Remember our launch code ORBIT-7.", ct);
+            await SendChatPromptAsync(chat1, kernel1.Scope, ollama.Models[0], "Remember our launch code ORBIT-7.", ct);
             await WaitForChatThreadTextAsync(chat1, kernel1.Scope, "Remember our launch code ORBIT-7.", ct);
             await WaitForChatThreadTextAsync(chat1, kernel1.Scope, "First kernel turn survived.", ct);
         }
 
         Assert.True(File.Exists(home.MasterKeyPath), $"Expected sealed master key at '{home.MasterKeyPath}'.");
-        Assert.True(Directory.Exists(Path.Combine(home.Path, "postgres", "data")), $"Expected Postgres data directory under '{home.Path}'.");
+        var hasSqlite = File.Exists(Path.Combine(home.Path, "state", "orleans.db"));
+        var hasPostgres = Directory.Exists(Path.Combine(home.Path, "postgres", "data"));
+        Assert.True(hasSqlite || hasPostgres, $"Expected durable SQLite DB or Postgres data directory under '{home.Path}'.");
         await kernel1.KillAsync(ct);
         Assert.True(kernel1.HasExited);
         Assert.True(IsProcessExited(firstPid), $"Killed kernel process {firstPid} is still alive.");
@@ -101,7 +103,7 @@ public sealed class BootFacts
         {
             await WaitForChatThreadTextAsync(chat2, kernel2.Scope, "Remember our launch code ORBIT-7.", ct);
             await WaitForChatThreadTextAsync(chat2, kernel2.Scope, "First kernel turn survived.", ct);
-            await SendChatPromptAsync(chat2, kernel2.Scope, "What launch code did I give you before the crash?", ct);
+            await SendChatPromptAsync(chat2, kernel2.Scope, ollama.Models[0], "What launch code did I give you before the crash?", ct);
             await WaitForChatThreadTextAsync(chat2, kernel2.Scope, "Second turn after kernel kill!", ct);
         }
 
@@ -112,7 +114,18 @@ public sealed class BootFacts
 
     private static Task<KernelProcessHarness> StartKillTestKernelAsync(TestHome home, ScriptedOllama ollama, CancellationToken ct)
         => KernelProcessHarness.StartAsync(
-            new KernelProcessOptions { Home = home, KeepHomeOnDispose = true, OllamaEndpoint = ollama.BaseAddress, DefaultModel = ollama.Models[0] },
+            new KernelProcessOptions
+            {
+                Home = home,
+                KeepHomeOnDispose = true,
+                OllamaEndpoint = ollama.BaseAddress,
+                DefaultModel = ollama.Models[0],
+                ExtraConfiguration = new Dictionary<string, string?>
+                {
+                    ["IntoChatOS:Storage:Provider"] = "sqlite",
+                    ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
+                },
+            },
             ct);
 
     private static async Task AssertSecretEntryAsync(HttpClient client, string scope, string entryName, string expectedTail, string rawSecret, CancellationToken ct)
@@ -131,24 +144,59 @@ public sealed class BootFacts
     private static NeuronsEdge ConnectChat(KernelProcessHarness kernel)
         => new(kernel.BaseAddress, kernel.Scope, new CliProof(CliProofKind.Presence, kernel.PresenceToken), app: null);
 
-    private static async Task SendChatPromptAsync(NeuronsEdge edge, string scope, string prompt, CancellationToken ct)
+    private static async Task SendChatPromptAsync(NeuronsEdge edge, string scope, string ollamaModel, string prompt, CancellationToken ct)
     {
-        _ = scope;
-        var payload = JsonSerializer.Serialize(new { threadId = "main", text = prompt });
-        _ = await edge.AskSignalJsonAsync("chat.message.send", payload, "chat.message.sent", ct);
+        var modelArgs = JsonSerializer.SerializeToUtf8Bytes(new { explicitModel = $"ollama/{ollamaModel}" });
+        _ = await edge.Call(
+            typeof(IntoChat.Software.Chat.Contracts.IConversation).FullName!,
+            $"{scope}/main",
+            nameof(IntoChat.Software.Chat.Contracts.IConversation.SetExplicitModelAsync),
+            modelArgs,
+            ct);
+
+        var args = JsonSerializer.SerializeToUtf8Bytes(new { command = new { text = prompt } });
+        _ = await edge.Call(
+            typeof(IntoChat.Software.Chat.Contracts.IConversation).FullName!,
+            $"{scope}/main",
+            nameof(IntoChat.Software.Chat.Contracts.IConversation.PostUserMessageAsync),
+            args,
+            ct);
     }
 
     private static async Task WaitForChatThreadTextAsync(NeuronsEdge edge, string scope, string expectedText, CancellationToken ct)
     {
-        _ = scope;
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        var payload = JsonSerializer.Serialize(new { threadId = "main", sinceSequence = 0L });
+        var args = JsonSerializer.SerializeToUtf8Bytes(new { sinceRevision = 0L });
         var lastSnapshot = string.Empty;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            var reply = await edge.AskSignalJsonAsync("chat.thread.read", payload, "chat.thread.snapshot", ct);
-            lastSnapshot = reply.PayloadJson;
-            if (lastSnapshot.Contains(expectedText, StringComparison.Ordinal)) { return; }
+            var bytes = await edge.Call(
+                typeof(IntoChat.Software.Chat.Contracts.IConversation).FullName!,
+                $"{scope}/main",
+                nameof(IntoChat.Software.Chat.Contracts.IConversation.ReadPageAsync),
+                args,
+                ct);
+            lastSnapshot = System.Text.Encoding.UTF8.GetString(bytes);
+            if (lastSnapshot.Contains(expectedText, StringComparison.Ordinal))
+            {
+                using var doc = JsonDocument.Parse(lastSnapshot);
+                var root = doc.RootElement;
+                var runActive = root.TryGetProperty("activeRunId", out var runIdProp)
+                    && runIdProp.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrEmpty(runIdProp.GetString());
+                if (!runActive && root.TryGetProperty("messages", out var messages) && messages.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var msg in messages.EnumerateArray())
+                    {
+                        if (msg.TryGetProperty("text", out var textProp)
+                            && textProp.ValueKind == JsonValueKind.String
+                            && textProp.GetString()?.Contains(expectedText, StringComparison.Ordinal) == true)
+                        {
+                            return;
+                        }
+                    }
+                }
+            }
             await Task.Delay(100, ct);
         }
 

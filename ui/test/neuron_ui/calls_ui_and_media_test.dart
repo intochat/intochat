@@ -115,135 +115,132 @@ void main() {
     },
   );
 
-  test(
-    'CallMediaController forwards mic PCM16, plays reply audio, and flushes on barge-in',
-    () async {
-      final mic = _FakeMicStream();
-      final out = _FakeAudioOut();
-      final socket = _FakeTalkSocket();
-      final mockHttp = MockClient((req) async {
-        if (req.url.path == '/ai/calls/start') {
+  test('CallMediaController forwards mic PCM16, plays reply audio, and flushes on barge-in', () async {
+    final mic = _FakeMicStream();
+    final out = _FakeAudioOut();
+    final socket = _FakeTalkSocket();
+    final mockHttp = MockClient((req) async {
+      if (req.url.path == '/ai/calls/start') {
+        return http.Response(
+          jsonEncode({
+            'kind': 'websocket_talk',
+            'webSocketUrl': '/ai/talk?conversation=main&ticket=t1',
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    final client = KernelClient(
+      baseUri: Uri.parse('http://127.0.0.1:5000'),
+      httpClient: mockHttp,
+      autoAuthenticate: false,
+    );
+
+    final controller = CallMediaController(
+      client: client,
+      mic: mic,
+      audioOut: out,
+      connectTalk: (_, _) async => socket,
+    );
+
+    await controller.startAssistantVoiceCall();
+    expect(out.startedRate, 24000);
+
+    final micChunk = Uint8List.fromList([1, 2, 3, 4]);
+    mic.emit(micChunk);
+    await Future<void>.delayed(Duration.zero);
+    expect(socket.sentAudio, [micChunk]);
+
+    final replyChunk = Uint8List.fromList([9, 8, 7, 6]);
+    socket.emitAudio(replyChunk);
+    await Future<void>.delayed(Duration.zero);
+    expect(out.pushed, [replyChunk]);
+
+    controller.interruptAssistant();
+    expect(out.flushCount, 1);
+    expect(socket.sentControls, contains('barge_in'));
+
+    await controller.endCall();
+    expect(out.stopped, isTrue);
+    expect(socket.closed, isTrue);
+  });
+
+  test('CallMediaController chat dictation posts raw audio/wav and handles 503 gracefully', () async {
+    final mic = _FakeMicStream();
+    String? transcribeContentType;
+    String? dispatchedSignal;
+    String? dispatchedValue;
+    var failTranscribe = false;
+
+    final mockHttp = MockClient((req) async {
+      if (req.url.path == '/ai/transcribe') {
+        transcribeContentType = req.headers['content-type'];
+        if (failTranscribe) {
           return http.Response(
-            jsonEncode({
-              'kind': 'websocket_talk',
-              'webSocketUrl': '/ai/talk?conversation=main&ticket=t1',
-            }),
-            200,
+            jsonEncode({'error': 'No speech-to-text model ready.'}),
+            503,
           );
         }
+        return http.Response(
+          jsonEncode({
+            'text': 'Hello from dictation',
+            'modelId': 'moonshine-tiny',
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/act')) {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        dispatchedSignal = body['signal']?.toString();
+        dispatchedValue = body['value']?.toString();
         return http.Response('{}', 200);
-      });
-      final client = KernelClient(
-        baseUri: Uri.parse('http://127.0.0.1:5000'),
-        httpClient: mockHttp,
-        autoAuthenticate: false,
-      );
+      }
+      return http.Response('{}', 200);
+    });
 
-      final controller = CallMediaController(
-        client: client,
-        mic: mic,
-        audioOut: out,
-        connectTalk: (_, _) async => socket,
-      );
+    final client = KernelClient(
+      baseUri: Uri.parse('http://127.0.0.1:5000'),
+      httpClient: mockHttp,
+      autoAuthenticate: false,
+    );
+    final controller = CallMediaController(
+      client: client,
+      mic: mic,
+      audioOut: _FakeAudioOut(),
+    );
 
-      await controller.startAssistantVoiceCall();
-      expect(out.startedRate, 24000);
+    // Start & stop dictation -> raw audio/wav POST + chat.screen.send
+    await controller.handleScreenCommand(
+      'ino',
+      const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
+    );
+    mic.emit(Uint8List(640));
+    await Future<void>.delayed(Duration.zero);
+    await controller.handleScreenCommand(
+      'ino',
+      const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
+    );
 
-      final micChunk = Uint8List.fromList([1, 2, 3, 4]);
-      mic.emit(micChunk);
-      await Future<void>.delayed(Duration.zero);
-      expect(socket.sentAudio, [micChunk]);
+    expect(transcribeContentType, 'audio/wav');
+    expect(dispatchedSignal, 'chat.screen.send');
+    expect(dispatchedValue, 'Hello from dictation');
 
-      final replyChunk = Uint8List.fromList([9, 8, 7, 6]);
-      socket.emitAudio(replyChunk);
-      await Future<void>.delayed(Duration.zero);
-      expect(out.pushed, [replyChunk]);
-
-      controller.interruptAssistant();
-      expect(out.flushCount, 1);
-      expect(socket.sentControls, contains('barge_in'));
-
-      await controller.endCall();
-      expect(out.stopped, isTrue);
-      expect(socket.closed, isTrue);
-    },
-  );
-
-  test(
-    'CallMediaController chat dictation posts raw audio/wav and handles 503 gracefully',
-    () async {
-      final mic = _FakeMicStream();
-      String? transcribeContentType;
-      String? dispatchedSignal;
-      String? dispatchedValue;
-      var failTranscribe = false;
-
-      final mockHttp = MockClient((req) async {
-        if (req.url.path == '/ai/transcribe') {
-          transcribeContentType = req.headers['content-type'];
-          if (failTranscribe) {
-            return http.Response(
-              jsonEncode({'error': 'No speech-to-text model ready.'}),
-              503,
-            );
-          }
-          return http.Response(
-            jsonEncode({'text': 'Hello from dictation', 'modelId': 'moonshine-tiny'}),
-            200,
-          );
-        }
-        if (req.url.path.endsWith('/act')) {
-          final body = jsonDecode(req.body) as Map<String, dynamic>;
-          dispatchedSignal = body['signal']?.toString();
-          dispatchedValue = body['value']?.toString();
-          return http.Response('{}', 200);
-        }
-        return http.Response('{}', 200);
-      });
-
-      final client = KernelClient(
-        baseUri: Uri.parse('http://127.0.0.1:5000'),
-        httpClient: mockHttp,
-        autoAuthenticate: false,
-      );
-      final controller = CallMediaController(
-        client: client,
-        mic: mic,
-        audioOut: _FakeAudioOut(),
-      );
-
-      // Start & stop dictation -> raw audio/wav POST + chat.screen.send
-      await controller.handleScreenCommand(
-        'ino',
-        const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
-      );
-      mic.emit(Uint8List(640));
-      await Future<void>.delayed(Duration.zero);
-      await controller.handleScreenCommand(
-        'ino',
-        const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
-      );
-
-      expect(transcribeContentType, 'audio/wav');
-      expect(dispatchedSignal, 'chat.screen.send');
-      expect(dispatchedValue, 'Hello from dictation');
-
-      // 503 error does not throw unhandled exception
-      failTranscribe = true;
-      dispatchedSignal = null;
-      await controller.handleScreenCommand(
-        'ino',
-        const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
-      );
-      mic.emit(Uint8List(640));
-      await Future<void>.delayed(Duration.zero);
-      await controller.handleScreenCommand(
-        'ino',
-        const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
-      );
-      expect(dispatchedSignal, isNull);
-    },
-  );
+    // 503 error does not throw unhandled exception
+    failTranscribe = true;
+    dispatchedSignal = null;
+    await controller.handleScreenCommand(
+      'ino',
+      const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
+    );
+    mic.emit(Uint8List(640));
+    await Future<void>.delayed(Duration.zero);
+    await controller.handleScreenCommand(
+      'ino',
+      const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
+    );
+    expect(dispatchedSignal, isNull);
+  });
 }
 
 final class _FakeMicStream implements MicStream {

@@ -249,7 +249,7 @@ internal static class ArtCraftCatalog
             {
                 var best = Directory.EnumerateDirectories(artcraftWeb, $"{normalized}-*")
                     .Where(static d => File.Exists(Path.Combine(d, "index.html")))
-                    .OrderByDescending(static d => d, StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(static d => Path.GetFileName(d), VersionedDirectoryNameComparer.Instance)
                     .FirstOrDefault();
                 if (best is not null)
                 {
@@ -265,9 +265,9 @@ internal static class ArtCraftCatalog
             if (Directory.Exists(studioRoot))
             {
                 var best = Directory.EnumerateDirectories(studioRoot)
+                    .Where(static ver => File.Exists(Path.Combine(ver, "web", "index.html")))
+                    .OrderByDescending(static ver => Path.GetFileName(ver), VersionedDirectoryNameComparer.Instance)
                     .Select(static ver => Path.Combine(ver, "web"))
-                    .Where(static web => File.Exists(Path.Combine(web, "index.html")))
-                    .OrderByDescending(static web => web, StringComparer.OrdinalIgnoreCase)
                     .FirstOrDefault();
                 if (best is not null)
                 {
@@ -277,5 +277,47 @@ internal static class ArtCraftCatalog
         }
 
         return null;
+    }
+
+    public static int CompareVersionedDirectoryNames(string? left, string? right)
+        => VersionedDirectoryNameComparer.Instance.Compare(left, right);
+
+    private sealed class VersionedDirectoryNameComparer : IComparer<string?>
+    {
+        public static readonly VersionedDirectoryNameComparer Instance = new();
+
+        public int Compare(string? x, string? y)
+        {
+            var vx = TryParseTrailingVersion(x);
+            var vy = TryParseTrailingVersion(y);
+            if (vx is not null && vy is not null)
+            {
+                var cmp = vx.CompareTo(vy);
+                if (cmp != 0)
+                {
+                    return cmp;
+                }
+            }
+
+            return StringComparer.OrdinalIgnoreCase.Compare(x, y);
+        }
+
+        private static Version? TryParseTrailingVersion(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return null;
+            }
+
+            var trimmed = name.Trim();
+            var dash = trimmed.LastIndexOf('-');
+            var candidate = dash >= 0 && dash + 1 < trimmed.Length ? trimmed[(dash + 1)..] : trimmed;
+            if (candidate.StartsWith('v') || candidate.StartsWith('V'))
+            {
+                candidate = candidate[1..];
+            }
+
+            return Version.TryParse(candidate, out var version) ? version : null;
+        }
     }
 }

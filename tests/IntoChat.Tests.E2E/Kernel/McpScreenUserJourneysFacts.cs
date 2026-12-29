@@ -43,12 +43,12 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
             .EnumerateArray()
             .Select(s => s.GetProperty("appId").GetString() ?? "")
             .ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("devui", initialAppIds);
+        Assert.Contains("devtools", initialAppIds);
         Assert.Contains("settings", initialAppIds);
         Assert.Contains("ino", initialAppIds);
 
-        using var devuiSnapshot = await CallToolJsonAsync(client, "screen_read", new Dictionary<string, object?> { ["appId"] = "devui" }, ct);
-        Assert.Equal("devui", devuiSnapshot.RootElement.GetProperty("appId").GetString());
+        using var devuiSnapshot = await CallToolJsonAsync(client, "screen_read", new Dictionary<string, object?> { ["appId"] = "devtools" }, ct);
+        Assert.Equal("devtools", devuiSnapshot.RootElement.GetProperty("appId").GetString());
         var devuiGen = devuiSnapshot.RootElement.GetProperty("generation").GetInt64();
         var devuiControlKey = devuiSnapshot.RootElement
             .GetProperty("controls")
@@ -63,7 +63,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
 
         using var devuiAction = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
         {
-            ["appId"] = "devui",
+            ["appId"] = "devtools",
             ["key"] = devuiControlKey,
             ["generation"] = devuiGen,
         }, ct);
@@ -107,7 +107,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
 
         const string scriptId = "organizer-work-notes";
         const string behaviorSource = """
-            using IntoChat.Modules.AI.Memory;
+            using IntoChat.Sdk.Memory;
 
             var memory = Brain.Get<IBrainMemory>();
             await memory.RememberFactOrRule("organizer-work-notes", "mcp-journey-mounted", "fact", importance: 3);
