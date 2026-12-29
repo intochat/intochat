@@ -22,19 +22,29 @@ internal sealed class FilesExplorer(
     public async Task<StorageMountSummary[]> ListMountsAsync(CancellationToken ct = default)
     {
         var list = await mounts.ListAsync(Id.Brain, ct);
-        var summaries = new List<StorageMountSummary>(list.Count);
-        foreach (var mount in list)
+        if (list.Count == 0)
         {
-            var descriptor = await mount.Storage.Describe(ct);
-            summaries.Add(new StorageMountSummary(
-                mount.ConnectionKey,
-                mount.Label,
-                StorageUri.For(mount.Label, string.Empty),
-                descriptor.Kind,
-                descriptor.Flags));
+            return [];
         }
 
-        return [.. summaries];
+        var tasks = new Task<StorageMountSummary>[list.Count];
+        for (var i = 0; i < list.Count; i++)
+        {
+            tasks[i] = DescribeMountAsync(list[i], ct);
+        }
+
+        return await Task.WhenAll(tasks);
+    }
+
+    private static async Task<StorageMountSummary> DescribeMountAsync(StorageMount mount, CancellationToken ct)
+    {
+        var descriptor = await mount.Storage.Describe(ct);
+        return new StorageMountSummary(
+            mount.ConnectionKey,
+            mount.Label,
+            StorageUri.For(mount.Label, string.Empty),
+            descriptor.Kind,
+            descriptor.Flags);
     }
 
     public async Task<Page<Item>> BrowseAsync(StorageUri folderUri, ListQuery query, CancellationToken ct = default)

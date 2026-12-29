@@ -60,61 +60,88 @@ internal static class FilesCatalogBuilder
             mountList.Insert(0, new StorageMount($"{brain.Value}/local/default", "local", localDisk, StorageSourceKind.LocalPc));
         }
 
-        foreach (var mount in mountList)
+        var mountTasks = new Task<(List<FilesEntryRecord> Entries, List<string> LeasedFolders)>[mountList.Count];
+        for (var i = 0; i < mountList.Count; i++)
         {
-            var mountId = ResolveMountId(mount);
-            try
+            mountTasks[i] = HydrateMountAsync(mountList[i], ct);
+        }
+
+        var mountResults = await Task.WhenAll(mountTasks);
+        foreach (var (mountEntries, mountLeased) in mountResults)
+        {
+            foreach (var entry in mountEntries)
             {
-                var roots = await mount.Storage.Roots(ct);
-                foreach (var root in roots)
+                if (seenIds.Add(entry.Id))
                 {
-                    if (root.Kind == ItemKind.Folder)
-                    {
-                        if (mountId == "local" && !string.IsNullOrWhiteSpace(root.Name))
-                        {
-                            leasedFolders.Add(root.Name);
-                        }
-
-                        var page = await mount.Storage.List(root.Id, new ListQuery(PageSize: 32), ct);
-                        foreach (var item in page.Items)
-                        {
-                            if (item.Kind == ItemKind.File)
-                            {
-                                await TryAddFileEntryAsync(entries, seenIds, mount, mountId, root.Name, item, ct);
-                            }
-                            else if (item.Kind == ItemKind.Folder)
-                            {
-                                var subPage = await mount.Storage.List(item.Id, new ListQuery(PageSize: 16), ct);
-                                foreach (var sub in subPage.Items.Where(static x => x.Kind == ItemKind.File))
-                                {
-                                    await TryAddFileEntryAsync(entries, seenIds, mount, mountId, item.Name, sub, ct);
-                                }
-                            }
-                        }
-                    }
-                    else if (root.Kind == ItemKind.File)
-                    {
-                        await TryAddFileEntryAsync(entries, seenIds, mount, mountId, string.Empty, root, ct);
-                    }
-                }
-
-                if (roots.Count == 0)
-                {
-                    var flatPage = await mount.Storage.List(new ItemId(string.Empty), new ListQuery(PageSize: 32), ct);
-                    foreach (var item in flatPage.Items.Where(static x => x.Kind == ItemKind.File))
-                    {
-                        var folderHint = Path.GetDirectoryName(item.Id.Value)?.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? string.Empty;
-                        await TryAddFileEntryAsync(entries, seenIds, mount, mountId, folderHint, item, ct);
-                    }
+                    entries.Add(entry);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _ = ex;
-            }
+
+            leasedFolders.AddRange(mountLeased);
         }
 
         return ([.. entries], leasedFolders.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+    }
+
+    private static async Task<(List<FilesEntryRecord> Entries, List<string> LeasedFolders)> HydrateMountAsync(
+        StorageMount mount,
+        CancellationToken ct)
+    {
+        var entries = new List<FilesEntryRecord>();
+        var leasedFolders = new List<string>();
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var mountId = ResolveMountId(mount);
+        try
+        {
+            var roots = await mount.Storage.Roots(ct);
+            foreach (var root in roots)
+            {
+                if (root.Kind == ItemKind.Folder)
+                {
+                    if (mountId == "local" && !string.IsNullOrWhiteSpace(root.Name))
+                    {
+                        leasedFolders.Add(root.Name);
+                    }
+
+                    var page = await mount.Storage.List(root.Id, new ListQuery(PageSize: 32), ct);
+                    foreach (var item in page.Items)
+                    {
+                        if (item.Kind == ItemKind.File)
+                        {
+                            await TryAddFileEntryAsync(entries, seenIds, mount, mountId, root.Name, item, ct);
+                        }
+                        else if (item.Kind == ItemKind.Folder)
+                        {
+                            var subPage = await mount.Storage.List(item.Id, new ListQuery(PageSize: 16), ct);
+                            foreach (var sub in subPage.Items.Where(static x => x.Kind == ItemKind.File))
+                            {
+                                await TryAddFileEntryAsync(entries, seenIds, mount, mountId, item.Name, sub, ct);
+                            }
+                        }
+                    }
+                }
+                else if (root.Kind == ItemKind.File)
+                {
+                    await TryAddFileEntryAsync(entries, seenIds, mount, mountId, string.Empty, root, ct);
+                }
+            }
+
+            if (roots.Count == 0)
+            {
+                var flatPage = await mount.Storage.List(new ItemId(string.Empty), new ListQuery(PageSize: 32), ct);
+                foreach (var item in flatPage.Items.Where(static x => x.Kind == ItemKind.File))
+                {
+                    var folderHint = Path.GetDirectoryName(item.Id.Value)?.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? string.Empty;
+                    await TryAddFileEntryAsync(entries, seenIds, mount, mountId, folderHint, item, ct);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+
+        return (entries, leasedFolders);
     }
 
     public static IReadOnlyList<FilesEntryRecord> FilterEntries(
