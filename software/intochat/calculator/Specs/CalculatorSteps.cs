@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI;
 using IntoChat.Software.Calculator.Contracts;
 using IntoChat.Software.Calculator.Internal;
 using IntoChat.Telemetry;

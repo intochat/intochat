@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Software.UI.Internal;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Contracts;
