@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text;
 using System.Text.Json;
 using ArtCraft.Software.Suite.Contracts;
@@ -45,6 +44,13 @@ internal static class ArtCraftWebEndpoints
             HttpContext ctx,
             StudioBridgeHub hub) =>
         {
+            var (brainId, denied) = await AuthorizeBrainAsync(ctx, brain).ConfigureAwait(false);
+            if (denied is not null)
+            {
+                await denied.ExecuteAsync(ctx).ConfigureAwait(false);
+                return;
+            }
+
             var desc = ArtCraftCatalog.Find(studioId);
             if (desc is null || !ctx.WebSockets.IsWebSocketRequest)
             {
@@ -52,18 +58,9 @@ internal static class ArtCraftWebEndpoints
                 return;
             }
 
-            var remoteIp = ctx.Connection.RemoteIpAddress;
-            var isLoopback = remoteIp is null || IPAddress.IsLoopback(remoteIp);
-            if (!isLoopback && ctx.User.Identity?.IsAuthenticated != true)
-            {
-                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                return;
-            }
-
-            var brainId = new BrainId(string.IsNullOrWhiteSpace(brain) ? "owner" : brain.Trim());
             using var socket = await ctx.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
             await hub.AcceptWebSocketAsync(brainId, desc.Id, socket, ctx.RequestAborted).ConfigureAwait(false);
-        }).AllowAnonymous();
+        }).RequireAuthorization("IntoChatOS.Policy");
 
         app.MapGet("/artcraft/{studioId}/{**asset}", (string studioId, string? asset, HttpContext ctx) =>
         {
@@ -107,18 +104,24 @@ internal static class ArtCraftWebEndpoints
             string studio,
             string path,
             string? brain,
+            HttpContext ctx,
             INeuronProxies proxies,
             IStorageMounts storageMounts,
             ILocalFolderLeaseBroker? leaseBroker,
             CancellationToken ct) =>
         {
+            var (brainId, denied) = await AuthorizeBrainAsync(ctx, brain).ConfigureAwait(false);
+            if (denied is not null)
+            {
+                return denied;
+            }
+
             var desc = ArtCraftCatalog.Find(studio);
             if (desc is null || string.IsNullOrWhiteSpace(path) || IsPathDenied(path))
             {
                 return Results.BadRequest();
             }
 
-            var brainId = new BrainId(string.IsNullOrWhiteSpace(brain) ? "owner" : brain.Trim());
             byte[]? bytes = null;
             var trimmed = path.Trim();
             if (Path.IsPathRooted(trimmed))
@@ -179,18 +182,24 @@ internal static class ArtCraftWebEndpoints
             string? saveId,
             bool? saveAs,
             string? brain,
+            HttpContext ctx,
             HttpRequest request,
             INeuronProxies proxies,
             ILocalFolderLeaseBroker? leaseBroker,
             CancellationToken ct) =>
         {
+            var (brainId, denied) = await AuthorizeBrainAsync(ctx, brain).ConfigureAwait(false);
+            if (denied is not null)
+            {
+                return denied;
+            }
+
             var desc = ArtCraftCatalog.Find(studio);
             if (desc is null || string.IsNullOrWhiteSpace(path) || IsPathDenied(path))
             {
                 return Results.BadRequest();
             }
 
-            var brainId = new BrainId(string.IsNullOrWhiteSpace(brain) ? "owner" : brain.Trim());
             var trimmed = path.Trim();
             if (Path.IsPathRooted(trimmed) && leaseBroker is not null)
             {
@@ -246,6 +255,12 @@ internal static class ArtCraftWebEndpoints
                 return Results.BadRequest();
             }
 
+            var (brainId, denied) = await AuthorizeBrainAsync(request.HttpContext, body?.Brain).ConfigureAwait(false);
+            if (denied is not null)
+            {
+                return denied;
+            }
+
             var folder = body?.Folder?.Trim();
             if (string.IsNullOrWhiteSpace(folder) || IsPathDenied(folder))
             {
@@ -258,12 +273,14 @@ internal static class ArtCraftWebEndpoints
                 return Results.NotFound();
             }
 
-            var brainId = new BrainId(string.IsNullOrWhiteSpace(body?.Brain) ? "owner" : body!.Brain!.Trim());
             await leaseBroker.AllowRootAsync(brainId, full, ct).ConfigureAwait(false);
             return Results.Json(new ArtCraftLeaseFolderResponse(true, full), ArtCraftBridgeJsonContext.Default.ArtCraftLeaseFolderResponse);
         }).RequireAuthorization("IntoChatOS.Policy");
 
-        app.MapGet("/brains/{brainId}/workspace-files/{**relPath}", async (
+        var workspaceFiles = BrainRouteGroups.Brain(app, "/workspace-files");
+        workspaceFiles.RequireAuthorization("IntoChatOS.Policy");
+
+        workspaceFiles.MapGet("/{**relPath}", async (
             string brainId,
             string relPath,
             IStorageMounts storageMounts,
@@ -297,9 +314,9 @@ internal static class ArtCraftWebEndpoints
 
             var content = await storage.Read(item.Id, new ByteRange(0, 32 * 1024 * 1024), ct).ConfigureAwait(false);
             return Results.File(content.Bytes.ToArray(), ResolveContentType(normalized), Path.GetFileName(normalized));
-        }).RequireAuthorization("IntoChatOS.Policy");
+        });
 
-        app.MapPut("/brains/{brainId}/workspace-files/{**relPath}", async (
+        workspaceFiles.MapPut("/{**relPath}", async (
             string brainId,
             string relPath,
             HttpRequest request,
@@ -338,7 +355,23 @@ internal static class ArtCraftWebEndpoints
             }
 
             return Results.Ok();
-        }).RequireAuthorization("IntoChatOS.Policy");
+        });
+    }
+
+    private static async ValueTask<(BrainId Brain, IResult? Denied)> AuthorizeBrainAsync(HttpContext ctx, string? rawBrain)
+    {
+        var candidate = string.IsNullOrWhiteSpace(rawBrain) ? "owner" : rawBrain.Trim();
+        if (!BrainId.IsValid(candidate))
+        {
+            return (default, Results.BadRequest());
+        }
+
+        if (await BrainRouteGroups.Decide(ctx, candidate).ConfigureAwait(false) is { } denied)
+        {
+            return (default, denied);
+        }
+
+        return (new BrainId(candidate), null);
     }
 
     private static bool IsPathDenied(string rawPath)
