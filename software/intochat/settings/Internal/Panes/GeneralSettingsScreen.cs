@@ -71,11 +71,11 @@ internal sealed class GeneralSettingsScreen(
         Layout.VStack(
             Space.Lg,
             new Heading("General", 2, "Language, startup preferences, and owner profile."),
-            Layout.Panel(
-                key: "panel:startup",
-                title: "System & Startup",
-                child: Layout.VStack(
-                    Space.Sm,
+            new SettingSection(
+                Key: "section:startup",
+                Eyebrow: "System & Startup",
+                Children:
+                [
                     new SettingRow(
                         Key: "row:launch-startup",
                         Title: "Launch IntoChat OS on Startup",
@@ -90,7 +90,8 @@ internal sealed class GeneralSettingsScreen(
                         Key: "row:auto-updates",
                         Title: "Automatic Updates (Stable Channel)",
                         Description: "Downloads signed IntoChat OS updates in the background.",
-                        Control: new Toggle("toggle:auto-updates", "Auto Updates", s.AutoUpdates, Sends(new SetAutoUpdatesSignal(!s.AutoUpdates)))))),
+                        Control: new Toggle("toggle:auto-updates", "Auto Updates", s.AutoUpdates, Sends(new SetAutoUpdatesSignal(!s.AutoUpdates)))),
+                ]),
             Layout.Panel(
                 key: "panel:profile",
                 title: "Owner Profile",

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -49,6 +51,7 @@ final class IcProviderModelPicker extends StatefulWidget {
     required this.providers,
     required this.selectedModelId,
     this.selectedProviderId,
+    this.initialQuery,
     this.onSelectModel,
     this.onManageProviders,
     this.onClose,
@@ -57,6 +60,7 @@ final class IcProviderModelPicker extends StatefulWidget {
   final List<IcProviderPickerGroup> providers;
   final String selectedModelId;
   final String? selectedProviderId;
+  final String? initialQuery;
   final ValueChanged<String>? onSelectModel;
   final VoidCallback? onManageProviders;
   final VoidCallback? onClose;
@@ -72,6 +76,7 @@ final class _IcProviderModelPickerState extends State<IcProviderModelPicker> {
   @override
   void initState() {
     super.initState();
+    _query = widget.initialQuery ?? '';
     _selectedProviderId =
         widget.selectedProviderId ??
         (widget.providers.isNotEmpty
@@ -106,16 +111,21 @@ final class _IcProviderModelPickerState extends State<IcProviderModelPicker> {
       }
     }
 
-    return Container(
-      width: 480,
-      height: 400,
-      padding: EdgeInsets.all(t.space.p12),
-      decoration: BoxDecoration(
-        color: t.colors.surface,
-        borderRadius: BorderRadius.circular(t.radii.card),
-        border: Border.all(color: t.colors.border),
-      ),
-      child: Column(
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final targetW = constraints.maxWidth.isFinite
+            ? math.min(640.0, constraints.maxWidth)
+            : 640.0;
+        return Container(
+          width: targetW,
+          height: 420,
+          padding: EdgeInsets.all(t.space.p12),
+          decoration: BoxDecoration(
+            color: t.colors.surface,
+            borderRadius: BorderRadius.circular(t.radii.card),
+            border: Border.all(color: t.colors.border),
+          ),
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: t.space.p10,
         children: [
@@ -330,6 +340,8 @@ final class _IcProviderModelPickerState extends State<IcProviderModelPicker> {
             ),
         ],
       ),
+    );
+      },
     );
   }
 }

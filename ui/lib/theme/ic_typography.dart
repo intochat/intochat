@@ -65,7 +65,7 @@ final class IcTypography {
   TextStyle forRole(String? role) => switch (role?.trim().toLowerCase()) {
     'caption' => caption,
     'captionstrong' || 'caption-strong' => captionStrong,
-    'overline' => overline,
+    'overline' || 'group' => overline,
     'bodystrong' || 'body-strong' => bodyStrong,
     'bodylarge' || 'body-large' => bodyLarge,
     'bodylargestrong' || 'body-large-strong' => bodyLargeStrong,

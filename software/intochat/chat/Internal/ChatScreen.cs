@@ -3,6 +3,7 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Work;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
@@ -56,12 +57,27 @@ public sealed record ChatScreenApproveCard(string Value = "") : Signal;
 [Signal("chat.screen.deny-card")]
 public sealed record ChatScreenDenyCard(string Value = "") : Signal;
 
+[Signal("chat.screen.toggle-activity")]
+public sealed record ChatScreenToggleActivity : Signal;
+
+[Signal("chat.screen.activity-action")]
+public sealed record ChatScreenActivityAction(string Value = "") : Signal;
+
+[Signal("chat.screen.mark-notification-read")]
+public sealed record ChatScreenMarkNotificationRead(string Value = "") : Signal;
+
+[Signal("chat.screen.mark-all-notifications-read")]
+public sealed record ChatScreenMarkAllNotificationsRead : Signal;
+
 [GrainType("app.ino")]
 [Screen("app.ino", Title = "Chat", Icon = "messages-square", Category = "System", Dock = 0)]
 internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserver
 {
     private string _searchQuery = string.Empty;
     private bool _routerPopoverOpen;
+    private bool _activityOpen;
+    private ActivityRunningEntry[] _runningActivities = [];
+    private ActivityNotificationEntry[] _notifications = [];
     private string _assistantName = "Ino";
     private string _ownerName = "Owner";
     private ModelProviderStatusDto[] _providers = [];
@@ -334,6 +350,85 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
     [On]
     public Task On(ChatScreenDenyCard msg) => AnswerCardAsync(msg.Value, approved: false);
 
+    [On]
+    public async Task On(ChatScreenToggleActivity _)
+    {
+        _activityOpen = !_activityOpen;
+        await RefreshFromDomainAsync(State, persistState: false);
+    }
+
+    [On]
+    public async Task On(ChatScreenActivityAction msg)
+    {
+        var parts = (msg.Value ?? string.Empty).Split('|', 3, StringSplitOptions.TrimEntries);
+        if (parts.Length == 3 && IsAttached)
+        {
+            var kind = parts[0].ToLowerInvariant();
+            var id = parts[1];
+            var action = parts[2].ToLowerInvariant();
+            try
+            {
+                if (kind == "transfer")
+                {
+                    var prov = ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey));
+                    var mid = new ModelId(id);
+                    if (action == "pause") { await prov.PauseAsync(mid); }
+                    else if (action == "resume") { await prov.ResumeAsync(mid); }
+                    else if (action is "cancel" or "uninstall") { await prov.UninstallAsync(mid); }
+                }
+                else if (kind == "orchestration")
+                {
+                    var orch = ResolveContract<IOrchestrator>(new NeuronId(Id.Brain, "ai.orchestrator", "index"));
+                    _ = await orch.Steer(id, new OrchestrationSteerRequest(action));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        await RefreshFromDomainAsync(State, persistState: false);
+    }
+
+    [On]
+    public async Task On(ChatScreenMarkNotificationRead msg)
+    {
+        var id = (msg.Value ?? string.Empty).Trim();
+        if (id.Length > 0 && IsAttached)
+        {
+            try
+            {
+                await ResolveContract<INotificationsInbox>(INotificationsInbox.Key(Id.Brain.Value)).MarkReadAsync(id);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        await RefreshFromDomainAsync(State, persistState: false);
+    }
+
+    [On]
+    public async Task On(ChatScreenMarkAllNotificationsRead signal)
+    {
+        _ = signal;
+        if (IsAttached)
+        {
+            try
+            {
+                await ResolveContract<INotificationsInbox>(INotificationsInbox.Key(Id.Brain.Value)).MarkAllReadAsync();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        await RefreshFromDomainAsync(State, persistState: false);
+    }
+
     private async Task AnswerCardAsync(string? cardId, bool approved)
     {
         var id = (cardId ?? string.Empty).Trim();
@@ -438,12 +533,76 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
                 catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return null; }
             }
 
+            async Task<TransferSnapshot[]> ReadTransfersAsync()
+            {
+                try { return await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey)).ListTransfersAsync(); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return []; }
+            }
+
+            async Task<OrchestrationRunDto[]> ReadOrchestrationsAsync()
+            {
+                try { return await ResolveContract<IOrchestrator>(new NeuronId(Id.Brain, "ai.orchestrator", "index")).Active(); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return []; }
+            }
+
+            async Task<ActivityNotificationEntry[]> ReadNotificationsAsync()
+            {
+                try
+                {
+                    var items = await ResolveContract<INotificationsInbox>(INotificationsInbox.Key(Id.Brain.Value)).ListAsync(25, false);
+                    return [.. items.Select(static n => new ActivityNotificationEntry(n.Id, n.Title, n.Body, n.Category ?? "general", n.Read, n.ActionUrl))];
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return []; }
+            }
+
             var routerTask = ReadRouterAsync();
             var historyTask = ReadHistoryAsync();
             var pageTask = ReadPageAsync();
             var assistantTask = ReadAssistantNameAsync();
             var ownerTask = ReadOwnerNameAsync();
-            await Task.WhenAll(routerTask, historyTask, pageTask, assistantTask, ownerTask);
+            var transfersTask = ReadTransfersAsync();
+            var orchTask = ReadOrchestrationsAsync();
+            var notesTask = ReadNotificationsAsync();
+            await Task.WhenAll(routerTask, historyTask, pageTask, assistantTask, ownerTask, transfersTask, orchTask, notesTask);
+
+            var running = new List<ActivityRunningEntry>();
+            foreach (var tr in transfersTask.Result)
+            {
+                if (tr.Phase is TransferPhase.Queued or TransferPhase.Downloading or TransferPhase.Verifying or TransferPhase.Paused)
+                {
+                    double? pct = tr.TotalBytes > 0 ? Math.Clamp(tr.BytesReceived / (double)tr.TotalBytes, 0.0, 1.0) : null;
+                    running.Add(new ActivityRunningEntry(
+                        Kind: "transfer",
+                        Id: tr.ModelId.Value,
+                        Title: $"Downloading {tr.ModelId.Value}",
+                        Phase: tr.Phase.ToString(),
+                        Progress: pct,
+                        Detail: tr.SpeedBytesPerSec > 0 ? $"{tr.SpeedBytesPerSec / (1024d * 1024d):0.1} MB/s" : tr.Error,
+                        CanPause: tr.Phase == TransferPhase.Downloading,
+                        CanResume: tr.Phase == TransferPhase.Paused,
+                        CanCancel: true));
+                }
+            }
+
+            foreach (var r in orchTask.Result)
+            {
+                double? pct = r.Steps.Length > 0
+                    ? r.Steps.Count(static st => string.Equals(st.Phase, OrchestrationPhases.Completed, StringComparison.OrdinalIgnoreCase)) / (double)r.Steps.Length
+                    : null;
+                running.Add(new ActivityRunningEntry(
+                    Kind: "orchestration",
+                    Id: r.RunId,
+                    Title: r.Goal,
+                    Phase: r.Phase,
+                    Progress: pct,
+                    Detail: r.Summary ?? $"Steps: {r.Steps.Length}",
+                    CanPause: string.Equals(r.Phase, OrchestrationPhases.Running, StringComparison.OrdinalIgnoreCase),
+                    CanResume: string.Equals(r.Phase, OrchestrationPhases.Paused, StringComparison.OrdinalIgnoreCase),
+                    CanCancel: true));
+            }
+
+            _runningActivities = [.. running];
+            _notifications = notesTask.Result;
 
             if (routerTask.Result is { } router)
             {
@@ -522,6 +681,16 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
             Title: title,
             Actions:
             [
+                new ActivityCenter(
+                    Key: "activity:header",
+                    Running: _runningActivities,
+                    Notifications: _notifications,
+                    PrimaryLabel: _runningActivities.Length > 0 ? _runningActivities[0].Title : null,
+                    Open: _activityOpen,
+                    OnToggle: Sends(new ChatScreenToggleActivity()),
+                    OnAction: Sends(new ChatScreenActivityAction()),
+                    OnMarkRead: Sends(new ChatScreenMarkNotificationRead()),
+                    OnMarkAllRead: Sends(new ChatScreenMarkAllNotificationsRead())),
                 new Button(
                     "btn:call-assistant",
                     $"Call {_assistantName}",
@@ -546,7 +715,7 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
                     new Heading("IntoChat", 3)),
                 new Button("btn:new-chat", "New chat", Variant: ButtonVariant.Secondary, Icon: "plus").WithSize(ControlSize.Sm).Sends(new ChatScreenNewThread()),
                 new SearchBox("textbox:search-chats", Value: _searchQuery, Placeholder: "Search chats…", LiveChange: true, OnChange: Sends(new ChatScreenSearchThreads())),
-                new Text("HISTORY") { Role = "group", Tone = "muted" },
+                new Text("HISTORY") { Role = TextRole.Overline, Tone = "muted" },
             ])
         {
             Gap = Space.Sm,
@@ -735,25 +904,18 @@ internal sealed class ChatScreen : Screen<ChatScreenState>, IConversationObserve
 
         if (string.Equals(card.Kind, "approval", StringComparison.OrdinalIgnoreCase))
         {
-            var children = new List<Node>
-            {
-                new ApprovalCard(
-                    Key: $"approval:{card.CardId}",
-                    Id: card.CardId,
-                    Title: card.Title,
-                    Summary: card.Status,
-                    Rows: [.. card.Fields.Select(static kv => new ApprovalRowNode(kv.Key, "", kv.Value))],
-                    Status: card.Status),
-            };
-            if (string.Equals(card.Status, "Pending", StringComparison.OrdinalIgnoreCase))
-            {
-                children.Add(Layout.HStack(
-                    Space.Sm,
-                    new Button($"btn:approve:{card.CardId}", "Allow once", Variant: ButtonVariant.Primary, Icon: "check").Sends(new ChatScreenApproveCard(card.CardId)),
-                    new Button($"btn:deny:{card.CardId}", "Deny", Variant: ButtonVariant.DangerSecondary, Icon: "x").Sends(new ChatScreenDenyCard(card.CardId))));
-            }
-
-            return Layout.VStack(Space.Sm, [.. children]);
+            var isPending = string.Equals(card.Status, "Pending", StringComparison.OrdinalIgnoreCase);
+            return new ApprovalCard(
+                Key: $"approval:{card.CardId}",
+                Id: card.CardId,
+                Title: card.Title,
+                Summary: card.Status,
+                Rows: [.. card.Fields.Select(static kv => new ApprovalRowNode(kv.Key, "", kv.Value))],
+                Status: card.Status,
+                OnApprove: isPending ? ScreenCommands.Sends(new ChatScreenApproveCard(card.CardId)) : null,
+                OnReject: isPending ? ScreenCommands.Sends(new ChatScreenDenyCard(card.CardId)) : null,
+                ApproveLabel: "Allow once",
+                RejectLabel: "Deny");
         }
 
         if (string.Equals(card.Kind, "image_gallery", StringComparison.OrdinalIgnoreCase))

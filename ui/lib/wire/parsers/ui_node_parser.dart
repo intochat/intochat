@@ -7,6 +7,7 @@ import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 import 'package:intochat_os_flutter_shell/wire/parsers/layout_node_parser.dart';
 import 'package:intochat_os_flutter_shell/wire/parsers/control_node_parser.dart';
 import 'package:intochat_os_flutter_shell/wire/parsers/shell_node_parser.dart';
+import 'package:intochat_os_flutter_shell/wire/parsers/feedback_node_parser.dart';
 
 abstract final class UiNodeParser {
   static UiNode parse(Map<String, dynamic> json) {
@@ -61,6 +62,8 @@ abstract final class UiNodeParser {
         error: _strOrNull(json['error']),
         liveChange: json['liveChange'] == true,
         enabled: json['enabled'] != false,
+        visible: json['visible'] != false,
+        tooltip: _strOrNull(json['tooltip']),
         onSubmit: UiCommand.fromJson(json['onSubmit']),
         maxLength: json['maxLength'] is num
             ? (json['maxLength'] as num).toInt()
@@ -78,7 +81,10 @@ abstract final class UiNodeParser {
         ),
         size: UiV8NodeParser.parseControlSize(json['size']),
         enabled: json['enabled'] != false,
+        visible: json['visible'] != false,
+        tooltip: _strOrNull(json['tooltip']),
         loading: json['loading'] == true,
+        expand: json['expand'] == true,
         command: UiCommand.fromJson(json['command']),
         intent: UiIntent.fromJson(json['intent']),
       ),
@@ -95,6 +101,7 @@ abstract final class UiNodeParser {
             ? UiV8NodeParser.parseControlSize(json['size'])
             : null,
         enabled: json['enabled'] != false,
+        visible: json['visible'] != false,
         command: UiCommand.fromJson(json['command']),
         intent: UiIntent.fromJson(json['intent']),
       ),
@@ -104,6 +111,7 @@ abstract final class UiNodeParser {
         isOn: json['isOn'] == true,
         help: _strOrNull(json['help']),
         enabled: json['enabled'] != false,
+        visible: json['visible'] != false,
         onToggle: UiCommand.fromJson(json['onToggle']),
       ),
       'checkBox' => CheckBoxUiNode(
@@ -111,6 +119,8 @@ abstract final class UiNodeParser {
         label: _str(json['label']),
         isOn: json['isOn'] == true,
         enabled: json['enabled'] != false,
+        visible: json['visible'] != false,
+        indeterminate: json['indeterminate'] == true,
         onToggle: UiCommand.fromJson(json['onToggle']),
       ),
       'select' => SelectUiNode(
@@ -118,6 +128,9 @@ abstract final class UiNodeParser {
         label: _str(json['label']),
         selectedId: _strOrNull(json['selectedId']),
         enabled: json['enabled'] != false,
+        visible: json['visible'] != false,
+        searchable: json['searchable'] == true,
+        showLabel: json['showLabel'] != false,
         options: [
           for (final o in _list(json['options']))
             if (o is Map)
@@ -133,6 +146,7 @@ abstract final class UiNodeParser {
         max: _num(json['max'], 100),
         step: _num(json['step'], 1),
         enabled: json['enabled'] != false,
+        visible: json['visible'] != false,
         onChange: UiCommand.fromJson(json['onChange']),
       ),
       'tabs' => TabsUiNode(
@@ -157,6 +171,9 @@ abstract final class UiNodeParser {
             if (r is List) [for (final cell in r) '$cell'],
         ],
         select: UiCommand.fromJson(json['select']),
+        sortColumn: _strOrNull(json['sortColumn']),
+        sortAscending: json['sortAscending'] != false,
+        onSortColumn: UiCommand.fromJson(json['onSortColumn']),
       ),
       'badge' => BadgeUiNode(
         label: _str(json['label']),
@@ -177,15 +194,21 @@ abstract final class UiNodeParser {
         value: _str(json['value']),
         tone: _str(json['tone'], 'neutral'),
         mono: json['mono'] == true,
+        tabular: json['tabular'] == true,
+        size: json['size'] is num ? (json['size'] as num).toDouble() : null,
         role: _strOrNull(json['role']),
       ),
-      'markdown' => MarkdownUiNode(value: _str(json['value'])),
+      'markdown' => MarkdownUiNode(
+        value: _str(json['value']),
+        editorial: json['editorial'] == true,
+      ),
       'codeBlock' => CodeBlockUiNode(
         code: _str(json['code']),
         language: _str(json['language'], 'text'),
         title: _strOrNull(json['title']),
         allowCopy: json['allowCopy'] != false,
         maxHeight: _num(json['maxHeight'], 360),
+        isDiff: json['isDiff'] == true,
       ),
       'approvalCard' => ApprovalCardUiNode(
         key: _str(json['key']),
@@ -193,6 +216,11 @@ abstract final class UiNodeParser {
         title: _str(json['title']),
         summary: _str(json['summary']),
         status: _str(json['status'], 'pending'),
+        capabilityLabel: _strOrNull(json['capabilityLabel']),
+        onApprove: UiCommand.fromJson(json['onApprove']),
+        onReject: UiCommand.fromJson(json['onReject']),
+        approveLabel: _strOrNull(json['approveLabel']),
+        rejectLabel: _strOrNull(json['rejectLabel']),
         rows: [
           for (final r in _list(json['rows']))
             if (r is Map)
@@ -207,8 +235,10 @@ abstract final class UiNodeParser {
       'emptyState' => EmptyStateUiNode(
         title: _str(json['title']),
         body: _strOrNull(json['body']),
+        icon: _strOrNull(json['icon']),
         lottieSource: _strOrNull(json['lottieSource']),
         framed: json['framed'] != false,
+        suggestions: _nodes(json['suggestions']),
       ),
       'neuronRef' => NeuronRefUiNode(
         refKind: _str(json['refKind'], 'child'),
@@ -256,6 +286,7 @@ abstract final class UiNodeParser {
         value: _str(json['value']),
         placeholder: _strOrNull(json['placeholder']),
         enabled: json['enabled'] != false,
+        visible: json['visible'] != false,
         onSave: UiCommand.fromJson(json['onSave']),
       ),
       'banner' => BannerUiNode(
@@ -263,9 +294,11 @@ abstract final class UiNodeParser {
         message: _str(json['message']),
         tone: _parseStatusTone(json['tone']),
         title: _strOrNull(json['title']),
+        icon: _strOrNull(json['icon']),
         action: json['action'] is Map
             ? parse(Map<String, dynamic>.from(json['action'] as Map))
             : null,
+        onDismiss: UiCommand.fromJson(json['onDismiss']),
       ),
       'lottie' => LottieUiNode(
         key: _str(json['key']),
@@ -288,6 +321,7 @@ abstract final class UiNodeParser {
       ),
       _ =>
         UiShellNodeParser.tryParse(kind, json) ??
+            UiFeedbackNodeParser.tryParse(kind, json) ??
             UiV5NodeParser.tryParse(kind, json) ??
             UiV8NodeParser.tryParse(kind, json) ??
             TextUiNode(value: _str(json['value'], kind)),

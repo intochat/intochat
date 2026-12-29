@@ -30,7 +30,13 @@ public static class ViewValidation
     }
 
     private static bool IsActionProp(string name)
-        => name is "command" or "close" or "onClose" or "onDismiss" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "onSave" or "onSearch" or "onPlay" or "onRename" or "onClearAll" or "select";
+        => name is "command" or "close" or "onClose" or "onDismiss" or "onSubmit" or "onToggle" or "onSelect"
+            or "onChange" or "onSave" or "onSearch" or "onPlay" or "onRename" or "onClearAll" or "select"
+            or "onApprove" or "onReject" or "onAction" or "onMarkRead" or "onMarkAllRead" or "onExpand"
+            or "onOpenFull" or "onSortColumn" or "onAdd" or "onInstantBridge" or "onImportOfflinePack"
+            or "onInstall" or "onPause" or "onResume" or "onCancel" or "onSelectModel" or "onManageProviders"
+            or "onStop" or "onAttach" or "onVoice" or "onDismissPopover" or "onTrailingAction"
+            or "onOpenLightbox" or "onOpenInFilmCraft";
 
     public static bool TryFindEmojiTofu(string? text, out Rune offending)
     {
@@ -206,7 +212,13 @@ public static class ViewValidation
                 || Has(element, "onChange", JsonValueKind.Object) || Has(element, "onSave", JsonValueKind.Object)
                 || Has(element, "onSearch", JsonValueKind.Object) || Has(element, "onPlay", JsonValueKind.Object)
                 || Has(element, "onRename", JsonValueKind.Object) || Has(element, "onClearAll", JsonValueKind.Object)
-                || Has(element, "select", JsonValueKind.Object)))
+                || Has(element, "select", JsonValueKind.Object) || Has(element, "onApprove", JsonValueKind.Object)
+                || Has(element, "onReject", JsonValueKind.Object) || Has(element, "onAction", JsonValueKind.Object)
+                || Has(element, "onMarkRead", JsonValueKind.Object) || Has(element, "onMarkAllRead", JsonValueKind.Object)
+                || Has(element, "onExpand", JsonValueKind.Object) || Has(element, "onOpenFull", JsonValueKind.Object)
+                || Has(element, "onSortColumn", JsonValueKind.Object) || Has(element, "onAdd", JsonValueKind.Object)
+                || Has(element, "onInstantBridge", JsonValueKind.Object) || Has(element, "onImportOfflinePack", JsonValueKind.Object)
+                || Has(element, "onSelectModel", JsonValueKind.Object) || Has(element, "onTrailingAction", JsonValueKind.Object)))
             || (element.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
                 && (id.GetString() == key || $"nav:{id.GetString()}" == key)
                 && (Has(element, "onSelect", JsonValueKind.Object) || Has(element, "command", JsonValueKind.Object)))

@@ -161,6 +161,22 @@ public sealed record MasterDetail(
     public override int GetHashCode() => HashCode.Combine(Key, SequenceHash.Of(Master), SequenceHash.Of(Detail), MasterWidth, SearchKey);
 }
 
+public sealed record SettingSection(
+    string Key,
+    IReadOnlyList<Node> Children,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Eyebrow = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Node? Footer = null) : Node
+{
+    public bool Equals(SettingSection? other) =>
+        other is not null
+        && Key == other.Key
+        && Eyebrow == other.Eyebrow
+        && Equals(Footer, other.Footer)
+        && SequenceHash.Equal(Children, other.Children);
+
+    public override int GetHashCode() => HashCode.Combine(Key, Eyebrow, Footer, SequenceHash.Of(Children));
+}
+
 public sealed record SettingRow(
     string Key,
     string Title,
@@ -190,4 +206,5 @@ public sealed record Expander(
     bool Expanded = false,
     string? Subtitle = null,
     string? Icon = null,
-    Command? OnToggle = null) : Node;
+    Command? OnToggle = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Node? Trailing = null) : Node;

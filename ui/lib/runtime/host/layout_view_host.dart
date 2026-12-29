@@ -36,6 +36,8 @@ abstract final class IcV5ViewHost {
           n.content is MasterDetailUiNode ||
           n.content is SplitPaneUiNode ||
           n.content is ViewportUiNode,
+      compact: n.compact,
+      showCaret: n.showCaret,
       content: child(n.content),
     ),
     DockPanelUiNode n => IcDockPanel(
@@ -58,6 +60,7 @@ abstract final class IcV5ViewHost {
     DrawerUiNode n => IcDrawer(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       title: n.title,
+      subtitle: n.subtitle,
       width: n.width,
       onClose: n.onClose != null ? () => onDispatch(n.onClose!) : null,
       content: child(n.content),
@@ -66,6 +69,7 @@ abstract final class IcV5ViewHost {
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       anchor: child(n.anchor),
       content: child(n.content),
+      title: n.title,
       open: n.open,
       placement: n.placement,
       onDismiss: n.onDismiss != null ? () => onDispatch(n.onDismiss!) : null,
@@ -82,6 +86,7 @@ abstract final class IcV5ViewHost {
       subtitle: n.subtitle,
       icon: n.icon,
       expanded: n.expanded,
+      trailing: n.trailing != null ? child(n.trailing!) : null,
       onToggle: n.onToggle != null ? () => onDispatch(n.onToggle!) : null,
       content: child(n.content),
     ),
@@ -101,6 +106,7 @@ abstract final class IcV5ViewHost {
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       leading: [for (final l in n.leading) child(l)],
       trailing: [for (final r in n.trailing) child(r)],
+      framed: n.framed,
     ),
   };
 
@@ -149,12 +155,16 @@ abstract final class IcV5ViewHost {
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       durationLabel: n.durationLabel,
       transcriptExcerpt: n.transcriptExcerpt,
+      progress: n.progress,
+      waveform: n.waveform,
       onPlay: n.onPlay != null ? () => onDispatch(n.onPlay!) : null,
     ),
     ColoredTabStripUiNode n => IcColoredTabStrip(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       tabs: n.tabs,
       onSelect: (id) => onDispatch(n.onSelect.withValue(id)),
+      onClose: n.onClose != null ? (id) => onDispatch(n.onClose!.withValue(id)) : null,
+      onAdd: n.onAdd != null ? () => onDispatch(n.onAdd!) : null,
     ),
     MediaGridUiNode n => IcMediaGrid(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
@@ -187,6 +197,7 @@ abstract final class IcV5ViewHost {
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       items: n.items,
       selectedId: n.selectedId,
+      framed: n.framed,
       onSelect: n.onSelect != null
           ? (id) => onDispatch(n.onSelect!.withValue(id))
           : null,

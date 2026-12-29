@@ -20,7 +20,9 @@ public sealed record VoiceClipCard(
     string ClipId,
     string DurationLabel,
     string? TranscriptExcerpt,
-    Command? OnPlay = null) : Node;
+    Command? OnPlay = null,
+    double Progress = 0.45,
+    IReadOnlyList<double>? Waveform = null) : Node;
 
 public sealed record MediaGrid(
     string Key,
@@ -54,14 +56,16 @@ public sealed record ImageGalleryItem(string Uri, string? Caption = null, string
 public sealed record ImageGalleryCard(
     string Key,
     IReadOnlyList<ImageGalleryItem> Images,
-    string? Title = null) : Node;
+    string? Title = null,
+    Command? OnOpenLightbox = null) : Node;
 
 public sealed record VideoCard(
     string Key,
     string Src,
     string? Title = null,
     string? PosterUri = null,
-    string? DurationLabel = null) : Node;
+    string? DurationLabel = null,
+    Command? OnOpenInFilmCraft = null) : Node;
 
 public sealed record EmbeddedAppCard(
     string Key,
@@ -70,4 +74,8 @@ public sealed record EmbeddedAppCard(
     [property: System.Text.Json.Serialization.JsonPropertyName("appKind")] string Kind = "artcraft",
     string? DocumentPath = null,
     double Height = 400,
-    bool InteractiveByDefault = true) : Node;
+    bool InteractiveByDefault = true,
+    string? EmbedUrl = null,
+    string? Subtitle = null,
+    Command? OnExpand = null,
+    Command? OnOpenFull = null) : Node;

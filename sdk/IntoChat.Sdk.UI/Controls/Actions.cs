@@ -41,7 +41,8 @@ public sealed record Button : ActionControl
         bool Visible = true,
         ButtonVariant? Variant = null,
         string? Icon = null,
-        bool Loading = false)
+        bool Loading = false,
+        bool Expand = false)
         : base(Key)
     {
         this.Label = Label;
@@ -54,6 +55,7 @@ public sealed record Button : ActionControl
         this.Variant = Variant;
         this.Icon = Icon;
         this.Loading = Loading;
+        this.Expand = Expand;
     }
 
     public string Label { get; init; }
@@ -72,6 +74,9 @@ public sealed record Button : ActionControl
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Loading { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Expand { get; init; }
 
     public Button Sends<TSignal>(TSignal signal) where TSignal : Signal
         => this with { Command = ScreenCommands.Sends(signal), Intent = null };
@@ -437,4 +442,20 @@ public sealed record HyperlinkPill : ActionControl
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool InlineLink { get; init; }
+}
+
+public sealed record MenuAnchor(
+    string Key,
+    Node Trigger,
+    IReadOnlyList<MenuItemNode> Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnSelect = null) : Node
+{
+    public bool Equals(MenuAnchor? other) =>
+        other is not null
+        && Key == other.Key
+        && Equals(Trigger, other.Trigger)
+        && Equals(OnSelect, other.OnSelect)
+        && SequenceHash.Equal(Items, other.Items);
+
+    public override int GetHashCode() => HashCode.Combine(Key, Trigger, OnSelect, SequenceHash.Of(Items));
 }

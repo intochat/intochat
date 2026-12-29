@@ -89,4 +89,13 @@ namespace IntoChat.Sdk.UI;
 [JsonDerivedType(typeof(HeaderBar), "headerBar")]
 [JsonDerivedType(typeof(ChatBubble), "chatBubble")]
 [JsonDerivedType(typeof(ActivityCenter), "activityCenter")]
+[JsonDerivedType(typeof(ProgressBar), "progressBar")]
+[JsonDerivedType(typeof(ProgressRing), "progressRing")]
+[JsonDerivedType(typeof(Toast), "toast")]
+[JsonDerivedType(typeof(SettingSection), "settingSection")]
+[JsonDerivedType(typeof(ContentDialog), "contentDialog")]
+[JsonDerivedType(typeof(InfoBadge), "infoBadge")]
+[JsonDerivedType(typeof(BrandAvatar), "brandAvatar")]
+[JsonDerivedType(typeof(HydrationBanner), "hydrationBanner")]
+[JsonDerivedType(typeof(MenuAnchor), "menuAnchor")]
 public abstract record Node;

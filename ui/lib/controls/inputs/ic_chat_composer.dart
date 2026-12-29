@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -283,26 +284,57 @@ final class _IcChatComposerState extends State<IcChatComposer> {
       ),
     );
 
-    final inner = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: t.space.p8,
-      children: [
-        if (widget.popoverOpen && widget.popoverContent != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              decoration: BoxDecoration(
-                color: t.colors.surface,
-                borderRadius: BorderRadius.circular(t.radii.card),
-                border: Border.all(color: t.colors.border),
-                boxShadow: t.elevation.md,
+    final inner = CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (widget.popoverOpen) widget.onDismissPopover?.call();
+        },
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: t.space.p8,
+        children: [
+          if (widget.popoverOpen && widget.popoverContent != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: t.colors.surface,
+                  borderRadius: BorderRadius.circular(t.radii.card),
+                  border: Border.all(color: t.colors.border),
+                  boxShadow: t.elevation.md,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.onDismissPopover != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            t.space.p8,
+                            t.space.p6,
+                            t.space.p8,
+                            0,
+                          ),
+                          child: IcIconButton(
+                            icon: 'x',
+                            tooltip: 'Dismiss',
+                            size: 22,
+                            onPressed: widget.onDismissPopover,
+                          ),
+                        ),
+                      ),
+                    widget.popoverContent!,
+                  ],
+                ),
               ),
-              child: widget.popoverContent!,
             ),
-          ),
-        pill,
-      ],
+          pill,
+        ],
+      ),
     );
 
     return Padding(

@@ -18,6 +18,8 @@ final class NavigationViewUiNode extends UiV5LayoutNode {
     this.onSearch,
     this.onSelect,
     this.contentFullViewport = false,
+    this.compact = false,
+    this.showCaret = true,
   });
 
   final String key;
@@ -26,7 +28,7 @@ final class NavigationViewUiNode extends UiV5LayoutNode {
   final double sidebarWidth;
   final String? searchKey, searchValue, searchPlaceholder;
   final UiCommand? onSearch, onSelect;
-  final bool contentFullViewport;
+  final bool contentFullViewport, compact, showCaret;
 }
 
 final class DockPanelUiNode extends UiV5LayoutNode {
@@ -70,9 +72,11 @@ final class DrawerUiNode extends UiV5LayoutNode {
     required this.content,
     this.width = 380,
     this.onClose,
+    this.subtitle,
   });
 
   final String key, title;
+  final String? subtitle;
   final UiNode content;
   final double width;
   final UiCommand? onClose;
@@ -86,9 +90,11 @@ final class PopoverUiNode extends UiV5LayoutNode {
     this.open = false,
     this.onDismiss,
     this.placement = 'below',
+    this.title,
   });
 
   final String key, placement;
+  final String? title;
   final UiNode anchor, content;
   final bool open;
   final UiCommand? onDismiss;
@@ -117,10 +123,12 @@ final class ExpanderUiNode extends UiV5LayoutNode {
     this.subtitle,
     this.icon,
     this.onToggle,
+    this.trailing,
   });
 
   final String key, title;
   final UiNode content;
+  final UiNode? trailing;
   final bool expanded;
   final String? subtitle, icon;
   final UiCommand? onToggle;
@@ -154,8 +162,10 @@ final class StatusBarUiNode extends UiV5LayoutNode {
     required this.key,
     required this.leading,
     required this.trailing,
+    this.framed = false,
   });
 
   final String key;
   final List<UiNode> leading, trailing;
+  final bool framed;
 }

@@ -87,10 +87,14 @@ final class VoiceClipCardUiNode extends UiV5AppNode {
     required this.durationLabel,
     this.transcriptExcerpt,
     this.onPlay,
+    this.progress = 0.45,
+    this.waveform,
   });
   final String key, clipId, durationLabel;
   final String? transcriptExcerpt;
   final UiCommand? onPlay;
+  final double progress;
+  final List<double>? waveform;
 }
 
 final class ColoredTabStripUiNode extends UiV5AppNode {
@@ -99,11 +103,13 @@ final class ColoredTabStripUiNode extends UiV5AppNode {
     required this.tabs,
     required this.onSelect,
     this.onRename,
+    this.onClose,
+    this.onAdd,
   });
   final String key;
   final List<ColoredTabUiModel> tabs;
   final UiCommand onSelect;
-  final UiCommand? onRename;
+  final UiCommand? onRename, onClose, onAdd;
 }
 
 final class MediaGridUiNode extends UiV5AppNode {
@@ -154,11 +160,13 @@ final class TreeViewUiNode extends UiV5AppNode {
     required this.items,
     this.selectedId,
     this.onSelect,
+    this.framed = true,
   });
   final String key;
   final List<TreeItemUiModel> items;
   final String? selectedId;
   final UiCommand? onSelect;
+  final bool framed;
 }
 
 final class PropertyGridUiNode extends UiV5AppNode {
