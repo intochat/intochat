@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_live_status.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
@@ -70,7 +71,6 @@ final class _IcInlineSaveState extends State<IcInlineSave> {
     final t = IcTheme.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
-      spacing: t.space.p8,
       children: [
         Expanded(
           child: IcTextBox(
@@ -87,26 +87,32 @@ final class _IcInlineSaveState extends State<IcInlineSave> {
           ),
         ),
         if (_dirty) ...[
+          SizedBox(width: t.space.p8),
           IcButton(
             label: 'Save',
             tone: IcButtonTone.primary,
             size: IcControlSize.sm,
             onPressed: widget.enabled ? _save : null,
           ),
+          SizedBox(width: t.space.p8),
           IcButton(
             label: 'Cancel',
             tone: IcButtonTone.ghost,
             size: IcControlSize.sm,
             onPressed: widget.enabled ? _cancel : null,
           ),
-        ] else if (_saved)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              'Saved',
-              style: t.type.caption.copyWith(color: t.colors.done),
-            ),
-          ),
+        ],
+        IcLiveStatus(
+          child: !_dirty && _saved
+              ? Padding(
+                  padding: EdgeInsets.only(left: t.space.p8, bottom: 8),
+                  child: Text(
+                    'Saved',
+                    style: t.type.caption.copyWith(color: t.colors.done),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
       ],
     );
   }

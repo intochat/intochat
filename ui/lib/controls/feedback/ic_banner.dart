@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_live_status.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
@@ -34,59 +35,64 @@ final class IcBanner extends StatelessWidget {
         ? t.colors.borderStrong
         : fg;
 
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: t.space.p12,
-        vertical: t.space.p8,
-      ),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(t.radii.button),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        spacing: t.space.p8,
-        children: [
-          if (icon != null && icon!.isNotEmpty)
-            IcIcon(name: icon!, size: 15, color: fg)
-          else
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
-            ),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                if (title != null && title!.isNotEmpty)
+    return IcLiveStatus(
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: t.space.p12,
+          vertical: t.space.p8,
+        ),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(t.radii.button),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          spacing: t.space.p8,
+          children: [
+            if (icon != null && icon!.isNotEmpty)
+              IcIcon(name: icon!, size: 15, color: fg)
+            else
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+              ),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  if (title != null && title!.isNotEmpty)
+                    Text(
+                      title!,
+                      style: t.type.bodyStrong.copyWith(
+                        fontSize: 12,
+                        color: fg,
+                      ),
+                    ),
                   Text(
-                    title!,
-                    style: t.type.bodyStrong.copyWith(fontSize: 12, color: fg),
+                    message,
+                    style: t.type.body.copyWith(
+                      fontSize: 12,
+                      color: t.colors.ink,
+                    ),
                   ),
-                Text(
-                  message,
-                  style: t.type.body.copyWith(
-                    fontSize: 12,
-                    color: t.colors.ink,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ?action,
-          if (onDismiss != null)
-            NakedButton(
-              onPressed: onDismiss,
-              builder: (_, state, _) => IcIcon(
-                name: 'x',
-                size: 13,
-                color: state.isHovered ? t.colors.ink : t.colors.inkMuted,
+                ],
               ),
             ),
-        ],
+            ?action,
+            if (onDismiss != null)
+              NakedButton(
+                onPressed: onDismiss,
+                builder: (_, state, _) => IcIcon(
+                  name: 'x',
+                  size: 13,
+                  color: state.isHovered ? t.colors.ink : t.colors.inkMuted,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

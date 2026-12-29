@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_live_status.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
@@ -259,9 +260,11 @@ final class _IcTextBoxState extends State<IcTextBox> {
           ),
           if (hasError || (widget.helper != null && widget.helper!.isNotEmpty))
             hasError
-                ? Text(
-                    widget.error!,
-                    style: t.type.caption.copyWith(color: t.colors.fault),
+                ? IcLiveStatus(
+                    child: Text(
+                      widget.error!,
+                      style: t.type.caption.copyWith(color: t.colors.fault),
+                    ),
                   )
                 : Text(widget.helper!, style: t.type.caption),
         ],
