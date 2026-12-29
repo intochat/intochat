@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;

@@ -98,13 +98,16 @@ public static class ClientPlatformTargets
         _ => platform.ToToken(),
     };
 
-    public static string VelopackChannel(this ClientPlatform platform)
+    public static string VelopackChannel(this ClientPlatform platform) => platform switch
     {
-        if (platform.IsWindowsDesktop()) { return "win"; }
-        if (platform.IsLinuxDesktop()) { return "linux"; }
-        if (platform.IsMacOsDesktop()) { return "osx"; }
-        throw new InvalidOperationException($"Platform '{platform}' is not a Velopack desktop target.");
-    }
+        ClientPlatform.WinX64 or ClientPlatform.WinArm64
+        or ClientPlatform.LinuxX64 or ClientPlatform.LinuxArm64
+        or ClientPlatform.OsxArm64 or ClientPlatform.OsxX64 => platform.ToToken(),
+        _ => throw new InvalidOperationException($"Platform '{platform}' is not a Velopack desktop target."),
+    };
+
+    public static string OsLauncherExecutableName(this ClientPlatform platform)
+        => platform.IsWindowsDesktop() ? "IntoChat.OS.exe" : "IntoChat.OS";
 
     public static string FlutterExecutableName(this ClientPlatform platform)
         => platform.IsWindowsDesktop() ? $"{FlutterDesktopBinaryBaseName}.exe" : FlutterDesktopBinaryBaseName;

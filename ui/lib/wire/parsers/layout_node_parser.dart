@@ -172,7 +172,10 @@ abstract final class UiV5NodeParser {
           onPlay: UiCommand.fromJson(json['onPlay']),
           progress: _num(json['progress'], 0.45),
           waveform: json['waveform'] is List
-              ? [for (final v in json['waveform'] as List) if (v is num) v.toDouble()]
+              ? [
+                  for (final v in json['waveform'] as List)
+                    if (v is num) v.toDouble(),
+                ]
               : null,
         ),
         'coloredTabStrip' => ColoredTabStripUiNode(

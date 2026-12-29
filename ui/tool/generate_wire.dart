@@ -82,17 +82,23 @@ void _verifyNodeDiscriminators(List<String> errors) {
       .where((f) => f.path.endsWith('.dart'))
       .toList();
   if (parserFiles.length < 3) {
-    errors.add('Expected at least 3 parser files in ${parserDir.path}, found ${parserFiles.length}.');
+    errors.add(
+      'Expected at least 3 parser files in ${parserDir.path}, found ${parserFiles.length}.',
+    );
     return;
   }
 
-  final csharpPattern = RegExp(r'\[JsonDerivedType\(typeof\([^)]+\),\s*"([^"]+)"\)\]');
+  final csharpPattern = RegExp(
+    r'\[JsonDerivedType\(typeof\([^)]+\),\s*"([^"]+)"\)\]',
+  );
   final csharpKinds = csharpPattern
       .allMatches(nodeFile.readAsStringSync())
       .map((m) => m.group(1)!)
       .toSet();
 
-  final dartPattern = RegExp(r"'([a-zA-Z0-9_]+)'\s*=>\s*[A-Z][a-zA-Z0-9_]*UiNode\(");
+  final dartPattern = RegExp(
+    r"'([a-zA-Z0-9_]+)'\s*=>\s*[A-Z][a-zA-Z0-9_]*UiNode\(",
+  );
   final dartKinds = <String>{};
   for (final file in parserFiles) {
     for (final m in dartPattern.allMatches(file.readAsStringSync())) {
@@ -115,7 +121,9 @@ void _verifyRpcs(String protoText, String grpcText, List<String> errors) {
       .map((m) => m.group(1)!)
       .toList();
   if (rpcs.length < 6) {
-    errors.add('Expected at least 6 RPCs in neurons.proto, found ${rpcs.length}.');
+    errors.add(
+      'Expected at least 6 RPCs in neurons.proto, found ${rpcs.length}.',
+    );
   }
   for (final rpc in rpcs) {
     final descriptor = "'/intochat.os.Neurons/$rpc'";

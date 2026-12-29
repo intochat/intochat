@@ -147,104 +147,104 @@ internal sealed class LocalDiskStorage(
         switch (plan.Kind)
         {
             case WriteKind.CreateFolder:
-            {
-                var target = ResolveCreate(plan.TargetFolder?.Value ?? string.Empty, plan.Name ?? string.Empty);
-                Directory.CreateDirectory(target);
-                changedUri = StorageUri.For("local", ToRelative(target));
-                changedKind = ItemKind.Folder;
-                changeKind = StorageChangeKind.Created;
-                break;
-            }
+                {
+                    var target = ResolveCreate(plan.TargetFolder?.Value ?? string.Empty, plan.Name ?? string.Empty);
+                    Directory.CreateDirectory(target);
+                    changedUri = StorageUri.For("local", ToRelative(target));
+                    changedKind = ItemKind.Folder;
+                    changeKind = StorageChangeKind.Created;
+                    break;
+                }
             case WriteKind.WriteFile:
-            {
-                var target = ResolveCreate(plan.TargetFolder?.Value ?? string.Empty, plan.Name ?? string.Empty);
-                var parent = Path.GetDirectoryName(target);
-                if (!string.IsNullOrEmpty(parent))
                 {
-                    Directory.CreateDirectory(parent);
-                }
+                    var target = ResolveCreate(plan.TargetFolder?.Value ?? string.Empty, plan.Name ?? string.Empty);
+                    var parent = Path.GetDirectoryName(target);
+                    if (!string.IsNullOrEmpty(parent))
+                    {
+                        Directory.CreateDirectory(parent);
+                    }
 
-                var payload = plan.Inline ?? ReadOnlyMemory<byte>.Empty;
-                var existed = File.Exists(target);
-                await File.WriteAllBytesAsync(target, payload.ToArray(), ct);
-                if (payload.Length > 0)
-                {
-                    IntoChatTelemetry.StorageIoBytes.Add(payload.Length, new KeyValuePair<string, object?>("source", "local"));
+                    var payload = plan.Inline ?? ReadOnlyMemory<byte>.Empty;
+                    var existed = File.Exists(target);
+                    await File.WriteAllBytesAsync(target, payload.ToArray(), ct);
+                    if (payload.Length > 0)
+                    {
+                        IntoChatTelemetry.StorageIoBytes.Add(payload.Length, new KeyValuePair<string, object?>("source", "local"));
+                    }
+                    changedUri = StorageUri.For("local", ToRelative(target));
+                    changedKind = ItemKind.File;
+                    changeKind = existed ? StorageChangeKind.Modified : StorageChangeKind.Created;
+                    break;
                 }
-                changedUri = StorageUri.For("local", ToRelative(target));
-                changedKind = ItemKind.File;
-                changeKind = existed ? StorageChangeKind.Modified : StorageChangeKind.Created;
-                break;
-            }
             case WriteKind.Delete:
-            {
-                var target = ResolveAllowed(plan.Source?.Value ?? string.Empty);
-                var isDir = Directory.Exists(target);
-                if (isDir)
                 {
-                    Directory.Delete(target, recursive: true);
-                }
-                else if (File.Exists(target))
-                {
-                    File.Delete(target);
-                }
+                    var target = ResolveAllowed(plan.Source?.Value ?? string.Empty);
+                    var isDir = Directory.Exists(target);
+                    if (isDir)
+                    {
+                        Directory.Delete(target, recursive: true);
+                    }
+                    else if (File.Exists(target))
+                    {
+                        File.Delete(target);
+                    }
 
-                changedUri = StorageUri.For("local", ToRelative(target));
-                changedKind = isDir ? ItemKind.Folder : ItemKind.File;
-                changeKind = StorageChangeKind.Deleted;
-                break;
-            }
+                    changedUri = StorageUri.For("local", ToRelative(target));
+                    changedKind = isDir ? ItemKind.Folder : ItemKind.File;
+                    changeKind = StorageChangeKind.Deleted;
+                    break;
+                }
             case WriteKind.Rename:
-            {
-                var source = ResolveAllowed(plan.Source?.Value ?? string.Empty);
-                var parent = Path.GetDirectoryName(source) ?? throw new ConfinementDenied(ConfinementReason.Outside);
-                var target = ResolveCreate(parent, plan.Name ?? string.Empty);
-                var isDir = Directory.Exists(source);
-                if (isDir)
                 {
-                    Directory.Move(source, target);
-                }
-                else
-                {
-                    File.Move(source, target, overwrite: plan.Conflict == ConflictPolicy.Overwrite);
-                }
+                    var source = ResolveAllowed(plan.Source?.Value ?? string.Empty);
+                    var parent = Path.GetDirectoryName(source) ?? throw new ConfinementDenied(ConfinementReason.Outside);
+                    var target = ResolveCreate(parent, plan.Name ?? string.Empty);
+                    var isDir = Directory.Exists(source);
+                    if (isDir)
+                    {
+                        Directory.Move(source, target);
+                    }
+                    else
+                    {
+                        File.Move(source, target, overwrite: plan.Conflict == ConflictPolicy.Overwrite);
+                    }
 
-                changedUri = StorageUri.For("local", ToRelative(target));
-                changedKind = isDir ? ItemKind.Folder : ItemKind.File;
-                changeKind = StorageChangeKind.Renamed;
-                break;
-            }
+                    changedUri = StorageUri.For("local", ToRelative(target));
+                    changedKind = isDir ? ItemKind.Folder : ItemKind.File;
+                    changeKind = StorageChangeKind.Renamed;
+                    break;
+                }
             case WriteKind.Move:
-            {
-                var source = ResolveAllowed(plan.Source?.Value ?? string.Empty);
-                var name = plan.Name ?? Path.GetFileName(source);
-                var target = ResolveCreate(plan.TargetFolder?.Value ?? string.Empty, name);
-                var isDir = Directory.Exists(source);
-                if (isDir)
                 {
-                    Directory.Move(source, target);
-                }
-                else
-                {
-                    File.Move(source, target, overwrite: plan.Conflict == ConflictPolicy.Overwrite);
-                }
+                    var source = ResolveAllowed(plan.Source?.Value ?? string.Empty);
+                    var name = plan.Name ?? Path.GetFileName(source);
+                    var target = ResolveCreate(plan.TargetFolder?.Value ?? string.Empty, name);
+                    var isDir = Directory.Exists(source);
+                    if (isDir)
+                    {
+                        Directory.Move(source, target);
+                    }
+                    else
+                    {
+                        File.Move(source, target, overwrite: plan.Conflict == ConflictPolicy.Overwrite);
+                    }
 
-                changedUri = StorageUri.For("local", ToRelative(target));
-                changedKind = isDir ? ItemKind.Folder : ItemKind.File;
-                changeKind = StorageChangeKind.Modified;
-                break;
-            }
+                    changedUri = StorageUri.For("local", ToRelative(target));
+                    changedKind = isDir ? ItemKind.Folder : ItemKind.File;
+                    changeKind = StorageChangeKind.Modified;
+                    break;
+                }
             case WriteKind.Copy:
-            {
-                var source = ResolveAllowed(plan.Source?.Value ?? string.Empty);
-                var name = plan.Name ?? Path.GetFileName(source);
-                var target = ResolveCreate(plan.TargetFolder?.Value ?? string.Empty, name);
-                File.Copy(source, target, overwrite: plan.Conflict == ConflictPolicy.Overwrite);
-                changedUri = StorageUri.For("local", ToRelative(target));
-                changedKind = ItemKind.File;
-                changeKind = StorageChangeKind.Created;
-                break;
-            }
+                {
+                    var source = ResolveAllowed(plan.Source?.Value ?? string.Empty);
+                    var name = plan.Name ?? Path.GetFileName(source);
+                    var target = ResolveCreate(plan.TargetFolder?.Value ?? string.Empty, name);
+                    File.Copy(source, target, overwrite: plan.Conflict == ConflictPolicy.Overwrite);
+                    changedUri = StorageUri.For("local", ToRelative(target));
+                    changedKind = ItemKind.File;
+                    changeKind = StorageChangeKind.Created;
+                    break;
+                }
             default:
                 throw new NotSupportedException($"Unsupported write kind '{plan.Kind}'.");
         }

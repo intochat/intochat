@@ -1,4 +1,4 @@
-﻿using IntoChat.Invocation;
+using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Orleans;

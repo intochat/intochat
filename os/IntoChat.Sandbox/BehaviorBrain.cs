@@ -1,4 +1,4 @@
-﻿using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox;
 using IntoChat.Sandbox;
 using System.Reflection;
 using System.Text.Json;

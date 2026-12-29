@@ -740,6 +740,7 @@ internal sealed class SettingsScreen(
         "voice" or "transcripts" or "audio" or "calls" => "voice",
         "keyboard" or "shortcuts" or "hotkeys" or "notifications" or "alerts" => "keyboard",
         "danger" or "danger-zone" or "data" => "danger",
+        "updates" or "update" => "general",
         _ => "general",
     };
 }

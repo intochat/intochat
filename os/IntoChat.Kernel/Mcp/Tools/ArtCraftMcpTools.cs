@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Text;
 using ArtCraft.Software.Suite;
 using ArtCraft.Software.Suite.Contracts;

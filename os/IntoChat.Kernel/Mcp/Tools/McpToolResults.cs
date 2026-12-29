@@ -20,7 +20,7 @@ internal static partial class McpToolResults
 
     internal static CallToolResult Json<T>(T value, JsonTypeInfo<T> typeInfo)
     {
-        var resolved = (JsonTypeInfo<T>?)RelaxedContext.GetTypeInfo(typeof(T)) ?? typeInfo;
+        var resolved = RelaxedContext.Options.TryGetTypeInfo<T>(out var found) && found is not null ? found : typeInfo;
         return Text(JsonSerializer.Serialize(value, resolved));
     }
 
