@@ -10,7 +10,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>IntoChat.Kernel</PackageId>
     <Description>IntoChat OS Kernel (IntoChat.OS.Kernel): Native-AOT Orleans silo host, software registry, sandbox edge gateway, and HTTP/gRPC/MCP surface.</Description>
-    <NoWarn>$(NoWarn);CA1031;CA1812;CA2007;CS1591;DB0062;DB0064;IDE0004;IDE0019;IDE0023;IDE0040;IDE0047;IDE0051;IDE0058;IDE0060;IDE0065;IDE0170;IDE0250;IDE0290;IDE0305;MEAI001;MAAI001;OPENAI001;OPENAI002;ORLEANSEXP005</NoWarn>
+    <NoWarn>$(NoWarn);CA1031;CA1812;CA2007;CS1591;DB0062;DB0064;IDE0004;IDE0019;IDE0023;IDE0040;IDE0047;IDE0051;IDE0058;IDE0060;IDE0065;IDE0170;IDE0250;IDE0290;IDE0305;MEAI001;MAAI001;OPENAI001;OPENAI002</NoWarn>
     <IntoChatOSBundleAzureStorage Condition="'$(IntoChatOSBundleAzureStorage)' == '' And '$(PublishAot)' == 'true'">false</IntoChatOSBundleAzureStorage>
     <IntoChatOSBundleAzureStorage Condition="'$(IntoChatOSBundleAzureStorage)' == ''">true</IntoChatOSBundleAzureStorage>
   </PropertyGroup>
