@@ -3,10 +3,11 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.UI.Signals;
 using Orleans.Concurrency;
+using Orleans.Placement;
 
 namespace ArtCraft.Software.Suite.Internal;
 
-[GrainType(IWebViewBridge.TypeName), Reentrant]
+[GrainType(IWebViewBridge.TypeName), Reentrant, PreferLocalPlacement]
 internal sealed class WebViewBridge(
     StudioBridgeHub hub,
     IGrainSignalSink? signalSink = null) : Neuron, IWebViewBridge
