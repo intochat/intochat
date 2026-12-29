@@ -21,11 +21,13 @@ using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Tools;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software.Assistant.Internal;
 
-internal sealed class TurnPipeline(
+internal sealed partial class TurnPipeline(
     IProviderChatClientFactory clientFactory,
     CompositeEmbeddingGenerator embedder,
     IOptions<AssistantOptions> options,
@@ -34,9 +36,11 @@ internal sealed class TurnPipeline(
     IGrainSignalSink? signalSink = null,
     ISoftwareMcpToolProvider? mcpToolProvider = null,
     ILocalFolderLeaseBroker? leaseBroker = null,
-    INeuronProxies? neuronProxies = null)
+    INeuronProxies? neuronProxies = null,
+    ILogger<TurnPipeline>? logger = null)
 {
     private const int MaxSessionMessages = 40;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
     private readonly ConcurrentDictionary<string, string> _detachedSessions = new(StringComparer.Ordinal);
 
     public async Task<AiAskResult> ExecuteTurnAsync(
@@ -112,8 +116,9 @@ internal sealed class TurnPipeline(
                         requestedModel = new ModelId(routerSnapshot.SelectedModelId);
                     }
                 }
-                catch (InvalidOperationException)
+                catch (InvalidOperationException ex)
                 {
+                    LogRouterReadFailed(_logger, ex);
                 }
             }
 
@@ -388,7 +393,7 @@ internal sealed class TurnPipeline(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _ = ex;
+                LogSessionReadFailed(_logger, sessionKey, ex);
             }
         }
         else
@@ -443,7 +448,7 @@ internal sealed class TurnPipeline(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _ = ex;
+            LogSessionPersistFailed(_logger, sessionKey, ex);
         }
     }
 
@@ -462,7 +467,22 @@ internal sealed class TurnPipeline(
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
-            var (client, _) = await clientFactory.CreateAsync(brain, ModelRole.Light, explicitModel: null, timeoutCts.Token);
+            ProviderRouterSnapshotDto? routerSnapshot = null;
+            if (neuronProxies is not null)
+            {
+                try
+                {
+                    routerSnapshot = await neuronProxies
+                        .Get<IModelRegistry>(new NeuronId(brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
+                        .ReadRouterAsync(timeoutCts.Token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogRouterReadFailed(_logger, ex);
+                }
+            }
+
+            var (client, _) = await clientFactory.CreateAsync(brain, ModelRole.Light, explicitModel: null, routerSnapshot, timeoutCts.Token);
             var snippet = assistantReply.Length > 240 ? assistantReply[..240] : assistantReply;
             var msgs = new List<ChatMessage>
             {
@@ -637,4 +657,13 @@ internal sealed class TurnPipeline(
                 break;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to read ModelRegistry router snapshot; falling back to default candidate order.")]
+    private static partial void LogRouterReadFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to read persisted AgentThreadSession '{SessionKey}'.")]
+    private static partial void LogSessionReadFailed(ILogger logger, string sessionKey, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to persist AgentThreadSession '{SessionKey}'.")]
+    private static partial void LogSessionPersistFailed(ILogger logger, string sessionKey, Exception exception);
 }

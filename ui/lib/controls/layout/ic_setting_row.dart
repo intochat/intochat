@@ -91,7 +91,7 @@ final class IcSettingRow extends StatelessWidget {
         final maxW = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 720.0;
-        final controlMaxW = math.max(120.0, math.min(300.0, maxW * 0.45));
+        final controlMaxW = math.max(160.0, math.min(440.0, maxW * 0.58));
         final leadingWidget =
             leading ??
             (icon != null && icon!.isNotEmpty
@@ -132,7 +132,7 @@ final class IcSettingRow extends StatelessWidget {
                   border: Border(bottom: BorderSide(color: t.colors.border)),
                 )
               : null,
-          child: maxW < 420
+          child: maxW < 520
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,

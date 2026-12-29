@@ -11,6 +11,7 @@ public sealed class AssistantOptions
     public string IntoChatDeepModel { get; set; } = "gemini-2.5-pro";
     public Uri? CloudComputeEndpoint { get; set; }
     public Uri? OllamaEndpoint { get; set; }
+    public Uri? OpenAiEndpoint { get; set; }
 
     [Range(1, 1024)]
     public int MaxConcurrentRequests { get; set; } = 32;

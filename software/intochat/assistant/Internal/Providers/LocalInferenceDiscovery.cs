@@ -73,11 +73,15 @@ internal sealed class LocalInferenceDiscovery(
                     var display = nameCounts.TryGetValue(baseName, out var count) && count > 1
                         ? $"{baseName} ({m.Alias})"
                         : baseName;
+                    var sizeLabel = FormatGb(m.SizeBytes);
                     return new ModelDescriptorDto(
                         ModelId: $"llamacpp/{m.Alias}",
                         DisplayName: display,
-                        Subtitle: $"{FormatGb(m.SizeBytes)} · On-Device GGUF",
-                        IsLocal: true);
+                        Subtitle: $"{sizeLabel} · On-Device GGUF",
+                        IsLocal: true)
+                    {
+                        Tags = ["GGUF", sizeLabel],
+                    };
                 })
                 .ToArray();
 
@@ -158,11 +162,17 @@ internal sealed class LocalInferenceDiscovery(
                 if (size > 0) { subtitleParts.Add(FormatGb(size)); }
                 subtitleParts.Add("Ollama Local");
 
+                var tags = new List<string>(2) { "Ollama" };
+                if (!string.IsNullOrWhiteSpace(paramSize)) { tags.Add(paramSize); }
+
                 list.Add((new ModelDescriptorDto(
                     ModelId: $"ollama/{name}",
                     DisplayName: name,
                     Subtitle: string.Join(" · ", subtitleParts),
-                    IsLocal: true), size));
+                    IsLocal: true)
+                {
+                    Tags = [.. tags],
+                }, size));
             }
 
             var ordered = list

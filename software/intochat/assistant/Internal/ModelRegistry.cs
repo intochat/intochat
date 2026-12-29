@@ -17,14 +17,15 @@ namespace IntoChat.Software.Assistant.Internal;
 internal sealed class ModelCatalogState
 {
     [Id(0)] public List<ModelCard> Models { get; set; } = [];
-    [Id(1)] public Dictionary<ModelRole, string> RoleDefaults { get; set; } = [];
+    // Id(1) retired (previously Dictionary<ModelRole, string> RoleDefaults) — never reuse slot 1.
     [Id(2)] public string SelectedRouterModelId { get; set; } = "auto";
     [Id(3)] public Dictionary<string, bool> ProviderOverrides { get; set; } = [];
     // Id(4) retired (previously Dictionary<ModelTier, string>) — never reuse slot 4.
-    [Id(5)] public string RoutingProfile { get; set; } = "balanced";
+    [Id(5)] public string RoutingProfile { get; set; } = "local-first";
     [Id(6)] public Dictionary<ModelRole, string> RoleBindings { get; set; } = [];
-    [Id(7)] public RoutingProfile Profile { get; set; } = Sdk.AI.RoutingProfile.Balanced;
+    [Id(7)] public RoutingProfile Profile { get; set; } = Sdk.AI.RoutingProfile.LocalFirst;
     [Id(8)] public List<ModelManifest> CustomManifests { get; set; } = [];
+    [Id(9)] public string? OpenAiBaseUrl { get; set; }
 }
 
 [GrainType(IModelRegistry.TypeName)]
@@ -34,7 +35,8 @@ internal sealed class ModelRegistry(
     ISecretStatus? secretStatus = null,
     IOptions<AssistantOptions>? options = null,
     ILocalInferenceDiscovery? discovery = null,
-    AntigravityCliDiscovery? antigravity = null)
+    AntigravityCliDiscovery? antigravity = null,
+    OpenAiModelDiscovery? openAiDiscovery = null)
     : Neuron<ModelCatalogState>(state), IModelRegistry
 {
     private sealed record ProviderTemplate(
@@ -54,8 +56,10 @@ internal sealed class ModelRegistry(
         ]),
         new("openai", "OpenAI", "assets/icons/svg/openai.svg", false, "provider.openai.api_key",
         [
-            new("gpt-4.1", "GPT-4.1", "General reasoning & tools"),
-            new("gpt-4.1-mini", "GPT-4.1 Mini", "Fast everyday replies"),
+            new("gpt-5", "GPT-5", "Flagship reasoning, coding & tools") { Tags = ["OpenAI", "Reasoning"] },
+            new("gpt-5-mini", "GPT-5 Mini", "Fast everyday cloud model") { Tags = ["OpenAI", "Fast"] },
+            new("gpt-4.1", "GPT-4.1", "General reasoning & structured tools") { Tags = ["OpenAI"] },
+            new("gpt-4.1-mini", "GPT-4.1 Mini", "Low-latency everyday replies") { Tags = ["OpenAI", "Fast"] },
         ]),
         new("anthropic", "Anthropic", "assets/icons/svg/anthropic.svg", false, "provider.anthropic.api_key",
         [
@@ -309,21 +313,60 @@ internal sealed class ModelRegistry(
 
     private async Task<ProviderRouterSnapshotDto> BuildRouterSnapshotAsync(bool forceRefreshDiscovery, CancellationToken ct)
     {
-        var local = discovery is not null
-            ? await discovery.DiscoverAsync(ollamaEndpointOverride: null, forceRefresh: forceRefreshDiscovery, ct: ct)
-            : null;
+        Task<LocalDiscoverySnapshot?> localTask = discovery is not null
+            ? ReadLocalOrNullAsync(discovery, forceRefreshDiscovery, ct)
+            : Task.FromResult<LocalDiscoverySnapshot?>(null);
+
+        Task<AntigravityDiscoverySnapshot?> agyTask = antigravity is not null
+            ? ReadAntigravityOrNullAsync(antigravity, forceRefreshDiscovery, ct)
+            : Task.FromResult<AntigravityDiscoverySnapshot?>(null);
 
         var cloudStatuses = new List<ModelProviderStatusDto>(CloudTemplates.Length);
+        var openAiConfigured = false;
         foreach (var tpl in CloudTemplates)
         {
             var configured = await IsCloudProviderConfiguredAsync(tpl, ct);
+            if (string.Equals(tpl.Id, "openai", StringComparison.OrdinalIgnoreCase))
+            {
+                openAiConfigured = configured;
+            }
+
             cloudStatuses.Add(new ModelProviderStatusDto(
                 ProviderId: tpl.Id,
                 DisplayName: tpl.DisplayName,
                 BrandAsset: tpl.BrandAsset,
                 IsConfigured: configured,
                 IsLocal: false,
-                Models: tpl.Models));
+                Models: tpl.Models)
+            {
+                AuthMode = configured ? "api-key" : null,
+                StatusDetail = configured ? "Connected · PIN-Vault" : "Connect API key",
+            });
+        }
+
+        Uri? customOpenAiUri = !string.IsNullOrWhiteSpace(State.OpenAiBaseUrl) && Uri.TryCreate(State.OpenAiBaseUrl, UriKind.Absolute, out var parsedOpenAi)
+            ? parsedOpenAi
+            : options?.Value.OpenAiEndpoint;
+        Task<ModelDescriptorDto[]?> openAiModelsTask = openAiConfigured && openAiDiscovery is not null
+            ? ReadOpenAiModelsOrNullAsync(openAiDiscovery, customOpenAiUri, forceRefreshDiscovery, ct)
+            : Task.FromResult<ModelDescriptorDto[]?>(null);
+
+        await Task.WhenAll(localTask, agyTask, openAiModelsTask);
+
+        var local = localTask.Result;
+        var agy = agyTask.Result;
+        var liveOpenAiModels = openAiModelsTask.Result;
+        if (liveOpenAiModels is { Length: > 0 })
+        {
+            var oIdx = cloudStatuses.FindIndex(static p => string.Equals(p.ProviderId, "openai", StringComparison.OrdinalIgnoreCase));
+            if (oIdx >= 0)
+            {
+                cloudStatuses[oIdx] = cloudStatuses[oIdx] with
+                {
+                    Models = liveOpenAiModels,
+                    StatusDetail = $"Connected · {liveOpenAiModels.Length} models",
+                };
+            }
         }
 
         var ollamaModels = local is { Ollama.Models.Length: > 0 }
@@ -336,7 +379,12 @@ internal sealed class ModelRegistry(
             BrandAsset: "assets/icons/svg/ollama.svg",
             IsConfigured: ollamaConfigured,
             IsLocal: true,
-            Models: ollamaModels);
+            Models: ollamaModels)
+        {
+            StatusDetail = ollamaConfigured && local is { Ollama.Models.Length: > 0 }
+                ? $"{local.Ollama.Models.Length} local model(s)"
+                : "Not running",
+        };
 
         var llamaModels = local is { LlamaCpp.Models.Length: > 0 }
             ? local.LlamaCpp.Models
@@ -348,9 +396,8 @@ internal sealed class ModelRegistry(
         var anyLocal = ollamaConfigured || llamaConfigured;
         var anyReady = anyCloud || anyLocal;
 
-        if (antigravity is not null)
+        if (agy is not null)
         {
-            var agy = await antigravity.DiscoverAsync(forceRefreshDiscovery, ct);
             var gIdx = cloudStatuses.FindIndex(static p => string.Equals(p.ProviderId, "google", StringComparison.OrdinalIgnoreCase));
             if (gIdx >= 0)
             {
@@ -377,11 +424,14 @@ internal sealed class ModelRegistry(
         {
             allProvidersForLookup.Add(new ModelProviderStatusDto(
                 ProviderId: "llamacpp",
-                DisplayName: "On-Device Local (llama.cpp)",
+                DisplayName: "On-Device Local",
                 BrandAsset: "assets/icons/svg/intochat.svg",
                 IsConfigured: llamaConfigured,
                 IsLocal: true,
-                Models: llamaModels));
+                Models: llamaModels)
+            {
+                StatusDetail = llamaModels.Length > 0 ? $"{llamaModels.Length} GGUF ready" : "On-demand",
+            });
         }
 
         var lightBinding = ResolveRoleBinding(ModelRole.Light, profile, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
@@ -401,17 +451,32 @@ internal sealed class ModelRegistry(
             IsLocal: !anyCloud && anyLocal,
             Models:
             [
-                new("intochat/auto", "IntoChat Auto", activeRouteSummary),
-                new("intochat/spark", "IntoChat Spark · Light", lightBinding.IsReady ? $"Light · {lightBinding.ResolvedDisplayName}" : "Fast titles & everyday chat"),
-                new("intochat/deep", "IntoChat Deep · Hard", hardBinding.IsReady ? $"Hard · {hardBinding.ResolvedDisplayName}" : "Deep reasoning, coding & tools"),
-            ]);
+                new("intochat/auto", "IntoChat Auto", activeRouteSummary) { Tags = ["Auto"] },
+                new("intochat/spark", "IntoChat Fast", lightBinding.IsReady ? $"Fast · {lightBinding.ResolvedDisplayName}" : "Fast titles & everyday chat") { Tags = ["Fast"] },
+                new("intochat/deep", "IntoChat Deep", hardBinding.IsReady ? $"Deep · {hardBinding.ResolvedDisplayName}" : "Deep reasoning, coding & tools") { Tags = ["Reasoning"] },
+            ])
+        {
+            StatusDetail = anyReady
+                ? (anyLocal && anyCloud ? "Local + Cloud" : anyLocal ? "Local AI" : "Cloud AI")
+                : "Setup needed",
+        };
 
         var allStatuses = new List<ModelProviderStatusDto>(allProvidersForLookup.Count + 1) { intoChatStatus };
         allStatuses.AddRange(allProvidersForLookup);
 
         var ordered = allStatuses
-            .OrderByDescending(static p => string.Equals(p.ProviderId, "intochat", StringComparison.OrdinalIgnoreCase) && p.IsConfigured)
-            .ThenByDescending(static p => p.IsConfigured)
+            .OrderBy(static p => p.ProviderId.ToLowerInvariant() switch
+            {
+                "intochat" => 0,
+                "ollama" when p.IsConfigured => 1,
+                "llamacpp" when p.IsConfigured => 2,
+                "openai" when p.IsConfigured => 3,
+                "openai" => 5,
+                _ when p.IsConfigured => 4,
+                "ollama" => 6,
+                "llamacpp" => 7,
+                _ => 8,
+            })
             .ToArray();
 
         LocalRuntimeStatusDto[] localRuntimes = local is not null
@@ -454,7 +519,15 @@ internal sealed class ModelRegistry(
             return new ModelRoleBindingDto(role, configured, configured, configured, InferEngineLabel(configured), true);
         }
 
-        var preferLocal = profile is "local-first" or "local-only";
+        if (string.Equals(profile, "local-only", StringComparison.OrdinalIgnoreCase))
+        {
+            return TryPickLocal(role, local, ollamaConfigured, llamaConfigured)
+                ?? new ModelRoleBindingDto(role, "auto", string.Empty, "Not configured", "None", false);
+        }
+
+        var preferLocal = string.Equals(profile, "local-first", StringComparison.OrdinalIgnoreCase)
+            || (string.Equals(profile, "balanced", StringComparison.OrdinalIgnoreCase) && role != ModelRole.Hard);
+
         if (preferLocal)
         {
             if (TryPickLocal(role, local, ollamaConfigured, llamaConfigured) is { } localPick)
@@ -462,7 +535,7 @@ internal sealed class ModelRegistry(
                 return localPick;
             }
 
-            if (profile != "local-only" && TryPickCloud(role, hasCloudIntoChat, cloudStatuses) is { } cloudFallback)
+            if (TryPickCloud(role, hasCloudIntoChat, cloudStatuses) is { } cloudFallback)
             {
                 return cloudFallback;
             }
@@ -489,16 +562,28 @@ internal sealed class ModelRegistry(
         bool ollamaConfigured,
         bool llamaConfigured)
     {
+        var pool = new List<(ModelDescriptorDto Model, string Engine, int Rank)>();
         if (ollamaConfigured && local is { Ollama.Models.Length: > 0 })
         {
-            var chosen = role == ModelRole.Light ? local.Ollama.Models[^1] : local.Ollama.Models[0];
-            return new ModelRoleBindingDto(role, "auto", chosen.ModelId, chosen.DisplayName, "Ollama", true);
+            for (var i = 0; i < local.Ollama.Models.Length; i++)
+            {
+                pool.Add((local.Ollama.Models[i], "Ollama", EstimateModelRank(local.Ollama.Models[i], isOllama: true)));
+            }
         }
 
         if (llamaConfigured && local is { LlamaCpp.Models.Length: > 0 })
         {
-            var chosen = role == ModelRole.Light ? local.LlamaCpp.Models[^1] : local.LlamaCpp.Models[0];
-            return new ModelRoleBindingDto(role, "auto", chosen.ModelId, chosen.DisplayName, "Local", true);
+            for (var i = 0; i < local.LlamaCpp.Models.Length; i++)
+            {
+                pool.Add((local.LlamaCpp.Models[i], "Local", EstimateModelRank(local.LlamaCpp.Models[i], isOllama: false)));
+            }
+        }
+
+        if (pool.Count > 0)
+        {
+            var ordered = pool.OrderByDescending(static x => x.Rank).ToArray();
+            var chosen = role == ModelRole.Light ? ordered[^1] : ordered[0];
+            return new ModelRoleBindingDto(role, "auto", chosen.Model.ModelId, chosen.Model.DisplayName, chosen.Engine, true);
         }
 
         if (ollamaConfigured)
@@ -508,6 +593,17 @@ internal sealed class ModelRegistry(
         }
 
         return null;
+    }
+
+    private static int EstimateModelRank(ModelDescriptorDto model, bool isOllama)
+    {
+        var text = $"{model.ModelId} {model.DisplayName} {model.Subtitle}".ToLowerInvariant();
+        if (text.Contains("70b", StringComparison.Ordinal) || text.Contains("35b", StringComparison.Ordinal) || text.Contains("32b", StringComparison.Ordinal)) { return 500 + (isOllama ? 10 : 0); }
+        if (text.Contains("14b", StringComparison.Ordinal) || text.Contains("15b", StringComparison.Ordinal)) { return 400 + (isOllama ? 10 : 0); }
+        if (text.Contains("8b", StringComparison.Ordinal) || text.Contains("7b", StringComparison.Ordinal)) { return 300 + (isOllama ? 10 : 0); }
+        if (text.Contains("3b", StringComparison.Ordinal) || text.Contains("4b", StringComparison.Ordinal)) { return 200 + (isOllama ? 10 : 0); }
+        if (text.Contains("1.7b", StringComparison.Ordinal) || text.Contains("1b", StringComparison.Ordinal) || text.Contains("mini", StringComparison.Ordinal)) { return 100 + (isOllama ? 10 : 0); }
+        return 250 + (isOllama ? 10 : 0);
     }
 
     private ModelRoleBindingDto? TryPickCloud(
@@ -649,4 +745,13 @@ internal sealed class ModelRegistry(
         if (modelId.StartsWith("gemini", StringComparison.OrdinalIgnoreCase)) { return "Google"; }
         return "Cloud";
     }
+
+    private static async Task<LocalDiscoverySnapshot?> ReadLocalOrNullAsync(ILocalInferenceDiscovery d, bool forceRefresh, CancellationToken ct)
+        => await d.DiscoverAsync(ollamaEndpointOverride: null, forceRefresh: forceRefresh, ct: ct);
+
+    private static async Task<AntigravityDiscoverySnapshot?> ReadAntigravityOrNullAsync(AntigravityCliDiscovery a, bool forceRefresh, CancellationToken ct)
+        => await a.DiscoverAsync(forceRefresh, ct);
+
+    private static async Task<ModelDescriptorDto[]?> ReadOpenAiModelsOrNullAsync(OpenAiModelDiscovery o, Uri? endpoint, bool forceRefresh, CancellationToken ct)
+        => await o.DiscoverModelsAsync(endpoint, forceRefresh, ct);
 }

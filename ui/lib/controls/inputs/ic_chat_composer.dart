@@ -4,6 +4,7 @@ import 'package:naked_ui/naked_ui.dart';
 
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_brand_icon.dart';
+import 'package:intochat_os_flutter_shell/controls/overlays/ic_provider_model_picker.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
@@ -303,42 +304,57 @@ final class _IcChatComposerState extends State<IcChatComposer> {
       ),
     );
 
-    Widget buildPopoverCard() => ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: widget.maxWidth ?? 760),
-      child: Container(
-        decoration: BoxDecoration(
-          color: t.colors.surface,
-          borderRadius: BorderRadius.circular(t.radii.card),
-          border: Border.all(color: t.colors.border),
-          boxShadow: t.elevation.md,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.onDismissPopover != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    t.space.p8,
-                    t.space.p6,
-                    t.space.p8,
-                    0,
-                  ),
-                  child: IcIconButton(
-                    icon: 'x',
-                    tooltip: 'Dismiss',
-                    size: 22,
-                    onPressed: widget.onDismissPopover,
+    Widget buildPopoverCard() {
+      if (widget.popoverContent is IcProviderModelPicker) {
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: widget.maxWidth ?? 760),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(t.radii.card),
+              boxShadow: t.elevation.md,
+            ),
+            child: widget.popoverContent!,
+          ),
+        );
+      }
+
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: widget.maxWidth ?? 760),
+        child: Container(
+          decoration: BoxDecoration(
+            color: t.colors.surface,
+            borderRadius: BorderRadius.circular(t.radii.card),
+            border: Border.all(color: t.colors.border),
+            boxShadow: t.elevation.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.onDismissPopover != null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      t.space.p8,
+                      t.space.p6,
+                      t.space.p8,
+                      0,
+                    ),
+                    child: IcIconButton(
+                      icon: 'x',
+                      tooltip: 'Dismiss',
+                      size: 22,
+                      onPressed: widget.onDismissPopover,
+                    ),
                   ),
                 ),
-              ),
-            widget.popoverContent!,
-          ],
+              widget.popoverContent!,
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    }
 
     final hasOverlay = Overlay.maybeOf(context) != null;
     final Widget inner = hasOverlay

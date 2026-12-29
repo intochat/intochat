@@ -31,43 +31,52 @@ final class IcSegmentedControl extends StatelessWidget {
         spacing: 2,
         children: [
           for (final opt in options)
-            NakedButton(
-              onPressed: onChanged != null ? () => onChanged!(opt.id) : null,
-              builder: (_, state, _) {
-                final sel = opt.id == selectedId;
-                return AnimatedContainer(
-                  duration: t.motion.control,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: t.space.p12,
-                    vertical: t.space.p4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: sel
-                        ? t.colors.surface
-                        : state.isHovered
-                        ? t.colors.overlayHover
-                        : const Color(0x00000000),
-                    borderRadius: BorderRadius.circular(t.radii.sm),
-                    boxShadow: state.isFocused
-                        ? t.focusRing
-                        : sel
-                        ? t.elevation.md
-                        : const [],
-                  ),
-                  child: Text(
-                    opt.label,
-                    style: sel
-                        ? t.type.captionStrong.copyWith(
-                            fontSize: 11,
-                            color: t.colors.ink,
-                          )
-                        : t.type.caption.copyWith(
-                            fontSize: 11,
-                            color: t.colors.inkMuted,
-                          ),
-                  ),
-                );
-              },
+            Flexible(
+              fit: FlexFit.loose,
+              child: NakedButton(
+                onPressed: onChanged != null ? () => onChanged!(opt.id) : null,
+                builder: (_, state, _) {
+                  final sel = opt.id == selectedId;
+                  return AnimatedContainer(
+                    duration: t.motion.control,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: t.space.p10,
+                      vertical: t.space.p6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: sel
+                          ? t.colors.surface
+                          : state.isHovered
+                          ? t.colors.overlayHover
+                          : const Color(0x00000000),
+                      borderRadius: BorderRadius.circular(t.radii.sm),
+                      border: sel
+                          ? Border.all(color: t.colors.borderStrong)
+                          : null,
+                      boxShadow: state.isFocused
+                          ? t.focusRing
+                          : sel
+                          ? t.elevation.md
+                          : const [],
+                    ),
+                    child: Text(
+                      opt.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                      style: sel
+                          ? t.type.captionStrong.copyWith(
+                              fontSize: 11,
+                              color: t.colors.ink,
+                            )
+                          : t.type.caption.copyWith(
+                              fontSize: 11,
+                              color: t.colors.inkMuted,
+                            ),
+                    ),
+                  );
+                },
+              ),
             ),
         ],
       ),

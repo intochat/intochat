@@ -58,7 +58,8 @@ internal sealed class LocalLlamaCppRuntime(
             Path.Combine(userHome, "models", "llama-cpp"),
         };
 
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenAliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var found = new List<DiscoveredGgufModel>();
         foreach (var dir in modelDirs)
         {
@@ -75,12 +76,17 @@ internal sealed class LocalLlamaCppRuntime(
                 }
 
                 var full = Path.GetFullPath(file);
-                if (!seen.Add(full))
+                if (!seenPaths.Add(full))
                 {
                     continue;
                 }
 
                 var alias = Path.GetFileNameWithoutExtension(full);
+                if (!seenAliases.Add(alias))
+                {
+                    continue;
+                }
+
                 var len = new FileInfo(full).Length;
                 found.Add(new DiscoveredGgufModel(alias, full, len));
             }

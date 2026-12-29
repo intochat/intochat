@@ -563,7 +563,7 @@ public static partial class OfficialModelCatalog
 
     public static readonly ModelManifest Lfm317BUncensored = new(
         Id: new("lfm3-1.7b-uncensored"),
-        DisplayName: "LFM 3 1.7B Uncensored (AtomicChat GGUF)",
+        DisplayName: "LFM 3 1.7B Uncensored (On-Device GGUF)",
         PreferredRuntime: RuntimeId.LlamaCpp,
         Abilities: ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning | ModelAbilities.Talk,
         LicenseSpdx: "LFM-1.0",
@@ -604,7 +604,7 @@ public static partial class OfficialModelCatalog
 
     public static readonly ModelManifest MiniCpm515BA25BUncensored = new(
         Id: new("minicpm5-15b-a2.5b-uncensored"),
-        DisplayName: "MiniCPM 5 15B-A2.5B Uncensored (AtomicChat GGUF)",
+        DisplayName: "MiniCPM 5 15B-A2.5B Uncensored (On-Device GGUF)",
         PreferredRuntime: RuntimeId.LlamaCpp,
         Abilities: ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning,
         LicenseSpdx: "Apache-2.0",
@@ -624,7 +624,7 @@ public static partial class OfficialModelCatalog
 
     public static readonly ModelManifest Qwen435BA3BUncensored = new(
         Id: new("qwen4-35b-a3b-uncensored"),
-        DisplayName: "Qwen 4 35B-A3B Uncensored (AtomicChat Multimodal GGUF)",
+        DisplayName: "Qwen 4 35B-A3B Uncensored (On-Device Multimodal GGUF)",
         PreferredRuntime: RuntimeId.LlamaCpp,
         Abilities: ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision | ModelAbilities.Reasoning,
         LicenseSpdx: "Apache-2.0",
@@ -806,5 +806,90 @@ public static partial class OfficialModelCatalog
             new KeyValuePair<string, object?>("license", manifest.LicenseSpdx));
         error = null;
         return true;
+    }
+
+    public static bool MatchesInstalledModel(ModelManifest manifest, IEnumerable<string>? installedModelIds)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        if (installedModelIds is null)
+        {
+            return false;
+        }
+
+        var manifestNorm = NormalizeModelToken(manifest.Id.Value);
+        var artifactNorms = manifest.Artifacts
+            .Select(static a => NormalizeModelToken(Path.GetFileNameWithoutExtension(a.FileName)))
+            .Where(static n => n.Length > 0)
+            .ToArray();
+
+        foreach (var raw in installedModelIds)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            if (string.Equals(raw, manifest.Id.Value, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var stripped = raw.Trim();
+            var slashIdx = stripped.IndexOf('/', StringComparison.Ordinal);
+            if (slashIdx >= 0 && slashIdx + 1 < stripped.Length)
+            {
+                stripped = stripped[(slashIdx + 1)..];
+            }
+
+            var candidateNorm = NormalizeModelToken(stripped);
+            if (candidateNorm.Length == 0)
+            {
+                continue;
+            }
+
+            if (candidateNorm.Equals(manifestNorm, StringComparison.Ordinal)
+                || candidateNorm.Contains(manifestNorm, StringComparison.Ordinal)
+                || manifestNorm.Contains(candidateNorm, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            foreach (var art in artifactNorms)
+            {
+                if (candidateNorm.Equals(art, StringComparison.Ordinal)
+                    || candidateNorm.Contains(art, StringComparison.Ordinal)
+                    || art.Contains(candidateNorm, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static string NormalizeModelToken(string raw)
+    {
+        var clean = raw
+            .Replace(".gguf", "", StringComparison.OrdinalIgnoreCase)
+            .Replace(".Q4_K_M", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("-Q4_K_M", "", StringComparison.OrdinalIgnoreCase)
+            .Replace(".Q5_K_M", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("-Q5_K_M", "", StringComparison.OrdinalIgnoreCase)
+            .Replace(".Q8_0", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("-Q8_0", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("-AD", "", StringComparison.OrdinalIgnoreCase);
+
+        Span<char> buf = stackalloc char[clean.Length];
+        var pos = 0;
+        foreach (var ch in clean)
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                buf[pos++] = char.ToLowerInvariant(ch);
+            }
+        }
+
+        return new string(buf[..pos]);
     }
 }

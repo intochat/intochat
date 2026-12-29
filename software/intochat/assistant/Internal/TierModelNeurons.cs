@@ -6,6 +6,7 @@ using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Assistant.Internal.Providers;
 using Microsoft.Extensions.AI;
 using Orleans;
+using Orleans.Concurrency;
 using Orleans.Runtime;
 
 namespace IntoChat.Software.Assistant.Internal;
@@ -161,24 +162,28 @@ internal abstract class TextModelBase(IProviderChatClientFactory clientFactory) 
     }
 }
 
+[StatelessWorker]
 [GrainType(ILightModel.TypeName)]
 internal sealed class LightModel(IProviderChatClientFactory clientFactory) : TextModelBase(clientFactory), ILightModel
 {
     protected override ModelRole Role => ModelRole.Light;
 }
 
+[StatelessWorker]
 [GrainType(IMediumModel.TypeName)]
 internal sealed class MediumModel(IProviderChatClientFactory clientFactory) : TextModelBase(clientFactory), IMediumModel
 {
     protected override ModelRole Role => ModelRole.Medium;
 }
 
+[StatelessWorker]
 [GrainType(IHardModel.TypeName)]
 internal sealed class HardModel(IProviderChatClientFactory clientFactory) : TextModelBase(clientFactory), IHardModel
 {
     protected override ModelRole Role => ModelRole.Hard;
 }
 
+[StatelessWorker]
 [GrainType(IVisionModel.TypeName)]
 internal sealed class VisionModel(IProviderChatClientFactory clientFactory) : Neuron, IVisionModel
 {

@@ -135,6 +135,13 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             resilience: HttpResilienceProfile.Streaming,
             configure: static c => c.BaseAddress = new Uri("https://api.openai.com/v1/"));
 
+        services.AddSoftwareHttpClient<OpenAiCompatibleHttpClient>(
+            PackageId,
+            EgressPolicy.LoopbackAllowed,
+            SecretHeaderBinding.Bearer("provider.openai.api_key"),
+            resilience: HttpResilienceProfile.Streaming,
+            configure: static c => c.BaseAddress = new Uri("https://api.openai.com/v1/"));
+
         services.AddSoftwareHttpClient<GoogleGeminiHttpClient>(
             PackageId,
             EgressPolicy.FixedHosts("generativelanguage.googleapis.com"),
@@ -167,6 +174,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddSingleton<LocalLlamaCppRuntime>();
         services.TryAddSingleton<ILocalInferenceDiscovery, LocalInferenceDiscovery>();
         services.TryAddSingleton<AntigravityCliDiscovery>();
+        services.TryAddSingleton<OpenAiModelDiscovery>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Sdk.Settings.ISettingsContributor, AssistantSettingsContributor>());
         _ = services.AddModuleEndpoints(ProvisionerEndpoints.Map);
         _ = services.AddModuleEndpoints(BrainActivityEndpoints.Map);

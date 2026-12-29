@@ -59,16 +59,17 @@ final class IcMemoryMeter extends StatelessWidget {
               ),
               if (subtitle != null && subtitle!.isNotEmpty)
                 IcBadge(label: subtitle!, tone: tone),
-              Text(
-                '${usedGb.toStringAsFixed(1)} / ${totalGb.toStringAsFixed(1)} GB',
-                style: t.type.codeInline.copyWith(
-                  fontSize: 11,
-                  color: t.colors.inkMuted,
+              if (totalGb > 0)
+                Text(
+                  '${usedGb.toStringAsFixed(1)} / ${totalGb.toStringAsFixed(1)} GB',
+                  style: t.type.codeInline.copyWith(
+                    fontSize: 11,
+                    color: t.colors.inkMuted,
+                  ),
                 ),
-              ),
             ],
           ),
-          IcProgressBar(value: ratio),
+          if (totalGb > 0) IcProgressBar(value: ratio),
         ],
       ),
     );

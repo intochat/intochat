@@ -4,6 +4,7 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Tools.Work;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
@@ -933,13 +934,15 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
 
             if (msg.Hyperlinks is { Length: > 0 } links)
             {
-                content.Add(Layout.HStack(Space.Sm, [.. links.Select(static l => new HyperlinkPill(l.Key, l.Label, l.AppIcon, l.BrandAsset))]));
+                content.Add(Layout.HStack(Space.Sm, [.. links.Select(static l =>
+                    new HyperlinkPill(l.Key, l.Label, l.AppIcon, l.BrandAsset, Intent: BuildHyperlinkIntent(l)))]));
             }
 
             if (msg.Cards is { Length: > 0 } cards)
             {
                 foreach (var card in cards)
                 {
+                    if (string.Equals(card.Kind, "hyperlink", StringComparison.OrdinalIgnoreCase)) { continue; }
                     content.Add(RenderCardNode(card));
                 }
             }
@@ -995,6 +998,25 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         }
 
         return Layout.VStack(Space.Lg, [.. nodes]);
+    }
+
+    private static Intent? BuildHyperlinkIntent(ChatHyperlinkDto link)
+    {
+        if (string.IsNullOrWhiteSpace(link.TargetUri)) { return null; }
+        var target = link.TargetUri.Trim();
+        if (target.Contains("?doc=", StringComparison.OrdinalIgnoreCase)
+            || (!target.Contains('\\', StringComparison.Ordinal)
+                && !target.Contains('/', StringComparison.Ordinal)
+                && !target.Contains(':', StringComparison.Ordinal)))
+        {
+            return new Intent(IntentKind.OpenWindow, target);
+        }
+
+        var appId = !string.IsNullOrWhiteSpace(link.AppIcon)
+            && !string.Equals(link.AppIcon, "file-spreadsheet", StringComparison.OrdinalIgnoreCase)
+            ? link.AppIcon.Trim()
+            : FileAssociationCatalog.Resolve(target).AppId;
+        return new Intent(IntentKind.OpenWindow, $"{appId}?doc={Uri.EscapeDataString(target)}");
     }
 
     private static Node RenderCardNode(ChatCardStateDto card)
@@ -1068,59 +1090,29 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     {
         var activeModelLabel = ResolveModelLabel(s.SelectedModelId);
         var pickerGroups = _providers
-            .OrderByDescending(static p => p.IsConfigured)
             .Select(p => new ProviderPickerGroup(
                 ProviderId: p.ProviderId,
                 DisplayName: p.DisplayName,
                 BrandAsset: p.BrandAsset,
                 IsConfigured: p.IsConfigured,
+                AuthMode: p.AuthMode,
+                StatusDetail: p.StatusDetail,
                 Models: p.Models.Select(m => new ProviderModelItem(
                     ModelId: m.ModelId,
                     DisplayName: m.DisplayName,
                     Subtitle: m.Subtitle,
                     Selected: string.Equals(s.SelectedModelId, m.ModelId, StringComparison.OrdinalIgnoreCase),
-                    IsLocal: m.IsLocal)).ToArray()))
+                    IsLocal: m.IsLocal,
+                    Tags: m.Tags)).ToArray()))
             .ToArray();
 
-        var installedIds = new HashSet<string>(
-            _providers.SelectMany(static p => p.Models.Select(static m => m.ModelId)),
-            StringComparer.OrdinalIgnoreCase);
-
-        var popoverNodes = new List<Node>
-        {
-            new ProviderModelPicker(
-                Key: "picker:models",
-                Providers: pickerGroups,
-                SelectedModelId: s.SelectedModelId,
-                OnSelectModel: Sends(new ChatScreenSelectModel())),
-        };
-
-        var uninstalledCurated = OfficialModelCatalog.CuratedDownloads
-            .Where(m => !installedIds.Contains(m.Id.Value))
-            .Take(3)
-            .ToArray();
-        if (uninstalledCurated.Length > 0)
-        {
-            popoverNodes.Add(new Divider());
-            popoverNodes.Add(new Text("INSTALL LOCAL MODEL") { Role = TextRole.Overline, Tone = "muted" });
-            foreach (var curated in uninstalledCurated)
-            {
-                popoverNodes.Add(new Button(
-                    $"btn:install-model:{curated.Id.Value}",
-                    $"Install {curated.DisplayName}",
-                    Variant: ButtonVariant.Ghost,
-                    Icon: "download").WithSize(ControlSize.Sm).Sends(new ChatScreenInstallModel(curated.Id.Value)));
-            }
-        }
-
-        popoverNodes.Add(new Button(
-            "btn:manage-providers",
-            "Manage AI Providers…",
-            Intent: new Intent(IntentKind.OpenSettings, "ai"),
-            Variant: ButtonVariant.Secondary,
-            Icon: "sliders").WithSize(ControlSize.Sm));
-
-        var popoverContent = Layout.VStack(Space.Sm, [.. popoverNodes]);
+        var popoverContent = new ProviderModelPicker(
+            Key: "picker:models",
+            Providers: pickerGroups,
+            SelectedModelId: s.SelectedModelId,
+            OnSelectModel: Sends(new ChatScreenSelectModel()),
+            OnManageProviders: new Command("app.settings", "settings.open", System.Text.Json.JsonDocument.Parse("""{"section":"ai"}""").RootElement.Clone()),
+            OnClose: Sends(new ChatScreenToggleRouter()));
 
         return new ChatComposer(
             Key: "composer:chat",
@@ -1167,6 +1159,16 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             || string.Equals(selectedModelId, "intochat/auto", StringComparison.OrdinalIgnoreCase))
         {
             return "IntoChat Auto";
+        }
+
+        if (string.Equals(selectedModelId, "intochat/spark", StringComparison.OrdinalIgnoreCase))
+        {
+            return "IntoChat Fast";
+        }
+
+        if (string.Equals(selectedModelId, "intochat/deep", StringComparison.OrdinalIgnoreCase))
+        {
+            return "IntoChat Deep";
         }
 
         foreach (var p in _providers)
