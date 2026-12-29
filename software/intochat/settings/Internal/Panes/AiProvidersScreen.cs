@@ -1,5 +1,7 @@
+using System.Globalization;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
@@ -66,7 +68,11 @@ internal sealed record AiProvidersState(
     [property: Id(47)] string SelectedProviderId = "intochat",
     [property: Id(48)] string OpenAiEndpointUrl = "",
     [property: Id(49)] string AssistantName = "Ino",
-    [property: Id(50)] string[]? DiscoveredOpenAiModels = null)
+    [property: Id(50)] string[]? DiscoveredOpenAiModels = null,
+    [property: Id(51)] ComputeQuotaNotice? ActiveQuota = null,
+    [property: Id(52)] long MonthlySpendMicros = 0,
+    [property: Id(53)] long MonthlyBudgetMicros = 0,
+    [property: Id(54)] DateTimeOffset? QuotaResetAt = null)
 {
     public AiProvidersState()
         : this(true, "local-first", false, false, false, false, true, null, false, false, false, true, true, false, "intochat/auto", "", "http://127.0.0.1:11434") { }
@@ -139,7 +145,8 @@ public sealed record SetAssistantNameSignal(string Value = "") : Signal;
 internal sealed class AiProvidersScreen(
     [PersistentState("settings-ai", "brain-state")] IPersistentState<AiProvidersState> state,
     ISecretVaultPort? vault = null,
-    ISecretStatus? secretStatus = null)
+    ISecretStatus? secretStatus = null,
+    IComputeQuotaTracker? quotaTracker = null)
     : Screen<AiProvidersState>(state), IAiProvidersScreen
 {
     private static readonly ComboBoxOption[] Profiles =
@@ -385,6 +392,10 @@ internal sealed class AiProvidersScreen(
                                 Placeholder: "Ino",
                                 OnSubmit: Sends(new SetAssistantNameSignal()))),
                     ]),
+                new SettingSection(
+                    Key: "section:plan-quota-billing",
+                    Eyebrow: "Plan, Quota & Billing",
+                    Children: [.. BuildPlanQuotaSection(s)]),
                 new SettingSection(
                     Key: "section:local-runtimes",
                     Eyebrow: "Local Models (Default)",
@@ -1022,10 +1033,89 @@ internal sealed class AiProvidersScreen(
             _ = ex;
         }
 
+        if (quotaTracker?.GetLatest(Id.Brain) is { } latestQuota)
+        {
+            next = next with
+            {
+                ActiveQuota = latestQuota,
+                QuotaResetAt = latestQuota.ResetAt ?? next.QuotaResetAt,
+            };
+        }
+
         if (next != State)
         {
             await Show(next);
         }
+    }
+
+    private Node[] BuildPlanQuotaSection(AiProvidersState s)
+    {
+        var quota = s.ActiveQuota;
+        var resetAt = quota?.ResetAt ?? s.QuotaResetAt;
+        var resetText = resetAt is { } r
+            ? $"Resets {r.ToUniversalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}."
+            : "Monthly cloud quota resets at the start of each billing period.";
+
+        var isHardStop = quota?.Severity == ComputeQuotaSeverity.HardStop
+            || (s.MonthlyBudgetMicros > 0 && s.MonthlySpendMicros >= s.MonthlyBudgetMicros);
+        var utilization = quota?.UtilizationRatio
+            ?? (s.MonthlyBudgetMicros > 0 ? Math.Max(0d, (double)s.MonthlySpendMicros / s.MonthlyBudgetMicros) : 0d);
+        var isApproaching = !isHardStop
+            && (quota?.Severity == ComputeQuotaSeverity.SoftWarning || utilization >= 0.80d);
+
+        var statusKind = isHardStop
+            ? StatusKind.Error
+            : isApproaching
+                ? StatusKind.NeedsYou
+                : StatusKind.Done;
+
+        var pct = (int)Math.Round(Math.Clamp(utilization, 0d, 10d) * 100d);
+        var statusLabel = isHardStop
+            ? "Quota Reached"
+            : isApproaching
+                ? $"Approaching Cap ({pct}%)"
+                : "Within Cap";
+
+        var description = quota is not null
+            ? ComputeQuotaParser.FormatUserMessage(quota)
+            : $"Local on-device models are always unmetered. {resetText}";
+
+        var nodes = new List<Node>
+        {
+            new SettingRow(
+                Key: "row:plan-quota-status",
+                Title: "Cloud Compute Quota",
+                Description: description,
+                Icon: "wallet",
+                Control: new StatusPill(statusKind, statusLabel)),
+        };
+
+        if (quota is not null || isHardStop || isApproaching)
+        {
+            var effectiveNotice = quota ?? new ComputeQuotaNotice(
+                Severity: isHardStop ? ComputeQuotaSeverity.HardStop : ComputeQuotaSeverity.SoftWarning,
+                Source: ComputeQuotaSource.LocalMonthlyBudget,
+                UtilizationRatio: utilization,
+                ResetAt: resetAt,
+                ErrorCode: isHardStop ? "monthly_budget_exceeded" : "soft_warning",
+                SpentMicros: s.MonthlySpendMicros,
+                BudgetMicros: s.MonthlyBudgetMicros);
+
+            nodes.Add(new Banner(
+                "banner:settings-quota",
+                ComputeQuotaParser.FormatUserMessage(effectiveNotice),
+                Tone: effectiveNotice.Severity == ComputeQuotaSeverity.HardStop ? UiTone.Danger : UiTone.Warning,
+                Title: ComputeQuotaParser.FormatTitle(effectiveNotice),
+                Icon: "alert-triangle"));
+        }
+
+        nodes.Add(Layout.HStack(
+            Space.Xs,
+            new Button("btn:billing-upgrade", "Upgrade plan", Intent: new Intent(IntentKind.OpenSettings, "ai"), Icon: "sparkles", Variant: ButtonVariant.Primary).WithSize(ControlSize.Sm),
+            new Button("btn:billing-byok", "Add BYO key", Command: Sends(new SelectAiProvider("openai")), Icon: "key", Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm),
+            new Button("btn:billing-manage-cap", "Manage spend cap", Intent: new Intent(IntentKind.OpenWindow, "usage"), Icon: "sliders", Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm)));
+
+        return [.. nodes];
     }
 
     private static AiProvidersState ApplyRouterSnapshot(AiProvidersState s, ProviderRouterSnapshotDto snap)

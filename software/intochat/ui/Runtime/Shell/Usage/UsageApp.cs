@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using IntoChat.Rules;
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
 using IntoChat.Software.UI.Contracts;
@@ -30,9 +31,11 @@ public sealed partial record UsageAppState(
     [property: Id(2)] string Status,
     [property: Id(3)] ComputeRow[] Rows,
     [property: Id(4)] long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros,
-    [property: Id(5)] bool BudgetExceeded = false)
+    [property: Id(5)] bool BudgetExceeded = false,
+    [property: Id(6)] DateTimeOffset? PeriodResetAt = null,
+    [property: Id(7)] ComputeQuotaNotice? CloudQuota = null)
 {
-    public UsageAppState() : this(0, "$0.00", "No compute recorded.", [], ComputeState.DefaultMonthlyBudgetMicros, false) { }
+    public UsageAppState() : this(0, "$0.00", "No compute recorded.", [], ComputeState.DefaultMonthlyBudgetMicros, false, null, null) { }
 
     [JsonIgnore]
     public bool NonNegativeSpend => SpentMicros >= 0;
@@ -64,7 +67,15 @@ public sealed partial record UsageAppState(
     public UsageAppState ApplySnapshot(ComputeState compute, string status)
     {
         var spent = Math.Max(0L, compute.SpentMicros);
-        return new(spent, UsageApp.FormatUsd(spent), status, compute.Rows ?? [], compute.MonthlyBudgetMicros, compute.BudgetExceeded);
+        return new(
+            spent,
+            UsageApp.FormatUsd(spent),
+            status,
+            compute.Rows ?? [],
+            compute.MonthlyBudgetMicros,
+            compute.BudgetExceeded,
+            compute.PeriodResetAt ?? PeriodResetAt,
+            compute.CloudQuota ?? CloudQuota);
     }
 }
 
@@ -72,16 +83,21 @@ public sealed partial record UsageAppState(
 internal sealed partial class UsageApp : Screen<UsageAppState>
 {
     private readonly ILogger _logger;
+    private readonly IComputeQuotaTracker? _quotaTracker;
 
     [ActivatorUtilitiesConstructor]
     public UsageApp(
         [PersistentState("app-usage", "brain-state")] IPersistentState<UsageAppState> state,
-        ILogger<UsageApp> logger)
+        ILogger<UsageApp> logger,
+        IComputeQuotaTracker? quotaTracker = null)
         : base(state)
-        => _logger = logger;
+    {
+        _logger = logger;
+        _quotaTracker = quotaTracker;
+    }
 
-    internal UsageApp(ILogger<UsageApp> logger)
-        : this(new InMemoryPersistentState<UsageAppState>(), logger)
+    internal UsageApp(ILogger<UsageApp> logger, IComputeQuotaTracker? quotaTracker = null)
+        : this(new InMemoryPersistentState<UsageAppState>(), logger, quotaTracker)
     {
     }
 
@@ -150,10 +166,17 @@ internal sealed partial class UsageApp : Screen<UsageAppState>
 
     private async Task ReadComputeAsync(string statusPrefix)
     {
+        var latestQuota = _quotaTracker?.GetLatest(IsAttached ? Id.Brain : null);
         if (Compute is not { } computeSlot)
         {
             var usd = FormatUsd(State.SpentMicros);
-            await Show(State with { FormattedUsd = usd, Status = $"{statusPrefix} Total: {usd}." });
+            await Show(State with
+            {
+                FormattedUsd = usd,
+                Status = $"{statusPrefix} Total: {usd}.",
+                CloudQuota = latestQuota ?? State.CloudQuota,
+                PeriodResetAt = latestQuota?.ResetAt ?? State.PeriodResetAt,
+            });
             return;
         }
 
@@ -162,13 +185,28 @@ internal sealed partial class UsageApp : Screen<UsageAppState>
             var compute = await computeSlot.Read();
             var rows = compute.Rows ?? [];
             var budget = compute.MonthlyBudgetMicros > 0 ? FormatUsd(compute.MonthlyBudgetMicros) : "uncapped";
-            await Show(State.ApplySnapshot(compute, $"{statusPrefix} Total: {FormatUsd(compute.SpentMicros)} / {budget} across {rows.Length} surface(s)."));
+            var next = State.ApplySnapshot(compute, $"{statusPrefix} Total: {FormatUsd(compute.SpentMicros)} / {budget} across {rows.Length} surface(s).");
+            if (latestQuota is not null && next.CloudQuota is null)
+            {
+                next = next with
+                {
+                    CloudQuota = latestQuota,
+                    PeriodResetAt = next.PeriodResetAt ?? latestQuota.ResetAt,
+                };
+            }
+            await Show(next);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             WarnFailedToReadCompute(_logger, ex);
             var usd = FormatUsd(State.SpentMicros);
-            await Show(State with { FormattedUsd = usd, Status = $"{statusPrefix} Total: {usd}." });
+            await Show(State with
+            {
+                FormattedUsd = usd,
+                Status = $"{statusPrefix} Total: {usd}.",
+                CloudQuota = latestQuota ?? State.CloudQuota,
+                PeriodResetAt = latestQuota?.ResetAt ?? State.PeriodResetAt,
+            });
         }
     }
 
@@ -180,20 +218,88 @@ internal sealed partial class UsageApp : Screen<UsageAppState>
         var capped = state.MonthlyBudgetMicros > 0;
         var budgetUsd = capped ? FormatUsd(state.MonthlyBudgetMicros) : "Uncapped";
         var totalCalls = rows.Sum(static r => r.Count);
+        var localUtilization = ComputeLimits.Utilization(state.SpentMicros, state.MonthlyBudgetMicros);
+        var approachingCap = !state.BudgetExceeded && ComputeLimits.IsApproaching(state.SpentMicros, state.MonthlyBudgetMicros);
+        var cloudQuota = state.CloudQuota;
+        var cloudHardStop = cloudQuota?.Severity == ComputeQuotaSeverity.HardStop;
+        var cloudSoftWarning = cloudQuota?.Severity == ComputeQuotaSeverity.SoftWarning;
+        var effectiveRatio = Math.Max(localUtilization, cloudQuota?.UtilizationRatio ?? 0d);
+        var pct = (int)Math.Round(Math.Clamp(effectiveRatio, 0d, 10d) * 100d);
+        var resetAt = cloudQuota?.ResetAt ?? state.PeriodResetAt;
+        var resetSuffix = resetAt is { } r
+            ? $" · Resets {r.ToUniversalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}"
+            : string.Empty;
+
+        var statusKind = state.BudgetExceeded || cloudHardStop
+            ? StatusKind.Error
+            : approachingCap || cloudSoftWarning
+                ? StatusKind.NeedsYou
+                : StatusKind.Done;
+
+        var statusLabel = state.BudgetExceeded
+            ? "Over Cap"
+            : cloudHardStop
+                ? "Cloud Quota Reached"
+                : approachingCap || cloudSoftWarning
+                    ? $"Approaching Cap ({pct}%)"
+                    : capped
+                        ? "Within Cap"
+                        : "Uncapped";
+
+        var capSubtitle = (state.BudgetExceeded
+            ? "Cap reached"
+            : approachingCap
+                ? $"Approaching Cap ({pct}%)"
+                : "Active") + resetSuffix;
+
+        Node? quotaAlertNode = null;
+        if (state.BudgetExceeded || approachingCap || cloudQuota is not null)
+        {
+            var effectiveNotice = cloudQuota ?? new ComputeQuotaNotice(
+                Severity: state.BudgetExceeded ? ComputeQuotaSeverity.HardStop : ComputeQuotaSeverity.SoftWarning,
+                Source: ComputeQuotaSource.LocalMonthlyBudget,
+                UtilizationRatio: localUtilization,
+                ResetAt: resetAt,
+                ErrorCode: state.BudgetExceeded ? "monthly_budget_exceeded" : "soft_warning",
+                SpentMicros: state.SpentMicros,
+                BudgetMicros: state.MonthlyBudgetMicros);
+
+            var suggestedCap = Math.Max(state.MonthlyBudgetMicros > 0 ? state.MonthlyBudgetMicros * 2 : 50_000_000L, 50_000_000L);
+            quotaAlertNode = new Panel(
+                "panel:usage-quota-alert",
+                [
+                    Layout.VStack(
+                        Space.Sm,
+                        new Banner(
+                            "banner:usage-quota-alert",
+                            ComputeQuotaParser.FormatUserMessage(effectiveNotice),
+                            Tone: effectiveNotice.Severity == ComputeQuotaSeverity.HardStop ? UiTone.Danger : UiTone.Warning,
+                            Title: ComputeQuotaParser.FormatTitle(effectiveNotice),
+                            Icon: "alert-triangle"),
+                        Layout.HStack(
+                            Space.Xs,
+                            new Button("btn:usage-upgrade", "Upgrade plan", Intent: new Intent(IntentKind.OpenSettings, "ai"), Icon: "sparkles", Variant: ButtonVariant.Primary).WithSize(ControlSize.Sm),
+                            new Button("btn:usage-byok", "Add BYO key", Intent: new Intent(IntentKind.OpenSettings, "ai"), Icon: "key", Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm),
+                            new Button("btn:usage-raise-cap", $"Raise cap to {FormatUsd(suggestedCap)}", Icon: "sliders", Variant: ButtonVariant.Secondary).Sends(new UsageSetBudget(suggestedCap)).WithSize(ControlSize.Sm))),
+                ],
+                Surface: "subtle",
+                Padding: 12);
+        }
 
         return new View("Usage", Layout.VStack(
             Space.Md,
             Layout.HStack(
                 Space.Sm,
-                new Heading("Usage", 2, $"30-day metered compute · Monthly Cap: {budgetUsd}"),
-                new StatusPill(state.BudgetExceeded ? StatusKind.Error : StatusKind.Done, state.BudgetExceeded ? "Over Cap" : capped ? "Within Cap" : "Uncapped"),
+                new Heading("Usage", 2, $"30-day metered compute · Monthly Cap: {budgetUsd}{resetSuffix}"),
+                new StatusPill(statusKind, statusLabel),
                 new Button("refresh-usage", "Refresh usage", Variant: ButtonVariant.Primary, Icon: Icons.RefreshCw).Sends(new UsageRefresh()).WithSize(ControlSize.Sm)),
+            quotaAlertNode,
             Layout.Grid(
                 3,
                 Space.Sm,
                 Layout.Panel("kpi-spend", new Heading(state.FormattedUsd, 3, $"{state.SpentMicros:N0} µ-credits"), title: "30-Day Spend"),
                 Layout.Panel("kpi-calls", new Heading(totalCalls.ToString(CultureInfo.InvariantCulture), 3, $"{rows.Length} surface(s)"), title: "Recorded Calls"),
-                Layout.Panel("kpi-cap", new Heading(budgetUsd, 3, state.BudgetExceeded ? "Cap reached" : "Active"), title: "Monthly Cap")),
+                Layout.Panel("kpi-cap", new Heading(budgetUsd, 3, capSubtitle), title: "Monthly Cap")),
             Layout.Panel(
                 "panel:budget",
                 title: "Monthly Spend Cap",

@@ -1,11 +1,14 @@
 using IntoChat.Software.Assistant.Contracts;
+using System.ClientModel;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Telemetry;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Confinement;
@@ -37,7 +40,8 @@ internal sealed partial class TurnPipeline(
     ISoftwareMcpToolProvider? mcpToolProvider = null,
     ILocalFolderLeaseBroker? leaseBroker = null,
     INeuronProxies? neuronProxies = null,
-    ILogger<TurnPipeline>? logger = null)
+    ILogger<TurnPipeline>? logger = null,
+    IComputeQuotaTracker? quotaTracker = null)
 {
     private const int MaxSessionMessages = 40;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
@@ -64,6 +68,8 @@ internal sealed partial class TurnPipeline(
             onReplyStarted?.Invoke(replyId);
         }
 
+        ComputeQuotaNotice? capturedQuota = null;
+        using var quotaScope = quotaTracker?.BeginTurnCapture(notice => Volatile.Write(ref capturedQuota, notice));
         try
         {
             // 1. System-1 Fast-Path & Policy Gate via IDecisionGate (<1ms, 0 LLM tokens)
@@ -313,6 +319,13 @@ internal sealed partial class TurnPipeline(
 
             if (sink is not null && replyId is not null)
             {
+                if (Volatile.Read(ref capturedQuota) is { } turnQuota)
+                {
+                    await sink.StreamEventAsync(
+                        new AgentTurnStreamEvent(replyId, AgentTurnEventKind.QuotaUpdated, ModelId: modelId, Quota: turnQuota),
+                        ct);
+                }
+
                 await sink.CompleteReplyAsync(
                     replyId,
                     cards: cards.Count > 0 ? [.. cards] : null,
@@ -333,6 +346,19 @@ internal sealed partial class TurnPipeline(
 
             return new AiAskResult(string.Empty, Error: "no_provider_configured");
         }
+        catch (Exception ex) when (ex is not OperationCanceledException && TryExtractQuotaNotice(ex, out var quotaNotice))
+        {
+            quotaTracker?.RecordNotice(brain, quotaNotice!);
+            if (sink is not null && replyId is not null)
+            {
+                await sink.StreamEventAsync(
+                    new AgentTurnStreamEvent(replyId, AgentTurnEventKind.QuotaUpdated, Quota: quotaNotice),
+                    ct);
+                await sink.FailReplyAsync(replyId, ComputeQuotaParser.SerializeMarker(quotaNotice!), ct);
+            }
+
+            return new AiAskResult(string.Empty, Error: quotaNotice!.ErrorCode ?? "quota_exceeded");
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (sink is not null && replyId is not null)
@@ -342,6 +368,37 @@ internal sealed partial class TurnPipeline(
 
             throw;
         }
+    }
+
+    internal static bool TryExtractQuotaNotice(Exception ex, out ComputeQuotaNotice? notice)
+    {
+        if (ComputeQuotaParser.TryFromException(ex, out notice))
+        {
+            return true;
+        }
+
+        for (var cur = ex; cur is not null; cur = cur.InnerException)
+        {
+            if (cur is ClientResultException clientEx && clientEx.Status == (int)HttpStatusCode.PaymentRequired)
+            {
+                var body = clientEx.GetRawResponse()?.Content?.ToString();
+                if (ComputeQuotaParser.TryParseErrorPayload(clientEx.Status, body, null, out notice))
+                {
+                    return true;
+                }
+
+                notice = new ComputeQuotaNotice(
+                    ComputeQuotaSeverity.HardStop,
+                    ComputeQuotaSource.CloudAllowance,
+                    1.0d,
+                    Fallback: "byo_key",
+                    ErrorCode: "quota_exceeded");
+                return true;
+            }
+        }
+
+        notice = null;
+        return false;
     }
 
     public Task<AiAskResult> AskDirectAsync(

@@ -17,6 +17,7 @@ using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Tools;
@@ -107,12 +108,16 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
                 }
             });
 
+        services.TryAddSingleton<IComputeQuotaTracker, InMemoryComputeQuotaTracker>();
+        services.TryAddTransient<QuotaCapturingDelegatingHandler>();
+
         services.AddSoftwareHttpClient<IntoChatInferenceHttpClient>(
             PackageId,
             EgressPolicy.LoopbackAllowed,
             SecretHeaderBinding.Bearer("provider.intochat.api_key"),
             resilience: HttpResilienceProfile.Streaming,
-            configure: static c => c.BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/openai/"));
+            configure: static c => c.BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/openai/"))
+            .AddHttpMessageHandler<QuotaCapturingDelegatingHandler>();
 
         services.AddSoftwareHttpClient<OpenRouterHttpClient>(
             PackageId,
@@ -154,7 +159,8 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             EgressPolicy.FixedHosts("api.intochat.io"),
             SecretHeaderBinding.Slot("provider.host.api_key"),
             resilience: HttpResilienceProfile.Streaming,
-            configure: static c => c.BaseAddress = new Uri("https://api.intochat.io/compute/v1/"));
+            configure: static c => c.BaseAddress = new Uri("https://api.intochat.io/compute/v1/"))
+            .AddHttpMessageHandler<QuotaCapturingDelegatingHandler>();
 
         services.AddHttpClient<OllamaHttpClient>();
         services.AddHttpClient<LocalLlamaCppHttpClient>(static c => c.Timeout = Timeout.InfiniteTimeSpan);

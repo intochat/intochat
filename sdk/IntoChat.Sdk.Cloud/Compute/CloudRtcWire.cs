@@ -8,4 +8,6 @@ public sealed record RtcTokenResponse(
     string RoomName,
     string ParticipantIdentity,
     DateTimeOffset ExpiresAtUtc,
-    bool SoftWarningReached);
+    bool SoftWarningReached,
+    DateTimeOffset? ResetAt = null,
+    string? PeriodKey = null);
