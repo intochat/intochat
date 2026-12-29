@@ -169,20 +169,133 @@ jobs:
       INTOCHATOS__KERNEL_BINARY: ${{ github.workspace }}/artifacts/bin/IntoChat.Kernel/release/IntoChat.Kernel
     steps:
       - uses: actions/checkout@v7
+      - name: Resolve Aspire version
+        id: aspire-version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's:.*<AspireVersion>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</AspireVersion>.*:\1:p' Directory.Packages.props | tr -d '\r' | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "::error::Failed to parse <AspireVersion> from Directory.Packages.props"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache Aspire DCP
         id: cache-dcp
         uses: actions/cache@v6
         with:
           path: ~/.aspire/bundle/dcp
-          key: aspire-dcp-linux-x64-17.1.0-preview.1.26605.1
+          key: aspire-dcp-linux-x64-${{ steps.aspire-version.outputs.version }}
       - name: Provision Aspire DCP
         if: steps.cache-dcp.outputs.cache-hit != 'true'
+        env:
+          ASPIRE_VERSION: ${{ steps.aspire-version.outputs.version }}
         run: |
+          set -euo pipefail
+          tmp_zip="/tmp/dcp.zip"
+          trap 'rm -f "$tmp_zip"' EXIT
+
+          pkg_id="aspire.hosting.orchestration.linux-x64"
+          pkg_version="$(printf '%s' "$ASPIRE_VERSION" | tr '[:upper:]' '[:lower:]')"
+
+          nuget_cfg=""
+          for candidate in nuget.config NuGet.Config NuGet.config; do
+            if [ -f "$candidate" ]; then
+              nuget_cfg="$candidate"
+              break
+            fi
+          done
+
+          feed_index_url=""
+          if [ -n "$nuget_cfg" ]; then
+            if ! command -v python3 >/dev/null 2>&1; then
+              echo "::error::python3 is required to parse $nuget_cfg"
+              exit 1
+            fi
+            feed_index_url="$(python3 - "$nuget_cfg" "$pkg_id" << 'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          cfg_path, pkg_id = sys.argv[1], sys.argv[2].lower()
+          root = ET.parse(cfg_path).getroot()
+
+          sources = {}
+          for add in root.findall("./packageSources/add"):
+              key = add.attrib.get("key")
+              val = add.attrib.get("value")
+              if key and val:
+                  sources[key.lower()] = val
+
+          best_score = -1
+          best_url = ""
+          mapping = root.find("./packageSourceMapping")
+          if mapping is not None:
+              for src in mapping.findall("./packageSource"):
+                  key = src.attrib.get("key", "").lower()
+                  url = sources.get(key)
+                  if not url:
+                      continue
+                  for pkg in src.findall("./package"):
+                      pat = pkg.attrib.get("pattern", "").lower()
+                      score = -1
+                      if pat == pkg_id:
+                          score = len(pat) + 1
+                      elif pat.endswith("*") and pkg_id.startswith(pat[:-1]):
+                          score = len(pat) - 1
+                      if score > best_score:
+                          best_score = score
+                          best_url = url
+          elif sources:
+              best_url = next(iter(sources.values()))
+
+          if best_url:
+              print(best_url)
+          PY
+          )"
+            if [ -z "$feed_index_url" ]; then
+              echo "::error::Could not resolve NuGet feed for $pkg_id from $nuget_cfg"
+              exit 1
+            fi
+          else
+            case "$pkg_version" in
+              *-*) feed_index_url="https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet9/nuget/v3/index.json" ;;
+              *)   feed_index_url="https://api.nuget.org/v3/index.json" ;;
+            esac
+          fi
+
+          index_json="$(curl -fsSL "$feed_index_url")"
+          if command -v jq >/dev/null 2>&1; then
+            base_url="$(printf '%s' "$index_json" | jq -r '.resources[] | select(."@type" == "PackageBaseAddress/3.0.0" or ((."@type" | type) == "array" and (."@type" | index("PackageBaseAddress/3.0.0")))) | ."@id"' | head -n 1)"
+          elif command -v python3 >/dev/null 2>&1; then
+            base_url="$(printf '%s' "$index_json" | python3 -c 'import json, sys
+          data = json.load(sys.stdin)
+          for r in data.get("resources", []):
+              t = r.get("@type")
+              if t == "PackageBaseAddress/3.0.0" or (isinstance(t, list) and "PackageBaseAddress/3.0.0" in t):
+                  print(r["@id"])
+                  break')"
+          else
+            echo "::error::Neither jq nor python3 is available to parse NuGet v3 index.json"
+            exit 1
+          fi
+
+          if [ -z "$base_url" ]; then
+            echo "::error::Could not resolve PackageBaseAddress/3.0.0 from $feed_index_url"
+            exit 1
+          fi
+
+          base_url="${base_url%/}/"
+          nupkg_url="${base_url}${pkg_id}/${pkg_version}/${pkg_id}.${pkg_version}.nupkg"
+
           mkdir -p ~/.aspire/bundle/dcp
-          curl -sSL https://api.nuget.org/v3-flatcontainer/aspire.hosting.orchestration.linux-x64/17.1.0-preview.1.26605.1/aspire.hosting.orchestration.linux-x64.17.1.0-preview.1.26605.1.nupkg -o /tmp/dcp.zip
-          unzip -q -o -j /tmp/dcp.zip "tools/*" -d ~/.aspire/bundle/dcp/
+          curl -fsSL "$nupkg_url" -o "$tmp_zip"
+          unzip -q -o -j "$tmp_zip" "tools/*" -d ~/.aspire/bundle/dcp/
+          for bin in ~/.aspire/bundle/dcp/dcp ~/.aspire/bundle/dcp/dcptun_c; do
+            if [ ! -f "$bin" ]; then
+              echo "::error::Expected Aspire DCP binary not found after extraction: $bin"
+              exit 1
+            fi
+          done
           chmod +x ~/.aspire/bundle/dcp/dcp ~/.aspire/bundle/dcp/dcptun_c
-          rm -f /tmp/dcp.zip
       - uses: ./.github/actions/run-mtp-tests
         with:
           artifact: compiled-artifacts
