@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'package:intochat_os_flutter_shell/controls/display/ic_heading.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
@@ -38,7 +39,11 @@ final class IcSettingSection extends StatelessWidget {
       spacing: t.space.p8,
       children: [
         if (eyebrow != null && eyebrow!.isNotEmpty)
-          Text(eyebrow!.toUpperCase(), style: t.type.overline),
+          IcHeading(
+            text: eyebrow!.toUpperCase(),
+            level: 3,
+            style: t.type.overline,
+          ),
         Container(
           padding: EdgeInsets.symmetric(horizontal: t.space.p16),
           decoration: BoxDecoration(

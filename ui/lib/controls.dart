@@ -21,6 +21,7 @@ export 'controls/display/ic_code_block.dart';
 export 'controls/display/ic_download_progress_row.dart';
 export 'controls/display/ic_file_entry_row.dart';
 export 'controls/display/ic_file_grid_card.dart';
+export 'controls/display/ic_heading.dart';
 export 'controls/display/ic_key_cap.dart';
 export 'controls/display/ic_list_item.dart';
 export 'controls/display/ic_markdown.dart';

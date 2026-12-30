@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'package:intochat_os_flutter_shell/controls/display/ic_heading.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 final class IcPanel extends StatelessWidget {
@@ -58,7 +59,7 @@ final class IcPanel extends StatelessWidget {
                   spacing: 2,
                   children: [
                     if (title != null && title!.isNotEmpty)
-                      Text(title!, style: t.type.h3),
+                      IcHeading(text: title!, level: 3),
                     if (subtitle != null && subtitle!.isNotEmpty)
                       Text(subtitle!, style: t.type.caption),
                   ],
