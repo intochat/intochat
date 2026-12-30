@@ -414,11 +414,15 @@ final class ChatComposerUiNode extends UiV8ControlNode {
     this.brandAsset,
     this.attachments = const [],
     this.voiceStatus,
+    this.voiceError,
+    this.voiceActive = false,
     this.onSubmit,
     this.onStop,
     this.onAttach,
+    this.onRemoveAttachment,
     this.onSelectModel,
     this.onVoice,
+    this.onDismissVoiceError,
     this.popoverContent,
     this.popoverOpen = false,
     this.onDismissPopover,
@@ -430,18 +434,25 @@ final class ChatComposerUiNode extends UiV8ControlNode {
   });
 
   final String key;
-  final String? value, placeholder, modelLabel, brandAsset, voiceStatus;
+  final String? value,
+      placeholder,
+      modelLabel,
+      brandAsset,
+      voiceStatus,
+      voiceError;
   final IcChatComposerMode mode;
   final List<String> attachments;
   final UiCommand? onSubmit,
       onStop,
       onAttach,
+      onRemoveAttachment,
       onSelectModel,
       onVoice,
+      onDismissVoiceError,
       onDismissPopover,
       onEditLast;
   final UiNode? popoverContent;
-  final bool popoverOpen, enabled, visible;
+  final bool voiceActive, popoverOpen, enabled, visible;
   final double? maxWidth;
   final int draftRevision;
 }

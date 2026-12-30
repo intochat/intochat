@@ -166,11 +166,10 @@ void main() {
     expect(socket.closed, isTrue);
   });
 
-  test('CallMediaController chat dictation posts raw audio/wav and handles 503 gracefully', () async {
+  test('CallMediaController chat dictation syncs state, populates draft without auto-sending, and surfaces mic/503 errors', () async {
     final mic = _FakeMicStream();
     String? transcribeContentType;
-    String? dispatchedSignal;
-    String? dispatchedValue;
+    final dispatched = <({String signal, String? value})>[];
     var failTranscribe = false;
 
     final mockHttp = MockClient((req) async {
@@ -192,8 +191,10 @@ void main() {
       }
       if (req.url.path.endsWith('/act')) {
         final body = jsonDecode(req.body) as Map<String, dynamic>;
-        dispatchedSignal = body['signal']?.toString();
-        dispatchedValue = body['value']?.toString();
+        dispatched.add((
+          signal: body['signal']?.toString() ?? '',
+          value: body['value']?.toString(),
+        ));
         return http.Response('{}', 200);
       }
       return http.Response('{}', 200);
@@ -210,7 +211,7 @@ void main() {
       audioOut: _FakeAudioOut(),
     );
 
-    // Start & stop dictation -> raw audio/wav POST + chat.screen.send
+    // 1. Start & stop dictation -> listening -> transcribing -> chat.screen.set-draft (never chat.screen.send)
     await controller.handleScreenCommand(
       'ino',
       const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
@@ -223,12 +224,24 @@ void main() {
     );
 
     expect(transcribeContentType, 'audio/wav');
-    expect(dispatchedSignal, 'chat.screen.send');
-    expect(dispatchedValue, 'Hello from dictation');
+    expect(dispatched.any((d) => d.signal == 'chat.screen.send'), isFalse);
+    expect(dispatched.length, 3);
+    expect(dispatched[0].signal, 'chat.screen.voice-state');
+    expect(
+      (jsonDecode(dispatched[0].value!) as Map<String, dynamic>)['state'],
+      'listening',
+    );
+    expect(dispatched[1].signal, 'chat.screen.voice-state');
+    expect(
+      (jsonDecode(dispatched[1].value!) as Map<String, dynamic>)['state'],
+      'transcribing',
+    );
+    expect(dispatched[2].signal, 'chat.screen.set-draft');
+    expect(dispatched[2].value, 'Hello from dictation');
 
-    // 503 error does not throw unhandled exception
+    // 2. 503 transcription failure syncs plain-language error and never calls chat.screen.send
     failTranscribe = true;
-    dispatchedSignal = null;
+    dispatched.clear();
     await controller.handleScreenCommand(
       'ino',
       const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
@@ -239,12 +252,34 @@ void main() {
       'ino',
       const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
     );
-    expect(dispatchedSignal, isNull);
+
+    expect(dispatched.any((d) => d.signal == 'chat.screen.send'), isFalse);
+    expect(dispatched.last.signal, 'chat.screen.voice-state');
+    final transcribeErr =
+        jsonDecode(dispatched.last.value!) as Map<String, dynamic>;
+    expect(transcribeErr['state'], 'error');
+    expect(transcribeErr['error'].toString(), isNotEmpty);
+    expect(transcribeErr['error'].toString(), isNot(contains('503')));
+
+    // 3. _mic.start failure syncs plain-language error and leaves controller idle
+    mic.throwOnStart = true;
+    dispatched.clear();
+    await controller.handleScreenCommand(
+      'ino',
+      const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
+    );
+    expect(dispatched.length, 1);
+    expect(dispatched.single.signal, 'chat.screen.voice-state');
+    final micErr = jsonDecode(dispatched.single.value!) as Map<String, dynamic>;
+    expect(micErr['state'], 'error');
+    expect(micErr['error'].toString().toLowerCase(), contains('microphone'));
+    expect(micErr['error'].toString(), isNot(contains('Exception')));
   });
 }
 
 final class _FakeMicStream implements MicStream {
   final StreamController<Uint8List> _ctrl = StreamController<Uint8List>();
+  bool throwOnStart = false;
 
   void emit(Uint8List bytes) => _ctrl.add(bytes);
 
@@ -252,7 +287,12 @@ final class _FakeMicStream implements MicStream {
   Future<List<String>> listInputDevices() async => const ['Test Mic'];
 
   @override
-  Future<Stream<Uint8List>> start({String? deviceLabel}) async => _ctrl.stream;
+  Future<Stream<Uint8List>> start({String? deviceLabel}) async {
+    if (throwOnStart) {
+      throw StateError('Microphone permission denied');
+    }
+    return _ctrl.stream;
+  }
 
   @override
   Future<void> stop() async {}

@@ -195,6 +195,15 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
             widget.onCommandDispatched?.call(_normApp, cmd);
           },
         );
+        bool isFullViewportNode(UiNode n) =>
+            n is NavigationViewUiNode ||
+            n is MasterDetailUiNode ||
+            n is SplitPaneUiNode ||
+            n is DockPanelUiNode ||
+            n is StepFlowUiNode ||
+            n is ScrollViewerUiNode ||
+            n is ViewportUiNode;
+
         final root = view.root;
         if (root is ColumnUiNode) {
           final overlays = [
@@ -206,32 +215,31 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
               for (final c in root.children)
                 if (c is! ModalOverlayUiNode && c is! DrawerUiNode) c,
             ];
-            final baseNode = ColumnUiNode(
-              children: flowChildren,
-              gap: root.gap,
-              padding: root.padding,
-            );
+            final Widget baseContent =
+                flowChildren.length == 1 &&
+                    isFullViewportNode(flowChildren.first)
+                ? SizedBox.expand(child: buildHost(flowChildren.first))
+                : SingleChildScrollView(
+                    padding: EdgeInsets.all(t.space.p20),
+                    child: buildHost(
+                      ColumnUiNode(
+                        children: flowChildren,
+                        gap: root.gap,
+                        padding: root.padding,
+                      ),
+                    ),
+                  );
             return Stack(
               fit: StackFit.expand,
               children: [
-                SingleChildScrollView(
-                  padding: EdgeInsets.all(t.space.p20),
-                  child: buildHost(baseNode),
-                ),
+                baseContent,
                 for (final overlay in overlays) buildHost(overlay),
               ],
             );
           }
         }
         final host = buildHost(root);
-        final bool isFullViewportRoot =
-            root is NavigationViewUiNode ||
-            root is MasterDetailUiNode ||
-            root is SplitPaneUiNode ||
-            root is DockPanelUiNode ||
-            root is StepFlowUiNode ||
-            root is ScrollViewerUiNode ||
-            root is ViewportUiNode;
+        final bool isFullViewportRoot = isFullViewportNode(root);
 
         final content = FocusTraversalGroup(
           policy: OrderedTraversalPolicy(),

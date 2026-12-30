@@ -49,6 +49,7 @@ final class CallMediaController {
   bool _cameraOn = false;
   bool _screenSharing = false;
   bool _dictating = false;
+  bool _transcribing = false;
   String? _selectedMic;
   String? _activeRoomId;
   final StringBuffer _replyBuffer = StringBuffer();
@@ -352,17 +353,38 @@ final class CallMediaController {
 
   Future<void> _toggleChatDictation() async {
     if (!_dictating) {
-      _dictating = true;
+      if (_transcribing) return;
       _dictationPcm.clear();
       try {
         final stream = await _mic.start(deviceLabel: _selectedMic);
-        _dictationSub = stream.listen((chunk) {
-          if (_dictationPcm.length + chunk.length <= _maxDictationPcmBytes) {
-            _dictationPcm.add(chunk);
-          }
-        });
+        _dictating = true;
+        _dictationSub = stream.listen(
+          (chunk) {
+            if (_dictationPcm.length + chunk.length <= _maxDictationPcmBytes) {
+              _dictationPcm.add(chunk);
+            }
+          },
+          onError: (_) {
+            _dictating = false;
+            unawaited(_dictationSub?.cancel());
+            _dictationSub = null;
+            unawaited(_stopMicSafely());
+            unawaited(
+              _syncChatVoiceState(
+                state: 'error',
+                error:
+                    "Couldn't capture audio from your microphone. Try again.",
+              ),
+            );
+          },
+        );
+        await _syncChatVoiceState(state: 'listening');
       } catch (_) {
         _dictating = false;
+        await _syncChatVoiceState(
+          state: 'error',
+          error: "Couldn't access your microphone. Check microphone permissions and try again.",
+        );
       }
       return;
     }
@@ -370,9 +392,15 @@ final class CallMediaController {
     _dictating = false;
     await _dictationSub?.cancel();
     _dictationSub = null;
-    await _mic.stop();
+    await _stopMicSafely();
     final pcm = _dictationPcm.takeBytes();
-    if (pcm.length < 320) return;
+    if (pcm.length < 320) {
+      await _syncChatVoiceState(state: 'idle');
+      return;
+    }
+
+    _transcribing = true;
+    await _syncChatVoiceState(state: 'transcribing');
     final wav = _wrapWav(pcm, 16000);
     try {
       final res = await client.postAudioWav(
@@ -385,13 +413,46 @@ final class CallMediaController {
         await client.dispatchScreenAct(
           appId: 'ino',
           target: '.',
-          signal: 'chat.screen.send',
+          signal: 'chat.screen.set-draft',
           value: text,
         );
+      } else {
+        await _syncChatVoiceState(state: 'idle');
       }
-    } catch (_) {
-      // Surface failure cleanly without crashing the desktop shell.
+    } catch (e) {
+      final friendly = FriendlyErrorFormatter.format(
+        e,
+        action: 'transcribe your voice',
+        nothingChanged: true,
+      ).summary;
+      await _syncChatVoiceState(state: 'error', error: friendly);
+    } finally {
+      _transcribing = false;
     }
+  }
+
+  Future<void> _stopMicSafely() async {
+    try {
+      await _mic.stop();
+    } catch (_) {}
+  }
+
+  Future<void> _syncChatVoiceState({
+    required String state,
+    String? error,
+  }) async {
+    try {
+      final payload = <String, dynamic>{'state': state};
+      if (error != null && error.trim().isNotEmpty) {
+        payload['error'] = error.trim();
+      }
+      await client.dispatchScreenAct(
+        appId: 'ino',
+        target: '.',
+        signal: 'chat.screen.voice-state',
+        value: jsonEncode(payload),
+      );
+    } catch (_) {}
   }
 
   Future<void> _appendTranscript(String speaker, String text) async {

@@ -223,11 +223,15 @@ abstract final class UiV8NodeParser {
           brandAsset: _strOrNull(json['brandAsset']),
           attachments: [for (final a in _list(json['attachments'])) '$a'],
           voiceStatus: _strOrNull(json['voiceStatus']),
+          voiceError: _strOrNull(json['voiceError']),
+          voiceActive: json['voiceActive'] == true,
           onSubmit: UiCommand.fromJson(json['onSubmit']),
           onStop: UiCommand.fromJson(json['onStop']),
           onAttach: UiCommand.fromJson(json['onAttach']),
+          onRemoveAttachment: UiCommand.fromJson(json['onRemoveAttachment']),
           onSelectModel: UiCommand.fromJson(json['onSelectModel']),
           onVoice: UiCommand.fromJson(json['onVoice']),
+          onDismissVoiceError: UiCommand.fromJson(json['onDismissVoiceError']),
           popoverContent: json['popoverContent'] is Map
               ? UiNode.parse(
                   Map<String, dynamic>.from(json['popoverContent'] as Map),

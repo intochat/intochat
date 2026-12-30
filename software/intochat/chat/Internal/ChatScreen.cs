@@ -64,6 +64,12 @@ public sealed record ChatScreenSelectThread(string Value = "") : Signal;
 [Signal("chat.screen.delete-thread")]
 public sealed record ChatScreenDeleteThread(string Value = "") : Signal;
 
+[Signal("chat.screen.request-delete-thread")]
+public sealed record ChatScreenRequestDeleteThread(string Value = "") : Signal;
+
+[Signal("chat.screen.cancel-delete-thread")]
+public sealed record ChatScreenCancelDeleteThread : Signal;
+
 [Signal("chat.screen.search")]
 public sealed record ChatScreenSearchThreads(string Value = "") : Signal;
 
@@ -97,8 +103,20 @@ public sealed record ChatScreenMarkAllNotificationsRead : Signal;
 [Signal("chat.screen.attach-file")]
 public sealed record ChatScreenAttachFile(string Value = "") : Signal;
 
+[Signal("chat.screen.remove-attachment")]
+public sealed record ChatScreenRemoveAttachment(string Value = "") : Signal;
+
 [Signal("chat.screen.toggle-voice")]
 public sealed record ChatScreenToggleVoice : Signal;
+
+[Signal("chat.screen.voice-state")]
+public sealed record ChatScreenSyncVoiceState(string Value = "") : Signal;
+
+[Signal("chat.screen.set-draft")]
+public sealed record ChatScreenSetDraft(string Value = "") : Signal;
+
+[Signal("chat.screen.dismiss-voice-error")]
+public sealed record ChatScreenDismissVoiceError : Signal;
 
 [Signal("chat.screen.dismiss-quota-warning")]
 public sealed record ChatScreenDismissQuotaWarning : Signal;
@@ -128,7 +146,10 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     private bool _routerPopoverOpen;
     private bool _activityOpen;
     private readonly List<string> _attachments = [];
-    private bool _voiceDictationActive;
+    private string _voiceState = "idle";
+    private string? _voiceError;
+    private string? _voiceNotice;
+    private string? _pendingDeleteThreadId;
     private ActivityRunningEntry[] _runningActivities = [];
     private ActivityNotificationEntry[] _notifications = [];
     private string _assistantName = "Ino";
@@ -168,6 +189,8 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
 
     internal Func<string, PostMessageCommand, Task<ChatMessageDto>>? PostMessageOverride { get; set; }
     internal Func<string, Task<ChatThreadPageDto>>? ReadPageOverride { get; set; }
+    internal Func<Task<ChatHistorySnapshotDto>>? ReadHistoryOverride { get; set; }
+    internal Func<string, Task>? DeleteThreadOverride { get; set; }
 
     [ActivatorUtilitiesConstructor]
     public ChatScreen(
@@ -345,6 +368,8 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         _editingEntryId = null;
         _attachments.Clear();
         _composerDraft = null;
+        _voiceNotice = null;
+        _voiceError = null;
         ClearSendErrorIfPresent(threadId);
 
         var clientMessageId = $"cm-{Guid.NewGuid():N}";
@@ -539,6 +564,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         }
 
         _editingEntryId = null;
+        _pendingDeleteThreadId = null;
         ClearStreamBuffers();
         await RefreshFromDomainAsync(State with { ActiveThreadId = nextId, Status = "Ready" }, persistState: true);
         await EnsureConversationSubscriptionAsync(nextId);
@@ -550,9 +576,27 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         var id = (msg.Value ?? string.Empty).Trim();
         if (id.Length == 0) { return; }
         _editingEntryId = null;
+        _pendingDeleteThreadId = null;
         ClearStreamBuffers();
         await RefreshFromDomainAsync(State with { ActiveThreadId = id }, persistState: true);
         await EnsureConversationSubscriptionAsync(id);
+    }
+
+    [On]
+    public Task On(ChatScreenRequestDeleteThread msg)
+    {
+        var id = (msg.Value ?? string.Empty).Trim();
+        if (id.Length == 0) { return Task.CompletedTask; }
+        _pendingDeleteThreadId = id;
+        return ShowEphemeral(State);
+    }
+
+    [On]
+    public Task On(ChatScreenCancelDeleteThread _)
+    {
+        if (_pendingDeleteThreadId is null) { return Task.CompletedTask; }
+        _pendingDeleteThreadId = null;
+        return ShowEphemeral(State);
     }
 
     [On]
@@ -560,7 +604,12 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     {
         var id = (msg.Value ?? string.Empty).Trim();
         if (id.Length == 0) { return; }
-        if (IsAttached)
+        _pendingDeleteThreadId = null;
+        if (DeleteThreadOverride is not null)
+        {
+            await DeleteThreadOverride(id);
+        }
+        else if (IsAttached)
         {
             var history = ResolveContract<IChatHistory>(new NeuronId(Id.Brain, IChatHistory.TypeName, ChatDefaults.HistoryDefaultKey));
             await history.DeleteThreadAsync(id);
@@ -816,17 +865,33 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         var selectedModel = string.IsNullOrWhiteSpace(seed.SelectedModelId) ? "auto" : seed.SelectedModelId;
         var threadId = string.IsNullOrWhiteSpace(seed.ActiveThreadId) ? "main" : seed.ActiveThreadId;
 
-        if (ReadPageOverride is not null && !IsAttached)
+        if ((ReadPageOverride is not null || ReadHistoryOverride is not null) && !IsAttached)
         {
-            try
+            if (ReadHistoryOverride is not null)
             {
-                var overridePage = await ReadPageOverride(threadId);
-                ApplyConversationPage(threadId, overridePage);
+                try
+                {
+                    var shelf = await ReadHistoryOverride();
+                    _threads = shelf.Threads;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogDomainReadFailed(Logger, "history", ex);
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+
+            if (ReadPageOverride is not null)
             {
-                LogDomainReadFailed(Logger, "conversation", ex);
-                SetThreadLoadError(threadId, ex);
+                try
+                {
+                    var overridePage = await ReadPageOverride(threadId);
+                    ApplyConversationPage(threadId, overridePage);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogDomainReadFailed(Logger, "conversation", ex);
+                    SetThreadLoadError(threadId, ex);
+                }
             }
         }
         else if (IsAttached)
@@ -1041,19 +1106,59 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             : new ScrollViewer("sv:timeline", RenderTimeline(threadId), MaxContentWidth: 760, Padding: 24);
         var composer = RenderComposerWithRouter(s);
 
-        return new View(
-            "IntoChat",
-            new SplitPane(
-                Ratio: 0.22,
-                LeadingExtent: 264,
-                Gap: 10,
-                Leading: sidebar,
-                Trailing: new DockPanel(
-                    "dock:chat",
-                    Top: header,
-                    Center: center,
-                    Bottom: composer),
-                ShellFrame: true));
+        var splitPane = new SplitPane(
+            Ratio: 0.22,
+            LeadingExtent: 264,
+            Gap: 10,
+            Leading: sidebar,
+            Trailing: new DockPanel(
+                "dock:chat",
+                Top: header,
+                Center: center,
+                Bottom: composer),
+            ShellFrame: true);
+
+        if (_pendingDeleteThreadId is { Length: > 0 } deleteId)
+        {
+            var targetThread = _threads.FirstOrDefault(t => string.Equals(t.Id, deleteId, StringComparison.Ordinal));
+            var targetTitle = !string.IsNullOrWhiteSpace(targetThread?.Title)
+                ? targetThread.Title.Trim()
+                : "this chat";
+
+            var modalContent = Layout.VStack(
+                Space.Md,
+                new Text($"Permanently delete \"{targetTitle}\"? This cannot be undone.") { Tone = "muted" },
+                new Row(
+                    [
+                        new Button(
+                            "btn:cancel-delete-thread",
+                            "Cancel",
+                            Command: Sends(new ChatScreenCancelDeleteThread()),
+                            Variant: ButtonVariant.Secondary),
+                        new Button(
+                            "btn:confirm-delete-thread",
+                            "Delete chat",
+                            Command: Sends(new ChatScreenDeleteThread(deleteId)),
+                            Variant: ButtonVariant.DangerPrimary),
+                    ])
+                {
+                    Gap = Space.Sm,
+                    Justify = "end",
+                });
+
+            var deleteModal = new ModalOverlay(
+                Key: "modal:delete-thread",
+                Title: "Delete chat?",
+                Content: modalContent,
+                Width: 400,
+                OnClose: Sends(new ChatScreenCancelDeleteThread()));
+
+            return new View(
+                "IntoChat",
+                new Column([splitPane, deleteModal]) { Gap = 0 });
+        }
+
+        return new View("IntoChat", splitPane);
     }
 
     private Node RenderHeader(ChatScreenState s)
@@ -1120,7 +1225,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                 OnSelect: ScreenCommands.Sends(new ChatScreenSelectThread(th.Id)),
                 Compact: true,
                 CaretIndicator: true,
-                OnTrailingAction: ScreenCommands.Sends(new ChatScreenDeleteThread(th.Id)),
+                OnTrailingAction: ScreenCommands.Sends(new ChatScreenRequestDeleteThread(th.Id)),
                 TrailingActionIcon: "trash-2",
                 TrailingActionTooltip: "Delete chat"));
         }
@@ -1494,6 +1599,15 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         var canEditLast = _activeRunId is null
             && _messages.Any(static m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
 
+        var voiceActive = string.Equals(_voiceState, "listening", StringComparison.Ordinal)
+            || string.Equals(_voiceState, "transcribing", StringComparison.Ordinal);
+        var voiceStatus = _voiceState switch
+        {
+            "listening" => "Listening… tap mic to stop",
+            "transcribing" => "Transcribing…",
+            _ => _voiceNotice,
+        };
+
         var composer = new ChatComposer(
             Key: "composer:chat",
             Mode: _activeRunId is not null ? "streaming" : "idle",
@@ -1501,7 +1615,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             Placeholder: $"Ask {_assistantName} anything…",
             ModelLabel: activeModelLabel,
             Attachments: _attachments.Count > 0 ? _attachments.ToArray() : null,
-            VoiceStatus: _voiceDictationActive ? "Listening… tap mic to stop" : null,
+            VoiceStatus: voiceStatus,
             OnSubmit: Sends(new ChatScreenSendPrompt()),
             OnStop: Sends(new ChatScreenStopTurn()),
             OnAttach: Sends(new ChatScreenAttachFile()),
@@ -1513,7 +1627,11 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             OnDismissPopover: Sends(new ChatScreenToggleRouter()),
             MaxWidth: 760,
             DraftRevision: _composerDraftRevision,
-            OnEditLast: canEditLast ? Sends(new ChatScreenStartEditMessage()) : null);
+            OnEditLast: canEditLast ? Sends(new ChatScreenStartEditMessage()) : null,
+            OnRemoveAttachment: Sends(new ChatScreenRemoveAttachment()),
+            VoiceError: _voiceError,
+            OnDismissVoiceError: Sends(new ChatScreenDismissVoiceError()),
+            VoiceActive: voiceActive);
 
         var quotaBanner = RenderQuotaBanner(s);
         return quotaBanner is not null
@@ -1637,20 +1755,134 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     [On]
     public Task On(ChatScreenAttachFile msg)
     {
-        var item = msg.Value.Trim();
-        if (item.Length > 0 && !_attachments.Any(a => string.Equals(a, item, StringComparison.OrdinalIgnoreCase)))
+        var item = (msg.Value ?? string.Empty).Trim();
+        if (item.Length == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (!_attachments.Any(a => string.Equals(a, item, StringComparison.OrdinalIgnoreCase)))
         {
             _attachments.Add(item);
         }
 
-        return Show(State with { Status = item.Length > 0 ? $"Attached {item}" : "Ready to attach files" });
+        return ShowEphemeral(State with { Status = $"Attached {Path.GetFileName(item)}" });
+    }
+
+    [On]
+    public Task On(ChatScreenRemoveAttachment msg)
+    {
+        var item = (msg.Value ?? string.Empty).Trim();
+        if (item.Length == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var removed = _attachments.RemoveAll(a => string.Equals(a, item, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        return ShowEphemeral(State);
     }
 
     [On]
     public Task On(ChatScreenToggleVoice _)
     {
-        _voiceDictationActive = !_voiceDictationActive;
-        return Show(State with { Status = _voiceDictationActive ? "Voice dictation active" : "Ready" });
+        // Voice dictation lifecycle is owned by the host CallMediaController and synced via chat.screen.voice-state.
+        return Task.CompletedTask;
+    }
+
+    [On]
+    public Task On(ChatScreenSyncVoiceState msg)
+    {
+        var raw = (msg.Value ?? string.Empty).Trim();
+        if (raw.Length == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var nextState = "idle";
+        string? error = null;
+        if (raw.StartsWith('{'))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("state", out var stProp) && stProp.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    nextState = (stProp.GetString() ?? "idle").Trim().ToLowerInvariant();
+                }
+
+                if (doc.RootElement.TryGetProperty("error", out var errProp) && errProp.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    error = errProp.GetString()?.Trim();
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                nextState = "idle";
+            }
+        }
+        else
+        {
+            nextState = raw.ToLowerInvariant();
+        }
+
+        switch (nextState)
+        {
+            case "listening":
+                _voiceState = "listening";
+                _voiceError = null;
+                _voiceNotice = null;
+                return ShowEphemeral(State with { Status = "Listening…" });
+            case "transcribing":
+                _voiceState = "transcribing";
+                _voiceError = null;
+                _voiceNotice = null;
+                return ShowEphemeral(State with { Status = "Transcribing…" });
+            case "error":
+                _voiceState = "idle";
+                _voiceNotice = null;
+                _voiceError = string.IsNullOrWhiteSpace(error)
+                    ? "Couldn't complete voice dictation. Try again."
+                    : error;
+                return ShowEphemeral(State with { Status = "Voice dictation error" });
+            default:
+                _voiceState = "idle";
+                _voiceError = null;
+                return ShowEphemeral(State with { Status = "Ready" });
+        }
+    }
+
+    [On]
+    public Task On(ChatScreenSetDraft msg)
+    {
+        var draft = (msg.Value ?? string.Empty).Trim();
+        _voiceState = "idle";
+        _voiceError = null;
+        if (draft.Length > 0)
+        {
+            _composerDraft = draft;
+            _composerDraftRevision++;
+            _voiceNotice = "Transcript ready to review";
+            return ShowEphemeral(State with { Status = "Transcript ready to review" });
+        }
+
+        return ShowEphemeral(State with { Status = "Ready" });
+    }
+
+    [On]
+    public Task On(ChatScreenDismissVoiceError _)
+    {
+        if (_voiceError is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _voiceError = null;
+        return ShowEphemeral(State);
     }
 
     [On]
