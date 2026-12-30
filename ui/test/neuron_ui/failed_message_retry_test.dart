@@ -6,6 +6,8 @@ import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
+import '../helpers/fake_screen_repository.dart';
+
 void main() {
   testWidgets(
     'IcChatBubble renders failed state and IcChatComposer restores draftRevision',
@@ -43,7 +45,15 @@ void main() {
   );
 
   test('ScreenViewModel.retryFailedAction replays failed command', () async {
-    final repo = _FlakyRepo();
+    final repo = FakeScreenRepository(
+      view: const PublishedScreenView(
+        title: 'Chat',
+        generation: 1,
+        root: TextUiNode(value: 'ok'),
+      ),
+      dispatchError: StateError('offline'),
+    );
+    addTearDown(repo.close);
     final vm = ScreenViewModel(appId: 'app.ino', repository: repo);
     await vm.load();
 
@@ -56,31 +66,10 @@ void main() {
     expect(vm.actionError, isNotNull);
     expect(vm.failedCommand, isNotNull);
 
-    repo.shouldFail = false;
+    repo.dispatchError = null;
     await vm.retryFailedAction();
     expect(vm.actionError, isNull);
     expect(vm.failedCommand, isNull);
     vm.dispose();
   });
-}
-
-final class _FlakyRepo implements ScreenRepository {
-  bool shouldFail = true;
-
-  @override
-  Future<PublishedScreenView> readScreen(String appId) async =>
-      const PublishedScreenView(
-        title: 'Chat',
-        generation: 1,
-        root: TextUiNode(value: 'ok'),
-      );
-
-  @override
-  Future<PublishedScreenView> readChildScreen(String appId, String childPath) =>
-      readScreen(appId);
-
-  @override
-  Future<void> dispatch(String appId, UiCommand command) async {
-    if (shouldFail) throw StateError('offline');
-  }
 }

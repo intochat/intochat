@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,37 +13,7 @@ import 'package:intochat_os_flutter_shell/shell/tray_flyout_screen.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
-final class _FakeWatchableRepo implements WatchableScreenRepository {
-  _FakeWatchableRepo(this._initial);
-
-  final PublishedScreenView _initial;
-  final StreamController<PublishedScreenView> controller =
-      StreamController<PublishedScreenView>.broadcast();
-  final List<UiCommand> dispatched = [];
-
-  @override
-  Future<PublishedScreenView> readScreen(String appId) async => _initial;
-
-  @override
-  Future<PublishedScreenView> readChildScreen(
-    String parentAppId,
-    String childPath,
-  ) async => _initial;
-
-  @override
-  Future<void> dispatch(String appId, UiCommand command) async {
-    dispatched.add(command);
-  }
-
-  @override
-  Stream<PublishedScreenView> watchScreen(String appId) => controller.stream;
-
-  @override
-  Stream<PublishedScreenView> watchChildScreen(
-    String parentAppId,
-    String childPath,
-  ) => controller.stream;
-}
+import '../helpers/fake_screen_repository.dart';
 
 void main() {
   testWidgets('ScreenViewModel applies live SSE pushed views without refetch', (
@@ -59,8 +28,8 @@ void main() {
         padding: 8,
       ),
     );
-    final repo = _FakeWatchableRepo(initial);
-    addTearDown(repo.controller.close);
+    final repo = FakeScreenRepository(view: initial);
+    addTearDown(repo.close);
 
     await tester.pumpWidget(
       IcRootApp(
@@ -71,7 +40,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Initial Turn'), findsOneWidget);
 
-    repo.controller.add(
+    repo.emitView(
       const PublishedScreenView(
         title: 'IntoChat',
         generation: 2,
@@ -135,7 +104,15 @@ void main() {
           padding: 8,
         ),
       );
-      final repo = _FailingDispatchRepo(initial);
+      final repo = FakeScreenRepository(
+        view: initial,
+        onDispatch: (_, command) async {
+          throw StateError(
+            'Act ${command.signal} failed with HTTP 400: bad value',
+          );
+        },
+      );
+      addTearDown(repo.close);
 
       await tester.pumpWidget(
         IcRootApp(
@@ -231,24 +208,4 @@ void main() {
     expect(first['documentPath'], r'C:\Users\test\Book1.xlsx');
     expect(first['popOut'], isTrue);
   });
-}
-
-final class _FailingDispatchRepo implements ScreenRepository {
-  _FailingDispatchRepo(this._initial);
-
-  final PublishedScreenView _initial;
-
-  @override
-  Future<PublishedScreenView> readScreen(String appId) async => _initial;
-
-  @override
-  Future<PublishedScreenView> readChildScreen(
-    String parentAppId,
-    String childPath,
-  ) async => _initial;
-
-  @override
-  Future<void> dispatch(String appId, UiCommand command) async {
-    throw StateError('Act ${command.signal} failed with HTTP 400: bad value');
-  }
 }
