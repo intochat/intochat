@@ -5,6 +5,8 @@ import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
 
+import 'test_helpers.dart';
+
 final class _FakeMarketplaceRepository implements ScreenRepository {
   _FakeMarketplaceRepository(this._view);
 
@@ -163,9 +165,7 @@ void main() {
       );
 
       for (final size in [const Size(1240, 810), const Size(760, 560)]) {
-        tester.view.physicalSize = size;
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
+        configureTestView(tester, size);
 
         await tester.pumpWidget(
           Directionality(

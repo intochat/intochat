@@ -4,15 +4,15 @@ import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/ic_view_host.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
+import 'test_helpers.dart';
+
 void main() {
   Future<void> pumpView(
     WidgetTester tester,
     Map<String, Object?> rootJson,
     Size size,
   ) async {
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
+    configureTestView(tester, size);
 
     final node = UiNode.parse(rootJson);
     await tester.pumpWidget(

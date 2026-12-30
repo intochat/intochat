@@ -8,13 +8,13 @@ import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
+import 'test_helpers.dart';
+
 void main() {
   testWidgets(
     'Files Explorer DockPanel + BreadcrumbBar + IcFileEntryRow renders crisp 44px single-line rows',
     (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+      configureTestView(tester, const Size(1280, 800));
 
       final node = UiNode.parse({
         'kind': 'dockPanel',
@@ -87,9 +87,7 @@ void main() {
   testWidgets(
     'IcFileGridCard renders folder and file cards with zero overflow',
     (tester) async {
-      tester.view.physicalSize = const Size(920, 620);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+      configureTestView(tester, const Size(920, 620));
 
       final node = UiNode.parse({
         'kind': 'grid',

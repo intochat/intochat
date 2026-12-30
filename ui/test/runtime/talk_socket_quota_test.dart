@@ -95,6 +95,7 @@ void main() {
       audioOut: _FakeAudioOut(),
       connectTalk: (uri, headers) async => socket,
     );
+    addTearDown(controller.dispose);
 
     await controller.startAssistantVoiceCall();
 
@@ -122,7 +123,5 @@ void main() {
     expect(quotaEvent['utilizationRatio'], 1.0);
     expect(quotaEvent['resetAt'], '2026-05-01T00:00:00Z');
     expect(quotaEvent['periodKey'], '2026-04');
-
-    await controller.dispose();
   });
 }
