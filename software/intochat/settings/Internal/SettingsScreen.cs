@@ -214,7 +214,10 @@ internal sealed class SettingsScreen(
     {
         var q = (s.SearchQuery ?? string.Empty).Trim();
         var navItems = Sections
-            .Where(sec => q.Length == 0 || sec.Label.Contains(q, StringComparison.OrdinalIgnoreCase) || sec.Id.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .Where(sec => q.Length == 0
+                || sec.Label.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || sec.Id.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || (sec.Id == "general" && "help support docs documentation report issue".Contains(q, StringComparison.OrdinalIgnoreCase)))
             .Select(sec => new NavItemNode(
                 Id: sec.Id,
                 Label: sec.Label,
@@ -1098,7 +1101,7 @@ internal sealed class SettingsScreen(
         "voice" or "transcripts" or "audio" or "calls" => "voice",
         "keyboard" or "shortcuts" or "hotkeys" or "notifications" or "alerts" => "keyboard",
         "danger" or "danger-zone" or "data" => "danger",
-        "updates" or "update" => "general",
+        "updates" or "update" or "help" or "support" or "docs" => "general",
         _ => "general",
     };
 }

@@ -36,10 +36,13 @@ final class SurfaceHost extends StatelessWidget {
     this.sheet,
     this.consoleOpen = false,
     this.consoleBuilder,
+    this.shortcutsOpen = false,
+    this.shortcutsBuilder,
     this.onCloseDocked,
     this.onPopOutDocked,
     this.onCloseSheet,
     this.onCloseConsole,
+    this.onCloseShortcuts,
   });
 
   final Widget primary;
@@ -49,10 +52,13 @@ final class SurfaceHost extends StatelessWidget {
   final DockedSurface? sheet;
   final bool consoleOpen;
   final WidgetBuilder? consoleBuilder;
+  final bool shortcutsOpen;
+  final WidgetBuilder? shortcutsBuilder;
   final VoidCallback? onCloseDocked;
   final ValueChanged<DockedSurface>? onPopOutDocked;
   final VoidCallback? onCloseSheet;
   final VoidCallback? onCloseConsole;
+  final VoidCallback? onCloseShortcuts;
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +131,15 @@ final class SurfaceHost extends StatelessWidget {
                 preferredH: 420,
                 onDismiss: onCloseConsole,
                 child: consoleBuilder!(ctx),
+              ),
+            if (shortcutsOpen && shortcutsBuilder != null)
+              _ModalSurfaceLayer(
+                maxW: maxW,
+                maxH: maxH,
+                preferredW: 520,
+                preferredH: 480,
+                onDismiss: onCloseShortcuts,
+                child: shortcutsBuilder!(ctx),
               ),
           ],
         );
@@ -208,7 +223,7 @@ final class _DockedSurfaceFrame extends StatelessWidget {
   }
 }
 
-final class _ModalSurfaceLayer extends StatelessWidget {
+final class _ModalSurfaceLayer extends StatefulWidget {
   const _ModalSurfaceLayer({
     required this.maxW,
     required this.maxH,
@@ -266,16 +281,40 @@ final class _ModalSurfaceLayer extends StatelessWidget {
   );
 
   @override
+  State<_ModalSurfaceLayer> createState() => _ModalSurfaceLayerState();
+}
+
+final class _ModalSurfaceLayerState extends State<_ModalSurfaceLayer> {
+  final FocusNode _focusNode = FocusNode(debugLabel: 'ModalSurfaceLayer');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_focusNode.hasFocus) {
+        _focusNode.requestFocus();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
-    final w = math.min(preferredW, math.max(300.0, maxW - 32));
-    final h = math.min(preferredH, math.max(280.0, maxH - 32));
-    final hasHeader = title != null && title!.isNotEmpty;
+    final w = math.min(widget.preferredW, math.max(300.0, widget.maxW - 32));
+    final h = math.min(widget.preferredH, math.max(280.0, widget.maxH - 32));
+    final hasHeader = widget.title != null && widget.title!.isNotEmpty;
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.escape): ?onDismiss,
+        const SingleActivator(LogicalKeyboardKey.escape): ?widget.onDismiss,
       },
       child: Focus(
+        focusNode: _focusNode,
         autofocus: true,
         child: Stack(
           fit: StackFit.expand,
@@ -283,7 +322,7 @@ final class _ModalSurfaceLayer extends StatelessWidget {
             GestureDetector(
               key: const ValueKey('modal-surface:backdrop'),
               behavior: HitTestBehavior.opaque,
-              onTap: onDismiss,
+              onTap: widget.onDismiss,
               child: ColoredBox(color: t.colors.scrim),
             ),
             Center(
@@ -302,11 +341,11 @@ final class _ModalSurfaceLayer extends StatelessWidget {
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _buildSheetHeader(t),
-                            Expanded(child: child),
+                            widget._buildSheetHeader(t),
+                            Expanded(child: widget.child),
                           ],
                         )
-                      : child,
+                      : widget.child,
                 ),
               ),
             ),

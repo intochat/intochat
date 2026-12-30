@@ -567,7 +567,15 @@ final class IcViewHost extends StatelessWidget {
         message: n.message,
         tone: n.tone,
         icon: n.icon,
-        action: n.action != null ? _child(n.action!) : null,
+        action: (n.action != null && n.secondaryAction != null)
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [_child(n.action!), _child(n.secondaryAction!)],
+              )
+            : (n.action ?? n.secondaryAction) != null
+            ? _child((n.action ?? n.secondaryAction)!)
+            : null,
         onDismiss: n.onDismiss != null ? () => onDispatch(n.onDismiss!) : null,
       ),
       LottieUiNode n => IcLottie(

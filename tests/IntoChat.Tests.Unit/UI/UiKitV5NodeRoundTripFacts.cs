@@ -160,6 +160,24 @@ public sealed class UiKitV5NodeRoundTripFacts
         Assert.True(devStack.AssistantAccessible);
     }
 
+    [Fact]
+    public void OpenUrlIntentAndBannerSecondaryActionRoundTrip()
+    {
+        var options = RuntimeProtocol.OptionsFor(typeof(Node));
+        var retryButton = new Button("btn:retry", "Retry", new Command(".", "chat.screen.retry-message"));
+        var reportButton = new Button("btn:report", "Report Issue", Intent: new Intent(IntentKind.OpenUrl, "https://github.com/intochat/intochat/issues"));
+        var banner = new Banner("banner:err", "Upstream error", "error", "Error", Action: retryButton, SecondaryAction: reportButton);
+
+        var json = JsonSerializer.Serialize<Node>(banner, options);
+        Assert.Contains("\"intentKind\":\"OpenUrl\"", json, StringComparison.Ordinal);
+        Assert.Contains("https://github.com/intochat/intochat/issues", json, StringComparison.Ordinal);
+
+        var roundTripped = Assert.IsType<Banner>(JsonSerializer.Deserialize<Node>(json, options));
+        Assert.Equal(banner, roundTripped);
+        Assert.Equal(IntentKind.OpenUrl, roundTripped.SecondaryAction?.Intent?.Kind);
+        Assert.Equal("https://github.com/intochat/intochat/issues", roundTripped.SecondaryAction?.Intent?.Arg);
+    }
+
     private sealed class StubDataSource(DataSourceDescriptor descriptor) : IDataSourceContributor
     {
         public ValueTask<DataSourceDescriptor> DescribeAsync(CancellationToken ct = default) => ValueTask.FromResult(descriptor);

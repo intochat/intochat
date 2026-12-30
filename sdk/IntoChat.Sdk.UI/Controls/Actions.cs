@@ -24,6 +24,7 @@ public enum IntentKind
     OpenWindow,
     OpenSettings,
     CloseWindow,
+    OpenUrl,
 }
 
 public sealed record Intent([property: JsonPropertyName("intentKind")] IntentKind Kind, string? Arg = null);

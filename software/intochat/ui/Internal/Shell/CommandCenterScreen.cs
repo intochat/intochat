@@ -129,6 +129,16 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
                 TabIndex: 0));
     }
 
+    private const string DocumentationUrl = "https://intochat.ai/docs";
+    private const string ReportIssueUrl = "https://github.com/intochat/intochat/issues";
+
+    private static CommandCatalogEntry[] HelpCatalogEntries =>
+    [
+        new("row:help-shortcuts", "Keyboard Shortcuts", "Help", BrandAssets.App("command_center"), "Ctrl+Shift+/", new Intent(IntentKind.OpenWindow, "shortcuts"), "keyboard shortcuts hotkeys help keys cheatsheet"),
+        new("row:help-docs", "Documentation", "Help", BrandAssets.App("command_center"), "Docs", new Intent(IntentKind.OpenUrl, DocumentationUrl), "help documentation docs guide manual support"),
+        new("row:help-report-issue", "Report an Issue", "Help", BrandAssets.App("command_center"), "GitHub", new Intent(IntentKind.OpenUrl, ReportIssueUrl), "report issue bug feedback support github help"),
+    ];
+
     private async Task HydrateEntriesAsync(CancellationToken ct)
     {
         var list = new List<CommandCatalogEntry>
@@ -137,6 +147,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             new("row:settings-ai", "Settings · AI & Providers", "Setting", BrandAssets.App("settings"), "Enter", new Intent(IntentKind.OpenSettings, "ai"), "ai models providers ollama openai google"),
             new("row:app-settings", "Settings", "Setting", BrandAssets.App("settings"), "Ctrl+,", new Intent(IntentKind.OpenSettings, null), "settings preferences profile"),
         };
+        list.AddRange(HelpCatalogEntries);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "console", "settings" };
         var loadedFromInstalled = false;
 
@@ -184,6 +195,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             new("row:settings-ai", "Settings · AI & Providers", "Setting", BrandAssets.App("settings"), "Enter", new Intent(IntentKind.OpenSettings, "ai"), "ai models providers ollama openai google"),
             new("row:app-settings", "Settings", "Setting", BrandAssets.App("settings"), "Ctrl+,", new Intent(IntentKind.OpenSettings, null), "settings preferences profile"),
         };
+        list.AddRange(HelpCatalogEntries);
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "console", "settings" };
         foreach (var (_, factory) in ScreenPackageRegistry.Registered)

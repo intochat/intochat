@@ -133,6 +133,27 @@ internal sealed class GeneralSettingsScreen(
                     new TextBox(Key: "textbox:display-name", Label: "Display Name", Value: s.DisplayName, Placeholder: "Your name", OnSubmit: Sends(new SetGeneralDisplayName())),
                     new TextBox(Key: "textbox:handle", Label: "Handle", Value: s.Handle, Placeholder: "owner", OnSubmit: Sends(new SetGeneralHandle())),
                     new TextBox(Key: "textbox:bio", Label: "Bio", Kind: TextBoxKind.Multiline, Value: s.Bio, Placeholder: "Short bio", OnSubmit: Sends(new SetGeneralBio())))),
+            new SettingSection(
+                Key: "section:help-support",
+                Eyebrow: "Help & Support",
+                Children:
+                [
+                    new SettingRow(
+                        Key: "row:help-docs",
+                        Title: "Documentation",
+                        Description: "Guides, architecture references, and troubleshooting for IntoChat OS.",
+                        Control: new Button("btn:help-docs", "Open Docs", Intent: new Intent(IntentKind.OpenUrl, "https://intochat.ai/docs"), Variant: ButtonVariant.Secondary, Icon: "book-open").WithSize(ControlSize.Sm)),
+                    new SettingRow(
+                        Key: "row:help-shortcuts",
+                        Title: "Keyboard Shortcuts",
+                        Description: "Quick reference for Command Center, chat, and window hotkeys (Ctrl + Shift + /).",
+                        Control: new Button("btn:help-shortcuts", "View Shortcuts", Intent: new Intent(IntentKind.OpenWindow, "shortcuts"), Variant: ButtonVariant.Secondary, Icon: "keyboard").WithSize(ControlSize.Sm)),
+                    new SettingRow(
+                        Key: "row:help-report-issue",
+                        Title: "Report an Issue",
+                        Description: "File a bug report or feature request on GitHub Issues.",
+                        Control: new Button("btn:help-report-issue", "Report Issue", Intent: new Intent(IntentKind.OpenUrl, "https://github.com/intochat/intochat/issues"), Variant: ButtonVariant.Secondary, Icon: "bug").WithSize(ControlSize.Sm)),
+                ]),
             s.Status is { Length: > 0 } status ? new StatusPill(StatusKind.Done, status) : null));
 
     [On]

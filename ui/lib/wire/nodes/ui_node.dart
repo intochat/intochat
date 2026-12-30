@@ -468,12 +468,14 @@ final class BannerUiNode extends UiCoreNode {
     this.title,
     this.icon,
     this.action,
+    this.secondaryAction,
     this.onDismiss,
   });
   final String key, message;
   final IcStatusTone tone;
   final String? title, icon;
   final UiNode? action;
+  final UiNode? secondaryAction;
   final UiCommand? onDismiss;
 }
 

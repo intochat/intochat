@@ -21,6 +21,8 @@ final class IcErrorBanner extends StatelessWidget {
     this.title,
     this.onRetry,
     this.onDismiss,
+    this.onOpenDocs,
+    this.onReportIssue,
     this.retryLabel = 'Try again',
   });
 
@@ -31,6 +33,8 @@ final class IcErrorBanner extends StatelessWidget {
   final String? title;
   final VoidCallback? onRetry;
   final VoidCallback? onDismiss;
+  final VoidCallback? onOpenDocs;
+  final VoidCallback? onReportIssue;
   final String retryLabel;
 
   @override
@@ -46,6 +50,22 @@ final class IcErrorBanner extends StatelessWidget {
           size: IcControlSize.sm,
           tone: IcButtonTone.secondary,
           onPressed: onRetry,
+        ),
+      if (onOpenDocs != null)
+        IcButton(
+          label: 'Docs',
+          icon: 'book-open',
+          size: IcControlSize.sm,
+          tone: IcButtonTone.ghost,
+          onPressed: onOpenDocs,
+        ),
+      if (onReportIssue != null)
+        IcButton(
+          label: 'Report Issue',
+          icon: 'bug',
+          size: IcControlSize.sm,
+          tone: IcButtonTone.ghost,
+          onPressed: onReportIssue,
         ),
       if (hasDetails)
         IcButton(

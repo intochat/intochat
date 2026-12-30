@@ -9,12 +9,14 @@ import 'package:intochat_os_flutter_shell/runtime/media/call_media_controller.da
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
+import 'package:intochat_os_flutter_shell/runtime/window/external_url_launcher.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
 import 'package:intochat_os_flutter_shell/shell/companion_stage_bridge.dart';
 import 'package:intochat_os_flutter_shell/shell/companion_stage_controller.dart';
 import 'package:intochat_os_flutter_shell/shell/floating_companion_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
 import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
+import 'package:intochat_os_flutter_shell/shell/shortcuts_hotkey_scope.dart';
 import 'package:intochat_os_flutter_shell/shell/surface_host.dart';
 import 'package:intochat_os_flutter_shell/shell/tray_flyout_screen.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
@@ -55,6 +57,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   DockedSurface? _dockedSurface;
   DockedSurface? _sheetSurface;
   bool _consoleOpen = false;
+  bool _shortcutsOpen = false;
   bool _orbVisible = false;
   bool _onboardingActive = false;
   String _activeMascot = 'ino';
@@ -391,12 +394,18 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   void _handleScreenIntent(UiIntent intent) {
     final k = intent.kind.toLowerCase();
     final arg = intent.arg?.trim() ?? '';
+    if (k == 'openurl') {
+      if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
+      unawaited(openExternalUrlWithFallback(arg, _windows));
+      return;
+    }
     if (k == 'closewindow') {
       if (_sheetSurface != null) return _closeSheet();
       if (mounted && _onboardingActive) {
         setState(() => _onboardingActive = false);
       }
       if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
+      if (mounted && _shortcutsOpen) setState(() => _shortcutsOpen = false);
       return;
     }
     if (k == 'opensettings') {
@@ -414,6 +423,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         if (_isConsole) unawaited(_windows.hideConsoleWindow());
       } else if (arg == 'console') {
         if (mounted) setState(() => _consoleOpen = true);
+      } else if (arg == 'shortcuts') {
+        if (mounted) setState(() => _shortcutsOpen = true);
       } else if (arg == 'toggle-theme') {
         _toggleTheme();
       } else if (arg == 'toggle-companion') {
@@ -483,6 +494,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
           }
           unawaited(_windows.hideConsoleWindow());
         },
+        onOpenHelp: () {
+          unawaited(openExternalUrlWithFallback(kIntoChatDocsUrl, _windows));
+          unawaited(_windows.hideConsoleWindow());
+        },
         onOpenSettings: () {
           unawaited(_openSettings(null));
           unawaited(_windows.hideConsoleWindow());
@@ -511,27 +526,45 @@ final class _IntoChatAppState extends State<IntoChatApp> {
               }
             : (app, cmd) => unawaited(_callMedia.handleScreenCommand(app, cmd)),
       );
-      home = SurfaceHost(
-        primary: primary,
-        docked: _onboardingActive ? null : _dockedSurface,
-        sheet: _sheetSurface,
-        consoleOpen: _onboardingActive ? false : _consoleOpen,
-        buildSurface: (surface, {onClose}) => _buildAppSurface(
-          surface.appId,
-          documentPath: surface.uri.isEmpty ? null : surface.uri,
-          initialPane: surface.initialPane,
-          onClose: onClose,
+      home = ShortcutsHotkeyScope(
+        onToggleShortcuts: () {
+          if (!_onboardingActive) {
+            setState(() => _shortcutsOpen = !_shortcutsOpen);
+          }
+        },
+        child: SurfaceHost(
+          primary: primary,
+          docked: _onboardingActive ? null : _dockedSurface,
+          sheet: _sheetSurface,
+          consoleOpen: _onboardingActive ? false : _consoleOpen,
+          shortcutsOpen: _onboardingActive ? false : _shortcutsOpen,
+          buildSurface: (surface, {onClose}) => _buildAppSurface(
+            surface.appId,
+            documentPath: surface.uri.isEmpty ? null : surface.uri,
+            initialPane: surface.initialPane,
+            onClose: onClose,
+          ),
+          consoleBuilder: (_) => NeuronWindowScreen(
+            appId: 'console',
+            repository: _screenRepo,
+            onClose: () => setState(() => _consoleOpen = false),
+            onIntent: _handleScreenIntent,
+          ),
+          shortcutsBuilder: (_) => buildIntoChatShortcutsOverlay(
+            onClose: () => setState(() => _shortcutsOpen = false),
+            onOpenDocs: () => unawaited(
+              openExternalUrlWithFallback(kIntoChatDocsUrl, _windows),
+            ),
+            onReportIssue: () => unawaited(
+              openExternalUrlWithFallback(kIntoChatIssuesUrl, _windows),
+            ),
+          ),
+          onCloseDocked: () => setState(() => _dockedSurface = null),
+          onPopOutDocked: (surface) => unawaited(_popOutDocked(surface)),
+          onCloseSheet: _closeSheet,
+          onCloseConsole: () => setState(() => _consoleOpen = false),
+          onCloseShortcuts: () => setState(() => _shortcutsOpen = false),
         ),
-        consoleBuilder: (_) => NeuronWindowScreen(
-          appId: 'console',
-          repository: _screenRepo,
-          onClose: () => setState(() => _consoleOpen = false),
-          onIntent: _handleScreenIntent,
-        ),
-        onCloseDocked: () => setState(() => _dockedSurface = null),
-        onPopOutDocked: (surface) => unawaited(_popOutDocked(surface)),
-        onCloseSheet: _closeSheet,
-        onCloseConsole: () => setState(() => _consoleOpen = false),
       );
     }
 

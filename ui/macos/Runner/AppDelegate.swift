@@ -222,6 +222,20 @@ class AppDelegate: FlutterAppDelegate {
         result(false)
       }
 
+    case "openExternalUrl":
+      guard let rawUrl = args?["url"] as? String else {
+        result(false)
+        return
+      }
+      let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard let url = URL(string: trimmed),
+            url.scheme?.lowercased() == "https",
+            let host = url.host, !host.isEmpty else {
+        result(false)
+        return
+      }
+      result(NSWorkspace.shared.open(url))
+
     case "focusMainWindow":
       if isSecondaryOrOrb {
         DistributedNotificationCenter.default().postNotificationName(
