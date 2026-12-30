@@ -20,10 +20,25 @@ internal sealed class BrainMemory(
     IFastCdcInformationStore? cas = null,
     IEmbeddingGenerator<string, Embedding<float>>? embedder = null) : Neuron<MemoryLedgerState>(state), IMemory
 {
+    private const double LexicalFallbackScore = 0.5;
+
+    private bool _indexInitialized;
+    private readonly Dictionary<string, int> _supersededCounts = new(StringComparer.Ordinal);
+    private readonly List<MemoryRecord> _activeRules = [];
+    private readonly List<MemoryRecord> _activePreferences = [];
+    private readonly Dictionary<string, HashSet<string>> _tokenIndex = new(StringComparer.OrdinalIgnoreCase);
+
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    {
+        await base.OnActivateAsync(cancellationToken);
+        RebuildIndexes();
+    }
+
     public async Task<string> RememberAsync(MemoryDraft draft, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(draft);
         VerbatimGroundingGate.Validate(draft, options.Value.RequireVerbatimGrounding);
+        EnsureIndexInitialized();
 
         var now = Clock.GetUtcNow();
         var memoryId = $"mem-{Guid.NewGuid():N}";
@@ -53,6 +68,8 @@ internal sealed class BrainMemory(
             State.LatestByUri[r.Uri.Value] = memoryId;
         }
 
+        IndexRecordAdded(record);
+
         await Save(State, []);
 
         var scopeKey = ToScopeKey(draft.Scope);
@@ -73,10 +90,13 @@ internal sealed class BrainMemory(
 
     public async Task<bool> ForgetAsync(string memoryId, CancellationToken ct = default)
     {
-        if (!State.Entries.Remove(memoryId))
+        EnsureIndexInitialized();
+        if (!State.Entries.Remove(memoryId, out var removed))
         {
             return false;
         }
+
+        IndexRecordRemoved(removed);
 
         await Save(State, []);
         await vectors.DeleteAsync(memoryId, ct);
@@ -87,13 +107,16 @@ internal sealed class BrainMemory(
     public async Task<MemoryHit[]> SearchAsync(MemoryQuery query, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        EnsureIndexInitialized();
         IntoChatTelemetry.MemoryRecalls.Add(1);
+        var takeLimit = Math.Max(1, query.Limit);
         var allowedScopes = GetAllowedScopeKeys(query.Scope);
         var queryVec = await EmbedAsync(query.Text, ct);
         var pointerHits = await vectors.SearchAsync(queryVec, allowedScopes, query.Limit * 2, ct);
 
         var results = new List<MemoryHit>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var highScoringVectorHits = 0;
 
         foreach (var hit in pointerHits)
         {
@@ -103,29 +126,23 @@ internal sealed class BrainMemory(
                 && seen.Add(record.MemoryId))
             {
                 results.Add(ToHit(record, hit.Score));
-            }
-        }
-
-        // Lexical fallback for exact substring matches within authorized scopes
-        if (!string.IsNullOrWhiteSpace(query.Text))
-        {
-            foreach (var record in State.Entries.Values)
-            {
-                if (!seen.Contains(record.MemoryId)
-                    && CanCallerRead(query.Scope, record.Scope)
-                    && (string.IsNullOrWhiteSpace(query.Kind) || string.Equals(record.Kind, query.Kind, StringComparison.OrdinalIgnoreCase))
-                    && (record.Title.Contains(query.Text, StringComparison.OrdinalIgnoreCase)
-                        || record.Summary.Contains(query.Text, StringComparison.OrdinalIgnoreCase)))
+                if (hit.Score > LexicalFallbackScore)
                 {
-                    seen.Add(record.MemoryId);
-                    results.Add(ToHit(record, 0.5));
+                    highScoringVectorHits++;
                 }
             }
         }
 
+        // Lexical fallback for exact substring matches within authorized scopes.
+        // Skipped when vector search already yields at least `limit` hits above the lexical score (0.5).
+        if (!string.IsNullOrWhiteSpace(query.Text) && highScoringVectorHits < takeLimit)
+        {
+            RunLexicalFallback(query, takeLimit, highScoringVectorHits, seen, results);
+        }
+
         return results
             .OrderByDescending(h => h.Score)
-            .Take(Math.Max(1, query.Limit))
+            .Take(takeLimit)
             .ToArray();
     }
 
@@ -186,26 +203,10 @@ internal sealed class BrainMemory(
 
     public async Task<MemoryContext> GetContextAsync(string query, MemoryScope scope, int limit = 8, CancellationToken ct = default)
     {
-        var supersededIds = State.Entries.Values
-            .Where(static e => !string.IsNullOrWhiteSpace(e.SupersedesMemoryId))
-            .Select(static e => e.SupersedesMemoryId!)
-            .ToHashSet(StringComparer.Ordinal);
+        EnsureIndexInitialized();
 
-        var rules = State.Entries.Values
-            .Where(e => !supersededIds.Contains(e.MemoryId)
-                && CanCallerRead(scope, e.Scope)
-                && string.Equals(e.Kind, "rule", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(e => e.Importance)
-            .Select(e => e.Summary)
-            .ToArray();
-
-        var preferences = State.Entries.Values
-            .Where(e => !supersededIds.Contains(e.MemoryId)
-                && CanCallerRead(scope, e.Scope)
-                && string.Equals(e.Kind, "preference", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(e => e.Importance)
-            .Select(e => e.Summary)
-            .ToArray();
+        var rules = CollectAuthorizedSummaries(_activeRules, scope);
+        var preferences = CollectAuthorizedSummaries(_activePreferences, scope);
 
         var hits = await SearchAsync(new MemoryQuery(query, scope, limit), ct);
         var sb = new StringBuilder();
@@ -370,4 +371,502 @@ internal sealed class BrainMemory(
             score,
             record.GroundingRefs,
             record.OccurredAt);
+
+    private void EnsureIndexInitialized()
+    {
+        if (!_indexInitialized)
+        {
+            RebuildIndexes();
+        }
+    }
+
+    private void RebuildIndexes()
+    {
+        _supersededCounts.Clear();
+        _activeRules.Clear();
+        _activePreferences.Clear();
+        _tokenIndex.Clear();
+
+        foreach (var record in State.Entries.Values)
+        {
+            if (!string.IsNullOrWhiteSpace(record.SupersedesMemoryId))
+            {
+                IncrementSupersessionCount(record.SupersedesMemoryId);
+            }
+
+            if (IsRule(record.Kind))
+            {
+                _activeRules.Add(record);
+            }
+            else if (IsPreference(record.Kind))
+            {
+                _activePreferences.Add(record);
+            }
+
+            AddRecordTokens(record);
+        }
+
+        if (_supersededCounts.Count > 0)
+        {
+            _activeRules.RemoveAll(r => _supersededCounts.ContainsKey(r.MemoryId));
+            _activePreferences.RemoveAll(p => _supersededCounts.ContainsKey(p.MemoryId));
+        }
+
+        _activeRules.Sort(CompareByImportanceDescending);
+        _activePreferences.Sort(CompareByImportanceDescending);
+        _indexInitialized = true;
+    }
+
+    private void IndexRecordAdded(MemoryRecord record)
+    {
+        if (!string.IsNullOrWhiteSpace(record.SupersedesMemoryId))
+        {
+            var targetId = record.SupersedesMemoryId;
+            if (IncrementSupersessionCount(targetId) == 1
+                && State.Entries.TryGetValue(targetId, out var superseded))
+            {
+                RemoveFromActiveLists(superseded);
+            }
+        }
+
+        if (!_supersededCounts.ContainsKey(record.MemoryId))
+        {
+            AddToActiveLists(record);
+        }
+
+        AddRecordTokens(record);
+    }
+
+    private void IndexRecordRemoved(MemoryRecord record)
+    {
+        RemoveFromActiveLists(record);
+        RemoveRecordTokens(record);
+
+        if (!string.IsNullOrWhiteSpace(record.SupersedesMemoryId))
+        {
+            var targetId = record.SupersedesMemoryId;
+            if (DecrementSupersessionCount(targetId) == 0
+                && State.Entries.TryGetValue(targetId, out var restored))
+            {
+                AddToActiveLists(restored);
+            }
+        }
+    }
+
+    private int IncrementSupersessionCount(string memoryId)
+    {
+        if (_supersededCounts.TryGetValue(memoryId, out var count))
+        {
+            count++;
+            _supersededCounts[memoryId] = count;
+            return count;
+        }
+
+        _supersededCounts[memoryId] = 1;
+        return 1;
+    }
+
+    private int DecrementSupersessionCount(string memoryId)
+    {
+        if (!_supersededCounts.TryGetValue(memoryId, out var count))
+        {
+            return -1;
+        }
+
+        count--;
+        if (count <= 0)
+        {
+            _supersededCounts.Remove(memoryId);
+            return 0;
+        }
+
+        _supersededCounts[memoryId] = count;
+        return count;
+    }
+
+    private void AddToActiveLists(MemoryRecord record)
+    {
+        if (IsRule(record.Kind))
+        {
+            InsertSortedByImportance(_activeRules, record);
+        }
+        else if (IsPreference(record.Kind))
+        {
+            InsertSortedByImportance(_activePreferences, record);
+        }
+    }
+
+    private void RemoveFromActiveLists(MemoryRecord record)
+    {
+        if (IsRule(record.Kind))
+        {
+            RemoveByMemoryId(_activeRules, record.MemoryId);
+        }
+        else if (IsPreference(record.Kind))
+        {
+            RemoveByMemoryId(_activePreferences, record.MemoryId);
+        }
+    }
+
+    private static string[] CollectAuthorizedSummaries(List<MemoryRecord> index, MemoryScope scope)
+    {
+        if (index.Count == 0)
+        {
+            return [];
+        }
+
+        var summaries = new List<string>(index.Count);
+        for (var i = 0; i < index.Count; i++)
+        {
+            var record = index[i];
+            if (CanCallerRead(scope, record.Scope))
+            {
+                summaries.Add(record.Summary);
+            }
+        }
+
+        return summaries.Count == 0 ? [] : summaries.ToArray();
+    }
+
+    private static bool IsRule(string kind)
+        => string.Equals(kind, "rule", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPreference(string kind)
+        => string.Equals(kind, "preference", StringComparison.OrdinalIgnoreCase);
+
+    private static int CompareByImportanceDescending(MemoryRecord left, MemoryRecord right)
+        => right.Importance.CompareTo(left.Importance);
+
+    private static void InsertSortedByImportance(List<MemoryRecord> list, MemoryRecord record)
+    {
+        var lo = 0;
+        var hi = list.Count;
+        while (lo < hi)
+        {
+            var mid = lo + ((hi - lo) / 2);
+            if (list[mid].Importance >= record.Importance)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        list.Insert(lo, record);
+    }
+
+    private static void RemoveByMemoryId(List<MemoryRecord> list, string memoryId)
+    {
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (string.Equals(list[i].MemoryId, memoryId, StringComparison.Ordinal))
+            {
+                list.RemoveAt(i);
+                return;
+            }
+        }
+    }
+
+    private void AddRecordTokens(MemoryRecord record)
+    {
+        AddTextTokens(record.Title, record.MemoryId);
+        AddTextTokens(record.Summary, record.MemoryId);
+    }
+
+    private void RemoveRecordTokens(MemoryRecord record)
+    {
+        RemoveTextTokens(record.Title, record.MemoryId);
+        RemoveTextTokens(record.Summary, record.MemoryId);
+    }
+
+    private void AddTextTokens(string text, string memoryId)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var i = 0;
+        while (i < text.Length)
+        {
+            while (i < text.Length && !char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+
+            var start = i;
+            while (i < text.Length && char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+
+            if (i > start)
+            {
+                var token = text[start..i];
+                if (!_tokenIndex.TryGetValue(token, out var ids))
+                {
+                    ids = new HashSet<string>(StringComparer.Ordinal);
+                    _tokenIndex[token] = ids;
+                }
+
+                ids.Add(memoryId);
+            }
+        }
+    }
+
+    private void RemoveTextTokens(string text, string memoryId)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var i = 0;
+        while (i < text.Length)
+        {
+            while (i < text.Length && !char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+
+            var start = i;
+            while (i < text.Length && char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+
+            if (i > start)
+            {
+                var token = text[start..i];
+                if (_tokenIndex.TryGetValue(token, out var ids))
+                {
+                    ids.Remove(memoryId);
+                    if (ids.Count == 0)
+                    {
+                        _tokenIndex.Remove(token);
+                    }
+                }
+            }
+        }
+    }
+
+    private void RunLexicalFallback(
+        MemoryQuery query,
+        int takeLimit,
+        int highScoringVectorHits,
+        HashSet<string> seen,
+        List<MemoryHit> results)
+    {
+        var filledSlots = highScoringVectorHits;
+        ExtractQueryTokens(query.Text, out var allTokens, out var boundedTokens);
+
+        // 1. Exact token intersection via in-memory inverted index
+        if (allTokens.Count > 0 && TryGetPostingLists(allTokens, out var smallest, out var others))
+        {
+            CollectMatchingCandidates(smallest, others, query, takeLimit, seen, results, ref filledSlots);
+            if (filledSlots >= takeLimit)
+            {
+                return;
+            }
+        }
+
+        // 2. If query contains bounded (interior) tokens, any substring match must contain all of them exactly
+        if (boundedTokens.Count > 0)
+        {
+            if (TryGetPostingLists(boundedTokens, out var boundedSmallest, out var boundedOthers))
+            {
+                CollectMatchingCandidates(boundedSmallest, boundedOthers, query, takeLimit, seen, results, ref filledSlots);
+            }
+
+            return;
+        }
+
+        // 3. Partial-word substring fallback: narrow via token keys containing the longest query token
+        if (allTokens.Count > 0)
+        {
+            var anchorToken = allTokens[0];
+            for (var i = 1; i < allTokens.Count; i++)
+            {
+                if (allTokens[i].Length > anchorToken.Length)
+                {
+                    anchorToken = allTokens[i];
+                }
+            }
+
+            foreach (var (token, ids) in _tokenIndex)
+            {
+                if (!token.Contains(anchorToken, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                foreach (var id in ids)
+                {
+                    if (TryAddLexicalHit(id, query, seen, results, ref filledSlots) && filledSlots >= takeLimit)
+                    {
+                        return;
+                    }
+                }
+            }
+
+            return;
+        }
+
+        // 4. Pure non-token substring query (e.g. punctuation only): bounded scan stopping at takeLimit matches
+        foreach (var record in State.Entries.Values)
+        {
+            if (TryAddLexicalHit(record, query, seen, results, ref filledSlots) && filledSlots >= takeLimit)
+            {
+                return;
+            }
+        }
+    }
+
+    private bool TryGetPostingLists(
+        List<string> tokens,
+        out HashSet<string> smallest,
+        out List<HashSet<string>>? others)
+    {
+        smallest = null!;
+        others = null;
+
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            if (!_tokenIndex.TryGetValue(tokens[i], out var ids) || ids.Count == 0)
+            {
+                smallest = null!;
+                others = null;
+                return false;
+            }
+
+            if (smallest is null)
+            {
+                smallest = ids;
+            }
+            else if (ids.Count < smallest.Count)
+            {
+                others ??= [];
+                others.Add(smallest);
+                smallest = ids;
+            }
+            else
+            {
+                others ??= [];
+                others.Add(ids);
+            }
+        }
+
+        return smallest is not null;
+    }
+
+    private void CollectMatchingCandidates(
+        HashSet<string> smallest,
+        List<HashSet<string>>? others,
+        MemoryQuery query,
+        int takeLimit,
+        HashSet<string> seen,
+        List<MemoryHit> results,
+        ref int filledSlots)
+    {
+        foreach (var id in smallest)
+        {
+            if (others is not null)
+            {
+                var presentInAll = true;
+                for (var i = 0; i < others.Count; i++)
+                {
+                    if (!others[i].Contains(id))
+                    {
+                        presentInAll = false;
+                        break;
+                    }
+                }
+
+                if (!presentInAll)
+                {
+                    continue;
+                }
+            }
+
+            if (TryAddLexicalHit(id, query, seen, results, ref filledSlots) && filledSlots >= takeLimit)
+            {
+                return;
+            }
+        }
+    }
+
+    private bool TryAddLexicalHit(
+        string memoryId,
+        MemoryQuery query,
+        HashSet<string> seen,
+        List<MemoryHit> results,
+        ref int filledSlots)
+    {
+        if (seen.Contains(memoryId) || !State.Entries.TryGetValue(memoryId, out var record))
+        {
+            return false;
+        }
+
+        return TryAddLexicalHit(record, query, seen, results, ref filledSlots);
+    }
+
+    private static bool TryAddLexicalHit(
+        MemoryRecord record,
+        MemoryQuery query,
+        HashSet<string> seen,
+        List<MemoryHit> results,
+        ref int filledSlots)
+    {
+        if (seen.Contains(record.MemoryId)
+            || !CanCallerRead(query.Scope, record.Scope)
+            || (!string.IsNullOrWhiteSpace(query.Kind) && !string.Equals(record.Kind, query.Kind, StringComparison.OrdinalIgnoreCase))
+            || (!record.Title.Contains(query.Text, StringComparison.OrdinalIgnoreCase)
+                && !record.Summary.Contains(query.Text, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        seen.Add(record.MemoryId);
+        results.Add(ToHit(record, LexicalFallbackScore));
+        filledSlots++;
+        return true;
+    }
+
+    private static void ExtractQueryTokens(string text, out List<string> allTokens, out List<string> boundedTokens)
+    {
+        allTokens = [];
+        boundedTokens = [];
+        var seenAll = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenBounded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var i = 0;
+        while (i < text.Length)
+        {
+            while (i < text.Length && !char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+
+            var start = i;
+            while (i < text.Length && char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+
+            if (i > start)
+            {
+                var token = text[start..i];
+                if (seenAll.Add(token))
+                {
+                    allTokens.Add(token);
+                }
+
+                if (start > 0 && i < text.Length && seenBounded.Add(token))
+                {
+                    boundedTokens.Add(token);
+                }
+            }
+        }
+    }
 }
