@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="DigitalBrain" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Orleans.BroadcastChannel" />
     <PackageReference Include="Microsoft.Orleans.Streaming" />
     <PackageReference Include="Microsoft.Orleans.TestingHost" />
