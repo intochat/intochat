@@ -43,8 +43,6 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
         var extraConfig = new Dictionary<string, string?>
         {
             ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
-            ["IntoChatOS:Storage:UseInMemory"] = "true",
-            ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
             ["IntoChatOS:Software:intochat:assistant:ModelCacheDirectory"] = modelCacheDir,
         };
 

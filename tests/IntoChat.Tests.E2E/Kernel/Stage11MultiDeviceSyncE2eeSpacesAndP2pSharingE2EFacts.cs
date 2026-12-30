@@ -17,8 +17,6 @@ public sealed class Stage11MultiDeviceSyncE2eeSpacesAndP2pSharingE2EFacts
         var extraConfig = new Dictionary<string, string?>
         {
             ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
-            ["IntoChatOS:Storage:UseInMemory"] = "true",
-            ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
         };
 
         await using (var kernel1 = await KernelProcessHarness.StartAsync(
