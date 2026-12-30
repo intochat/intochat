@@ -421,11 +421,17 @@ namespace IntoChat.Software.Calls.Infrastructure
 
         public static void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
-            endpoints.MapPost("/mesh/v1/calls/{callId}/signal", HandlePostSignalAsync)
+            endpoints.MapPost(
+                "/mesh/v1/calls/{callId}/signal",
+                (string callId, HttpContext http, MeshDirectCallSignalBroker broker, CancellationToken ct)
+                    => HandlePostSignalAsync(callId, http, broker, ct))
                 .AllowAnonymous()
                 .WithMetadata(OptionalSessionMetadata.Instance);
 
-            endpoints.MapGet("/mesh/v1/calls/{callId}/signal/{peerId}", HandleGetSignalsAsync)
+            endpoints.MapGet(
+                "/mesh/v1/calls/{callId}/signal/{peerId}",
+                (string callId, string peerId, HttpContext http, MeshDirectCallSignalBroker broker, CancellationToken ct)
+                    => HandleGetSignalsAsync(callId, peerId, http, broker, ct))
                 .AllowAnonymous()
                 .WithMetadata(OptionalSessionMetadata.Instance);
         }
