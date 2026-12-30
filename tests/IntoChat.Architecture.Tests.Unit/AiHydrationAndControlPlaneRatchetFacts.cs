@@ -1,7 +1,9 @@
 using System.Reflection;
 using IntoChat.Sdk.AI;
+using IntoChat.Software.Assistant.Contracts;
 using Microsoft.Extensions.Hosting;
 using Orleans;
+using Orleans.Concurrency;
 
 namespace IntoChat.Architecture.Tests.Unit;
 
@@ -44,10 +46,20 @@ public sealed class AiHydrationAndControlPlaneRatchetFacts
         Assert.NotNull(transferWorker);
         Assert.True(typeof(BackgroundService).IsAssignableFrom(transferWorker));
 
-        var turnWorker = ProductionArchitecture.Types.FirstOrDefault(static t =>
-            string.Equals(t.Name, "AgentTurnWorker", StringComparison.Ordinal));
-        Assert.NotNull(turnWorker);
-        Assert.True(typeof(BackgroundService).IsAssignableFrom(turnWorker));
+        var turnCoordinator = ProductionArchitecture.Types.FirstOrDefault(static t =>
+            string.Equals(t.Name, "AgentTurnCoordinator", StringComparison.Ordinal)
+            && t.Assembly.GetName().Name == "IntoChat.Software.Assistant");
+        Assert.NotNull(turnCoordinator);
+        Assert.True(typeof(IAgentTurnCoordinator).IsAssignableFrom(turnCoordinator));
+        Assert.NotNull(turnCoordinator.GetCustomAttribute<ReentrantAttribute>());
+
+        var cancelMethod = typeof(IAgentTurnCoordinator).GetMethod(nameof(IAgentTurnCoordinator.CancelAsync));
+        Assert.NotNull(cancelMethod);
+        Assert.NotNull(cancelMethod.GetCustomAttribute<AlwaysInterleaveAttribute>());
+
+        Assert.DoesNotContain(ProductionArchitecture.Types, static t =>
+            t.Assembly.GetName().Name == "IntoChat.Software.Assistant"
+            && t.Name is "ActiveTurnRegistry" or "AgentTurnWorkQueue" or "AgentTurnWorker");
 
         var governor = ProductionArchitecture.Types.FirstOrDefault(static t =>
             string.Equals(t.Name, "LocalMemoryGovernor", StringComparison.Ordinal));

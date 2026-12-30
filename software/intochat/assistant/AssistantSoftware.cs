@@ -60,6 +60,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             typeof(OrchestrationRun),
             typeof(ToolApprovals),
             typeof(Internal.Sessions.AgentThreadSession),
+            typeof(AgentTurnCoordinator),
         ],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAiAsk).Assembly,
@@ -166,9 +167,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddSingleton<LocalMemoryGovernor>();
         services.AddHostedService(static sp => sp.GetRequiredService<LocalMemoryGovernor>());
         services.AddHostedService<ModelTransferWorker>();
-        services.TryAddSingleton<AgentTurnWorkQueue>();
-        services.TryAddSingleton<ActiveTurnRegistry>();
-        services.AddHostedService<AgentTurnWorker>();
+        services.TryAddSingleton<TurnConcurrencyGate>();
         services.TryAddSingleton<ActivityEventBroker>();
         services.TryAddSingleton<OrchestrationExecutionQueue>();
         services.AddHostedService<OrchestrationExecutionWorker>();

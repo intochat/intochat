@@ -5,7 +5,7 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Orleans;
-using IntoChat.Software.Assistant.Internal.Work;
+using IntoChat.Software.Assistant.Contracts;
 using Orleans;
 using Orleans.Concurrency;
 
@@ -13,13 +13,8 @@ namespace IntoChat.Software.Assistant.Internal;
 
 [StatelessWorker]
 [GrainType(IAiAsk.TypeName)]
-internal sealed class Assistant(
-    TurnPipeline pipeline,
-    AgentTurnWorkQueue? workQueue = null,
-    ActiveTurnRegistry? activeTurns = null) : Neuron, IAiAsk
+internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
 {
-    private readonly ActiveTurnRegistry _activeTurns = activeTurns ?? new ActiveTurnRegistry();
-
     public static string KeyFor(string agentHandle, string conversationId)
         => $"{(string.IsNullOrWhiteSpace(agentHandle) ? ChatDefaults.DefaultAgentId : agentHandle.Trim())}:{conversationId}";
 
@@ -41,7 +36,6 @@ internal sealed class Assistant(
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var lease = _activeTurns.Register(Id.Brain, request.UserEntryId, ct);
 
         var sink = request.ReplySink is { } sinkId ? Get<IAgentTurnSink>(sinkId) : null;
         var gate = TryGetPeer<IDecisionGate>(IDecisionGate.DefaultKey);
@@ -54,16 +48,22 @@ internal sealed class Assistant(
             request,
             history ?? [],
             sink,
-            onReplyStarted: lease.BindRunId,
             getModels: models is not null ? () => models : null,
-            ct: lease.Token);
+            ct: ct);
     }
 
     public Task CancelTurnAsync(string runId, CancellationToken ct = default)
     {
-        _ = workQueue?.TryCancel(Id.Brain, string.Empty, runId);
-        _ = _activeTurns.TryCancel(Id.Brain, runId);
-        return Task.CompletedTask;
+        var colon = Id.Key.IndexOf(':', StringComparison.Ordinal);
+        var conversationId = colon >= 0 && colon + 1 < Id.Key.Length
+            ? Id.Key[(colon + 1)..]
+            : Id.Key;
+        if (string.IsNullOrWhiteSpace(conversationId))
+        {
+            return Task.CompletedTask;
+        }
+
+        return Get<IAgentTurnCoordinator>(this.PeerId<IAgentTurnCoordinator>(conversationId)).CancelAsync(runId, ct);
     }
 
     public Task<AiAskResult> AskAsync(

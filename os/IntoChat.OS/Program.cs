@@ -73,11 +73,33 @@ var kernelArgs = args
         && !string.Equals(a, "--launch", StringComparison.OrdinalIgnoreCase))
     .ToArray();
 
-var kernelBaseUrl = ResolveKernelBaseUrl(kernelArgs);
+var explicitKernelUrl = ResolveExplicitKernelBaseUrl(kernelArgs);
+var kernelBaseUrl = explicitKernelUrl;
+var endpointFile = Path.Combine(home, "run", $"kernel-endpoint-{Environment.ProcessId}.txt");
+var logDir = Path.Combine(home, "logs");
+Directory.CreateDirectory(logDir);
+var supervisorLogPath = Path.Combine(logDir, "supervisor.log");
+var logGate = new object();
+
+void LogSupervisor(string message)
+{
+    try
+    {
+        lock (logGate)
+        {
+            File.AppendAllText(supervisorLogPath, $"[{TimeProvider.System.GetUtcNow():O}] {message}{Environment.NewLine}");
+        }
+    }
+    catch
+    {
+    }
+}
+
 var presenceToken = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(PresenceProof.SecretByteCount));
 var presenceHash = PresenceProof.ComputeTokenHash(presenceToken);
 var updaterToken = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 
+LocalPostgresSidecar? pgSidecar = null;
 Process? kernel = null;
 Process? flutter = null;
 using var exitCts = new CancellationTokenSource();
@@ -93,8 +115,17 @@ async Task DrainChildrenAsync()
     TryKillProcessTree(flutter);
     if (kernel is { HasExited: false })
     {
-        await TryGracefulKernelShutdownAsync(kernelBaseUrl, presenceToken, kernel).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(kernelBaseUrl))
+        {
+            await TryGracefulKernelShutdownAsync(kernelBaseUrl, presenceToken, kernel).ConfigureAwait(false);
+        }
+
         TryKillProcessTree(kernel);
+    }
+
+    if (pgSidecar is not null)
+    {
+        await pgSidecar.DisposeAsync().ConfigureAwait(false);
     }
 }
 
@@ -113,15 +144,32 @@ Console.CancelKeyPress += CancelHandler;
 
 try
 {
+    pgSidecar = await LocalPostgresSidecar.TryStartAsync(baseDir, home, LogSupervisor, exitCts.Token).ConfigureAwait(false);
+
+    if (File.Exists(endpointFile))
+    {
+        try { File.Delete(endpointFile); } catch { }
+    }
+
     var kernelStart = new ProcessStartInfo(kernelExe)
     {
         WorkingDirectory = Path.GetDirectoryName(kernelExe) ?? baseDir,
         UseShellExecute = false,
         CreateNoWindow = true,
+        RedirectStandardError = true,
     };
+    kernelStart.Environment["ASPNETCORE_URLS"] = explicitKernelUrl ?? "http://127.0.0.1:0";
+    kernelStart.Environment["INTOCHAT_ENDPOINT_FILE"] = endpointFile;
     kernelStart.Environment[PresenceProof.TokenHashEnvironmentVariable] = presenceHash;
     kernelStart.Environment[VelopackAppUpdater.UpdaterUrlEnvironmentVariable] = ipcUrl;
     kernelStart.Environment[VelopackAppUpdater.UpdaterTokenEnvironmentVariable] = ipcToken;
+    if (pgSidecar is not null)
+    {
+        kernelStart.Environment["IntoChatOS__Storage__Provider"] = "postgres";
+        kernelStart.Environment["IntoChatOS__Software__postgres__postgres__Enabled"] = "true";
+        kernelStart.Environment["IntoChatOS__Software__postgres__postgres__ConnectionString"] = pgSidecar.ConnectionString;
+    }
+
     foreach (var arg in kernelArgs)
     {
         kernelStart.ArgumentList.Add(arg);
@@ -129,12 +177,30 @@ try
 
     kernel = Process.Start(kernelStart)
         ?? throw new InvalidOperationException($"Failed to start bundled Kernel at '{kernelExe}'.");
+    kernel.ErrorDataReceived += (_, e) =>
+    {
+        if (!string.IsNullOrWhiteSpace(e.Data))
+        {
+            LogSupervisor($"[kernel-err] {e.Data}");
+        }
+    };
+    kernel.BeginErrorReadLine();
+
+    kernelBaseUrl = await WaitForKernelEndpointAsync(endpointFile, explicitKernelUrl, kernel, exitCts.Token).ConfigureAwait(false);
+    if (string.IsNullOrWhiteSpace(kernelBaseUrl))
+    {
+        LogSupervisor($"Kernel failed to publish endpoint (HasExited={kernel.HasExited}).");
+        return kernel.HasExited ? kernel.ExitCode : 1;
+    }
 
     var healthy = await WaitForKernelHealthAsync(kernelBaseUrl, kernel, exitCts.Token).ConfigureAwait(false);
     if (!healthy)
     {
+        LogSupervisor($"Kernel health check failed at '{kernelBaseUrl}/health' (HasExited={kernel.HasExited}).");
         return kernel.HasExited ? kernel.ExitCode : 1;
     }
+
+    LogSupervisor($"Kernel healthy at {kernelBaseUrl}.");
 
     if (flutterExe is not null)
     {
@@ -198,7 +264,7 @@ static string? ResolveBundledFlutterPath(string baseDir)
     return candidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists);
 }
 
-static string ResolveKernelBaseUrl(string[] kernelArgs)
+static string? ResolveExplicitKernelBaseUrl(string[] kernelArgs)
 {
     for (var i = 0; i < kernelArgs.Length; i++)
     {
@@ -215,7 +281,41 @@ static string ResolveKernelBaseUrl(string[] kernelArgs)
     }
 
     var envUrls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
-    return string.IsNullOrWhiteSpace(envUrls) ? "http://localhost:5310" : FirstUrl(envUrls);
+    return string.IsNullOrWhiteSpace(envUrls) ? null : FirstUrl(envUrls);
+}
+
+static async Task<string?> WaitForKernelEndpointAsync(string endpointFile, string? explicitUrl, Process kernel, CancellationToken ct)
+{
+    for (var attempt = 0; attempt < 120; attempt++)
+    {
+        if (kernel.HasExited || ct.IsCancellationRequested)
+        {
+            return null;
+        }
+
+        if (File.Exists(endpointFile))
+        {
+            try
+            {
+                var content = (await File.ReadAllTextAsync(endpointFile, ct).ConfigureAwait(false)).Trim();
+                if (!string.IsNullOrWhiteSpace(content))
+                {
+                    return content.TrimEnd('/');
+                }
+            }
+            catch (IOException)
+            {
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(explicitUrl) && attempt >= 4)
+        {
+            return explicitUrl;
+        }
+
+        await Task.Delay(250, ct).ConfigureAwait(false);
+    }
+
+    return explicitUrl;
 }
 
 static string FirstUrl(string raw)
