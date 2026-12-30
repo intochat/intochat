@@ -12,6 +12,7 @@ import 'package:intochat_os_flutter_shell/runtime/host/shell_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/feedback_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/ic_child_neuron_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
+import 'package:intochat_os_flutter_shell/runtime/media/call_video_tile.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
 export 'package:intochat_os_flutter_shell/runtime/host/ic_child_neuron_host.dart';
@@ -37,13 +38,14 @@ final class IcViewHost extends StatelessWidget {
   final int refreshEpoch;
 
   void _triggerAction(UiCommand? command, UiIntent? intent) {
-    if (command != null) {
-      onDispatch(command);
-    } else if (intent != null) {
+    if (intent != null) {
       if (intent.kind.toLowerCase() == 'copy' && intent.arg != null) {
         unawaited(Clipboard.setData(ClipboardData(text: intent.arg!)));
       }
       onIntent?.call(intent);
+    }
+    if (command != null) {
+      onDispatch(command);
     }
   }
 
@@ -198,17 +200,21 @@ final class IcViewHost extends StatelessWidget {
     }
     final t = IcTheme.of(context);
     return switch (current as UiCoreNode) {
-      PanelUiNode n => IcPanel(
-        key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-        title: n.title,
-        subtitle: n.subtitle,
-        surface: n.surface,
-        padding: n.padding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: t.space.p10,
-          children: [for (final c in n.children) _child(c)],
+      PanelUiNode n => CallVideoTile.wrapIfStageTile(
+        context: context,
+        key: n.key,
+        panel: IcPanel(
+          key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+          title: n.title,
+          subtitle: n.subtitle,
+          surface: n.surface,
+          padding: n.padding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: t.space.p10,
+            children: [for (final c in n.children) _child(c)],
+          ),
         ),
       ),
       SplitPaneUiNode n => IcSplitPane(

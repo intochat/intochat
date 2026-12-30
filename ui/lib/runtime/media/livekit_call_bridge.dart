@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 typedef LiveKitParticipantsChanged = void Function(List<String> names);
@@ -8,32 +9,82 @@ typedef LiveKitTranscriptReceived = void Function(String speaker, String text);
 typedef LiveKitAgentPhaseChanged = void Function(String phase);
 typedef LiveKitErrorOccurred = void Function(String message);
 
-final class LiveKitCallBridge {
+@immutable
+final class CallVideoTrackInfo {
+  const CallVideoTrackInfo({
+    required this.participantKey,
+    required this.participantName,
+    required this.track,
+    required this.isLocal,
+    required this.isScreenShare,
+  });
+
+  final String participantKey;
+  final String participantName;
+  final VideoTrack track;
+  final bool isLocal;
+  final bool isScreenShare;
+}
+
+class LiveKitCallBridge {
   Room? _room;
   EventsListener<RoomEvent>? _listener;
+  final ValueNotifier<List<CallVideoTrackInfo>> _videoTracks =
+      ValueNotifier<List<CallVideoTrackInfo>>(const []);
 
   bool get isConnected => _room?.connectionState == ConnectionState.connected;
 
-  List<VideoTrack> get activeVideoTracks {
+  ValueListenable<List<CallVideoTrackInfo>> get videoTracks => _videoTracks;
+
+  List<VideoTrack> get activeVideoTracks => [
+    for (final info in _collectVideoTracks()) info.track,
+  ];
+
+  List<CallVideoTrackInfo> _collectVideoTracks() {
     final room = _room;
     if (room == null) return const [];
-    final tracks = <VideoTrack>[];
+    final tracks = <CallVideoTrackInfo>[];
     final local = room.localParticipant;
     if (local != null) {
       for (final pub in local.videoTrackPublications) {
         if (pub.track is VideoTrack && !pub.muted) {
-          tracks.add(pub.track! as VideoTrack);
+          final isScreen = pub.source == TrackSource.screenShareVideo;
+          tracks.add(
+            CallVideoTrackInfo(
+              participantKey: 'you',
+              participantName: 'You',
+              track: pub.track! as VideoTrack,
+              isLocal: true,
+              isScreenShare: isScreen,
+            ),
+          );
         }
       }
     }
     for (final p in room.remoteParticipants.values) {
+      final name = p.name.trim().isNotEmpty ? p.name.trim() : p.identity;
       for (final pub in p.videoTrackPublications) {
         if (pub.track is VideoTrack && pub.subscribed && !pub.muted) {
-          tracks.add(pub.track! as VideoTrack);
+          final isScreen = pub.source == TrackSource.screenShareVideo;
+          tracks.add(
+            CallVideoTrackInfo(
+              participantKey: name,
+              participantName: name,
+              track: pub.track! as VideoTrack,
+              isLocal: false,
+              isScreenShare: isScreen,
+            ),
+          );
         }
       }
     }
     return tracks;
+  }
+
+  void _emitVideoTracks() {
+    _videoTracks.value = List<CallVideoTrackInfo>.unmodifiable(
+      _collectVideoTracks(),
+    );
   }
 
   Future<List<String>> enumerateAudioOutputs() async {
@@ -47,6 +98,52 @@ final class LiveKitCallBridge {
       return outputs.isEmpty ? const ['System Default'] : outputs;
     } catch (_) {
       return const ['System Default'];
+    }
+  }
+
+  Future<MediaDevice?> _findAudioDevice(String kind, String deviceLabel) async {
+    final target = deviceLabel.trim().toLowerCase();
+    final devices = await Hardware.instance.enumerateDevices();
+    final matchingKind = [
+      for (final d in devices)
+        if (d.kind == kind) d,
+    ];
+    if (matchingKind.isEmpty) return null;
+    if (target.isEmpty || target == 'system default') {
+      for (final d in matchingKind) {
+        if (d.deviceId.toLowerCase() == 'default') return d;
+      }
+      return matchingKind.first;
+    }
+    for (final d in matchingKind) {
+      if (d.label.trim().toLowerCase() == target) return d;
+    }
+    return null;
+  }
+
+  Future<void> setAudioInputDevice(String deviceLabel) async {
+    final device = await _findAudioDevice('audioinput', deviceLabel);
+    if (device == null) {
+      throw StateError('Microphone "$deviceLabel" is unavailable.');
+    }
+    final room = _room;
+    if (room != null) {
+      await room.setAudioInputDevice(device);
+    } else {
+      await Hardware.instance.selectAudioInput(device);
+    }
+  }
+
+  Future<void> setAudioOutputDevice(String deviceLabel) async {
+    final device = await _findAudioDevice('audiooutput', deviceLabel);
+    if (device == null) {
+      throw StateError('Speaker "$deviceLabel" is unavailable.');
+    }
+    final room = _room;
+    if (room != null) {
+      await room.setAudioOutputDevice(device);
+    } else {
+      await Hardware.instance.selectAudioOutput(device);
     }
   }
 
@@ -75,8 +172,20 @@ final class LiveKitCallBridge {
     }
 
     listener
-      ..on<ParticipantConnectedEvent>((_) => emitParticipants())
-      ..on<ParticipantDisconnectedEvent>((_) => emitParticipants())
+      ..on<ParticipantConnectedEvent>((_) {
+        emitParticipants();
+        _emitVideoTracks();
+      })
+      ..on<ParticipantDisconnectedEvent>((_) {
+        emitParticipants();
+        _emitVideoTracks();
+      })
+      ..on<LocalTrackPublishedEvent>((_) => _emitVideoTracks())
+      ..on<LocalTrackUnpublishedEvent>((_) => _emitVideoTracks())
+      ..on<TrackSubscribedEvent>((_) => _emitVideoTracks())
+      ..on<TrackUnsubscribedEvent>((_) => _emitVideoTracks())
+      ..on<TrackMutedEvent>((_) => _emitVideoTracks())
+      ..on<TrackUnmutedEvent>((_) => _emitVideoTracks())
       ..on<DataReceivedEvent>((ev) {
         try {
           final text = utf8.decode(ev.data);
@@ -107,6 +216,7 @@ final class LiveKitCallBridge {
       await room.localParticipant?.setCameraEnabled(true);
     }
     emitParticipants();
+    _emitVideoTracks();
   }
 
   Future<void> setMicEnabled(bool enabled) async {
@@ -118,12 +228,14 @@ final class LiveKitCallBridge {
   Future<void> setCameraEnabled(bool enabled) async {
     try {
       await _room?.localParticipant?.setCameraEnabled(enabled);
+      _emitVideoTracks();
     } catch (_) {}
   }
 
   Future<void> setScreenShareEnabled(bool enabled) async {
     try {
       await _room?.localParticipant?.setScreenShareEnabled(enabled);
+      _emitVideoTracks();
     } catch (_) {}
   }
 
@@ -143,6 +255,7 @@ final class LiveKitCallBridge {
     _listener = null;
     final room = _room;
     _room = null;
+    _videoTracks.value = const [];
     if (room != null) {
       try {
         await room.disconnect();
@@ -151,5 +264,10 @@ final class LiveKitCallBridge {
         await room.dispose();
       } catch (_) {}
     }
+  }
+
+  Future<void> dispose() async {
+    await disconnect();
+    _videoTracks.dispose();
   }
 }

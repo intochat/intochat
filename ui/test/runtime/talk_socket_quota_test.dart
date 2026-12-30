@@ -37,6 +37,9 @@ final class _FakeAudioOut implements AudioOut {
   Future<void> start(int sampleRate) async {}
 
   @override
+  Future<void> setOutputDevice(String? deviceLabel) async {}
+
+  @override
   Future<void> stop() async {}
 }
 

@@ -4,7 +4,7 @@ namespace IntoChat.Sdk.UI.Controls;
 
 public sealed record MediaGridItem(string Id, string Title, string ThumbnailUri, string? Subtitle = null, Command? OnSelect = null);
 
-public sealed record CallDockAction(string Key, string Icon, string Tooltip, string? Label = null, string Tone = "neutral", Command? Command = null);
+public sealed record CallDockAction(string Key, string Icon, string Tooltip, string? Label = null, string Tone = "neutral", Command? Command = null, Intent? Intent = null);
 
 public sealed record BrandIcon(string Key, string AssetId, double Size = 24, bool IsAppTile = false) : Node;
 

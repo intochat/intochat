@@ -91,9 +91,6 @@ public sealed record CallsToggleCamera : Signal;
 [Signal("calls.screen.toggle-share")]
 public sealed record CallsToggleScreenShare : Signal;
 
-[Signal("calls.screen.toggle-record")]
-public sealed record CallsToggleRecord : Signal;
-
 [Signal("calls.screen.copy-link")]
 public sealed record CallsCopyLink : Signal;
 
@@ -356,6 +353,22 @@ internal sealed class CallsScreen(
                     ]),
             };
 
+            if (s.ScreenSharing)
+            {
+                tiles.Add(new Panel(
+                    "tile:screen:you",
+                    [
+                        Layout.VStack(
+                            Space.Sm,
+                            Layout.HStack(
+                                Space.Xs,
+                                new Badge("You", "accent"),
+                                new Badge("Screen Share", "info")),
+                            new Heading("Screen Share", Level: 3),
+                            new Text("Sharing your screen") { Tone = "muted" }),
+                    ]));
+            }
+
             foreach (var participant in _remoteParticipants)
             {
                 if (string.IsNullOrWhiteSpace(participant)) { continue; }
@@ -377,7 +390,7 @@ internal sealed class CallsScreen(
             }
             else if (!string.IsNullOrWhiteSpace(s.StatusBanner))
             {
-                stageChildren.Add(new StatusPill(StatusKind.Done, s.StatusBanner));
+                stageChildren.Add(new Row([new StatusPill(StatusKind.Done, s.StatusBanner)]) { Justify = "center" });
             }
 
             stageChildren.Add(new Grid(2, tiles, Gap: 14));
@@ -387,14 +400,17 @@ internal sealed class CallsScreen(
                 Padding: Space.Md);
         }
 
+        var inviteRoomId = string.IsNullOrWhiteSpace(s.ActiveRoomId) ? "huddle" : s.ActiveRoomId;
+        var inviteLink = $"intochat://call/{inviteRoomId}";
+
         var dock = new CallDock(
             "dock:calls",
             [
-                new CallDockAction("btn:mic", s.MicMuted ? "mic-off" : "mic", s.MicMuted ? "Unmute & Audio Devices" : "Microphone & Devices", Label: null, Tone: s.MicMuted ? "danger" : "neutral", Command: Sends(new CallsToggleDevicePicker())),
+                new CallDockAction("btn:mic", s.MicMuted ? "mic-off" : "mic", s.MicMuted ? "Unmute Microphone" : "Mute Microphone", Label: null, Tone: s.MicMuted ? "danger" : "neutral", Command: Sends(new CallsToggleMute())),
+                new CallDockAction("btn:audio-devices", "sliders-horizontal", "Audio Devices", Label: null, Tone: s.DevicePickerOpen ? "accent" : "neutral", Command: Sends(new CallsToggleDevicePicker())),
                 new CallDockAction("btn:video", s.CameraOff ? "video-off" : "video", s.CameraOff ? "Turn Camera On" : "Turn Camera Off", Label: null, Tone: s.CameraOff ? "neutral" : "accent", Command: Sends(new CallsToggleCamera())),
                 new CallDockAction("btn:share", "monitor-up", s.ScreenSharing ? "Stop Sharing" : "Share Screen", Label: null, Tone: s.ScreenSharing ? "accent" : "neutral", Command: Sends(new CallsToggleScreenShare())),
-                new CallDockAction("btn:record", "disc", s.Recording ? "Stop Recording" : "Record Call", Label: null, Tone: s.Recording ? "danger" : "neutral", Command: Sends(new CallsToggleRecord())),
-                new CallDockAction("btn:copy-link", "link-2", "Copy Invite Link", Label: "Copy Link", Command: Sends(new CallsCopyLink())),
+                new CallDockAction("btn:copy-link", "link-2", "Copy Invite Link", Label: "Copy Link", Command: Sends(new CallsCopyLink()), Intent: new Intent(IntentKind.Copy, inviteLink)),
                 new CallDockAction("btn:end", "phone-off", "End Call", Label: "End Call", Tone: "danger", Command: Sends(new CallsLeaveRoom())),
             ]);
 
@@ -415,8 +431,7 @@ internal sealed class CallsScreen(
         var devicePickerContent = Layout.VStack(
             Space.Sm,
             new Select("select:audio-mic", "Microphone", s.SelectedMic, micOptions, Sends(new CallsSelectMic())),
-            new Select("select:audio-speaker", "Speaker", s.SelectedSpeaker, speakerOptions, Sends(new CallsSelectSpeaker())),
-            new Button("btn:toggle-mute", s.MicMuted ? "Unmute Microphone" : "Mute Microphone", Command: Sends(new CallsToggleMute()), Icon: s.MicMuted ? "mic" : "mic-off", Variant: ButtonVariant.Secondary));
+            new Select("select:audio-speaker", "Speaker", s.SelectedSpeaker, speakerOptions, Sends(new CallsSelectSpeaker())));
 
         var dockWithPopover = new Column(
             [
@@ -426,7 +441,7 @@ internal sealed class CallsScreen(
                     Content: devicePickerContent,
                     Open: s.DevicePickerOpen,
                     Placement: "above-center",
-                    Title: "Audio & Camera Devices",
+                    Title: "Audio Devices",
                     OnDismiss: Sends(new CallsToggleDevicePicker())),
             ])
         {
@@ -443,15 +458,8 @@ internal sealed class CallsScreen(
         var lines = s.TranscriptLines is { Length: > 0 } existing ? existing : DefaultTranscript;
         var transcriptHeader = new Column(
             [
-                new Row(
-                    [
-                        new Text("LIVE TRANSCRIPTION -> MEMORY") { Role = "overline" },
-                        new Toggle("toggle:live-transcription", "Index to Brain Memory", s.LiveTranscriptionEnabled, Sends(new CallsToggleTranscription())),
-                    ])
-                {
-                    Gap = Space.Sm,
-                    Justify = "between",
-                },
+                new Text("LIVE TRANSCRIPTION -> MEMORY") { Role = "overline" },
+                new Toggle("toggle:live-transcription", "Index to Brain Memory", s.LiveTranscriptionEnabled, Sends(new CallsToggleTranscription())),
                 new StatusPill(
                     s.LiveTranscriptionEnabled ? StatusKind.Done : StatusKind.Idle,
                     s.LiveTranscriptionEnabled ? "Default ON · Recording" : "Paused"),
@@ -579,15 +587,8 @@ internal sealed class CallsScreen(
         => ShowEphemeral(State with { ScreenSharing = !State.ScreenSharing, StatusBanner = null });
 
     [On]
-    public Task On(CallsToggleRecord _)
-        => ShowEphemeral(State with { Recording = !State.Recording, StatusBanner = null });
-
-    [On]
     public Task On(CallsCopyLink _)
-    {
-        var roomId = string.IsNullOrWhiteSpace(State.ActiveRoomId) ? "huddle" : State.ActiveRoomId;
-        return ShowEphemeral(State with { StatusBanner = $"Invite link ready: intochat://call/{roomId}" });
-    }
+        => ShowEphemeral(State with { StatusBanner = "Invite link copied" });
 
     [On]
     public async Task On(CallsLeaveRoom _)

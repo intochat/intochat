@@ -81,7 +81,7 @@ public sealed class UiKitV5NodeRoundTripFacts
             new VoiceClipCard("card:voice", "clip-1", "0:14", "Summary transcript", cmd),
             new ColoredTabStrip("tabs:notes", [new ColoredTab("t1", "Architecture", "#1F5EFF", Selected: true)], cmd, cmd),
             new MediaGrid("grid:gallery", [new MediaGridItem("m1", "Hero", "assets/hero.png", "PNG", cmd)], Columns: 3),
-            new CallDock("dock:calls", [new CallDockAction("btn:mic", "mic", "Microphone", Command: cmd)]),
+            new CallDock("dock:calls", [new CallDockAction("btn:mic", "mic", "Microphone", Command: cmd), new CallDockAction("btn:copy-link", "link-2", "Copy Invite Link", Label: "Copy Link", Command: cmd, Intent: new Intent(IntentKind.Copy, "intochat://call/huddle"))]),
             new GraphCanvas("graph:relate", "MATCH (n) RETURN n", [new GraphNodeItem("n1", "Brain", "accent", 10, 20)], [new GraphEdgeItem("n1", "n1", "SELF")]),
             new FilterChipBar("chips:files", [new FilterChipItem("all", "All Types", Selected: true, Count: 4)], cmd, cmd),
             new TreeView("tree:mounts", [new TreeItemNode("local", "Local PC", "hard-drive", Children: [new TreeItemNode("dl", "Downloads", "folder")])], "dl", cmd),

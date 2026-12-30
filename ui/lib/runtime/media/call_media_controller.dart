@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/audio_out.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/livekit_call_bridge.dart';
@@ -50,8 +51,12 @@ final class CallMediaController {
   bool _screenSharing = false;
   bool _dictating = false;
   String? _selectedMic;
+  String? _selectedSpeaker;
   String? _activeRoomId;
   final StringBuffer _replyBuffer = StringBuffer();
+
+  ValueListenable<List<CallVideoTrackInfo>> get videoTracks =>
+      _liveKit.videoTracks;
 
   Future<void> syncDevicesToCallsScreen() async {
     try {
@@ -101,10 +106,117 @@ final class CallMediaController {
           await _liveKit.setScreenShareEnabled(_screenSharing);
         }
       case 'calls.screen.select-mic':
-        _selectedMic = cmd.value?.trim();
+        await selectMicrophone(cmd.value);
+      case 'calls.screen.select-speaker':
+        await selectSpeaker(cmd.value);
+      case 'calls.screen.toggle-device-picker':
+        unawaited(syncDevicesToCallsScreen());
       case 'calls.screen.barge-in':
         interruptAssistant();
     }
+  }
+
+  Future<void> selectMicrophone(String? deviceLabel) async {
+    final target = deviceLabel?.trim();
+    if (target == null || target.isEmpty) return;
+    final previous = _selectedMic;
+
+    if (_liveKit.isConnected) {
+      try {
+        await _liveKit.setAudioInputDevice(target);
+        _selectedMic = target;
+        await _syncMediaState(phase: 'live', error: '');
+      } catch (e) {
+        _selectedMic = previous;
+        await _syncMediaState(
+          phase: 'live',
+          error: _formatDeviceError('switch the microphone', target, e),
+        );
+      }
+      return;
+    }
+
+    if (_socket != null) {
+      await _micSub?.cancel();
+      _micSub = null;
+      await _mic.stop();
+      try {
+        final nextFrames = await _mic.start(deviceLabel: target);
+        _attachMicStream(nextFrames);
+        _selectedMic = target;
+        await _syncMediaState(phase: 'live', error: '');
+      } catch (e) {
+        _selectedMic = previous;
+        try {
+          final fallbackFrames = await _mic.start(deviceLabel: previous);
+          _attachMicStream(fallbackFrames);
+        } catch (_) {}
+        await _syncMediaState(
+          phase: 'live',
+          error: _formatDeviceError('switch the microphone', target, e),
+        );
+      }
+      return;
+    }
+
+    _selectedMic = target;
+  }
+
+  Future<void> selectSpeaker(String? deviceLabel) async {
+    final target = deviceLabel?.trim();
+    if (target == null || target.isEmpty) return;
+    final previous = _selectedSpeaker;
+
+    if (_liveKit.isConnected) {
+      try {
+        await _liveKit.setAudioOutputDevice(target);
+        _selectedSpeaker = target;
+        await _syncMediaState(phase: 'live', error: '');
+      } catch (e) {
+        _selectedSpeaker = previous;
+        await _syncMediaState(
+          phase: 'live',
+          error: _formatDeviceError('switch the speaker', target, e),
+        );
+      }
+      return;
+    }
+
+    if (_socket != null) {
+      try {
+        await _out.setOutputDevice(target);
+        _selectedSpeaker = target;
+        await _syncMediaState(phase: 'live', error: '');
+      } catch (e) {
+        _selectedSpeaker = previous;
+        await _syncMediaState(
+          phase: 'live',
+          error: _formatDeviceError('switch the speaker', target, e),
+        );
+      }
+      return;
+    }
+
+    _selectedSpeaker = target;
+    try {
+      await _out.setOutputDevice(target);
+    } catch (_) {}
+  }
+
+  void _attachMicStream(Stream<Uint8List> micFrames) {
+    _micSub = micFrames.listen((Uint8List pcm) {
+      if (!_micMuted) {
+        _socket?.sendAudio(pcm);
+      }
+    });
+  }
+
+  static String _formatDeviceError(String action, String device, Object err) {
+    final detail = err is StateError ? err.message : err.toString();
+    if (detail.trim().isNotEmpty && detail.length <= 160) {
+      return 'Couldn\'t $action to "$device". Your call is still active on the previous device. ($detail)';
+    }
+    return 'Couldn\'t $action to "$device". Your call is still active on the previous device.';
   }
 
   Future<void> startAssistantVoiceCall({String conversationId = 'main'}) async {
@@ -212,6 +324,11 @@ final class CallMediaController {
     final socket = await _connectTalk(uri, client.wsAuthHeaders());
     _socket = socket;
     await _out.start(_replySampleRate);
+    if (_selectedSpeaker != null && _selectedSpeaker!.isNotEmpty) {
+      try {
+        await _out.setOutputDevice(_selectedSpeaker);
+      } catch (_) {}
+    }
 
     _eventsSub = socket.events.listen(
       _onTalkEvent,
@@ -232,11 +349,7 @@ final class CallMediaController {
     });
 
     final micFrames = await _mic.start(deviceLabel: _selectedMic);
-    _micSub = micFrames.listen((Uint8List pcm) {
-      if (!_micMuted) {
-        _socket?.sendAudio(pcm);
-      }
-    });
+    _attachMicStream(micFrames);
 
     await _syncMediaState(
       phase: 'live',
@@ -283,6 +396,16 @@ final class CallMediaController {
           unawaited(_syncMediaState(phase: 'live', agentPhase: phase)),
       onError: (msg) => unawaited(_syncMediaState(phase: 'live', error: msg)),
     );
+    if (_selectedMic != null && _selectedMic!.isNotEmpty) {
+      try {
+        await _liveKit.setAudioInputDevice(_selectedMic!);
+      } catch (_) {}
+    }
+    if (_selectedSpeaker != null && _selectedSpeaker!.isNotEmpty) {
+      try {
+        await _liveKit.setAudioOutputDevice(_selectedSpeaker!);
+      } catch (_) {}
+    }
     await _syncMediaState(
       phase: 'live',
       agentPhase: 'listening',
@@ -460,6 +583,7 @@ final class CallMediaController {
   Future<void> dispose() async {
     await _dictationSub?.cancel();
     await _teardownActiveSession();
+    await _liveKit.dispose();
   }
 
   static Uint8List _wrapWav(Uint8List pcm16, int sampleRate) {

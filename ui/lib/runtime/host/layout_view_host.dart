@@ -264,9 +264,10 @@ abstract final class IcV5ViewHost {
     CallDockUiNode n => IcCallDock(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       actions: n.actions,
-      onAction: (action) {
-        if (action.command case final UiCommand cmd) onDispatch(cmd);
-      },
+      onAction: (action) => onTrigger(
+        action.command is UiCommand ? action.command as UiCommand : null,
+        action.intent is UiIntent ? action.intent as UiIntent : null,
+      ),
     ),
     GraphCanvasUiNode n => IcGraphCanvas(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
