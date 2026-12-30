@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using IntoChat.Tests.E2E.Support;
 using IntoChat.Tests.Support;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -17,22 +18,26 @@ public sealed class Stage08PostgresPgVectorAndPgAdminE2EFacts
         var ct = TestContext.Current.CancellationToken;
         await using var otlp = await OtlpZeroErrorCollector.StartAsync(ct);
 
-        var pgPort = GetFreeTcpPort();
-        var pgAdminPort = GetFreeTcpPort();
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var pgContainer = $"intochat-e2e-pg18-{suffix}";
         var pgAdminContainer = $"intochat-e2e-pgadmin-{suffix}";
-        var cs = $"Host=127.0.0.1;Port={pgPort};Database=intochat_e2e;Username=postgres;Password=intochat_e2e_pw";
 
         try
         {
-            // 1. Start real Docker PostgreSQL 18 + pgAdmin 4 containers
-            await RunDockerAsync(
-                $"run --rm -d --name {pgContainer} -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=intochat_e2e_pw -e POSTGRES_DB=intochat_e2e -p 127.0.0.1:{pgPort}:5432 postgres:18.6",
+            // 1. Start real Docker PostgreSQL 18 + pgAdmin 4 containers with bounded bind-retry on port conflicts
+            var pgPort = await PortBindRetry.StartDockerWithPortRetryAsync(
+                pgContainer,
+                port => $"run --rm -d --name {pgContainer} -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=intochat_e2e_pw -e POSTGRES_DB=intochat_e2e -p 127.0.0.1:{port}:5432 postgres:18.6",
+                RunDockerAsync,
+                TryStopDockerContainerAsync,
                 ct);
-            await RunDockerAsync(
-                $"run --rm -d --name {pgAdminContainer} -e PGADMIN_DEFAULT_EMAIL=dev@intochat.example.com -e PGADMIN_DEFAULT_PASSWORD=intochat_e2e_pw -p 127.0.0.1:{pgAdminPort}:80 dpage/pgadmin4:9.19.0",
+            var pgAdminPort = await PortBindRetry.StartDockerWithPortRetryAsync(
+                pgAdminContainer,
+                port => $"run --rm -d --name {pgAdminContainer} -e PGADMIN_DEFAULT_EMAIL=dev@intochat.example.com -e PGADMIN_DEFAULT_PASSWORD=intochat_e2e_pw -p 127.0.0.1:{port}:80 dpage/pgadmin4:9.19.0",
+                RunDockerAsync,
+                TryStopDockerContainerAsync,
                 ct);
+            var cs = $"Host=127.0.0.1;Port={pgPort};Database=intochat_e2e;Username=postgres;Password=intochat_e2e_pw";
 
             await WaitForPostgresReadyAsync(cs, ct);
             await WaitForHttpReadyAsync($"http://127.0.0.1:{pgAdminPort}/misc/ping", ct);
@@ -119,13 +124,6 @@ public sealed class Stage08PostgresPgVectorAndPgAdminE2EFacts
             await TryStopDockerContainerAsync(pgAdminContainer);
             await TryStopDockerContainerAsync(pgContainer);
         }
-    }
-
-    private static int GetFreeTcpPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static async Task RunDockerAsync(string args, CancellationToken ct)

@@ -195,6 +195,7 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
                     + FormatDiagnostics(stdout, stderr, logLock)));
             };
 
+            ports.ReleaseForBind();
             if (!process.Start())
             {
                 throw new InvalidOperationException($"Failed to start IntoChat.Kernel process '{fileName}'.");
