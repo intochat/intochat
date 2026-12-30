@@ -1,6 +1,7 @@
 using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Updates;
@@ -30,6 +31,7 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
     private readonly TimeProvider _clock;
     private readonly IUpdateHostCallbacks? _hostCallbacks;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _ipcConcurrency = new(8, 8);
     private readonly UpdateManager? _manager;
     private UpdateInfo? _pendingUpdate;
     private AppUpdateStatus _status;
@@ -86,7 +88,9 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
             AutoUpdatesEnabled: true);
     }
 
-    public AppUpdateStatus CurrentStatus => _status;
+    public AppUpdateStatus CurrentStatus => Volatile.Read(ref _status);
+
+    private void SetStatus(AppUpdateStatus status) => Volatile.Write(ref _status, status);
 
     public string? IpcBaseUrl { get; private set; }
 
@@ -162,13 +166,34 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
         }
 
         _ipcToken = token;
-        var port = FindFreeLoopbackPort();
-        var prefix = $"http://127.0.0.1:{port}/";
-        var listener = new HttpListener();
-        listener.Prefixes.Add(prefix);
-        listener.Start();
+        HttpListener? listener = null;
+        string? boundPrefix = null;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var port = FindFreeLoopbackPort();
+            var candidate = $"http://127.0.0.1:{port}/";
+            var trial = new HttpListener();
+            trial.Prefixes.Add(candidate);
+            try
+            {
+                trial.Start();
+                listener = trial;
+                boundPrefix = candidate;
+                break;
+            }
+            catch (HttpListenerException) when (attempt < 2)
+            {
+                trial.Close();
+            }
+        }
+
+        if (listener is null || boundPrefix is null)
+        {
+            throw new InvalidOperationException("Failed to bind loopback IPC listener for VelopackAppUpdater.");
+        }
+
         _ipcListener = listener;
-        IpcBaseUrl = prefix.TrimEnd('/');
+        IpcBaseUrl = boundPrefix.TrimEnd('/');
         _ipcTask = Task.Run(() => RunIpcLoopAsync(listener), CancellationToken.None);
         return (IpcBaseUrl, _ipcToken);
     }
@@ -264,20 +289,36 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
             }
 
             _applyInvoked = true;
-            _status = _status with { Phase = AppUpdatePhase.Applying };
+            SetStatus(CurrentStatus with { Phase = AppUpdatePhase.Applying, Error = null });
 
-            if (_hostCallbacks is not null)
+            try
             {
-                await _hostCallbacks.DrainChildrenAsync().ConfigureAwait(false);
-            }
+                if (_hostCallbacks is not null)
+                {
+                    await _hostCallbacks.DrainChildrenAsync().ConfigureAwait(false);
+                }
 
-            _manager.WaitExitThenApplyUpdates(pending.TargetFullRelease, silent: true, restart: restart);
-            if (restart)
+                _manager.WaitExitThenApplyUpdates(pending.TargetFullRelease, silent: true, restart: restart);
+                if (restart)
+                {
+                    _hostCallbacks?.RequestHostExit();
+                }
+
+                return CurrentStatus;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _hostCallbacks?.RequestHostExit();
+                _applyInvoked = false;
+                var failed = CurrentStatus with
+                {
+                    Phase = AppUpdatePhase.Error,
+                    Error = ex.Message,
+                    LastCheckedUtc = _clock.GetUtcNow(),
+                };
+                SetStatus(failed);
+                Console.Error.WriteLine($"[VelopackAppUpdater] ApplyUpdateAsync failed: {ex.Message}");
+                return failed;
             }
-
-            return _status;
         }
         finally
         {
@@ -287,8 +328,9 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
 
     public AppUpdateStatus SetAutoUpdates(bool enabled)
     {
-        _status = _status with { AutoUpdatesEnabled = enabled };
-        return _status;
+        var updated = CurrentStatus with { AutoUpdatesEnabled = enabled };
+        SetStatus(updated);
+        return updated;
     }
 
     public void ArmApplyOnExitIfReady()
@@ -345,10 +387,14 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
 
     private async Task HandleIpcRequestAsync(HttpListenerContext ctx)
     {
+        var entered = false;
         try
         {
+            await _ipcConcurrency.WaitAsync().ConfigureAwait(false);
+            entered = true;
+
             var token = ctx.Request.Headers[UpdaterTokenHeaderName];
-            if (!string.Equals(token, _ipcToken, StringComparison.Ordinal))
+            if (!IsValidIpcToken(token, _ipcToken))
             {
                 ctx.Response.StatusCode = 401;
                 ctx.Response.Close();
@@ -361,7 +407,7 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
             AppUpdateStatus result;
             if (string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase) && path == "/status")
             {
-                result = _status;
+                result = CurrentStatus;
             }
             else if (string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase) && path == "/check")
             {
@@ -371,7 +417,7 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
             {
                 var req = await ReadJsonAsync(ctx.Request.InputStream, AppUpdateJsonContext.Default.ApplyUpdateRequest).ConfigureAwait(false);
                 var restart = req?.Restart ?? true;
-                result = _status with { Phase = AppUpdatePhase.Applying };
+                result = CurrentStatus with { Phase = AppUpdatePhase.Applying };
                 await WriteJsonAsync(ctx.Response, result).ConfigureAwait(false);
                 _ = Task.Run(() => ApplyUpdateAsync(restart), CancellationToken.None);
                 return;
@@ -392,6 +438,7 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            Console.Error.WriteLine($"[VelopackAppUpdater] IPC request failed: {ex.Message}");
             try
             {
                 ctx.Response.StatusCode = 500;
@@ -400,8 +447,26 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
             catch (ObjectDisposedException)
             {
             }
-            _ = ex;
         }
+        finally
+        {
+            if (entered)
+            {
+                _ipcConcurrency.Release();
+            }
+        }
+    }
+
+    internal static bool IsValidIpcToken(string? provided, string? expected)
+    {
+        if (string.IsNullOrEmpty(provided) || string.IsNullOrEmpty(expected))
+        {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(provided),
+            Encoding.UTF8.GetBytes(expected));
     }
 
     private static async Task<T?> ReadJsonAsync<T>(Stream stream, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo)
@@ -461,6 +526,7 @@ public sealed class VelopackAppUpdater : IAsyncDisposable
             _ipcListener = null;
         }
 
+        _ipcConcurrency.Dispose();
         _gate.Dispose();
     }
 }

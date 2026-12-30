@@ -23,6 +23,18 @@
         }
       }
     },
+    "/artcraft/intochat-fs-shim.js": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/artcraft/{studioId}": {
       "get": {
         "tags": [
@@ -216,64 +228,6 @@
       "post": {
         "tags": [
           "IntoChat.Kernel"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/workspace-files/{relPath}": {
-      "get": {
-        "tags": [
-          "IntoChat.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "brainId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "relPath",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "IntoChat.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "brainId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "relPath",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
         ],
         "responses": {
           "200": {
@@ -1031,6 +985,64 @@
       "post": {
         "tags": [
           "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/workspace-files/{relPath}": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "brainId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "relPath",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "brainId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "relPath",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -1958,6 +1970,18 @@
         }
       }
     },
+    "/brains/{brainId}/compute": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/brains/{brainId}/workspace/events": {
       "get": {
         "tags": [
@@ -2028,18 +2052,6 @@
           },
           "required": true
         },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/compute": {
-      "get": {
-        "tags": [
-          "IntoChat.Kernel"
-        ],
         "responses": {
           "200": {
             "description": "OK"

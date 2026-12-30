@@ -183,7 +183,15 @@ internal sealed class PostgresGrainStorage(
                     PRIMARY KEY (store_name, grain_type, grain_id)
                 );
                 """;
-            await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            try
+            {
+                await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+            catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.DuplicateTable)
+            {
+                // Another store instance created orleans_grain_state concurrently on first boot.
+            }
+
             _initialized = true;
         }
         finally

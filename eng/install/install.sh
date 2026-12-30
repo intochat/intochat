@@ -188,6 +188,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
     pkill -f "intochat_os_flutter" >/dev/null 2>&1 || true
     rm -rf "$BIN_DIR"
     rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/intochat.desktop"
+    rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps/intochat.png"
     step "Uninstall complete. Preserved user secrets ($SECRETS_DIR) and state ($STATE_DIR)."
     exit 0
 fi
@@ -316,13 +317,19 @@ fi
 
 if [ "$(uname -s)" = "Linux" ] && [ -x "$BIN_DIR/intochat" ]; then
     DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-    mkdir -p "$DESKTOP_DIR"
+    ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
+    mkdir -p "$DESKTOP_DIR" "$ICON_DIR"
+    if [ -f "$BIN_DIR/intochat.png" ]; then
+        cp -f "$BIN_DIR/intochat.png" "$ICON_DIR/intochat.png"
+        chmod 644 "$ICON_DIR/intochat.png"
+    fi
     cat > "$DESKTOP_DIR/intochat.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=IntoChat OS
 Comment=IntoChat OS Desktop
 Exec=$BIN_DIR/intochat
+Icon=intochat
 Terminal=false
 Categories=Network;Chat;Utility;
 StartupWMClass=io.intochat.os

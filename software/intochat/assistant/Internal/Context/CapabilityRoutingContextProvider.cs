@@ -38,11 +38,15 @@ internal sealed class CapabilityRoutingContextProvider(
     public const int MaxSelectedTools = 12;
     public const float MinSimilarityThreshold = 0.25f;
     public const int EstimatedTokensPerToolSchema = 165;
+    public const string StateKey = "intochat.context.capability-routing";
     public const string DiscoveredToolsStateKey = "intochat.capability.discovered-tools";
 
-    private readonly HashSet<string> _sessionDiscoveredToolNames = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly string[] s_stateKeys = [DiscoveredToolsStateKey, StateKey];
+
     private readonly AsyncLocal<AgentSession?> _activeSession = new();
     private Dictionary<string, AITool>? _toolCatalog;
+
+    public override IReadOnlyList<string> StateKeys => s_stateKeys;
 
     protected override async ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,
@@ -54,7 +58,22 @@ internal sealed class CapabilityRoutingContextProvider(
         }
 
         _activeSession.Value = context.Session;
-        if (context.Session is { } session
+        var discoveredToolNames = ReadDiscoveredToolNames(context.Session);
+
+        var query = context.AIContext?.Messages?.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? turnPrompt;
+        var selected = await SelectToolsForQueryAsync(query, cancellationToken, discoveredToolNames);
+        var custodyInstructions = await BuildFilesystemCustodyInstructionsAsync(cancellationToken);
+        return new AIContext
+        {
+            Instructions = custodyInstructions,
+            Tools = selected,
+        };
+    }
+
+    private static HashSet<string> ReadDiscoveredToolNames(AgentSession? session)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (session is not null
             && session.StateBag.TryGetValue<List<string>>(
                 DiscoveredToolsStateKey,
                 out var persisted,
@@ -65,17 +84,44 @@ internal sealed class CapabilityRoutingContextProvider(
             {
                 if (!string.IsNullOrWhiteSpace(name))
                 {
-                    _sessionDiscoveredToolNames.Add(name);
+                    result.Add(name);
                 }
             }
         }
 
-        var query = context.AIContext?.Messages?.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? turnPrompt;
-        var selected = await SelectToolsForQueryAsync(query, cancellationToken);
-        return new AIContext { Tools = selected };
+        return result;
     }
 
-    internal async Task<IList<AITool>> SelectToolsForQueryAsync(string? query, CancellationToken ct = default)
+    private async Task<string?> BuildFilesystemCustodyInstructionsAsync(CancellationToken ct)
+    {
+        if (leaseBroker is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var scope = await leaseBroker.GetScopeAsync(brain, ct);
+            var roots = await leaseBroker.ListRootsAsync(brain, ct);
+            if (scope == LocalAccessScope.FullLocal)
+            {
+                var drives = roots.Length > 0 ? string.Join(", ", roots) : "all ready local drives";
+                return $"Local filesystem custody: Full Local PC Access ({drives}). HardDenyList always blocks ~/.intochat, secrets, and credential stores.";
+            }
+
+            var allowed = roots.Length > 0 ? string.Join(", ", roots) : "none";
+            return $"Local filesystem custody: Selected Folders Only. Allowed folders: [{allowed}]. If the owner asks to access a file or folder outside these paths, call 'request_folder_access' to ask the owner's confirmation before accessing it.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    internal async Task<IList<AITool>> SelectToolsForQueryAsync(
+        string? query,
+        CancellationToken ct = default,
+        IReadOnlySet<string>? discoveredToolNames = null)
     {
         var catalog = await BuildCatalogAsync(ct);
         if (string.IsNullOrWhiteSpace(query))
@@ -84,13 +130,20 @@ internal sealed class CapabilityRoutingContextProvider(
         }
 
         var descriptors = BuildDescriptors(catalog);
-        var queryVec = await embedder.EmbedAsync(query, ct);
-        var hits = CapabilityIndex.ScoreInMemory(descriptors, query, queryVec, top: MaxSelectedTools - 1, minScore: MinSimilarityThreshold);
+        var hits = await CapabilityIndex.ScoreInMemoryAsync(
+            descriptors,
+            query,
+            embedder,
+            queryEmbedding: null,
+            top: MaxSelectedTools - 1,
+            minScore: MinSimilarityThreshold,
+            ct: ct);
 
         var selected = new List<AITool>(MaxSelectedTools);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var discoveredSet = discoveredToolNames ?? ReadDiscoveredToolNames(_activeSession.Value);
 
-        foreach (var discovered in _sessionDiscoveredToolNames)
+        foreach (var discovered in discoveredSet)
         {
             if (selected.Count >= MaxSelectedTools - 1)
             {
@@ -151,6 +204,10 @@ internal sealed class CapabilityRoutingContextProvider(
         }
 
         TryAdd(new WindowOpenAIFunction(brain, signalSink, conversationSink, leaseBroker));
+        if (leaseBroker is not null)
+        {
+            TryAdd(DigitalBrainToolFunctions.CreateRequestFolderAccess(brain, leaseBroker));
+        }
         TryAdd(new SearchCapabilitiesAIFunction(this));
 
         if (neuronProxies is not null)
@@ -178,20 +235,18 @@ internal sealed class CapabilityRoutingContextProvider(
 
         if (mcpToolProvider is not null)
         {
-            foreach (var software in mcpToolProvider.ListMcpSoftware())
+            var discovered = await McpToolDiscovery.ListToolsBoundedAsync(mcpToolProvider, ct: ct);
+            foreach (var (softwareId, mcpTools, _) in discovered)
             {
-                try
+                if (mcpTools is null)
                 {
-                    var mcpTools = await mcpToolProvider.ListToolsAsync(software.Id, ct: ct);
-                    foreach (var toolInfo in mcpTools)
-                    {
-                        var fn = new RedactingTelemetryAIFunction(new McpSoftwareAIFunction(mcpToolProvider, software.Id, toolInfo), brain);
-                        TryAdd(fn);
-                    }
+                    continue;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+
+                foreach (var toolInfo in mcpTools)
                 {
-                    _ = ex;
+                    var fn = new RedactingTelemetryAIFunction(new McpSoftwareAIFunction(mcpToolProvider, softwareId, toolInfo), brain);
+                    TryAdd(fn);
                 }
             }
         }
@@ -242,17 +297,18 @@ internal sealed class CapabilityRoutingContextProvider(
     {
         var catalog = await BuildCatalogAsync(ct);
         var descriptors = BuildDescriptors(catalog);
-        var hits = CapabilityIndex.ScoreInMemory(descriptors, query, top: 6, minScore: 0.20f);
-        foreach (var hit in hits)
+        var hits = await CapabilityIndex.ScoreInMemoryAsync(descriptors, query, embedder, top: 6, minScore: 0.20f, ct: ct);
+        if (_activeSession.Value is { } session && hits.Length > 0)
         {
-            _sessionDiscoveredToolNames.Add(hit.Capability.Id);
-        }
+            var discovered = ReadDiscoveredToolNames(session);
+            foreach (var hit in hits)
+            {
+                discovered.Add(hit.Capability.Id);
+            }
 
-        if (_activeSession.Value is { } session && _sessionDiscoveredToolNames.Count > 0)
-        {
             session.StateBag.SetValue(
                 DiscoveredToolsStateKey,
-                new List<string>(_sessionDiscoveredToolNames),
+                new List<string>(discovered),
                 AgentAbstractionsJsonUtilities.DefaultOptions);
         }
 

@@ -16,11 +16,7 @@ on:
         default: false
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
-  checks: read
-  actions: read
+  contents: read
 
 jobs:
   gate:
@@ -45,6 +41,11 @@ jobs:
   containers:
     name: release-containers
     needs: [gate]
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/_release-containers.yaml
     with:
       version: ${{ needs.gate.outputs.version }}
@@ -55,6 +56,11 @@ jobs:
   packages:
     name: release-packages
     needs: [gate]
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/_release-packages.yaml
     with:
       version: ${{ needs.gate.outputs.version }}
@@ -66,6 +72,10 @@ jobs:
     name: release-clients
     needs: [gate]
     if: ${{ !inputs.release_tag && !inputs.skip_clients }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/_release-clients.yaml
     with:
       version: ${{ needs.gate.outputs.version }}
@@ -76,8 +86,10 @@ jobs:
   deploy-cloud:
     name: trigger-cloud-release
     needs: [gate, containers, packages]
+    if: needs.gate.outputs.tag != ''
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
+    permissions: {}
     steps:
       - name: Publish matching intochat/cloud release (1:1 version lockstep)
         env:

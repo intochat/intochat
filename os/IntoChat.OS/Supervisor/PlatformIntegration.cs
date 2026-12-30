@@ -14,10 +14,10 @@ public static partial class PlatformIntegration
 
     private static readonly string[] ManagedProcessNames =
     [
-        "IntoChat.Kernel",
-        "intochat_os_flutter",
-        "IntoChat.Sandbox",
         "IntoChat.OS",
+        "intochat_os_flutter",
+        "IntoChat.Kernel",
+        "IntoChat.Sandbox",
     ];
 
     public static void AttachParentConsoleIfCli(string[] args)
@@ -29,11 +29,8 @@ public static partial class PlatformIntegration
 
         foreach (var arg in args)
         {
-            if (string.Equals(arg, "--version", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(arg, "--status", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(arg, "--help", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(arg, "-h", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(arg, "--headless", StringComparison.OrdinalIgnoreCase))
+            if (arg.StartsWith('-')
+                && !string.Equals(arg, "--launch", StringComparison.OrdinalIgnoreCase))
             {
                 _ = AttachConsole(AttachParentProcess);
                 return;
@@ -144,6 +141,14 @@ public static partial class PlatformIntegration
                                 continue;
                             }
                         }
+                        else
+                        {
+                            TrySendSigTerm(proc.Id);
+                            if (proc.WaitForExit(2000))
+                            {
+                                continue;
+                            }
+                        }
 
                         if (!proc.HasExited)
                         {
@@ -233,6 +238,23 @@ public static partial class PlatformIntegration
         }
 
         Registry.CurrentUser.DeleteSubKeyTree(ProtocolSubKey, throwOnMissingSubKey: false);
+    }
+
+    private static void TrySendSigTerm(int pid)
+    {
+        try
+        {
+            using var killer = Process.Start(new ProcessStartInfo("kill", $"-TERM {pid}")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            _ = killer?.WaitForExit(1000);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+        }
     }
 
     private static bool IsFilesystemRoot(string path)

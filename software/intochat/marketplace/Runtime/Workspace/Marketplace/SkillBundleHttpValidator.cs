@@ -21,7 +21,9 @@ internal static class SkillBundleHttpValidator
         return buffer.ToArray();
     }
 
-    internal static (SoftwareSkillPackage? Bundle, string? ExpectedDigest, IResult? Error) DeserializeAndVerify(byte[] payload)
+    internal static (SoftwareSkillPackage? Bundle, string? ExpectedDigest, IResult? Error) DeserializeAndVerify(
+        byte[] payload,
+        ISkillSignerTrustStore? trustStore = null)
     {
         SoftwareSkillPackage? bundle;
         try { bundle = JsonSerializer.Deserialize(payload, MarketplaceContractsJson.Default.SoftwareSkillPackage); }
@@ -38,12 +40,13 @@ internal static class SkillBundleHttpValidator
             return (null, null, Results.BadRequest("SkillBundle content digest verification failed."));
         }
 
-        if (!SkillBundleSigning.VerifyBundleSignature(bundle, out var sigError))
+        var effectiveTrustStore = trustStore ?? InMemorySkillSignerTrustStore.Empty;
+        if (!SkillBundleSigning.VerifyBundleSignature(bundle, effectiveTrustStore, out var sigError))
         {
             return (null, null, Results.BadRequest(sigError ?? "SkillBundle Ed25519 signature verification failed."));
         }
 
-        var scan = BundlePrivacyAndSafetyScanner.Scan(bundle, compiledPeBlobs: null, requireSigned: true, requireFeatureFiles: false);
+        var scan = BundlePrivacyAndSafetyScanner.Scan(bundle, compiledPeBlobs: null, requireSigned: true, requireFeatureFiles: false, trustStore: effectiveTrustStore);
         return scan.Passed ? (bundle, expectedDigest, null) : (null, null, Results.BadRequest($"SkillBundle failed safety scan: {string.Join("; ", scan.Findings)}"));
     }
 }

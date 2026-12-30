@@ -56,6 +56,9 @@ public sealed record TextBox : InputControl
     public Command? OnSubmit { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnChange { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MaxLength { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -63,9 +66,6 @@ public sealed record TextBox : InputControl
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Sealed { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 
     public TextBox Sends<TSignal>(TSignal signal) where TSignal : Signal
         => this with { OnSubmit = ScreenCommands.Sends(signal) };
@@ -77,7 +77,13 @@ public sealed record TextBox : InputControl
     }
 
     public TextBox SendsOnChange<TSignal>(TSignal signal) where TSignal : Signal
-        => this with { LiveChange = true, OnSubmit = ScreenCommands.Sends(signal) };
+        => this with { LiveChange = true, OnChange = ScreenCommands.Sends(signal) };
+
+    public TextBox WithOnChange<TSignal>(TSignal signal) where TSignal : Signal
+        => this with { OnChange = ScreenCommands.Sends(signal) };
+
+    public TextBox WithOnSubmit<TSignal>(TSignal signal) where TSignal : Signal
+        => this with { OnSubmit = ScreenCommands.Sends(signal) };
 }
 
 public sealed record Toggle : InputControl
@@ -276,8 +282,6 @@ public sealed record SearchBox : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnChange { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 }
 
 public sealed record PasswordBox : InputControl
@@ -320,8 +324,6 @@ public sealed record PasswordBox : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Sealed { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 
     public bool Revealable { get; init; }
 
@@ -459,8 +461,6 @@ public sealed record NumberBox : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnChange { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 }
 
 public sealed record TagInput : InputControl
@@ -492,8 +492,6 @@ public sealed record TagInput : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnChange { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 
     public bool Equals(TagInput? other) =>
         other is not null
@@ -673,8 +671,6 @@ public sealed record RangeSlider : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnChange { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 }
 
 public sealed record DatePicker : InputControl
@@ -828,7 +824,9 @@ public sealed record ChatComposer : InputControl
         Node? PopoverContent = null,
         bool PopoverOpen = false,
         Command? OnDismissPopover = null,
-        double? MaxWidth = 760)
+        double? MaxWidth = 760,
+        int DraftRevision = 0,
+        Command? OnEditLast = null)
         : base(Key)
     {
         this.Mode = Mode;
@@ -849,6 +847,8 @@ public sealed record ChatComposer : InputControl
         this.PopoverOpen = PopoverOpen;
         this.OnDismissPopover = OnDismissPopover;
         this.MaxWidth = MaxWidth;
+        this.DraftRevision = DraftRevision;
+        this.OnEditLast = OnEditLast;
     }
 
     public string Mode { get; init; }
@@ -897,11 +897,18 @@ public sealed record ChatComposer : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? MaxWidth { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int DraftRevision { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnEditLast { get; init; }
+
     public bool Equals(ChatComposer? other) =>
         other is not null
         && base.Equals(other)
         && Mode == other.Mode
         && Value == other.Value
+        && DraftRevision == other.DraftRevision
         && Placeholder == other.Placeholder
         && ModelLabel == other.ModelLabel
         && VoiceStatus == other.VoiceStatus
@@ -909,6 +916,7 @@ public sealed record ChatComposer : InputControl
         && Equals(OnStop, other.OnStop)
         && Equals(OnAttach, other.OnAttach)
         && Equals(OnSelectModel, other.OnSelectModel)
+        && Equals(OnEditLast, other.OnEditLast)
         && SequenceHash.Equal(Attachments, other.Attachments);
 
     public override int GetHashCode()
@@ -917,6 +925,7 @@ public sealed record ChatComposer : InputControl
         hash.Add(base.GetHashCode());
         hash.Add(Mode);
         hash.Add(Value);
+        hash.Add(DraftRevision);
         hash.Add(Placeholder);
         hash.Add(ModelLabel);
         hash.Add(VoiceStatus);

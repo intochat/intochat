@@ -70,8 +70,12 @@ internal static partial class ScreenViewResolver
 
     public static async Task<PublishedView?> TryReadScreenAsync(
         INeuronProxies brain, NeuronId screenId, ILogger? log, string logMessage, CancellationToken ct = default, IHostedNeuronTypes? hostedNeurons = null)
+        => (await TryReadScreenOutcomeAsync(brain, screenId, log, logMessage, ct, hostedNeurons)).View;
+
+    public static async Task<(PublishedView? View, Exception? Failure)> TryReadScreenOutcomeAsync(
+        INeuronProxies brain, NeuronId screenId, ILogger? log, string logMessage, CancellationToken ct = default, IHostedNeuronTypes? hostedNeurons = null)
     {
-        if (!AreRequiredSlotsHosted(screenId, hostedNeurons)) { return null; }
+        if (!AreRequiredSlotsHosted(screenId, hostedNeurons)) { return (null, null); }
         try
         {
             var screen = brain.Get<IScreen>(screenId);
@@ -83,12 +87,17 @@ internal static partial class ScreenViewResolver
                 await screen.Request($"{appPrefix}.open", ScreenTreeHelpers.EmptyObject).WaitAsync(ct);
                 pub = await screen.Read().WaitAsync(ct);
             }
-            return pub;
+            return (pub, null);
         }
-        catch (Exception error) when (error is InvalidOperationException or BindingException or ArgumentException)
+        catch (BindingException error)
         {
             if (log is not null) { WarnScreenReadFailed(log, error, logMessage); }
-            return null;
+            return (null, null);
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+        {
+            if (log is not null) { WarnScreenReadFailed(log, error, logMessage); }
+            return (null, error);
         }
     }
 

@@ -27,8 +27,8 @@ public sealed class SqliteSoftware : ISoftware<SqliteOptions, SqliteOptionsValid
 
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
-        Title = "SQLite Import & Mobile Cache",
-        Description = "SQLite provider for DataStudio read-only .sqlite import and thin mobile (iOS/Android) local cache.",
+        Title = "SQLite File Importer",
+        Description = "Read-only SQLite file importer for DataStudio.",
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(SqliteSoftware),
@@ -36,7 +36,7 @@ public sealed class SqliteSoftware : ISoftware<SqliteOptions, SqliteOptionsValid
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(ISqlDatabase).Assembly,
         Provides = [new CapabilityId("sqlite", 1)],
-        ProvidedCapabilities = ["data.sql.sqlite", "orleans.storage.sqlite"],
+        ProvidedCapabilities = ["data.sql.sqlite"],
     };
 
     public static void BindOptions(SqliteOptions options, IConfigurationSection section)
@@ -50,7 +50,6 @@ public sealed class SqliteSoftware : ISoftware<SqliteOptions, SqliteOptionsValid
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        services.AddSingleton<IOrleansStorageProvider>(new SqliteOrleansStorageProvider());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceContributor, SqliteDataSourceContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, SqliteSettingsContributor>());
     }

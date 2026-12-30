@@ -3,30 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_approval_card.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_code_block.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_markdown.dart';
-import 'package:intochat_os_flutter_shell/controls/dataviz/ic_data_table.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_list_item.dart';
-import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
-import 'package:intochat_os_flutter_shell/controls/layout/ic_master_detail.dart';
-import 'package:intochat_os_flutter_shell/controls/layout/ic_panel.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_check_box.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_inline_save.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_select.dart';
-import 'package:intochat_os_flutter_shell/controls/layout/ic_setting_row.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_slider.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/ic_banner.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart';
-import 'package:intochat_os_flutter_shell/controls/navigation/ic_tabs.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_toggle.dart';
+import 'package:intochat_os_flutter_shell/controls.dart';
 import 'package:intochat_os_flutter_shell/controls/overlays/ic_hover_hint.dart';
-import 'package:intochat_os_flutter_shell/controls/media/ic_web_viewport.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/layout_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/control_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/shell_view_host.dart';
@@ -79,6 +58,7 @@ final class IcViewHost extends StatelessWidget {
 
   static bool _isFullViewportNode(UiNode n) =>
       n is DockPanelUiNode ||
+      n is StepFlowUiNode ||
       n is ScrollViewerUiNode ||
       n is SplitPaneUiNode ||
       n is MasterDetailUiNode ||
@@ -157,13 +137,26 @@ final class IcViewHost extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _withFocusOrder(node.tabIndex, _buildInner(context));
+
+  static Widget _withFocusOrder(int? tabIndex, Widget child) {
+    if (tabIndex == null) return child;
+    if (tabIndex < 0) return ExcludeFocusTraversal(child: child);
+    return FocusTraversalOrder(
+      order: NumericFocusOrder(tabIndex.toDouble()),
+      child: child,
+    );
+  }
+
+  Widget _buildInner(BuildContext context) {
     final current = node;
     if (current is UiV5LayoutNode) {
       return IcV5ViewHost.buildLayout(
         node: current,
         child: _child,
         onDispatch: onDispatch,
+        onIntent: onIntent,
       );
     }
     if (current is UiV5AppNode) {
@@ -253,7 +246,7 @@ final class IcViewHost extends StatelessWidget {
             : n.justify != null
             ? Row(
                 mainAxisAlignment: switch (n.justify!.toLowerCase()) {
-                  'between' => MainAxisAlignment.spaceBetween,
+                  'between' || 'spacebetween' => MainAxisAlignment.spaceBetween,
                   'center' => MainAxisAlignment.center,
                   'end' => MainAxisAlignment.end,
                   _ => MainAxisAlignment.start,
@@ -288,9 +281,11 @@ final class IcViewHost extends StatelessWidget {
                   shortcutHint: n.shortcutHint,
                   sealed: n.sealed,
                   autofocus: n.autofocus,
-                  onChanged: n.liveChange && n.onSubmit != null
-                      ? (v) => onDispatch(n.onSubmit!.withValue(v))
-                      : null,
+                  onChanged: n.onChange != null
+                      ? (v) => onDispatch(n.onChange!.withValue(v))
+                      : (n.liveChange && n.onSubmit != null
+                            ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                            : null),
                   onSubmitted: n.onSubmit != null
                       ? (v) => onDispatch(n.onSubmit!.withValue(v))
                       : null,
@@ -583,6 +578,9 @@ final class IcViewHost extends StatelessWidget {
         autoplay: n.autoplay,
         speed: n.speed,
         markerName: n.stateMarker,
+        loopMarkerName: n.loopMarker,
+        adaptThemeColors: n.adaptThemeColors,
+        colorPalette: IcLottie.parseColorPalette(n.colorPalette),
         fallbackIcon: n.fallbackIcon ?? 'sparkles',
         semanticsLabel: n.semanticsLabel,
       ),

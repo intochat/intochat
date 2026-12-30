@@ -36,7 +36,7 @@ public static class ViewValidation
             or "onOpenFull" or "onSortColumn" or "onAdd" or "onInstantBridge" or "onImportOfflinePack"
             or "onInstall" or "onPause" or "onResume" or "onCancel" or "onSelectModel" or "onManageProviders"
             or "onStop" or "onAttach" or "onVoice" or "onDismissPopover" or "onTrailingAction"
-            or "onOpenLightbox" or "onOpenInFilmCraft";
+            or "onOpenLightbox" or "onOpenInFilmCraft" or "onMenu" or "onSelectItem" or "onQueryChanged" or "onExecute";
 
     public static bool TryFindEmojiTofu(string? text, out Rune offending)
     {
@@ -76,9 +76,10 @@ public static class ViewValidation
                 case JsonValueKind.Object:
                     var kind = Text(current, "kind");
                     var key = Text(current, "key");
+                    var role = Text(current, "role");
                     foreach (var property in current.EnumerateObject())
                     {
-                        if (IsExemptFromEmojiTofuCheck(kind, key, property.Name)) { continue; }
+                        if (IsExemptFromEmojiTofuCheck(kind, key, role, property.Name)) { continue; }
                         pending.Push(property.Value);
                     }
                     break;
@@ -92,13 +93,18 @@ public static class ViewValidation
         }
     }
 
-    private static bool IsExemptFromEmojiTofuCheck(string? kind, string? key, string propertyName)
-        => propertyName is "args" or "svgMarkup"
+    private static bool IsExemptFromEmojiTofuCheck(string? kind, string? key, string? role, string propertyName)
+        => propertyName is "args" or "svgMarkup" or "intent" or "actionIntent" or "key"
             || (kind == "chatBubble" && propertyName is "text" or "copyText")
             || (kind == "turnActivity" && propertyName is "thinkingText" or "steps")
             || (kind == "markdown" && propertyName == "value")
             || (kind == "codeBlock" && propertyName == "code")
             || (kind is "textBox" or "textArea" or "searchBox" && propertyName == "value")
+            || (kind is "fileEntryRow" or "fileGridCard" && propertyName is "name" or "sourceBadge")
+            || (kind == "breadcrumbBar" && propertyName == "segments")
+            || (kind == "treeView" && propertyName is "items" or "nodes")
+            || (kind == "propertyGrid" && propertyName is "rows" or "items" or "entries")
+            || (kind == "text" && string.Equals(role, "user-data", StringComparison.Ordinal) && propertyName == "value")
             || (kind == "listItem" && propertyName == "title" && key is not null && key.StartsWith("thread:", StringComparison.Ordinal))
             || (kind == "headerBar" && propertyName == "title" && string.Equals(key, "header:chat", StringComparison.Ordinal));
 
@@ -230,7 +236,9 @@ public static class ViewValidation
                 || Has(element, "onExpand", JsonValueKind.Object) || Has(element, "onOpenFull", JsonValueKind.Object)
                 || Has(element, "onSortColumn", JsonValueKind.Object) || Has(element, "onAdd", JsonValueKind.Object)
                 || Has(element, "onInstantBridge", JsonValueKind.Object) || Has(element, "onImportOfflinePack", JsonValueKind.Object)
-                || Has(element, "onSelectModel", JsonValueKind.Object) || Has(element, "onTrailingAction", JsonValueKind.Object)))
+                || Has(element, "onSelectModel", JsonValueKind.Object) || Has(element, "onTrailingAction", JsonValueKind.Object)
+                || Has(element, "onMenu", JsonValueKind.Object) || Has(element, "onSelectItem", JsonValueKind.Object)
+                || Has(element, "onQueryChanged", JsonValueKind.Object) || Has(element, "onExecute", JsonValueKind.Object)))
             || (element.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
                 && (id.GetString() == key || $"nav:{id.GetString()}" == key)
                 && (Has(element, "onSelect", JsonValueKind.Object) || Has(element, "command", JsonValueKind.Object)))

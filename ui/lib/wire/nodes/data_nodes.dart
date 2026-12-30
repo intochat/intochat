@@ -192,3 +192,46 @@ final class MetricCardUiNode extends UiV5AppNode {
   final String key, label, value, deltaTone;
   final String? delta, icon;
 }
+
+final class FileEntryRowUiNode extends UiV5AppNode {
+  const FileEntryRowUiNode({
+    required this.key,
+    required this.name,
+    this.isFolder = false,
+    this.iconAsset,
+    this.isAppTile = false,
+    this.sourceBadge,
+    this.sizeLabel,
+    this.modifiedLabel,
+    this.actionLabel,
+    this.selected = false,
+    this.onSelect,
+    this.onAction,
+    this.actionIntent,
+    this.onMenu,
+  });
+  final String key, name;
+  final bool isFolder, isAppTile, selected;
+  final String? iconAsset, sourceBadge, sizeLabel, modifiedLabel, actionLabel;
+  final UiCommand? onSelect, onAction, onMenu;
+  final UiIntent? actionIntent;
+}
+
+final class FileGridCardUiNode extends UiV5AppNode {
+  const FileGridCardUiNode({
+    required this.key,
+    required this.name,
+    this.isFolder = false,
+    this.iconAsset,
+    this.isAppTile = false,
+    this.sourceBadge,
+    this.metaLabel,
+    this.selected = false,
+    this.onSelect,
+    this.onMenu,
+  });
+  final String key, name;
+  final bool isFolder, isAppTile, selected;
+  final String? iconAsset, sourceBadge, metaLabel;
+  final UiCommand? onSelect, onMenu;
+}

@@ -101,4 +101,28 @@ public sealed class WaveBPersistenceAndVectorRatchetFacts
         Assert.Contains("AesGcm", source, StringComparison.Ordinal);
         Assert.Contains("INotificationsInbox", source, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void SqliteOrleansStorageProvider_IsPermanentlyDeleted()
+    {
+        var internalDir = Path.Combine(RepoRoot, "software", "sqlite", "sqlite", "Internal");
+        Assert.False(File.Exists(Path.Combine(internalDir, "SqliteOrleansStorageProvider.cs")));
+        Assert.False(File.Exists(Path.Combine(internalDir, "SqliteGrainStorage.cs")));
+        Assert.False(File.Exists(Path.Combine(internalDir, "SqliteReminderTable.cs")));
+
+        var sqliteSoftware = File.ReadAllText(Path.Combine(RepoRoot, "software", "sqlite", "sqlite", "SqliteSoftware.cs"));
+        Assert.DoesNotContain("orleans.storage.sqlite", sqliteSoftware, StringComparison.Ordinal);
+        Assert.DoesNotContain("IOrleansStorageProvider", sqliteSoftware, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IntoChatOs_EmbedsAppIconAndUsesDynamicKernelBinding()
+    {
+        var csproj = File.ReadAllText(Path.Combine(RepoRoot, "os", "IntoChat.OS", "IntoChat.OS.csproj"));
+        Assert.Contains("app_icon.ico", csproj, StringComparison.Ordinal);
+
+        var program = File.ReadAllText(Path.Combine(RepoRoot, "os", "IntoChat.OS", "Program.cs"));
+        Assert.Contains("ASPNETCORE_URLS", program, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"http://localhost:5310\"", program, StringComparison.Ordinal);
+    }
 }

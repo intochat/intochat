@@ -17,6 +17,7 @@ public enum HttpResilienceProfile
 {
     Standard = 0,
     Streaming = 1,
+    None = 2,
 }
 
 public interface IConnectionTokenProvider
@@ -191,7 +192,7 @@ public static class SoftwareHttpClientExtensions
         var builder = services.AddEgressClient(name, policy)
             .ConfigureHttpClient(client =>
             {
-                client.Timeout = resilience == HttpResilienceProfile.Streaming
+                client.Timeout = resilience is HttpResilienceProfile.Streaming or HttpResilienceProfile.None
                     ? Timeout.InfiniteTimeSpan
                     : HostBoundHttp.Timeout;
                 configure?.Invoke(client);
@@ -215,7 +216,7 @@ public static class SoftwareHttpClientExtensions
 
         var builder = services.AddHttpClient<TClient>($"{owner.FullName}:{typeof(TClient).Name}", client =>
             {
-                client.Timeout = resilience == HttpResilienceProfile.Streaming
+                client.Timeout = resilience is HttpResilienceProfile.Streaming or HttpResilienceProfile.None
                     ? Timeout.InfiniteTimeSpan
                     : HostBoundHttp.Timeout;
                 configure?.Invoke(client);
@@ -241,7 +242,7 @@ public static class SoftwareHttpClientExtensions
 
         var builder = services.AddHttpClient<TClient, TImplementation>($"{owner.FullName}:{typeof(TImplementation).Name}", client =>
             {
-                client.Timeout = resilience == HttpResilienceProfile.Streaming
+                client.Timeout = resilience is HttpResilienceProfile.Streaming or HttpResilienceProfile.None
                     ? Timeout.InfiniteTimeSpan
                     : HostBoundHttp.Timeout;
                 configure?.Invoke(client);
@@ -278,7 +279,11 @@ public static class SoftwareHttpClientExtensions
             }
         }
 
-        builder.AddHttpMessageHandler(() => new PollyHttpResilienceHandler(resilience));
+        if (resilience != HttpResilienceProfile.None)
+        {
+            builder.AddHttpMessageHandler(() => new PollyHttpResilienceHandler(resilience));
+        }
+
         return builder;
     }
 }

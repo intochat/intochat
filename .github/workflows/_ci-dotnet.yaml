@@ -44,6 +44,8 @@ jobs:
           exit $status
       - name: Format check
         run: dotnet format whitespace IntoChat.slnx --verify-no-changes --no-restore --verbosity minimal
+      - name: Verify Phase 0 static gates
+        run: pwsh eng/verify-gates.ps1 -Phase 0 -SkipBuilds
 
   build:
     name: build
@@ -56,16 +58,21 @@ jobs:
       - name: Cache native intochat_net Rust build
         uses: actions/cache@v6
         with:
-          path: native/intochat_net/target
+          path: |
+            native/intochat_net/target
+            ~/.cargo/registry
+            ~/.cargo/git
           key: intochat-net-linux-x64-${{ hashFiles('native/intochat_net/Cargo.toml', 'native/intochat_net/Cargo.lock', 'native/intochat_net/src/**') }}
           restore-keys: intochat-net-linux-x64-
       - name: Build native intochat_net shared library
         run: cargo build --release --manifest-path native/intochat_net/Cargo.toml
       - name: Restore, build solution & verify OpenAPI contract
+        env:
+          PACKAGING: ${{ inputs.packaging }}
         run: |
           dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true -p:IntoChatOSProductionOnly=true
           opt_flag=""
-          if [ "${{ inputs.packaging }}" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
+          if [ "$PACKAGING" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
             opt_flag="-p:Optimize=false"
           fi
           dotnet build IntoChat.slnx -c Release --no-restore $opt_flag -p:DebugType=none -p:IntoChatOSProductionOnly=true -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true -p:IntoChatOSNightly=false
@@ -78,22 +85,15 @@ jobs:
             [ -d "$dest" ] && cp native/intochat_net/target/release/libintochat_net.so "$dest/libintochat_net.so"
           done
           dotnet run eng/openapi.cs -- --skip-build --configuration Release
-      - name: Pack packages (full on master/packaging, template-only on PRs)
+      - name: Pack packages (master or packaging changes only)
+        if: inputs.packaging == true || github.ref == 'refs/heads/master'
         run: |
-          if [ "${{ inputs.packaging }}" = "true" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
-            dotnet pack IntoChat.slnx -c Release --no-build -o artifacts/packages -p:DebugType=none -p:IncludeSymbols=false -p:IntoChatOSNightly=false
-          else
-            for pkg in DigitalBrain DigitalBrain.Engine DigitalBrain.Testing DigitalBrain.Runtime.Orleans; do
-              dotnet pack "framework/src/$pkg/$pkg.csproj" -c Release --no-build -o artifacts/packages -p:DebugType=none -p:IncludeSymbols=false
-            done
-          fi
+          dotnet pack IntoChat.slnx -c Release --no-build -o artifacts/packages -p:DebugType=none -p:IncludeSymbols=false -p:IntoChatOSNightly=false
       - name: Prune non-Linux native runtimes and Playwright assets
         run: |
           find artifacts/bin -mindepth 4 -maxdepth 4 -path '*/runtimes/*' -type d \
             ! -name 'linux-x64' ! -name 'linux' ! -name 'unix' -exec rm -rf {} +
           rm -rf artifacts/bin/*/*/.playwright
-      - uses: actions/upload-artifact@v7
-        with: { name: packages, path: artifacts/packages, compression-level: 1, retention-days: 1 }
       - uses: actions/upload-artifact@v7
         with:
           name: unit-test-artifacts
@@ -142,7 +142,7 @@ jobs:
       INTOCHATOS_POSTGRES_TEST_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=intochat-test-password;Database=intochat
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_PASSWORD: intochat-test-password
           POSTGRES_USER: postgres
@@ -176,32 +176,94 @@ jobs:
     timeout-minutes: 15
     env:
       INTOCHATOS__KERNEL_BINARY: ${{ github.workspace }}/artifacts/bin/IntoChat.Kernel/release/IntoChat.Kernel
+      INTOCHATOS_POSTGRES_TEST_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=intochat-test-password;Database=intochat
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: intochat-test-password
+          POSTGRES_USER: postgres
+          POSTGRES_DB: intochat
+        ports: [5432:5432]
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@v7
+      - name: Resolve Aspire version
+        id: aspire-version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's:.*<AspireVersion>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</AspireVersion>.*:\1:p' Directory.Packages.props | tr -d '\r' | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "::error::Failed to parse <AspireVersion> from Directory.Packages.props"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache Aspire DCP
         id: cache-dcp
         uses: actions/cache@v6
         with:
           path: ~/.aspire/bundle/dcp
-          key: aspire-dcp-linux-x64-17.0.2
+          key: aspire-dcp-linux-x64-${{ steps.aspire-version.outputs.version }}
+      - name: Setup .NET for Aspire DCP restore
+        if: steps.cache-dcp.outputs.cache-hit != 'true'
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
       - name: Provision Aspire DCP
         if: steps.cache-dcp.outputs.cache-hit != 'true'
+        env:
+          ASPIRE_VERSION: ${{ steps.aspire-version.outputs.version }}
         run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          cat > "$tmp_dir/dcp.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>netstandard2.0</TargetFramework></PropertyGroup>
+            <ItemGroup><PackageReference Include="Aspire.Hosting.Orchestration.linux-x64" Version="${ASPIRE_VERSION}" /></ItemGroup>
+          </Project>
+          EOF
+          dotnet restore "$tmp_dir/dcp.csproj" --configfile "$PWD/nuget.config" --packages "$tmp_dir/pkgs" -v quiet
+          pkg_ver="$(printf '%s' "$ASPIRE_VERSION" | tr '[:upper:]' '[:lower:]')"
+          tools_dir="$tmp_dir/pkgs/aspire.hosting.orchestration.linux-x64/${pkg_ver}/tools"
           mkdir -p ~/.aspire/bundle/dcp
-          curl -sSL https://api.nuget.org/v3-flatcontainer/aspire.hosting.orchestration.linux-x64/17.0.2/aspire.hosting.orchestration.linux-x64.17.0.2.nupkg -o /tmp/dcp.zip
-          unzip -q -o -j /tmp/dcp.zip "tools/*" -d ~/.aspire/bundle/dcp/
+          cp -f "$tools_dir/dcp" "$tools_dir/dcptun_c" ~/.aspire/bundle/dcp/
           chmod +x ~/.aspire/bundle/dcp/dcp ~/.aspire/bundle/dcp/dcptun_c
-          rm -f /tmp/dcp.zip
       - uses: ./.github/actions/run-mtp-tests
         with:
           artifact: compiled-artifacts
           modules: artifacts/bin/IntoChat.Tests.E2E/release/IntoChat.Tests.E2E.dll
           extra-args: -- --filter-not-trait "tier=nightly" --filter-not-trait "needs=qemu-kvm"
           azurite: 'true'
+          free-disk: 'true'
+
+  test-software:
+    name: test-software
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-toolchain
+      - name: Cache native intochat_net Rust build
+        uses: actions/cache@v6
+        with:
+          path: |
+            native/intochat_net/target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: intochat-net-linux-x64-${{ hashFiles('native/intochat_net/Cargo.toml', 'native/intochat_net/Cargo.lock', 'native/intochat_net/src/**') }}
+          restore-keys: intochat-net-linux-x64-
+      - name: Build native intochat_net shared library
+        run: cargo build --release --manifest-path native/intochat_net/Cargo.toml
+      - name: Build & Test (Software Specs Tier — MTP)
+        run: |
+          dotnet build IntoChat.slnx -c Release -p:DebugType=none -p:IntoChatOSNightly=false
+          cp native/intochat_net/target/release/libintochat_net.so artifacts/bin/IntoChat.Software.Mesh/release/libintochat_net.so
+          dotnet test --solution IntoChat.slnx -c Release --no-build \
+            -p:DebugType=none -p:IntoChatOSNightly=false -p:IntoChatOSOnlyTier=Software
 
   aot-kernel:
     name: aot-kernel
-    needs: [build]
     runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 20
     steps:
@@ -214,21 +276,11 @@ jobs:
         run: |
           dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj \
             -c Release -r linux-x64 -p:IntoChatOSAot=true \
-            -p:LinkerFlavor=lld
-      - uses: actions/download-artifact@v8
-        with:
-          name: compiled-artifacts
-          path: artifacts/bin
-      - name: Verify Native AOT Kernel artifact and cold-boot budget
-        # Full Native AOT Silo runtime boot is currently blocked upstream by Orleans 10.4.2
-        # PooledResponseCopier<bool> MakeGenericType; verify the AOT ELF binary output here
-        # and run the cold-boot budget gate against the compiled production Kernel artifact.
+            -p:LinkerFlavor=lld -p:DebugType=none -p:DebugSymbols=false
+      - name: Verify Native AOT Kernel ELF artifact
         run: |
           test -x artifacts/publish/IntoChat.Kernel/release_linux-x64/IntoChat.Kernel
           ls -lh artifacts/publish/IntoChat.Kernel/release_linux-x64/IntoChat.Kernel
-          chmod -R +x artifacts/bin
-          dotnet test --test-modules "artifacts/bin/IntoChat.Tests.E2E/release/IntoChat.Tests.E2E.dll" \
-            -- --filter-method "IntoChat.Tests.E2E.Kernel.BootFacts.TheKernelIsReadyUnderTheBudget"
 
   package-dry-run:
     name: package-dry-run
@@ -241,7 +293,21 @@ jobs:
       - run: dotnet tool restore
       - name: Dry-run Aspire client distribution pipeline
         run: |
+          set -euo pipefail
           dotnet build tools/IntoChat.Aspire/IntoChat.Aspire.csproj
+          pids=()
           for p in win-x64 linux-x64 osx-arm64 android ios; do
-            dotnet tool run aspire -- do package-dry-run --apphost tools/IntoChat.Aspire/IntoChat.Aspire.csproj --no-build --non-interactive --nologo -- --Release:Platform="$p"
+            (
+              dotnet tool run aspire -- "do" package-dry-run \
+                --apphost tools/IntoChat.Aspire/IntoChat.Aspire.csproj \
+                --no-build --non-interactive --nologo -- --Release:Platform="$p"
+            ) &
+            pids+=("$!")
           done
+          failed=0
+          for pid in "${pids[@]}"; do
+            if ! wait "$pid"; then
+              failed=1
+            fi
+          done
+          exit "$failed"

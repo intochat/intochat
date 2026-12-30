@@ -40,6 +40,7 @@ public enum CapabilityGrantFailure
     UntrustedIssuer,
     InvalidSignature,
     PeerCertificateMismatch,
+    NotYetValid,
     Expired,
     RevokedEpoch,
     ScopeDenied,
@@ -61,13 +62,53 @@ public interface ICapabilityGrantTrustPolicy
     long GetMinimumRevocationEpoch(string issuerBrainId);
 }
 
+public sealed class DenyAllCapabilityGrantTrustPolicy : ICapabilityGrantTrustPolicy
+{
+    public static DenyAllCapabilityGrantTrustPolicy Instance { get; } = new();
+
+    private DenyAllCapabilityGrantTrustPolicy() { }
+
+    public bool IsTrustedGrantIssuer(string issuerBrainId, ReadOnlyMemory<byte> spki) => false;
+    public long GetMinimumRevocationEpoch(string issuerBrainId) => 0;
+}
+
+public sealed class AllowListedCapabilityGrantTrustPolicy : ICapabilityGrantTrustPolicy
+{
+    private readonly Dictionary<string, byte[]> _trustedIssuers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _minimumEpochs = new(StringComparer.Ordinal);
+
+    public AllowListedCapabilityGrantTrustPolicy AddTrustedIssuer(string issuerBrainId, ReadOnlySpan<byte> spki, long minimumRevocationEpoch = 0)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(issuerBrainId);
+        if (spki.IsEmpty) { throw new ArgumentException("Issuer SPKI must not be empty.", nameof(spki)); }
+        _trustedIssuers[issuerBrainId] = spki.ToArray();
+        _minimumEpochs[issuerBrainId] = minimumRevocationEpoch;
+        return this;
+    }
+
+    public bool IsTrustedGrantIssuer(string issuerBrainId, ReadOnlyMemory<byte> spki)
+        => !string.IsNullOrWhiteSpace(issuerBrainId)
+            && _trustedIssuers.TryGetValue(issuerBrainId, out var expected)
+            && CryptographicOperations.FixedTimeEquals(expected, spki.Span);
+
+    public long GetMinimumRevocationEpoch(string issuerBrainId)
+        => !string.IsNullOrWhiteSpace(issuerBrainId) && _minimumEpochs.TryGetValue(issuerBrainId, out var epoch)
+            ? epoch
+            : 0;
+}
+
 public sealed class CapabilityGrantVerifier(
     TimeProvider? clock = null,
     ICapabilityGrantTrustPolicy? trustPolicy = null)
 {
+    public static readonly TimeSpan MaxClockSkew = TimeSpan.FromMinutes(5);
     private const int MaxRateWindowKeys = 4096;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ICapabilityGrantTrustPolicy _trustPolicy = trustPolicy ?? DenyAllCapabilityGrantTrustPolicy.Instance;
     private readonly ConcurrentDictionary<(string GrantId, long MinuteBucket), int> _rateWindows = new();
+
+    public CapabilityGrantVerifier(ICapabilityGrantTrustPolicy trustPolicy, TimeProvider? clock = null)
+        : this(clock, trustPolicy ?? throw new ArgumentNullException(nameof(trustPolicy))) { }
 
     public static PeerCapabilityGrant MintGrant(
         string grantId, BrainId issuerBrainId, ECDsa issuerSigningKey, string subjectPeerId,
@@ -106,22 +147,26 @@ public sealed class CapabilityGrantVerifier(
         long projectedStorageBytes = 0, bool consumeRateBudget = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(requiredScope);
-        if (!CapabilityGrantCodec.HasValidShapeAndKeys(grant)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.MalformedGrant); }
-        if (!MatchesAuthenticatedPeer(grant!, authenticatedPeerSpki)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.PeerCertificateMismatch); }
-        if (trustPolicy is not null && !trustPolicy.IsTrustedGrantIssuer(grant!.IssuerBrainId, grant.IssuerPublicKeySpki))
+        if (!CapabilityGrantCodec.HasValidShapeAndKeys(grant) || grant!.ExpiresAtUtc <= grant.IssuedAtUtc)
+        {
+            return CapabilityGrantDecision.Deny(CapabilityGrantFailure.MalformedGrant);
+        }
+        if (!MatchesAuthenticatedPeer(grant, authenticatedPeerSpki)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.PeerCertificateMismatch); }
+        if (!_trustPolicy.IsTrustedGrantIssuer(grant.IssuerBrainId, grant.IssuerPublicKeySpki))
         {
             return CapabilityGrantDecision.Deny(CapabilityGrantFailure.UntrustedIssuer);
         }
-        if (!CapabilityGrantCodec.VerifySignature(grant!)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.InvalidSignature); }
-        return CheckLimitsAndQuota(grant!, requiredScope, projectedStorageBytes, consumeRateBudget);
+        if (!CapabilityGrantCodec.VerifySignature(grant)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.InvalidSignature); }
+        return CheckLimitsAndQuota(grant, requiredScope, projectedStorageBytes, consumeRateBudget);
     }
 
     private CapabilityGrantDecision CheckLimitsAndQuota(
         PeerCapabilityGrant grant, string requiredScope, long projectedStorageBytes, bool consumeRateBudget)
     {
         var now = _clock.GetUtcNow();
+        if (grant.IssuedAtUtc > now + MaxClockSkew) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.NotYetValid); }
         if (now >= grant.ExpiresAtUtc) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.Expired); }
-        if (trustPolicy is not null && grant.RevocationEpoch < trustPolicy.GetMinimumRevocationEpoch(grant.IssuerBrainId))
+        if (grant.RevocationEpoch < _trustPolicy.GetMinimumRevocationEpoch(grant.IssuerBrainId))
         {
             return CapabilityGrantDecision.Deny(CapabilityGrantFailure.RevokedEpoch);
         }

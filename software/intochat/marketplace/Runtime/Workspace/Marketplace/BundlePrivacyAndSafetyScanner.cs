@@ -10,7 +10,8 @@ internal static class BundlePrivacyAndSafetyScanner
         SoftwareSkillPackage bundle,
         IReadOnlyList<byte[]>? compiledPeBlobs = null,
         bool requireSigned = false,
-        bool requireFeatureFiles = true)
+        bool requireFeatureFiles = true,
+        ISkillSignerTrustStore? trustStore = null)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         IntoChatTelemetry.MarketplaceSafetyScans.Add(1);
@@ -29,7 +30,7 @@ internal static class BundlePrivacyAndSafetyScanner
             CheckPublisherNamespaceIsolation(bundle, findings);
         }
         var inspectedBytes = CheckSizeAndDigests(bundle, findings, out var expectedDigest);
-        CheckSignature(bundle, requireSigned, findings);
+        CheckSignature(bundle, requireSigned, trustStore ?? InMemorySkillSignerTrustStore.Empty, findings);
         ScanBundleText(bundle, findings);
         CheckFeaturesAndPe(bundle, compiledPeBlobs, requireFeatureFiles, findings);
         var resolvedSha = string.IsNullOrWhiteSpace(bundle.Sha256) ? expectedDigest : bundle.Sha256;
@@ -121,10 +122,10 @@ internal static class BundlePrivacyAndSafetyScanner
         }
     }
 
-    private static void CheckSignature(SoftwareSkillPackage bundle, bool requireSigned, List<string> findings)
+    private static void CheckSignature(SoftwareSkillPackage bundle, bool requireSigned, ISkillSignerTrustStore trustStore, List<string> findings)
     {
         var hasSig = !string.IsNullOrWhiteSpace(bundle.PublisherSignatureBase64) || !string.IsNullOrWhiteSpace(bundle.EvalCertificate?.SignatureBase64);
-        if ((requireSigned || hasSig) && !SkillBundleSigning.VerifyBundleSignature(bundle, out var sigError))
+        if ((requireSigned || hasSig) && !SkillBundleSigning.VerifyBundleSignature(bundle, trustStore, out var sigError))
         {
             findings.Add(sigError ?? "SkillBundle Ed25519 signature verification failed.");
         }

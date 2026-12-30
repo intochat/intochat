@@ -65,7 +65,7 @@ final class IcMarkdown extends StatelessWidget {
                 height: 16,
                 decoration: BoxDecoration(
                   color: t.colors.accent,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(t.radii.bar),
                 ),
               ),
               Expanded(

@@ -38,7 +38,7 @@ final class IcEmptyState extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: t.colors.surface,
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(t.radii.button),
               border: Border.all(color: t.colors.border),
             ),
             child: IcIcon(name: icon!, size: 18, color: t.colors.inkMuted),

@@ -40,4 +40,25 @@ public sealed class VelopackAppUpdaterFacts
         var checkedStatus = await updater.CheckForUpdatesAsync(TestContext.Current.CancellationToken);
         Assert.Equal(AppUpdatePhase.NotInstalled, checkedStatus.Phase);
     }
+
+    [Fact]
+    public async Task LoopbackIpcServer_EnforcesConstantTimeTokenAuth()
+    {
+        await using var updater = new VelopackAppUpdater(createManager: false);
+        var (url, token) = updater.StartLoopbackIpcServer("secret-updater-token-123");
+
+        using var http = new HttpClient();
+        using var unauthResp = await http.GetAsync($"{url}/status", TestContext.Current.CancellationToken);
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, unauthResp.StatusCode);
+
+        using var wrongReq = new HttpRequestMessage(HttpMethod.Get, $"{url}/status");
+        wrongReq.Headers.Add(VelopackAppUpdater.UpdaterTokenHeaderName, "wrong-token");
+        using var wrongResp = await http.SendAsync(wrongReq, TestContext.Current.CancellationToken);
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, wrongResp.StatusCode);
+
+        using var validReq = new HttpRequestMessage(HttpMethod.Get, $"{url}/status");
+        validReq.Headers.Add(VelopackAppUpdater.UpdaterTokenHeaderName, token);
+        using var validResp = await http.SendAsync(validReq, TestContext.Current.CancellationToken);
+        Assert.Equal(System.Net.HttpStatusCode.OK, validResp.StatusCode);
+    }
 }

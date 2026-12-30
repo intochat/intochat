@@ -108,7 +108,7 @@ final class IcVoiceClipCard extends StatelessWidget {
                             color: i < playedBars
                                 ? t.colors.accent
                                 : t.colors.ink,
-                            borderRadius: BorderRadius.circular(2),
+                            borderRadius: BorderRadius.circular(t.radii.bar),
                           ),
                         ),
                     ],

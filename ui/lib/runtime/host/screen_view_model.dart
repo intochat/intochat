@@ -117,6 +117,7 @@ final class ScreenViewModel extends ChangeNotifier {
   PublishedScreenView? _view;
   Object? _error;
   Object? _actionError;
+  UiCommand? _failedCommand;
   bool _loading = false;
   int _refreshEpoch = 0;
   StreamSubscription<void>? _viewChangedSub;
@@ -127,13 +128,21 @@ final class ScreenViewModel extends ChangeNotifier {
   PublishedScreenView? get view => _view;
   Object? get error => _error;
   Object? get actionError => _actionError;
+  UiCommand? get failedCommand => _failedCommand;
   bool get loading => _loading;
   int get refreshEpoch => _refreshEpoch;
 
   void clearActionError() {
-    if (_disposed || _actionError == null) return;
+    if (_disposed || (_actionError == null && _failedCommand == null)) return;
     _actionError = null;
+    _failedCommand = null;
     notifyListeners();
+  }
+
+  Future<void> retryFailedAction() async {
+    final cmd = _failedCommand;
+    if (_disposed || cmd == null) return;
+    await dispatch(cmd);
   }
 
   void startWatching() {
@@ -149,6 +158,7 @@ final class ScreenViewModel extends ChangeNotifier {
         _view = pushed;
         _error = null;
         _actionError = null;
+        _failedCommand = null;
         _loading = false;
         _refreshEpoch++;
         notifyListeners();
@@ -171,6 +181,7 @@ final class ScreenViewModel extends ChangeNotifier {
     _loading = true;
     _error = null;
     _actionError = null;
+    _failedCommand = null;
     notifyListeners();
     try {
       _view = childPath != null && childPath!.isNotEmpty
@@ -189,12 +200,14 @@ final class ScreenViewModel extends ChangeNotifier {
 
   Future<void> dispatch(UiCommand command) async {
     _actionError = null;
+    _failedCommand = null;
     try {
       await repository.dispatch(appId, command);
       await load();
     } catch (err) {
       if (_view != null) {
         _actionError = err;
+        _failedCommand = command;
       } else {
         _error = err;
       }

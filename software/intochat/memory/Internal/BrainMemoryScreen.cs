@@ -60,6 +60,9 @@ public sealed record MemoryScreenForgetSelected(string? MemoryId = null) : Signa
 [Signal("memory.ui.sync-from-store")]
 public sealed record MemoryScreenSyncFromStore : Signal;
 
+[Signal("memory.ui.import-file")]
+public sealed record MemoryScreenImportFile(string? Value = null) : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(BrainMemoryScreenState))]
 [JsonSerializable(typeof(MemoryEpisodeViewItem))]
@@ -160,6 +163,8 @@ internal sealed class BrainMemoryScreen(
                 "chips:memory-kind",
                 [
                     new FilterChipItem("all", "All", Selected: string.Equals(s.ActiveKind, "all", StringComparison.OrdinalIgnoreCase), Count: activeAll.Length),
+                    new FilterChipItem("meeting", "Meetings", Selected: string.Equals(s.ActiveKind, "meeting", StringComparison.OrdinalIgnoreCase)),
+                    new FilterChipItem("recording", "Recordings", Selected: string.Equals(s.ActiveKind, "recording", StringComparison.OrdinalIgnoreCase)),
                     new FilterChipItem("episode", "Episodes", Selected: string.Equals(s.ActiveKind, "episode", StringComparison.OrdinalIgnoreCase)),
                     new FilterChipItem("preference", "Preferences", Selected: string.Equals(s.ActiveKind, "preference", StringComparison.OrdinalIgnoreCase)),
                     new FilterChipItem("rule", "Standing Rules", Selected: string.Equals(s.ActiveKind, "rule", StringComparison.OrdinalIgnoreCase)),
@@ -217,10 +222,40 @@ internal sealed class BrainMemoryScreen(
                 Title: "Verbatim Grounding Inspector")
             : new Panel("panel:memory-inspector", [new Text("Select a memory from the timeline to inspect its StorageRef citation or tombstone it.")], Title: "Verbatim Grounding Inspector");
 
+        var importPanel = new Panel(
+            "panel:import-meeting-history",
+            [
+                Layout.VStack(
+                    Space.Sm,
+                    new Text("Connect Google Calendar for automatic read-only meeting backfill, or import standard .ics exports, calendar.sqlite, and plaud.sqlite archives.") { Tone = "muted" },
+                    Layout.HStack(
+                        Space.Sm,
+                        new Button(
+                            "btn:connect-google-calendar",
+                            "Connect Google Calendar",
+                            Intent: new Intent(IntentKind.OpenSettings, "connections"),
+                            Icon: "calendar",
+                            Variant: ButtonVariant.Primary),
+                        new Button(
+                            "btn:sync-memory-store",
+                            "Refresh Memory",
+                            Command: Sends(new MemoryScreenSyncFromStore()),
+                            Icon: "refresh-cw",
+                            Variant: ButtonVariant.Secondary)),
+                    new FileDropZone(
+                        Key: "dropzone:memory-import",
+                        Prompt: "Drop or select .ics, calendar.sqlite, or plaud.sqlite to import meeting history",
+                        AcceptHint: ".ics, calendar.sqlite, plaud.sqlite",
+                        BrowseLabel: "Import archive",
+                        OnSelect: Sends(new MemoryScreenImportFile()))),
+            ],
+            Title: "Import meeting history");
+
         var rootNodes = new List<Node>
         {
             new Heading("Brain Memory Inspector", Level: 2, Subtitle: "Episodic memory timeline with verbatim StorageRef citations, semantic recall, and cryptographic tombstones."),
             kpiRow,
+            importPanel,
             toolbar,
         };
 
@@ -246,6 +281,55 @@ internal sealed class BrainMemoryScreen(
     [On]
     public Task On(MemoryScreenSyncFromStore _)
         => SyncFromMemoryStoreAsync();
+
+    [On]
+    public async Task On(MemoryScreenImportFile msg)
+    {
+        var sourcePath = (msg.Value ?? string.Empty).Trim();
+        if (sourcePath.Length == 0)
+        {
+            await Show(State with
+            {
+                StatusBanner = "Select a .ics, calendar.sqlite, or plaud.sqlite file to import meeting history.",
+            });
+            return;
+        }
+
+        IMemory? memory = IsAttached ? ResolveMemoryGrain(IMemory.DefaultKey) : null;
+        var result = await MeetingArchiveImporter.ImportFileAsync(sourcePath, memory);
+        if (!result.Succeeded)
+        {
+            await Show(State with { StatusBanner = result.Message });
+            return;
+        }
+
+        var existing = (State.Items is { Length: > 0 } stored ? stored : DefaultEpisodes).ToList();
+        foreach (var rec in result.Records)
+        {
+            var idx = existing.FindIndex(i => string.Equals(i.GroundingUri, rec.CanonicalKey, StringComparison.OrdinalIgnoreCase));
+            var viewItem = new MemoryEpisodeViewItem(
+                MemoryId: rec.CanonicalKey,
+                Kind: rec.Kind,
+                Title: rec.Title,
+                Excerpt: rec.Body,
+                GroundingUri: rec.CanonicalKey);
+            if (idx >= 0)
+            {
+                existing[idx] = viewItem;
+            }
+            else
+            {
+                existing.Insert(0, viewItem);
+            }
+        }
+
+        await Show(State with
+        {
+            Items = [.. existing],
+            SelectedMemoryId = result.Records.FirstOrDefault()?.CanonicalKey ?? State.SelectedMemoryId,
+            StatusBanner = result.Message,
+        });
+    }
 
     [On]
     public Task On(MemoryScreenSearch msg)

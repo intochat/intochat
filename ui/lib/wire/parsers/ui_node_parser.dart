@@ -69,12 +69,16 @@ abstract final class UiNodeParser {
         visible: json['visible'] != false,
         tooltip: _strOrNull(json['tooltip']),
         onSubmit: UiCommand.fromJson(json['onSubmit']),
+        onChange: UiCommand.fromJson(json['onChange']),
         maxLength: json['maxLength'] is num
             ? (json['maxLength'] as num).toInt()
             : null,
         shortcutHint: _strOrNull(json['shortcutHint']),
         sealed: json['sealed'] == true,
         autofocus: json['autoFocus'] == true,
+        tabIndex: json['tabIndex'] is num
+            ? (json['tabIndex'] as num).toInt()
+            : null,
       ),
       'button' => ButtonUiNode(
         key: _str(json['key']),
@@ -324,6 +328,14 @@ abstract final class UiNodeParser {
         key: _str(json['key']),
         source: _str(json['source']),
         stateMarker: _strOrNull(json['stateMarker']),
+        loopMarker: _strOrNull(json['loopMarker']),
+        adaptThemeColors: json['adaptThemeColors'] == true,
+        colorPalette: json['colorPalette'] is Map
+            ? {
+                for (final e in (json['colorPalette'] as Map).entries)
+                  '${e.key}': '${e.value}',
+              }
+            : null,
         width: _num(json['width'], 48),
         height: _num(json['height'], 48),
         loop: json['loop'] != false,

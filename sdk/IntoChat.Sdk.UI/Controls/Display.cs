@@ -82,7 +82,20 @@ public sealed record ChatBubble(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BrandAsset = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModelLabel = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CopyText = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Node>? Content = null) : Node
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Node>? Content = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Failed = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Sending = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorText = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Attachments = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Node>? Actions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Edited = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Deleted = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsEditing = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EditSaveLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnEdit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnSaveEdit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnCancelEdit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnDelete = null) : Node
 {
     public bool Equals(ChatBubble? other) =>
         other is not null
@@ -93,9 +106,47 @@ public sealed record ChatBubble(
         && BrandAsset == other.BrandAsset
         && ModelLabel == other.ModelLabel
         && CopyText == other.CopyText
-        && SequenceHash.Equal(Content, other.Content);
+        && Failed == other.Failed
+        && Sending == other.Sending
+        && ErrorText == other.ErrorText
+        && Edited == other.Edited
+        && Deleted == other.Deleted
+        && IsEditing == other.IsEditing
+        && EditSaveLabel == other.EditSaveLabel
+        && Equals(OnEdit, other.OnEdit)
+        && Equals(OnSaveEdit, other.OnSaveEdit)
+        && Equals(OnCancelEdit, other.OnCancelEdit)
+        && Equals(OnDelete, other.OnDelete)
+        && SequenceHash.Equal(Content, other.Content)
+        && SequenceHash.Equal(Attachments, other.Attachments)
+        && SequenceHash.Equal(Actions, other.Actions);
 
-    public override int GetHashCode() => HashCode.Combine(Key, Role, Text, AuthorName, ModelLabel, Content is null ? 0 : SequenceHash.Of(Content));
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Key);
+        hash.Add(Role);
+        hash.Add(Text);
+        hash.Add(AuthorName);
+        hash.Add(BrandAsset);
+        hash.Add(ModelLabel);
+        hash.Add(CopyText);
+        hash.Add(Failed);
+        hash.Add(Sending);
+        hash.Add(ErrorText);
+        hash.Add(Edited);
+        hash.Add(Deleted);
+        hash.Add(IsEditing);
+        hash.Add(EditSaveLabel);
+        hash.Add(OnEdit);
+        hash.Add(OnSaveEdit);
+        hash.Add(OnCancelEdit);
+        hash.Add(OnDelete);
+        hash.Add(Content is null ? 0 : SequenceHash.Of(Content));
+        hash.Add(Attachments is null ? 0 : SequenceHash.Of(Attachments));
+        hash.Add(Actions is null ? 0 : SequenceHash.Of(Actions));
+        return hash.ToHashCode();
+    }
 }
 
 public sealed record Banner(
@@ -153,7 +204,44 @@ public sealed record Lottie(
     bool Autoplay = true,
     double Speed = 1.0,
     string? FallbackIcon = null,
-    string? SemanticsLabel = null) : Node;
+    string? SemanticsLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LoopMarker = null,
+    bool AdaptThemeColors = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? ColorPalette = null) : Node
+{
+    public bool Equals(Lottie? other) =>
+        other is not null
+        && Key == other.Key
+        && Source == other.Source
+        && StateMarker == other.StateMarker
+        && Width.Equals(other.Width)
+        && Height.Equals(other.Height)
+        && Loop == other.Loop
+        && Autoplay == other.Autoplay
+        && Speed.Equals(other.Speed)
+        && FallbackIcon == other.FallbackIcon
+        && SemanticsLabel == other.SemanticsLabel
+        && LoopMarker == other.LoopMarker
+        && AdaptThemeColors == other.AdaptThemeColors
+        && DictionaryEqual(ColorPalette, other.ColorPalette);
+
+    public override int GetHashCode() =>
+        HashCode.Combine(Key, Source, StateMarker, LoopMarker, AdaptThemeColors, ColorPalette?.Count ?? 0);
+
+    internal static bool DictionaryEqual(IReadOnlyDictionary<string, string>? left, IReadOnlyDictionary<string, string>? right)
+    {
+        if (ReferenceEquals(left, right)) { return true; }
+        if (left is null || right is null || left.Count != right.Count) { return false; }
+        foreach (var kv in left)
+        {
+            if (!right.TryGetValue(kv.Key, out var value) || !string.Equals(kv.Value, value, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+}
 
 public sealed record Viewport(
     string Key,
@@ -172,3 +260,83 @@ public sealed record KeyCap(string Label, bool Flat = false, IReadOnlyList<strin
 
     public override int GetHashCode() => HashCode.Combine(Label, Flat, Keys is null ? 0 : SequenceHash.Of(Keys));
 }
+
+public sealed record MascotOrbitalNode(
+    string Key,
+    string Eyebrow,
+    string Title,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Subtitle = null,
+    bool Highlight = false,
+    bool Checked = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnSelect = null);
+
+public sealed record MascotStage(
+    string Key,
+    string ActiveMascotId,
+    string LottieAsset,
+    string? StateMarker = "idle",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Caption = null,
+    double HaloSize = 156,
+    int TotalItems = 10,
+    int ActiveIndex = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PrevLottieAsset = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextLottieAsset = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnPrev = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnNext = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MascotOrbitalNode>? OrbitalNodes = null,
+    bool DockedExternally = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DockedCaption = null,
+    bool AdaptThemeColors = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? ColorPalette = null) : Node
+{
+    public bool Equals(MascotStage? other) =>
+        other is not null
+        && Key == other.Key
+        && ActiveMascotId == other.ActiveMascotId
+        && LottieAsset == other.LottieAsset
+        && StateMarker == other.StateMarker
+        && Caption == other.Caption
+        && HaloSize.Equals(other.HaloSize)
+        && TotalItems == other.TotalItems
+        && ActiveIndex == other.ActiveIndex
+        && PrevLottieAsset == other.PrevLottieAsset
+        && NextLottieAsset == other.NextLottieAsset
+        && Equals(OnPrev, other.OnPrev)
+        && Equals(OnNext, other.OnNext)
+        && SequenceHash.Equal(OrbitalNodes, other.OrbitalNodes)
+        && DockedExternally == other.DockedExternally
+        && DockedCaption == other.DockedCaption
+        && AdaptThemeColors == other.AdaptThemeColors
+        && Lottie.DictionaryEqual(ColorPalette, other.ColorPalette);
+
+    public override int GetHashCode() =>
+        HashCode.Combine(Key, ActiveMascotId, LottieAsset, StateMarker, TotalItems, ActiveIndex, DockedExternally, AdaptThemeColors);
+}
+
+public sealed record FileEntryRow(
+    string Key,
+    string Name,
+    bool IsFolder = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IconAsset = null,
+    bool IsAppTile = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceBadge = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SizeLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModifiedLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActionLabel = null,
+    bool Selected = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnSelect = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnAction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Intent? ActionIntent = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnMenu = null) : Node;
+
+public sealed record FileGridCard(
+    string Key,
+    string Name,
+    bool IsFolder = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IconAsset = null,
+    bool IsAppTile = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceBadge = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MetaLabel = null,
+    bool Selected = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnSelect = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnMenu = null) : Node;

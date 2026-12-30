@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/audio_out.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/livekit_call_bridge.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/mic_stream.dart';
@@ -125,7 +126,7 @@ final class CallMediaController {
         if (wsPath.isEmpty) {
           await _syncMediaState(
             phase: 'idle',
-            error: 'Server did not return a voice WebSocket URL.',
+            error: "Couldn't start the voice call. The voice service isn't ready yet. Try again.",
           );
           return;
         }
@@ -141,11 +142,18 @@ final class CallMediaController {
 
       final reason =
           (plan['unavailableReason'] ??
-                  'No voice provider is configured. Add an OpenAI API key in Settings -> AI Providers or download local Voice Models in Settings -> Voice & Calls.')
+                  'No voice provider is configured. Add an OpenAI API key in Settings › AI Providers or download local Voice Models in Settings › Voice & Calls.')
               .toString();
       await _syncMediaState(phase: 'idle', error: reason);
     } catch (e) {
-      await _syncMediaState(phase: 'idle', error: '$e');
+      await _syncMediaState(
+        phase: 'idle',
+        error: FriendlyErrorFormatter.format(
+          e,
+          action: 'start the voice call',
+          nothingChanged: false,
+        ).summary,
+      );
     }
   }
 
@@ -185,7 +193,14 @@ final class CallMediaController {
               .toString();
       await _syncMediaState(phase: 'idle', error: reason);
     } catch (e) {
-      await _syncMediaState(phase: 'idle', error: '$e');
+      await _syncMediaState(
+        phase: 'idle',
+        error: FriendlyErrorFormatter.format(
+          e,
+          action: 'join the call',
+          nothingChanged: false,
+        ).summary,
+      );
     }
   }
 
@@ -200,8 +215,16 @@ final class CallMediaController {
 
     _eventsSub = socket.events.listen(
       _onTalkEvent,
-      onError: (Object err) =>
-          unawaited(_syncMediaState(phase: 'idle', error: '$err')),
+      onError: (Object err) => unawaited(
+        _syncMediaState(
+          phase: 'idle',
+          error: FriendlyErrorFormatter.format(
+            err,
+            action: 'keep the voice call connected',
+            nothingChanged: false,
+          ).summary,
+        ),
+      ),
       onDone: () => unawaited(_syncMediaState(phase: 'idle')),
     );
     _audioSub = socket.audio.listen((Uint8List pcm) {
@@ -286,8 +309,25 @@ final class CallMediaController {
         _out.flush();
         _replyBuffer.clear();
         unawaited(_syncMediaState(phase: 'live', agentPhase: 'listening'));
-      case TalkErrorSocketEvent(:final message):
-        unawaited(_syncMediaState(phase: 'live', error: message));
+      case TalkErrorSocketEvent(
+        :final message,
+        :final code,
+        :final fallback,
+        :final utilizationRatio,
+        :final resetAt,
+        :final periodKey,
+      ):
+        unawaited(
+          _syncMediaState(
+            phase: 'live',
+            error: message,
+            quotaCode: code,
+            fallback: fallback,
+            utilizationRatio: utilizationRatio,
+            resetAt: resetAt,
+            periodKey: periodKey,
+          ),
+        );
     }
   }
 
@@ -371,6 +411,11 @@ final class CallMediaController {
     String? engine,
     String? error,
     List<String>? participants,
+    String? quotaCode,
+    String? fallback,
+    double? utilizationRatio,
+    String? resetAt,
+    String? periodKey,
   }) async {
     try {
       await client.dispatchScreenAct(
@@ -383,6 +428,11 @@ final class CallMediaController {
           'engine': ?engine,
           'error': ?error,
           'participants': ?participants,
+          'quotaCode': ?quotaCode,
+          'fallback': ?fallback,
+          'utilizationRatio': ?utilizationRatio,
+          'resetAt': ?resetAt,
+          'periodKey': ?periodKey,
         }),
       );
     } catch (_) {}

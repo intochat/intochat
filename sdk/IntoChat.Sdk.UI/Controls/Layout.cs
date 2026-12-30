@@ -209,3 +209,17 @@ public sealed record Expander(
     string? Icon = null,
     Command? OnToggle = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Node? Trailing = null) : Node;
+
+public sealed record StepFlow(
+    string Key,
+    int CurrentStep,
+    int TotalSteps,
+    Node Content,
+    string BrandLabel = "IntoChat",
+    string BrandMonogram = "IC|",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StepLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FooterNote = null,
+    double MaxContentWidth = 820,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Node? TopAction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Node? BackAction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Node? NextAction = null) : Node;

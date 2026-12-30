@@ -14,6 +14,10 @@ inputs:
     description: Install pinned Flutter SDK and run pub get
     required: false
     default: 'false'
+  flutter-cache:
+    description: Cache Flutter SDK ('auto' skips 50k-file zip on Windows runners)
+    required: false
+    default: 'auto'
   flutter-version:
     description: Flutter SDK version (matches ui/pubspec.lock)
     required: false
@@ -81,14 +85,16 @@ runs:
       with:
         channel: stable
         flutter-version: ${{ inputs.flutter-version }}
-        cache: true
+        cache: ${{ inputs.flutter-cache == 'true' || (inputs.flutter-cache == 'auto' && runner.os != 'Windows') }}
 
     - name: Resolve Flutter dependencies
       if: inputs.flutter == 'true'
       shell: bash
       working-directory: ui
+      env:
+        FLUTTER_FLAG: ${{ inputs.flutter-flag }}
       run: |
-        if [ -n "${{ inputs.flutter-flag }}" ]; then
-          flutter config ${{ inputs.flutter-flag }}
+        if [ -n "$FLUTTER_FLAG" ]; then
+          flutter config "$FLUTTER_FLAG"
         fi
         flutter pub get --enforce-lockfile

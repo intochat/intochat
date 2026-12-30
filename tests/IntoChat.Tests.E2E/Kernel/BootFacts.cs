@@ -88,9 +88,6 @@ public sealed class BootFacts
         }
 
         Assert.True(File.Exists(home.MasterKeyPath), $"Expected sealed master key at '{home.MasterKeyPath}'.");
-        var hasSqlite = File.Exists(Path.Combine(home.Path, "state", "orleans.db"));
-        var hasPostgres = Directory.Exists(Path.Combine(home.Path, "postgres", "data"));
-        Assert.True(hasSqlite || hasPostgres, $"Expected durable SQLite DB or Postgres data directory under '{home.Path}'.");
         await kernel1.KillAsync(ct);
         Assert.True(kernel1.HasExited);
         Assert.True(IsProcessExited(firstPid), $"Killed kernel process {firstPid} is still alive.");
@@ -122,8 +119,10 @@ public sealed class BootFacts
                 DefaultModel = ollama.Models[0],
                 ExtraConfiguration = new Dictionary<string, string?>
                 {
-                    ["IntoChatOS:Storage:Provider"] = "sqlite",
-                    ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
+                    ["IntoChatOS:Storage:Provider"] = "postgres",
+                    ["IntoChatOS:Software:postgres:postgres:Enabled"] = "true",
+                    ["IntoChatOS:Software:postgres:postgres:ConnectionString"] = Environment.GetEnvironmentVariable("INTOCHATOS_POSTGRES_TEST_CONNECTION")
+                        ?? "Host=127.0.0.1;Port=5432;Database=intochat;Username=postgres;Password=intochat-test-password",
                 },
             },
             ct);

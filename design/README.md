@@ -9,6 +9,7 @@ Canonical FigCraft UI kit, V8 visual design language, design tokens, and Code Co
 | `IntoChat.figcraft` | Single canonical FigCraft design system & UI kit (Git LFS tracked; edited natively via FigCraft MCP) |
 | `DESIGN.md` | Canonical V8 visual design language (4 collections, 12 modes, 4 font voices, Neuron-First `Ic*` rules, UI voice) |
 | `EXPORT.md` | Canonical FigCraft → Flutter (`ui/lib/{theme,controls}`) & .NET (`sdk/IntoChat.Sdk.UI`) export runbook |
+| `MOTION.md` | Canonical FigCraft → EffectCraft → Flutter `IcLottie` state-marker & `.lottie` authoring runbook |
 | `figcraft.connect.json` | Code Connect manifest mapping FigCraft components to `IntoChat.Sdk.UI.Controls` & Flutter `controls.dart` |
 | `exports/` | Read-only exports from `IntoChat.figcraft` (`figcraft_tokens.g.dart`, `figcraft_variables.json`) |
 | `assets/` | Brand logos (`brand/`, `brand/artcraft-logos/`), UI icons (`icons/`), and V8 fonts (`fonts/`) |

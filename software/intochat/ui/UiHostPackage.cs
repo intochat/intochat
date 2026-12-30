@@ -1,4 +1,5 @@
 using IntoChat.Invocation;
+using IntoChat.Sdk.Cloud.Compute;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Software.UI.Internal.Shell;
@@ -17,6 +18,7 @@ using IntoChat.Software.UI.Contracts;
 using IntoChat.Sdk.UI.Screens;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Software.UI;
 
@@ -56,6 +58,8 @@ public sealed class UiHostPackage : ISoftware
         RuntimeProtocol.Register(UiShellJsonContext.Default);
         RegisterBuiltInScreens();
         ShellHosting.ConfigureServices(services, configuration);
+        services.AddHttpClient("intochat.cloud.billing", static client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.TryAddSingleton<ICloudBillingClient, HttpCloudBillingClient>();
         services.AddNeuronProxies();
         _ = services.AddModuleEndpoints(ShellHosting.MapEndpoints);
     }

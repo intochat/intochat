@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Invocation;
@@ -110,6 +111,7 @@ internal sealed partial class Conversation(
     private readonly StringBuilder _activeThinking = new();
     private readonly List<ChatToolCallDto> _activeTools = [];
     private AgentTaskProgressDto? _activeProgress;
+    private ComputeQuotaNotice? _activeQuota;
     private DateTimeOffset? _thinkingStartedAt;
     private DateTimeOffset? _thinkingEndedAt;
     private bool _needsThinkingSeparator;
@@ -237,7 +239,8 @@ internal sealed partial class Conversation(
             ActiveStreamBuffer: State.ActiveRunId is not null ? _activeBuffer.ToString() : null,
             ActiveThinkingBuffer: State.ActiveRunId is not null && _activeThinking.Length > 0 ? _activeThinking.ToString() : null,
             ActiveToolCalls: State.ActiveRunId is not null && _activeTools.Count > 0 ? [.. _activeTools] : null,
-            ActiveProgress: State.ActiveRunId is not null ? _activeProgress : null));
+            ActiveProgress: State.ActiveRunId is not null ? _activeProgress : null,
+            ActiveQuota: _activeQuota));
     }
 
     public async Task<ChatMessageDto> PostUserMessageAsync(PostMessageCommand command, CancellationToken ct = default)
@@ -251,12 +254,7 @@ internal sealed partial class Conversation(
             return existing;
         }
 
-        // Non-negotiable trust invariant: CrossBrainShared rooms NEVER grant OwnerTrusted memory or host tool authority!
-        var turnAuthority = State.Meta.TrustPosture == ThreadTrustPosture.CrossBrainShared
-            ? AgentTurnAuthority.SharedRoomOnly(State.Meta.Title)
-            : AgentTurnAuthority.OwnerTrusted(State.Meta.Kind == ThreadKind.SpecialistAssistant
-                ? $"agent:{State.Meta.LeadAgentHandle}"
-                : "owner");
+        var turnAuthority = BuildTurnAuthority();
 
         var msg = new ChatMessageDto(
             EntryId: $"m-{Guid.NewGuid():N}",
@@ -329,6 +327,7 @@ internal sealed partial class Conversation(
         if (turnDispatcher is not null && dispatchedTurns.Count > 0)
         {
             var history = updatedMessages
+                .Where(static m => !m.Deleted)
                 .Select(static m => new ChatTurnMessage(m.Role, m.AuthorName, m.Text))
                 .ToArray();
             foreach (var req in dispatchedTurns)
@@ -339,6 +338,14 @@ internal sealed partial class Conversation(
 
         return msg;
     }
+
+    private AgentTurnAuthority BuildTurnAuthority() =>
+        // Non-negotiable trust invariant: CrossBrainShared rooms NEVER grant OwnerTrusted memory or host tool authority!
+        State.Meta.TrustPosture == ThreadTrustPosture.CrossBrainShared
+            ? AgentTurnAuthority.SharedRoomOnly(State.Meta.Title)
+            : AgentTurnAuthority.OwnerTrusted(State.Meta.Kind == ThreadKind.SpecialistAssistant
+                ? $"agent:{State.Meta.LeadAgentHandle}"
+                : "owner");
 
     public async Task<string> BeginReplyAsync(string agentHandle, string? inReplyToEntryId = null, CancellationToken ct = default)
     {
@@ -464,6 +471,10 @@ internal sealed partial class Conversation(
             case AgentTurnEventKind.TaskProgressUpdated when ev.Progress is not null:
                 _activeProgress = ev.Progress;
                 break;
+
+            case AgentTurnEventKind.QuotaUpdated when ev.Quota is not null:
+                _activeQuota = ev.Quota;
+                break;
         }
 
         if (_observers is not null)
@@ -506,7 +517,7 @@ internal sealed partial class Conversation(
             IntoChatTelemetry.ChatCardsRendered.Add(mappedCards.Length);
         }
 
-        var hyperlinks = ExtractHyperlinks(mappedCards, State.Messages.LastOrDefault(m => m.Role == "user")?.AttachmentPaths);
+        var hyperlinks = ExtractHyperlinks(mappedCards, State.Messages.LastOrDefault(m => m.Role == "user" && !m.Deleted)?.AttachmentPaths);
         var visibleCards = mappedCards?.Where(static c => !string.Equals(c.Kind, "hyperlink", StringComparison.OrdinalIgnoreCase)).ToArray();
         if (visibleCards is { Length: 0 })
         {
@@ -551,7 +562,7 @@ internal sealed partial class Conversation(
 
         if (State.Meta.TrustPosture == ThreadTrustPosture.OwnerTrusted)
         {
-            var lastUserPrompt = State.Messages.LastOrDefault(m => m.Role == "user")?.Text ?? string.Empty;
+            var lastUserPrompt = State.Messages.LastOrDefault(m => m.Role == "user" && !m.Deleted)?.Text ?? string.Empty;
             var transcriptBytes = Encoding.UTF8.GetBytes($"User: {lastUserPrompt}\nAssistant: {replyText}");
             StorageRef[] groundingRefs = [];
             if (cas is not null)
@@ -680,10 +691,19 @@ internal sealed partial class Conversation(
         ClearActiveBuffers();
 
         var agentHandle = State.ActiveAgentHandle ?? State.Meta.LeadAgentHandle;
-        var friendlyText = !string.IsNullOrWhiteSpace(error)
-            && error.Contains("no_provider_configured", StringComparison.OrdinalIgnoreCase)
-            ? "No AI model provider is configured yet. Open Settings -> AI & Routing to save an API key, or place a local GGUF model under ~/.intochat/models/llama-cpp."
-            : $"Couldn't complete reply: {(string.IsNullOrWhiteSpace(error) ? "Unknown error." : error)}";
+        string friendlyText;
+        if (ComputeQuotaParser.TryParseErrorText(error, out var quotaNotice) && quotaNotice is not null)
+        {
+            _activeQuota = quotaNotice;
+            friendlyText = ComputeQuotaParser.FormatUserMessage(quotaNotice);
+        }
+        else
+        {
+            friendlyText = !string.IsNullOrWhiteSpace(error)
+                && error.Contains("no_provider_configured", StringComparison.OrdinalIgnoreCase)
+                ? "No AI model provider is configured yet. Open Settings -> AI & Routing to save an API key, or place a local GGUF model under ~/.intochat/models/llama-cpp."
+                : $"Couldn't complete reply: {(string.IsNullOrWhiteSpace(error) ? "Unknown error." : error)}";
+        }
 
         var errorMsg = new ChatMessageDto(
             EntryId: replyId,

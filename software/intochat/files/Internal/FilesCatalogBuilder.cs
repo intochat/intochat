@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text;
 using IntoChat.Sdk.Storage;
 using IntoChat.Software.Files.Contracts;
 using IntoChat.Telemetry;
@@ -26,11 +25,20 @@ internal sealed record FilesEntryRecord(
     [property: Id(13)] string AppDisplayName,
     [property: Id(14)] string IconAsset,
     [property: Id(15)] string Category,
-    [property: Id(16)] bool IsAppTile);
+    [property: Id(16)] bool IsAppTile,
+    [property: Id(17)] bool IsFolder = false);
+
+internal sealed record FilesLocalRoot(string Name, string FullPath);
+
+internal sealed record FilesBrowseResult(
+    FilesEntryRecord[] Entries,
+    FilesLocalRoot[] LocalRoots,
+    string ResolvedMountId,
+    string ResolvedFolderPath);
 
 internal static class FilesCatalogBuilder
 {
-    public const int MaxVisibleEntries = 18;
+    public const int MaxVisibleEntries = 120;
 
     public static async Task<(FilesEntryRecord[] Entries, string[] LeasedFolders)> HydrateAsync(
         BrainId brain,
@@ -38,10 +46,18 @@ internal static class FilesCatalogBuilder
         ILocalDiskStorage? localDisk,
         CancellationToken ct)
     {
-        var entries = new List<FilesEntryRecord>();
-        var leasedFolders = new List<string>();
-        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = await BrowseDirectoryAsync(brain, mounts, localDisk, "all", string.Empty, ct);
+        return (result.Entries, result.LocalRoots.Select(static r => r.Name).ToArray());
+    }
 
+    public static async Task<FilesBrowseResult> BrowseDirectoryAsync(
+        BrainId brain,
+        IStorageMounts? mounts,
+        ILocalDiskStorage? localDisk,
+        string activeMountId,
+        string currentFolderPath,
+        CancellationToken ct)
+    {
         var mountList = new List<StorageMount>();
         if (mounts is not null)
         {
@@ -60,51 +76,19 @@ internal static class FilesCatalogBuilder
             mountList.Insert(0, new StorageMount($"{brain.Value}/local/default", "local", localDisk, StorageSourceKind.LocalPc));
         }
 
-        foreach (var mount in mountList)
+        var localRoots = new List<FilesLocalRoot>();
+        var localMount = mountList.FirstOrDefault(static m => ResolveMountId(m) == "local");
+        if (localMount is not null)
         {
-            var mountId = ResolveMountId(mount);
             try
             {
-                var roots = await mount.Storage.Roots(ct);
-                foreach (var root in roots)
+                var roots = await localMount.Storage.Roots(ct);
+                foreach (var r in roots)
                 {
-                    if (root.Kind == ItemKind.Folder)
+                    if (r.Kind == ItemKind.Folder && !string.IsNullOrWhiteSpace(r.Id.Value))
                     {
-                        if (mountId == "local" && !string.IsNullOrWhiteSpace(root.Name))
-                        {
-                            leasedFolders.Add(root.Name);
-                        }
-
-                        var page = await mount.Storage.List(root.Id, new ListQuery(PageSize: 32), ct);
-                        foreach (var item in page.Items)
-                        {
-                            if (item.Kind == ItemKind.File)
-                            {
-                                await TryAddFileEntryAsync(entries, seenIds, mount, mountId, root.Name, item, ct);
-                            }
-                            else if (item.Kind == ItemKind.Folder)
-                            {
-                                var subPage = await mount.Storage.List(item.Id, new ListQuery(PageSize: 16), ct);
-                                foreach (var sub in subPage.Items.Where(static x => x.Kind == ItemKind.File))
-                                {
-                                    await TryAddFileEntryAsync(entries, seenIds, mount, mountId, item.Name, sub, ct);
-                                }
-                            }
-                        }
-                    }
-                    else if (root.Kind == ItemKind.File)
-                    {
-                        await TryAddFileEntryAsync(entries, seenIds, mount, mountId, string.Empty, root, ct);
-                    }
-                }
-
-                if (roots.Count == 0)
-                {
-                    var flatPage = await mount.Storage.List(new ItemId(string.Empty), new ListQuery(PageSize: 32), ct);
-                    foreach (var item in flatPage.Items.Where(static x => x.Kind == ItemKind.File))
-                    {
-                        var folderHint = Path.GetDirectoryName(item.Id.Value)?.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? string.Empty;
-                        await TryAddFileEntryAsync(entries, seenIds, mount, mountId, folderHint, item, ct);
+                        var label = string.IsNullOrWhiteSpace(r.Name) ? r.Id.Value : r.Name;
+                        localRoots.Add(new FilesLocalRoot(label, r.Id.Value));
                     }
                 }
             }
@@ -114,15 +98,164 @@ internal static class FilesCatalogBuilder
             }
         }
 
-        return ([.. entries], leasedFolders.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        var normMount = string.IsNullOrWhiteSpace(activeMountId) ? "all" : activeMountId.Trim().ToLowerInvariant();
+        var normFolder = (currentFolderPath ?? string.Empty).Trim();
+        var entries = new List<FilesEntryRecord>();
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (normMount == "all" && string.IsNullOrEmpty(normFolder))
+        {
+            var mountTasks = mountList
+                .Select(m => CollectOverviewEntriesAsync(m, ResolveMountId(m), ct))
+                .ToArray();
+            var mountResults = await Task.WhenAll(mountTasks);
+            foreach (var batch in mountResults)
+            {
+                foreach (var entry in batch)
+                {
+                    if (seenIds.Add(entry.Id))
+                    {
+                        entries.Add(entry);
+                    }
+                }
+            }
+
+            return new FilesBrowseResult(
+                [.. OrderEntries(entries)],
+                [.. localRoots.DistinctBy(static r => r.FullPath, StringComparer.OrdinalIgnoreCase)],
+                "all",
+                string.Empty);
+        }
+
+        var targetMount = mountList.FirstOrDefault(m => string.Equals(ResolveMountId(m), normMount, StringComparison.OrdinalIgnoreCase));
+        if (targetMount is null)
+        {
+            return new FilesBrowseResult(
+                [],
+                [.. localRoots.DistinctBy(static r => r.FullPath, StringComparer.OrdinalIgnoreCase)],
+                normMount,
+                normFolder);
+        }
+
+        var resolvedFolder = normFolder;
+        try
+        {
+            if (string.IsNullOrEmpty(resolvedFolder))
+            {
+                var roots = await targetMount.Storage.Roots(ct);
+                if (roots.Count > 1)
+                {
+                    foreach (var root in roots)
+                    {
+                        TryAddEntry(entries, seenIds, normMount, string.Empty, root);
+                    }
+                }
+                else if (roots.Count == 1 && roots[0].Kind == ItemKind.Folder)
+                {
+                    resolvedFolder = roots[0].Id.Value;
+                    var page = await targetMount.Storage.List(roots[0].Id, new ListQuery(PageSize: 200), ct);
+                    foreach (var item in page.Items)
+                    {
+                        TryAddEntry(entries, seenIds, normMount, roots[0].Name, item);
+                    }
+                }
+                else
+                {
+                    var flat = await targetMount.Storage.List(new ItemId(string.Empty), new ListQuery(PageSize: 200), ct);
+                    foreach (var item in flat.Items)
+                    {
+                        TryAddEntry(entries, seenIds, normMount, string.Empty, item);
+                    }
+                }
+            }
+            else
+            {
+                var folderLabel = Path.GetFileName(resolvedFolder.TrimEnd('/', '\\'));
+                var page = await targetMount.Storage.List(new ItemId(resolvedFolder), new ListQuery(PageSize: 200), ct);
+                foreach (var item in page.Items)
+                {
+                    TryAddEntry(entries, seenIds, normMount, folderLabel, item);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+
+        return new FilesBrowseResult(
+            [.. OrderEntries(entries)],
+            [.. localRoots.DistinctBy(static r => r.FullPath, StringComparer.OrdinalIgnoreCase)],
+            normMount,
+            resolvedFolder);
     }
+
+    private static async Task<List<FilesEntryRecord>> CollectOverviewEntriesAsync(
+        StorageMount mount,
+        string mountId,
+        CancellationToken ct)
+    {
+        var entries = new List<FilesEntryRecord>();
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var roots = await mount.Storage.Roots(ct);
+            if (mountId == "local" && roots.Count > 1)
+            {
+                foreach (var root in roots)
+                {
+                    TryAddEntry(entries, seenIds, mountId, string.Empty, root);
+                }
+
+                return entries;
+            }
+
+            foreach (var root in roots)
+            {
+                if (root.Kind == ItemKind.Folder)
+                {
+                    var page = await mount.Storage.List(root.Id, new ListQuery(PageSize: 48), ct);
+                    foreach (var item in page.Items)
+                    {
+                        TryAddEntry(entries, seenIds, mountId, root.Name, item);
+                    }
+                }
+                else if (root.Kind == ItemKind.File)
+                {
+                    TryAddEntry(entries, seenIds, mountId, string.Empty, root);
+                }
+            }
+
+            if (roots.Count == 0)
+            {
+                var flatPage = await mount.Storage.List(new ItemId(string.Empty), new ListQuery(PageSize: 48), ct);
+                foreach (var item in flatPage.Items)
+                {
+                    var folderHint = Path.GetDirectoryName(item.Id.Value)?.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? string.Empty;
+                    TryAddEntry(entries, seenIds, mountId, folderHint, item);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+
+        return entries;
+    }
+
+    private static IEnumerable<FilesEntryRecord> OrderEntries(IEnumerable<FilesEntryRecord> entries)
+        => entries
+            .OrderByDescending(static e => e.IsFolder)
+            .ThenBy(static e => e.Name, StringComparer.OrdinalIgnoreCase);
 
     public static IReadOnlyList<FilesEntryRecord> FilterEntries(
         IReadOnlyList<FilesEntryRecord> entries,
         string activeMountId,
         string sourceFilter,
         string typeFilter,
-        string searchQuery)
+        string searchQuery,
+        IReadOnlyList<string>? extensionFilter = null)
     {
         IEnumerable<FilesEntryRecord> filtered = entries;
 
@@ -139,7 +272,12 @@ internal static class FilesCatalogBuilder
 
         if (!string.Equals(typeFilter, "all", StringComparison.OrdinalIgnoreCase))
         {
-            filtered = filtered.Where(e => MatchesTypeFilter(e, typeFilter));
+            filtered = filtered.Where(e => e.IsFolder || MatchesTypeFilter(e, typeFilter));
+        }
+
+        if (extensionFilter is { Count: > 0 })
+        {
+            filtered = filtered.Where(e => e.IsFolder || extensionFilter.Any(ext => e.Name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)));
         }
 
         if (!string.IsNullOrWhiteSpace(searchQuery))
@@ -153,6 +291,57 @@ internal static class FilesCatalogBuilder
         }
 
         return [.. filtered.Take(MaxVisibleEntries)];
+    }
+
+    public static async Task<string?> ComputeSha256Async(
+        BrainId brain,
+        IStorageMounts? mounts,
+        ILocalDiskStorage? localDisk,
+        FilesEntryRecord entry,
+        CancellationToken ct)
+    {
+        if (entry.IsFolder) { return null; }
+        if (!string.IsNullOrWhiteSpace(entry.FullSha256))
+        {
+            return entry.FullSha256;
+        }
+
+        var colon = entry.Id.IndexOf(':');
+        if (colon < 0 || colon + 1 >= entry.Id.Length)
+        {
+            return null;
+        }
+
+        var mountId = entry.Id[..colon];
+        var itemId = new ItemId(entry.Id[(colon + 1)..]);
+
+        IStorage? storage = null;
+        if (mounts is not null)
+        {
+            var list = await mounts.ListAsync(brain, ct);
+            storage = list.FirstOrDefault(m => string.Equals(ResolveMountId(m), mountId, StringComparison.OrdinalIgnoreCase))?.Storage;
+        }
+
+        storage ??= string.Equals(mountId, "local", StringComparison.OrdinalIgnoreCase) ? localDisk : null;
+        if (storage is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var content = await storage.Read(itemId, null, ct);
+            if (content.Bytes.Length > 0)
+            {
+                IntoChatTelemetry.StorageIoBytes.Add(content.Bytes.Length, new KeyValuePair<string, object?>("source", mountId));
+            }
+
+            return Convert.ToHexString(SHA256.HashData(content.Bytes.Span)).ToLowerInvariant();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     public static string FormatBytes(long bytes)
@@ -175,41 +364,26 @@ internal static class FilesCatalogBuilder
         _ => true,
     };
 
-    private static async Task TryAddFileEntryAsync(
+    private static void TryAddEntry(
         List<FilesEntryRecord> entries,
         HashSet<string> seenIds,
-        StorageMount mount,
         string mountId,
         string folderName,
-        Item item,
-        CancellationToken ct)
+        Item item)
     {
         var id = $"{mountId}:{item.Id.Value}";
         if (!seenIds.Add(id)) { return; }
 
-        var assoc = FileAssociationCatalog.Resolve(item.Name);
-        var shaHex = item.Hash;
+        var isFolder = item.Kind == ItemKind.Folder;
+        var assoc = isFolder
+            ? new FileAssociation("", "files", "Files", "assets/icons/apps/files.png", "Folder")
+            : FileAssociationCatalog.Resolve(item.Name);
+        var shaHex = item.Hash ?? string.Empty;
         var size = item.Size ?? 0L;
+        var shortSha = shaHex.Length >= 10
+            ? $"{shaHex[..4]}...{shaHex[^4..]}"
+            : (string.IsNullOrEmpty(shaHex) ? (isFolder ? "Folder" : "Inspect to compute") : shaHex);
 
-        if (string.IsNullOrWhiteSpace(shaHex))
-        {
-            try
-            {
-                var content = await mount.Storage.Read(item.Id, new ByteRange(0, 65_536), ct);
-                shaHex = Convert.ToHexString(SHA256.HashData(content.Bytes.Span)).ToLowerInvariant();
-                if (size == 0) { size = content.TotalLength ?? content.Bytes.Length; }
-                if (content.Bytes.Length > 0)
-                {
-                    IntoChatTelemetry.StorageIoBytes.Add(content.Bytes.Length, new KeyValuePair<string, object?>("source", mountId));
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                shaHex = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id))).ToLowerInvariant();
-            }
-        }
-
-        var shortSha = shaHex.Length >= 10 ? $"{shaHex[..4]}...{shaHex[^4..]}" : shaHex;
         var (sourceBadge, sourceDetail, custody) = DescribeSource(mountId, folderName);
         var modified = item.Modified is { } mod
             ? mod.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
@@ -232,7 +406,8 @@ internal static class FilesCatalogBuilder
             AppDisplayName: assoc.AppDisplayName,
             IconAsset: assoc.IconAsset,
             Category: assoc.Category,
-            IsAppTile: assoc.IconAsset.StartsWith("assets/icons/apps/", StringComparison.Ordinal)));
+            IsAppTile: assoc.IconAsset.StartsWith("assets/icons/apps/", StringComparison.Ordinal),
+            IsFolder: isFolder));
     }
 
     private static (string Badge, string Detail, string Custody) DescribeSource(string mountId, string folderName)
@@ -248,7 +423,7 @@ internal static class FilesCatalogBuilder
             _ => ("IntoChat Workspace", "IntoChat Workspace", "Sovereign Brain Custody"),
         };
 
-    private static string ResolveMountId(StorageMount mount)
+    internal static string ResolveMountId(StorageMount mount)
     {
         if (mount.SourceKind == StorageSourceKind.GoogleDrive
             || mount.Label.Contains("gdrive", StringComparison.OrdinalIgnoreCase)

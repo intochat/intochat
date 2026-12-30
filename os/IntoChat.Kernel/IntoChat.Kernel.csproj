@@ -112,6 +112,7 @@
     <ProjectReference Include="../../software/intochat/gallery/IntoChat.Software.Gallery.csproj" />
     <ProjectReference Include="../../software/intochat/spaces/IntoChat.Software.Spaces.csproj" />
     <ProjectReference Include="../../software/intochat/tasks/IntoChat.Software.Tasks.csproj" />
+    <ProjectReference Include="../../software/google/calendar/Google.Software.Calendar.csproj" />
     <ProjectReference Include="../../software/google/drive/Google.Software.Drive.csproj" />
     <ProjectReference Include="../../software/google/gmail/Google.Software.Gmail.csproj" />
     <ProjectReference Include="../../software/1password/connect/OnePassword.Software.Connect.csproj" />
@@ -125,7 +126,6 @@
     <ProjectReference Include="../../software/intochat/mesh/IntoChat.Software.Mesh.csproj" />
     <ProjectReference Include="../../software/github/github/GitHub.Software.GitHub.csproj" />
     <ProjectReference Include="../../software/linear/linear/Linear.Software.Linear.csproj" />
-    <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Grpc.AspNetCore" />

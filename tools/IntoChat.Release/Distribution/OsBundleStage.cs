@@ -92,6 +92,25 @@ public static class OsBundleStage
         string[] candidateDirs = [Path.Combine(repoRoot, "artifacts", "runtime-bin", rid), Path.Combine(repoRoot, "eng", "runtime", rid, "bin"), Path.Combine(repoRoot, "tools", "bin", rid)];
         foreach (var baseName in CompanionRuntimeBinaryNames) { StageSingleCompanionBinaryIfPresent(baseName, isWindows, candidateDirs, layout.RuntimeBinDir); }
         StageNativeLibrariesIfPresent(repoRoot, rid, layout);
+        StagePostgresRuntimeIfPresent(repoRoot, rid, layout);
+    }
+
+    private static void StagePostgresRuntimeIfPresent(string repoRoot, string rid, OsBundleLayout layout)
+    {
+        var sourceDir = Path.Combine(repoRoot, "artifacts", "runtime-bin", rid, "postgres");
+        if (!Directory.Exists(sourceDir))
+        {
+            return;
+        }
+
+        var runtimeDir = Path.GetDirectoryName(layout.RuntimeBinDir) ?? layout.RootDir;
+        var targetDir = Path.Combine(runtimeDir, "postgres");
+        CompanionArchiveExtractor.CopyDirectoryPreservingLinks(sourceDir, targetDir);
+        if (!layout.Platform.IsWindowsDesktop())
+        {
+            CompanionArchiveExtractor.SetExecutableIfPosix(Path.Combine(targetDir, "bin", "postgres"));
+            CompanionArchiveExtractor.SetExecutableIfPosix(Path.Combine(targetDir, "bin", "initdb"));
+        }
     }
 
     private static void StageNativeLibrariesIfPresent(string repoRoot, string rid, OsBundleLayout layout)
@@ -263,6 +282,12 @@ public static class OsBundleStage
         {
             CompanionArchiveExtractor.CopyDirectoryPreservingLinks(await toolchain.BuildLinuxDesktopAsync(true, ct).ConfigureAwait(false), layout.ShellDir);
             CompanionArchiveExtractor.SetExecutableIfPosix(Path.Combine(layout.ShellDir, ClientPlatformTargets.FlutterDesktopBinaryBaseName));
+            var linuxIconSrc = Path.Combine(uiDir, "web", "icons", "Icon-512.png");
+            if (File.Exists(linuxIconSrc))
+            {
+                File.Copy(linuxIconSrc, Path.Combine(layout.ShellDir, "intochat.png"), overwrite: true);
+                File.Copy(linuxIconSrc, Path.Combine(layout.RootDir, "intochat.png"), overwrite: true);
+            }
         }
         else if (platform.IsMacOsDesktop())
         {

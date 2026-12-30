@@ -1,3 +1,4 @@
+using IntoChat.Software.UI.Internal.Shell.Screens;
 using IntoChat.Software.UI.Internal.Shell.Shared;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
@@ -48,7 +49,7 @@ internal sealed partial class WorkspaceShell(
     {
         ValidateKey(app);
         return Change(operationId, expectedRevision, state =>
-            WorkspaceWindowOps.ApplyShow(Id.Brain, state, app, IsApp(app), a => AppUiEndpoints.UnitAlias(BrainId, a)));
+            WorkspaceWindowOps.ApplyShow(Id.Brain, state, app, IsApp(app), a => ScreenViewResolver.UnitAlias(BrainId, a)));
     }
 
     public Task<WorkspaceState> Back(string operationId, long expectedRevision)

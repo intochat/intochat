@@ -1,5 +1,8 @@
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Install;
 using IntoChat.Software.UI.Internal.Shell.Shared;
 using IntoChat.Software.UI.Contracts;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,7 +25,14 @@ internal static class ShellHosting
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         Workspace.WorkspaceEndpoints.Map(endpoints);
-        AppUiEndpoints.Map(endpoints);
+        var apps = BrainRouteGroups.Brain(endpoints, "/apps").AddEndpointFilter(ModuleRouteGuard.Guard);
+        UiNodeEndpoints.Map(apps);
+        ScreenViewEndpoints.Map(apps);
+        var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
+        WorkspaceProjectionEndpoints.Map(brainRoutes);
+        WorkspaceEventStream.Map(brainRoutes);
+        CompanionEndpoints.Map(brainRoutes);
+        ScreenActionEndpoints.Map(brainRoutes);
         ConfirmationEndpoints.Map(endpoints);
     }
 }

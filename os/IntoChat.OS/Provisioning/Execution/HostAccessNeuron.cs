@@ -19,12 +19,13 @@ using Microsoft.Extensions.Configuration;
 namespace IntoChat.Host.Execution;
 
 [Signal("host.access-changed")]
-internal sealed record HostAccessChanged(string[] Roots) : Signal;
+internal sealed record HostAccessChanged(string[] Roots, LocalAccessScope Scope = LocalAccessScope.FullLocal) : Signal;
 
 internal sealed record HostAccessState
 {
     public string[] Roots { get; set; } = [];
     public bool DownloadsAutoSeeded { get; set; }
+    public LocalAccessScope Scope { get; set; } = LocalAccessScope.FullLocal;
 }
 
 [Neuron("host.access")]
@@ -40,8 +41,32 @@ internal sealed class HostAccessNeuron(
     private static StringComparer PathComparer =>
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
+    public Task<LocalAccessScope> Scope() => Task.FromResult(State.Scope);
+
+    public async Task SetScope(LocalAccessScope scope)
+    {
+        if (State.Scope == scope)
+        {
+            return;
+        }
+
+        if (scope == LocalAccessScope.SelectedFolders)
+        {
+            await EnsureDefaultDownloadsSeededAsync().ConfigureAwait(true);
+        }
+
+        var next = State with { Scope = scope };
+        var effectiveRoots = scope == LocalAccessScope.FullLocal ? EnumerateReadyDriveRoots() : next.Roots;
+        await Save(next, [new HostAccessChanged(effectiveRoots, scope)]).ConfigureAwait(true);
+    }
+
     public async Task<string[]> Roots()
     {
+        if (State.Scope == LocalAccessScope.FullLocal)
+        {
+            return EnumerateReadyDriveRoots();
+        }
+
         await EnsureDefaultDownloadsSeededAsync().ConfigureAwait(true);
         return State.Roots;
     }
@@ -116,25 +141,53 @@ internal sealed class HostAccessNeuron(
     }
 
     public Task<string[]> EffectiveRoots(string? conversationId, bool writeAccess = false)
-        => Task.FromResult(GetEffectiveRootsCore(conversationId, writeAccess));
+        => Task.FromResult(State.Scope == LocalAccessScope.FullLocal
+            ? EnumerateReadyDriveRoots()
+            : GetEffectiveRootsCore(conversationId, writeAccess));
 
     public async Task<string> AuthorizePath(string? conversationId, string path, bool writeAccess)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        await EnsureDefaultDownloadsSeededAsync().ConfigureAwait(true);
-        var roots = GetEffectiveRootsCore(conversationId, writeAccess);
+        string[] roots;
+        if (State.Scope == LocalAccessScope.FullLocal)
+        {
+            roots = EnumerateReadyDriveRoots();
+        }
+        else
+        {
+            await EnsureDefaultDownloadsSeededAsync().ConfigureAwait(true);
+            roots = GetEffectiveRootsCore(conversationId, writeAccess);
+        }
+
         var resolved = ResolveConfined(roots, path, configuration);
-        if (writeAccess && !IsWritable(conversationId, resolved))
+        if (writeAccess && State.Scope != LocalAccessScope.FullLocal && !IsWritable(conversationId, resolved))
         {
             throw new ConfinementDenied(ConfinementReason.Outside);
         }
 
-        if (!writeAccess)
+        if (!writeAccess && State.Scope != LocalAccessScope.FullLocal)
         {
             ConsumeSingleUseLease(conversationId, resolved);
         }
 
         return resolved;
+    }
+
+    internal static string[] EnumerateReadyDriveRoots()
+    {
+        try
+        {
+            return DriveInfo.GetDrives()
+                .Where(static d => d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Network)
+                .Select(static d => PathConfinement.Normalize(d.RootDirectory.FullName))
+                .Distinct(PathComparer)
+                .OrderBy(static p => p, PathComparer)
+                .ToArray();
+        }
+        catch (IOException)
+        {
+            return [];
+        }
     }
 
     private async Task EnsureDefaultDownloadsSeededAsync()
@@ -241,6 +294,22 @@ internal sealed class HostAccessFolderLeaseBroker(IServiceProvider services, Mac
 {
     private IHostAccess Resolve(BrainId brain)
         => SiloNeurons.Get<IHostAccess>(services, new NeuronId(brain, "host.access", $"{brain.Value}:{thisMachine.Value}"));
+
+    public async Task<LocalAccessScope> GetScopeAsync(BrainId brain, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var edge = services.GetService<CallerAuthority>();
+        using var scope = edge?.Enter(edge.Module("provisioning", brain));
+        return await Resolve(brain).Scope().ConfigureAwait(false);
+    }
+
+    public async Task SetScopeAsync(BrainId brain, LocalAccessScope scopeValue, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var edge = services.GetService<CallerAuthority>();
+        using var scope = edge?.Enter(edge.Module("provisioning", brain));
+        await Resolve(brain).SetScope(scopeValue).ConfigureAwait(false);
+    }
 
     public async Task<string[]> ListRootsAsync(BrainId brain, CancellationToken ct = default)
     {

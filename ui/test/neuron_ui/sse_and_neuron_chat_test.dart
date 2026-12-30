@@ -153,6 +153,15 @@ void main() {
       expect(find.text('Could not load ino'), findsNothing);
       expect(find.byType(IcBanner), findsOneWidget);
       expect(find.text('Action failed'), findsOneWidget);
+      expect(find.textContaining('HTTP 400'), findsNothing);
+      expect(
+        find.text("Couldn't complete that action. Nothing changed. Bad value."),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+      expect(find.text('Technical details'), findsOneWidget);
       expect(
         find.textContaining(
           'Act chat.screen.send failed with HTTP 400: bad value',

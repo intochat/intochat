@@ -11,6 +11,8 @@ internal static class ShippedSkillCatalog
 {
     static ShippedSkillCatalog() => EnsureSkillCliResolverRegistered();
 
+    public static ISkillSignerTrustStore TrustStore { get; set; } = InMemorySkillSignerTrustStore.Empty;
+
     public static void EnsureSkillCliResolverRegistered()
     {
         SkillCliBootstrap.ShippedSkillResolver ??= static id =>
@@ -50,7 +52,7 @@ internal static class ShippedSkillCatalog
         {
             var json = File.ReadAllText(seedFile);
             var bundle = JsonSerializer.Deserialize(json, MarketplaceContractsJson.Default.SoftwareSkillPackage);
-            if (bundle?.Manifest is not null && SkillBundleSigning.VerifyBundleSignature(bundle, out _))
+            if (bundle?.Manifest is not null && SkillBundleSigning.VerifyBundleSignature(bundle, TrustStore, out _))
             {
                 loaded.Add(bundle);
             }
