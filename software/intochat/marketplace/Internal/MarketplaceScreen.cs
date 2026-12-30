@@ -124,7 +124,9 @@ internal sealed class MarketplaceScreen(
     [PersistentState("app-marketplace", "brain-state")] IPersistentState<MarketplaceScreenState> state,
     MarketplaceView? marketplaceView = null,
     IGrainFactory? grains = null,
-    IEnumerable<IConnectorDescriptor>? connectorDescriptors = null)
+    IEnumerable<IConnectorDescriptor>? connectorDescriptors = null,
+    IRemoteSkillBundleFetcher? remoteBundleFetcher = null,
+    ISkillSignerTrustStore? skillSignerTrustStore = null)
     : Screen<MarketplaceScreenState>(state), IMarketplaceScreen
 {
     private ConnectorDescriptor[] _liveConnectors = [];
@@ -244,6 +246,16 @@ internal sealed class MarketplaceScreen(
                 Width: 540,
                 OnClose: ScreenCommands.Sends(new MarketplaceCancelConsent())));
         }
+        else if (s.PendingUninstallId is { Length: > 0 } uninstallId
+            && allCards.FirstOrDefault(c => string.Equals(c.Id, uninstallId, StringComparison.OrdinalIgnoreCase)) is { } uninstallCard)
+        {
+            rootNodes.Add(new ModalOverlay(
+                Key: "modal:uninstall-confirm",
+                Title: $"Uninstall {uninstallCard.Title}?",
+                Content: RenderUninstallConfirmSheet(uninstallCard),
+                Width: 480,
+                OnClose: ScreenCommands.Sends(new MarketplaceCancelConsent())));
+        }
         else if (s.LinkModalOpen)
         {
             rootNodes.Add(new ModalOverlay(
@@ -276,13 +288,15 @@ internal sealed class MarketplaceScreen(
                     isInstalled
                         ? new StatusPill(StatusKind.Done, card.IsBuiltIn ? "Built-in" : "Installed")
                         : card.IsZoneCIsolated
-                            ? new Badge($"Zone C · {card.LicenseSpdx ?? "GPL-3.0"}", Tone: "warning", Icon: Icons.TriangleAlert)
-                            : new Badge("SignedOfficial", Tone: "accent", Icon: "shield-check"),
+                            ? new Badge($"Community · {card.LicenseSpdx ?? "GPL-3.0"}", Tone: "warning", Icon: Icons.TriangleAlert)
+                            : card.IsCustomLink
+                                ? new Badge("Verified Link", Tone: "accent", Icon: "shield-check")
+                                : new Badge("Official · Verified", Tone: "accent", Icon: "shield-check"),
                     isInstalled
                         ? new Button($"btn:open:{card.Id}", "Open", Intent: new Intent(IntentKind.OpenWindow, card.OpenTarget), Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm)
                         : new Button($"btn:install:{card.Id}", "Install", Variant: ButtonVariant.Primary).Sends(new MarketplaceRequestInstall(card.Id)).WithSize(ControlSize.Sm),
                     !card.IsBuiltIn && isInstalled
-                        ? new Button($"btn:uninstall:{card.Id}", "Uninstall", Variant: ButtonVariant.Ghost).Sends(new MarketplaceConfirmUninstall(card.Id)).WithSize(ControlSize.Sm)
+                        ? new Button($"btn:uninstall:{card.Id}", "Uninstall", Variant: ButtonVariant.Ghost).Sends(new MarketplaceRequestUninstall(card.Id)).WithSize(ControlSize.Sm)
                         : null),
             ]);
     }
@@ -290,8 +304,10 @@ internal sealed class MarketplaceScreen(
     private static Node RenderConsentSheet(MarketplaceStoreCard consent)
     {
         var trustBadge = consent.IsZoneCIsolated
-            ? $"Zone C Community · {consent.LicenseSpdx ?? "GPL-3.0-only"} · Out-of-Process IPC"
-            : "SignedOfficial";
+            ? $"Community Plugin · {consent.LicenseSpdx ?? "GPL-3.0-only"} · Isolated process"
+            : consent.IsCustomLink
+                ? "Verified Signature"
+                : "Official · Verified";
         var nodes = new List<Node>
         {
             Layout.HStack(
@@ -302,14 +318,15 @@ internal sealed class MarketplaceScreen(
 
         if (consent.IsZoneCIsolated)
         {
+            var licenseSpdx = consent.LicenseSpdx ?? "GPL-3.0-only";
             nodes.Add(Layout.Panel(
-                key: "panel:zone-c-license-disclosure",
+                key: "panel:community-license-disclosure",
                 surface: SurfaceKind.Recessed,
                 padding: 12,
                 children:
                 [
-                    new Badge($"Zone C License Disclosure · {consent.LicenseSpdx ?? "GPL-3.0-only"}", Tone: "warning", Icon: Icons.TriangleAlert),
-                    new Text("This community plugin is distributed under GPL-3.0-only and runs strictly as a separate OS process over loopback HTTP / stdio NDJSON IPC. It is never linked into IntoChat.Kernel, SDK, or the MSIX installer."),
+                    new Badge($"Open-Source License Disclosure · {licenseSpdx}", Tone: "warning", Icon: Icons.TriangleAlert),
+                    new Text($"This community plugin is licensed under {licenseSpdx} and runs in its own isolated background process, completely separate from core IntoChat."),
                 ]));
         }
 
@@ -329,6 +346,15 @@ internal sealed class MarketplaceScreen(
 
         return Layout.VStack(Space.Md, [.. nodes]);
     }
+
+    private static Node RenderUninstallConfirmSheet(MarketplaceStoreCard card)
+        => Layout.VStack(
+            Space.Md,
+            new Text($"Remove {card.Title} from this workspace? You can reinstall it later from the Marketplace."),
+            Layout.HStack(
+                Space.Sm,
+                new Button("btn:cancel-uninstall", "Cancel", Variant: ButtonVariant.Secondary).Sends(new MarketplaceCancelConsent()),
+                new Button("btn:confirm-uninstall", "Uninstall", Variant: ButtonVariant.DangerPrimary, Icon: "trash-2").Sends(new MarketplaceConfirmUninstall(card.Id))));
 
     private static Node RenderInstallLinkSheet(MarketplaceScreenState s)
     {
@@ -500,7 +526,20 @@ internal sealed class MarketplaceScreen(
         }
 
         var next = new HashSet<string>(State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase) { msg.Id };
-        await PersistInstallToCatalogAsync(msg.Id, card);
+        try
+        {
+            await PersistInstallToCatalogAsync(msg.Id, card);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await Show(State with
+            {
+                PendingConsentId = null,
+                ErrorMessage = $"Could not save installation for '{card?.Title ?? msg.Id}': {ex.Message} Please try again.",
+            });
+            return;
+        }
+
         IntoChatTelemetry.MarketplaceInstalls.Add(1, new KeyValuePair<string, object?>("package_id", msg.Id));
         await Show(State with
         {
@@ -517,20 +556,56 @@ internal sealed class MarketplaceScreen(
         => Show(State with { PendingConsentId = null, PendingUninstallId = null, ErrorMessage = null });
 
     [On]
-    public Task On(MarketplaceRequestUninstall msg) => On(new MarketplaceConfirmUninstall(msg.Id));
+    public Task On(MarketplaceRequestUninstall msg)
+    {
+        var card = FindCard(State, msg.Id);
+        if (card?.IsBuiltIn == true)
+        {
+            return Task.CompletedTask;
+        }
+
+        return Show(State with
+        {
+            PendingUninstallId = msg.Id,
+            PendingConsentId = null,
+            LinkModalOpen = false,
+            ErrorMessage = null,
+        });
+    }
 
     [On]
     public async Task On(MarketplaceConfirmUninstall msg)
     {
+        var card = FindCard(State, msg.Id);
+        if (card?.IsBuiltIn == true)
+        {
+            await Show(State with { PendingUninstallId = null });
+            return;
+        }
+
         var next = (State.InstalledIds ?? [])
             .Where(x => !string.Equals(x, msg.Id, StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        await RemoveInstallFromCatalogAsync(msg.Id);
+        try
+        {
+            await RemoveInstallFromCatalogAsync(msg.Id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await Show(State with
+            {
+                PendingUninstallId = null,
+                ErrorMessage = $"Could not uninstall '{card?.Title ?? msg.Id}': {ex.Message} Please try again.",
+            });
+            return;
+        }
+
         await Show(State with
         {
             InstalledIds = next,
             PendingUninstallId = null,
             LastUninstalledId = msg.Id,
+            ErrorMessage = null,
             Status = "Uninstalled.",
         });
     }
@@ -540,19 +615,33 @@ internal sealed class MarketplaceScreen(
     {
         if (string.IsNullOrWhiteSpace(State.LastUninstalledId)) { return; }
         var restoredId = State.LastUninstalledId;
+        var card = FindCard(State, restoredId);
         var next = new HashSet<string>(State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase) { restoredId };
-        await PersistInstallToCatalogAsync(restoredId, FindCard(State, restoredId));
+        try
+        {
+            await PersistInstallToCatalogAsync(restoredId, card);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await Show(State with
+            {
+                ErrorMessage = $"Could not restore '{card?.Title ?? restoredId}': {ex.Message} Please try again.",
+            });
+            return;
+        }
+
         await Show(State with
         {
             InstalledIds = [.. next],
             LastUninstalledId = null,
+            ErrorMessage = null,
             Status = "Restored.",
         });
     }
 
     [On]
     public Task On(MarketplaceOpenLinkModal _)
-        => Show(State with { LinkModalOpen = true, LinkModalError = null, PendingConsentId = null });
+        => Show(State with { LinkModalOpen = true, LinkModalError = null, PendingConsentId = null, PendingUninstallId = null });
 
     [On]
     public Task On(MarketplaceCloseLinkModal _)
@@ -563,7 +652,7 @@ internal sealed class MarketplaceScreen(
         => Show(State with { LinkUrlInput = msg.Value ?? string.Empty, LinkModalError = null });
 
     [On]
-    public Task On(MarketplaceSubmitLink msg)
+    public async Task On(MarketplaceSubmitLink msg)
     {
         var rawUrl = (msg.Value ?? State.LinkUrlInput ?? string.Empty).Trim();
         IntoChatTelemetry.MarketplaceSafetyScans.Add(1);
@@ -572,59 +661,253 @@ internal sealed class MarketplaceScreen(
             || (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(uri.Scheme, "intochat", StringComparison.OrdinalIgnoreCase)))
         {
-            return Show(State with
-            {
-                LinkModalOpen = true,
-                LinkUrlInput = rawUrl,
-                LinkModalError = "Only signed https:// or intochat:// package URLs are allowed.",
-            });
+            await ShowLinkErrorAsync(rawUrl, "Only signed https:// or intochat:// package URLs are allowed.");
+            return;
         }
 
         var findings = new List<string>();
         BundlePrivacyAndSafetyScanner.ScanText("installLink", rawUrl, findings);
         if (findings.Count > 0)
         {
-            return Show(State with
-            {
-                LinkModalOpen = true,
-                LinkUrlInput = rawUrl,
-                LinkModalError = findings[0],
-            });
+            await ShowLinkErrorAsync(rawUrl, findings[0]);
+            return;
         }
 
-        var leaf = uri.Segments.LastOrDefault()?.Trim('/') ?? "custom-package";
-        if (leaf.EndsWith(".intochatskill", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(uri.Scheme, "intochat", StringComparison.OrdinalIgnoreCase))
         {
-            leaf = leaf[..^".intochatskill".Length];
+            await HandleInternalLinkAsync(uri, rawUrl);
+            return;
         }
 
-        var slug = new string(leaf.ToLowerInvariant().Select(static c => char.IsLetterOrDigit(c) || c == '-' ? c : '-').ToArray()).Trim('-');
-        if (slug.Length == 0) { slug = "custom-package"; }
-        var id = $"link:{slug}";
-        var title = string.Join(' ', slug.Split('-', StringSplitOptions.RemoveEmptyEntries)
-            .Select(static part => char.ToUpperInvariant(part[0]) + part[1..]));
+        await HandleRemoteHttpsLinkAsync(uri, rawUrl);
+    }
 
+    private async Task HandleInternalLinkAsync(Uri uri, string rawUrl)
+    {
+        var candidate = ExtractInternalLinkTarget(uri);
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            await ShowLinkErrorAsync(rawUrl, "Enter a valid intochat:// package identifier.");
+            return;
+        }
+
+        var existingCard = FindCard(State, candidate)
+            ?? FindCard(State, $"skill:{candidate}")
+            ?? FindCard(State, $"app:{candidate}");
+        if (existingCard is not null)
+        {
+            if (AllowancePolicy is { } policy && !policy.Allows(existingCard.Id, existingCard.Version))
+            {
+                await ShowLinkErrorAsync(rawUrl, $"Installation of '{existingCard.Title}' is blocked by organization software policy.");
+                return;
+            }
+
+            await Show(State with
+            {
+                LinkModalOpen = false,
+                LinkModalError = null,
+                LinkUrlInput = string.Empty,
+                PendingConsentId = existingCard.Id,
+                PendingUninstallId = null,
+                ErrorMessage = null,
+            });
+            return;
+        }
+
+        SoftwareSkillPackage? localSkill = null;
+        try
+        {
+            if (marketplaceView is not null)
+            {
+                localSkill = await marketplaceView.ReadSkill(candidate, CancellationToken.None);
+            }
+            else if (grains is not null)
+            {
+                localSkill = await grains.GetGrain<IMarketplace>(IMarketplace.Key).ReadSkill(candidate);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await ShowLinkErrorAsync(rawUrl, $"Could not look up '{candidate}' in the local catalog: {ex.Message}");
+            return;
+        }
+
+        if (localSkill?.Manifest is null)
+        {
+            await ShowLinkErrorAsync(rawUrl, $"Package '{candidate}' was not found in the local catalog.");
+            return;
+        }
+
+        var scan = BundlePrivacyAndSafetyScanner.Scan(
+            localSkill,
+            compiledPeBlobs: null,
+            requireSigned: true,
+            requireFeatureFiles: false,
+            trustStore: skillSignerTrustStore);
+        if (!scan.Passed)
+        {
+            await ShowLinkErrorAsync(rawUrl, $"Package failed verification: {string.Join("; ", scan.Findings)}");
+            return;
+        }
+
+        await AdmitVerifiedBundleAsync(localSkill, scan.BundleSha256, rawUrl, sourceHost: "local catalog");
+    }
+
+    private async Task HandleRemoteHttpsLinkAsync(Uri uri, string rawUrl)
+    {
+        if (HttpRemoteSkillBundleFetcher.ValidateRemoteUri(uri) is { } uriError)
+        {
+            await ShowLinkErrorAsync(rawUrl, uriError);
+            return;
+        }
+
+        if (remoteBundleFetcher is null)
+        {
+            await ShowLinkErrorAsync(rawUrl, "Remote package download is not available in this session.");
+            return;
+        }
+
+        RemoteBundleFetchResult fetchResult;
+        try
+        {
+            fetchResult = await remoteBundleFetcher.FetchAsync(uri, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await ShowLinkErrorAsync(rawUrl, $"Could not download package: {ex.Message}");
+            return;
+        }
+
+        if (!fetchResult.Succeeded || fetchResult.Payload is null)
+        {
+            await ShowLinkErrorAsync(rawUrl, fetchResult.Error ?? "Could not download package. Check the URL and try again.");
+            return;
+        }
+
+        var (bundle, expectedDigest, verifyError) = SkillBundleHttpValidator.DeserializeAndVerifyWithMessage(
+            fetchResult.Payload,
+            skillSignerTrustStore);
+        if (bundle?.Manifest is null || string.IsNullOrWhiteSpace(expectedDigest) || verifyError is not null)
+        {
+            await ShowLinkErrorAsync(rawUrl, verifyError ?? "Package signature or safety verification failed.");
+            return;
+        }
+
+        await AdmitVerifiedBundleAsync(bundle, expectedDigest, rawUrl, sourceHost: uri.Host);
+    }
+
+    private async Task AdmitVerifiedBundleAsync(
+        SoftwareSkillPackage bundle,
+        string verifiedDigest,
+        string rawUrl,
+        string sourceHost)
+    {
+        var manifest = bundle.Manifest;
+        var canonicalSkillId = SkillIdentityMigration.NormalizeId(manifest.SkillId);
+        var id = $"link:{canonicalSkillId}";
+        var title = string.IsNullOrWhiteSpace(manifest.Title) ? canonicalSkillId : manifest.Title.Trim();
+        var publisher = string.IsNullOrWhiteSpace(manifest.Publisher) ? sourceHost : manifest.Publisher.Trim();
+        var version = string.IsNullOrWhiteSpace(manifest.Version) ? "1.0.0" : manifest.Version.Trim();
+        var summary = string.IsNullOrWhiteSpace(manifest.Summary) ? $"Verified package from {publisher}." : manifest.Summary.Trim();
+
+        if (AllowancePolicy is { } policy && !policy.Allows(canonicalSkillId, version))
+        {
+            await ShowLinkErrorAsync(rawUrl, $"Installation of '{title}' is blocked by organization software policy.");
+            return;
+        }
+
+        var permissions = BuildManifestPermissions(manifest, verifiedDigest, sourceHost);
         var item = new MarketplaceCustomLinkItem(
             Id: id,
             Title: title,
-            PublisherLabel: uri.Host,
-            Version: "1.0.0",
+            PublisherLabel: publisher,
+            Version: version,
             SourceUrl: rawUrl,
-            Summary: $"Signed package from {uri.Host}.");
+            Summary: summary,
+            Sha256: verifiedDigest,
+            Permissions: permissions,
+            PublisherId: publisher,
+            Icon: manifest.Icon);
 
         var nextCustom = (State.CustomLinkItems ?? [])
             .Where(x => !string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase))
             .Append(item)
             .ToArray();
 
-        return Show(State with
+        await Show(State with
         {
             CustomLinkItems = nextCustom,
             LinkModalOpen = false,
             LinkModalError = null,
             LinkUrlInput = string.Empty,
             PendingConsentId = id,
+            PendingUninstallId = null,
+            ErrorMessage = null,
         });
+    }
+
+    private Task ShowLinkErrorAsync(string rawUrl, string error)
+        => Show(State with
+        {
+            LinkModalOpen = true,
+            LinkUrlInput = rawUrl,
+            LinkModalError = error,
+        });
+
+    private static string ExtractInternalLinkTarget(Uri uri)
+    {
+        var host = (uri.Host ?? string.Empty).Trim('/');
+        var path = uri.AbsolutePath.Trim('/');
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return host;
+        }
+
+        if (string.Equals(host, "marketplace", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "package", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "skill", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "app", StringComparison.OrdinalIgnoreCase))
+        {
+            return path;
+        }
+
+        return $"{host}/{path}";
+    }
+
+    private static string[] BuildManifestPermissions(SoftwareSkillManifest manifest, string verifiedDigest, string sourceHost)
+    {
+        var permissions = new List<string>();
+        foreach (var contract in manifest.RequiredEntityContracts ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(contract))
+            {
+                permissions.Add($"Access workspace capability: {contract.Trim()}");
+            }
+        }
+
+        if (manifest.ScriptCount > 0)
+        {
+            permissions.Add($"Run {manifest.ScriptCount} verified behavior script(s) inside the IntoChat sandbox");
+        }
+
+        if (manifest.ZettelCount > 0 || manifest.RuleCount > 0)
+        {
+            permissions.Add($"Add {manifest.ZettelCount} knowledge note(s) and {manifest.RuleCount} rule(s) to your workspace");
+        }
+
+        if (manifest.OwnerRuleCount > 0)
+        {
+            permissions.Add($"Apply {manifest.OwnerRuleCount} assistant behavior rule(s)");
+        }
+
+        if (permissions.Count == 0)
+        {
+            permissions.Add("Run within the IntoChat sandbox with no extra workspace entity permissions");
+        }
+
+        var shortDigest = verifiedDigest.Length > 16 ? $"{verifiedDigest[..16]}..." : verifiedDigest;
+        permissions.Add($"Verified signature and SHA-256 digest ({shortDigest}) from {sourceHost}");
+        return [.. permissions];
     }
 
     private MarketplaceStoreCard? FindCard(MarketplaceScreenState s, string id)
@@ -635,40 +918,49 @@ internal sealed class MarketplaceScreen(
     {
         var listing = new MarketplaceListing(
             Publisher: "installed",
-            Source: new AppSource.Shipped(),
+            Source: ResolvePackageSource(id, card),
             Name: id,
             Title: card?.Title ?? id,
             Description: card?.Summary ?? "Installed package",
             Version: card?.Version ?? "1.6.0",
             Icon: card?.BrandAsset);
-        try
+
+        if (marketplaceView is not null)
         {
-            if (marketplaceView is not null)
-            {
-                await marketplaceView.UpsertListing(listing, CancellationToken.None);
-            }
-            else if (grains is not null)
-            {
-                await grains.GetGrain<IMarketplace>(IMarketplace.Key).Upsert(listing);
-            }
+            await marketplaceView.UpsertListing(listing, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        else if (grains is not null)
         {
-            _ = ex;
+            await grains.GetGrain<IMarketplace>(IMarketplace.Key).Upsert(listing);
         }
     }
 
     private async Task RemoveInstallFromCatalogAsync(string id)
     {
-        if (grains is null) { return; }
-        try
+        if (marketplaceView is not null)
+        {
+            await marketplaceView.RemoveListing("installed", id, CancellationToken.None);
+        }
+        else if (grains is not null)
         {
             await grains.GetGrain<IMarketplace>(IMarketplace.Key).Remove("installed", id);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+    }
+
+    private static AppSource ResolvePackageSource(string id, MarketplaceStoreCard? card)
+    {
+        if (card?.PackageSource is { } explicitSource)
         {
-            _ = ex;
+            return explicitSource;
         }
+
+        if (card?.IsBuiltIn == true)
+        {
+            return new AppSource.Shipped();
+        }
+
+        var publisher = string.IsNullOrWhiteSpace(card?.PublisherLabel) ? "marketplace" : card.PublisherLabel;
+        return new AppSource.Brain(publisher, id);
     }
 
     private static string NormalizeTab(string? raw) => (raw ?? string.Empty).Trim().ToLowerInvariant() switch

@@ -91,9 +91,14 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, ICallerAmbie
     private static void Require(IIncomingGrainCallContext context, string? owner)
     {
         if (owner is not null
+            && !IsMarketplaceInstalledListing(context, owner)
             && (SourceOf(context.SourceId) is not { } source || source.Type != IntoChat.Sdk.Sandbox.Primitives.AppGrainType.Name || source.Key != owner))
         { throw new UnauthorizedAccessException("Only the app that owns a Marketplace listing may change it."); }
     }
+
+    private static bool IsMarketplaceInstalledListing(IIncomingGrainCallContext context, string? publisher)
+        => string.Equals(publisher, "installed", StringComparison.OrdinalIgnoreCase)
+           && SourceOf(context.SourceId) is { Type: "app.marketplace" };
 
     private static (string Type, string Key)? SourceOf(GrainId? source)
     {

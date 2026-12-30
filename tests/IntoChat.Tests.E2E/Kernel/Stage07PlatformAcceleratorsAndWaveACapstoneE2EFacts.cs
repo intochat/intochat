@@ -66,7 +66,7 @@ public sealed class Stage07PlatformAcceleratorsAndWaveACapstoneE2EFacts
                 ["key"] = "btn:install:community-tinyasr",
             }, ct);
             Assert.Contains("GPL-3.0", consentView, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("Out-of-Process", consentView, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("isolated background process", consentView, StringComparison.OrdinalIgnoreCase);
 
             _ = await CallToolAsync(mcp1, "screen_act", new Dictionary<string, object?>
             {
