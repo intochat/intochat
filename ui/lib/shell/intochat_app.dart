@@ -375,13 +375,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   }
 
   void _closeSheet() {
-    final wasSecure = _sheetSurface?.appId == 'vault-prompt';
-    if (wasSecure && !kIsWeb) {
+    if (_sheetSurface?.appId == 'vault-prompt' && !kIsWeb) {
       unawaited(_windows.setWindowSecure(false));
     }
-    if (mounted) {
-      setState(() => _sheetSurface = null);
-    }
+    if (mounted) setState(() => _sheetSurface = null);
   }
 
   Future<void> _popOutDocked(DockedSurface surface) async {
@@ -402,6 +399,15 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (k == 'openurl') {
       if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
       unawaited(openExternalUrlWithFallback(arg, _windows));
+      return;
+    }
+    if (k == 'closewindow') {
+      if (_sheetSurface != null) return _closeSheet();
+      if (mounted && _onboardingActive) {
+        setState(() => _onboardingActive = false);
+      }
+      if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
+      if (mounted && _shortcutsOpen) setState(() => _shortcutsOpen = false);
       return;
     }
     if (k == 'opensettings') {
@@ -503,39 +509,37 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       );
     } else if (_windowApp != null && _windowApp!.isNotEmpty) {
       home = _buildAppSurface(_windowApp!);
-    } else if (_onboardingActive) {
-      home = NeuronWindowScreen(
-        appId: 'onboarding',
+    } else {
+      final primary = NeuronWindowScreen(
+        appId: _onboardingActive ? 'onboarding' : 'ino',
         repository: _screenRepo,
         onIntent: _handleScreenIntent,
-        onCommandDispatched: (app, cmd) {
-          if (cmd.signal == 'onboarding.finish' ||
-              cmd.signal == 'onboarding.skip') {
-            unawaited(
-              Future<void>.delayed(
-                const Duration(milliseconds: 250),
-                _completeOnboarding,
-              ),
-            );
+        onCommandDispatched: _onboardingActive
+            ? (_, cmd) {
+                if (cmd.signal == 'onboarding.finish' ||
+                    cmd.signal == 'onboarding.skip') {
+                  unawaited(
+                    Future<void>.delayed(
+                      const Duration(milliseconds: 250),
+                      _completeOnboarding,
+                    ),
+                  );
+                }
+              }
+            : (app, cmd) => unawaited(_callMedia.handleScreenCommand(app, cmd)),
+      );
+      home = ShortcutsHotkeyScope(
+        onToggleShortcuts: () {
+          if (!_onboardingActive) {
+            setState(() => _shortcutsOpen = !_shortcutsOpen);
           }
         },
-      );
-    } else {
-      home = ShortcutsHotkeyScope(
-        onToggleShortcuts: () =>
-            setState(() => _shortcutsOpen = !_shortcutsOpen),
         child: SurfaceHost(
-          primary: NeuronWindowScreen(
-            appId: 'ino',
-            repository: _screenRepo,
-            onIntent: _handleScreenIntent,
-            onCommandDispatched: (app, cmd) =>
-                unawaited(_callMedia.handleScreenCommand(app, cmd)),
-          ),
-          docked: _dockedSurface,
+          primary: primary,
+          docked: _onboardingActive ? null : _dockedSurface,
           sheet: _sheetSurface,
-          consoleOpen: _consoleOpen,
-          shortcutsOpen: _shortcutsOpen,
+          consoleOpen: _onboardingActive ? false : _consoleOpen,
+          shortcutsOpen: _onboardingActive ? false : _shortcutsOpen,
           buildSurface: (surface, {onClose}) => _buildAppSurface(
             surface.appId,
             documentPath: surface.uri.isEmpty ? null : surface.uri,

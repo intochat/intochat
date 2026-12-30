@@ -23,6 +23,7 @@ public enum IntentKind
     Copy,
     OpenWindow,
     OpenSettings,
+    CloseWindow,
     OpenUrl,
 }
 

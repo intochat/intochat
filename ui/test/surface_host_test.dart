@@ -90,6 +90,7 @@ void main() {
 
         expect(find.text('Chat Primary'), findsNothing);
         expect(find.text('Surface tasks'), findsOneWidget);
+        expect(find.text('IntoChat PIN-Vault'), findsOneWidget);
         expect(find.text('Surface vault-prompt'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
@@ -138,6 +139,64 @@ void main() {
         expect(find.text('Command Center'), findsNothing);
         expect(tester.takeException(), isNull);
       });
+
+      testWidgets(
+        'modal sheet displays header title + Close button and dismisses on click, Escape, and backdrop tap',
+        (tester) async {
+          await tester.binding.setSurfaceSize(const Size(1280, 800));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+
+          var dismissCount = 0;
+          final sheet = DockedSurface(
+            appId: 'onboarding',
+            title: 'Welcome to IntoChat',
+            spec: WindowSpec.defaultsForRole(WindowRole.sheet),
+          );
+
+          await tester.pumpWidget(
+            IcTheme(
+              data: entry.value,
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: SurfaceHost(
+                  primary: const Center(child: Text('Chat Primary')),
+                  sheet: sheet,
+                  onCloseSheet: () => dismissCount++,
+                  buildSurface: (s, {onClose}) =>
+                      Center(child: Text('Surface ${s.appId}')),
+                ),
+              ),
+            ),
+          );
+
+          expect(find.text('Welcome to IntoChat'), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('modal-surface:close')),
+            findsOneWidget,
+          );
+
+          // Tapping inside the sheet body does not dismiss
+          await tester.tap(find.text('Surface onboarding'));
+          await tester.pump();
+          expect(dismissCount, 0);
+
+          // Clicking the visible Close (x) button dismisses
+          await tester.tap(find.byKey(const ValueKey('modal-surface:close')));
+          await tester.pump();
+          expect(dismissCount, 1);
+
+          // Pressing Escape dismisses
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+          expect(dismissCount, 2);
+
+          // Tapping the backdrop scrim outside the modal dismisses
+          await tester.tapAt(const Offset(12, 12));
+          await tester.pump();
+          expect(dismissCount, 3);
+          expect(tester.takeException(), isNull);
+        },
+      );
     });
   }
 }
