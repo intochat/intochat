@@ -1,10 +1,8 @@
-using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Gallery.Contracts;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -18,8 +16,7 @@ public sealed class GallerySteps : IAsyncDisposable
     private SoftwareTestHarness<GallerySoftware>? _harness;
     private GalleryMediaItem[] _filtered = [];
     private string _lastScreenJson = string.Empty;
-    private long _smartSearchCount;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     private IMediaGallery Gallery => _harness!.Get<IMediaGallery>(IMediaGallery.DefaultKey);
 
@@ -71,22 +68,8 @@ public sealed class GallerySteps : IAsyncDisposable
     public async Task WhenOwnerOpensGallerySearchesAndOpensLightbox(string screenAlias, string query)
     {
         Assert.Equal("app.gallery", screenAlias);
-        _smartSearchCount = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.gallery.smart_searches")
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.gallery.smart_searches") { Interlocked.Add(ref _smartSearchCount, measurement); }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.gallery.smart_searches");
 
         var screen = _harness!.Get<IGalleryScreen>("default");
         await screen.Open();
@@ -102,13 +85,14 @@ public sealed class GallerySteps : IAsyncDisposable
     {
         Assert.Contains(modalKey, _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("OCR: IntoChat OS v1.6 Launch Keyframe", _lastScreenJson, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _smartSearchCount) >= 1, "Expected intochat.gallery.smart_searches >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetLongSum("intochat.gallery.smart_searches") >= 1, "Expected intochat.gallery.smart_searches >= 1.");
     }
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

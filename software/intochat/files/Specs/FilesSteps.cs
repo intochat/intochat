@@ -1,7 +1,6 @@
 using IntoChat.Software.Files.Contracts;
 using IntoChat.Software.Files.Internal;
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Sdk.Orleans;
@@ -9,7 +8,6 @@ using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Sdk.UI;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -33,10 +31,7 @@ public sealed class FilesSteps : IAsyncDisposable
     private InMemoryPersistentState<FilesScreenState>? _screenState;
     private FilesScreen? _screen;
     private string? _lastScreenJson;
-    private MeterListener? _meterListener;
-    private long _ioBytes;
-    private long _searches;
-    private long _opens;
+    private TestMeterCollector? _meterCollector;
 
     private IFilesExplorer Explorer => _harness!.Get<IFilesExplorer>();
     private ILocalDiskStorage LocalDisk => _harness!.Get<ILocalDiskStorage>();
@@ -153,24 +148,8 @@ public sealed class FilesSteps : IAsyncDisposable
     [Given(@"""(.*)"" contains ""(.*)"" and Google Drive mount contains ""(.*)""")]
     public void GivenDownloadsAndGoogleDriveContain(string localFolder, string localFile, string gdriveFile)
     {
-        _meterListener?.Dispose();
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName)
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.storage.io_bytes") { Interlocked.Add(ref _ioBytes, measurement); }
-            else if (instrument.Name == "intochat.files.searches") { Interlocked.Add(ref _searches, measurement); }
-            else if (instrument.Name == "intochat.files.opens") { Interlocked.Add(ref _opens, measurement); }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.storage.io_bytes", "intochat.files.searches", "intochat.files.opens");
 
         _localScreenMount = new InMemoryStorageMount("Local Disk", "local-disk", rootFolderName: localFolder);
         _localScreenMount.Put($"{localFolder}/{localFile}", Encoding.UTF8.GetBytes("PK\x03\x04-xlsx-demo-workbook"));
@@ -233,14 +212,15 @@ public sealed class FilesSteps : IAsyncDisposable
         Assert.DoesNotContain("Q4_Targets.pdf", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("SHA-256", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("OwnerTrusted", _lastScreenJson, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _ioBytes) > 0);
-        Assert.True(Interlocked.Read(ref _searches) >= 1);
-        Assert.True(Interlocked.Read(ref _opens) >= 1);
+        Assert.True(_meterCollector!.GetLongSum("intochat.storage.io_bytes") > 0);
+        Assert.True(_meterCollector!.GetLongSum("intochat.files.searches") >= 1);
+        Assert.True(_meterCollector!.GetLongSum("intochat.files.opens") >= 1);
     }
 
     public async ValueTask DisposeAsync()
     {
-        _meterListener?.Dispose();
+        _meterCollector?.Dispose();
+        _meterCollector = null;
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

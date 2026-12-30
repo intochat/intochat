@@ -1,11 +1,9 @@
-using System.Diagnostics.Metrics;
 using IntoChat.Neurons;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Orleans;
 using Orleans.Runtime;
@@ -69,26 +67,9 @@ public sealed class SdkUiV5Steps : IAsyncDisposable
         _renderCount = 0;
         _actionCount = 0;
 
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = static (instrument, meterListener) =>
-        {
-            if (instrument.Meter.Name == IntoChatTelemetry.ServiceName)
-            {
-                meterListener.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.screen.renders")
-            {
-                Interlocked.Add(ref _renderCount, measurement);
-            }
-            else if (instrument.Name == "intochat.screen.actions")
-            {
-                Interlocked.Add(ref _actionCount, measurement);
-            }
-        });
-        listener.Start();
+        using var metrics = new TestMeterCollector(
+            "intochat.screen.renders",
+            "intochat.screen.actions");
 
         _harness = await SoftwareTestHarness<TelemetryProbeSoftware>.StartAsync(mode, defaultBrain: "alice");
         var screenId = new NeuronId(new BrainId("alice"), "app.telemetry-probe", "main");
@@ -112,6 +93,9 @@ public sealed class SdkUiV5Steps : IAsyncDisposable
         var updated = await screen.Read();
         Assert.NotNull(updated);
         Assert.Contains("Count: 1", updated!.View.GetRawText(), StringComparison.Ordinal);
+
+        _renderCount = metrics.GetLongSum("intochat.screen.renders");
+        _actionCount = metrics.GetLongSum("intochat.screen.actions");
     }
 
     [Then("{string} and {string} counters increment by at least 1")]

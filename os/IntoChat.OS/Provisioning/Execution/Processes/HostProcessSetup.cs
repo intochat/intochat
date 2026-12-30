@@ -25,7 +25,8 @@ public static partial class HostProcess
     private static ProcessStartInfo CreateStartInfo(HostProcessRequest request, bool redirect)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request.FileName);
-        var info = new ProcessStartInfo(ExecutableLocator.Resolve(request.FileName))
+        var getEnv = CreateEnvironmentLookup(request.BaseEnvironment);
+        var info = new ProcessStartInfo(ExecutableLocator.Resolve(request.FileName, getEnv))
         {
             UseShellExecute = false,
             CreateNoWindow = request.CreateNoWindow,
@@ -34,7 +35,7 @@ public static partial class HostProcess
             RedirectStandardError = redirect,
         };
         ApplyOutputEncodingAndPaths(info, request, redirect);
-        ConfigureEnvironment(info, request);
+        ConfigureEnvironment(info, request, getEnv);
         return info;
     }
 
@@ -63,9 +64,18 @@ public static partial class HostProcess
         }
     }
 
-    private static void ConfigureEnvironment(ProcessStartInfo info, HostProcessRequest request)
+    private static void ConfigureEnvironment(ProcessStartInfo info, HostProcessRequest request, Func<string, string?>? getEnv)
     {
-        LivePathEnvironmentRefresher.RefreshChildPath(info.Environment);
+        if (request.BaseEnvironment is not null)
+        {
+            info.Environment.Clear();
+            foreach (var (name, value) in request.BaseEnvironment)
+            {
+                info.Environment[name] = value;
+            }
+        }
+
+        LivePathEnvironmentRefresher.RefreshChildPath(info.Environment, getEnv);
         ChildEnvironmentPolicy.Scrub(info);
         foreach (var name in request.RemoveVariables)
         {
@@ -86,6 +96,20 @@ public static partial class HostProcess
             return;
         }
 
+        if (request.BaseEnvironment is not null)
+        {
+            foreach (var (name, value) in request.BaseEnvironment)
+            {
+                if (!ChildEnvironmentPolicy.IsNeverForwarded(name)
+                    && Matches(request.Forward, name))
+                {
+                    info.Environment[name] = value;
+                }
+            }
+
+            return;
+        }
+
         foreach (DictionaryEntry entry in System.Environment.GetEnvironmentVariables())
         {
             if (entry.Key is string name
@@ -96,6 +120,32 @@ public static partial class HostProcess
                 info.Environment[name] = value;
             }
         }
+    }
+
+    private static Func<string, string?>? CreateEnvironmentLookup(IReadOnlyDictionary<string, string>? baseEnvironment)
+    {
+        if (baseEnvironment is null)
+        {
+            return null;
+        }
+
+        return name =>
+        {
+            if (baseEnvironment.TryGetValue(name, out var direct))
+            {
+                return direct;
+            }
+
+            foreach (var (key, value) in baseEnvironment)
+            {
+                if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return value;
+                }
+            }
+
+            return null;
+        };
     }
 
     private static bool Matches(IReadOnlyList<string> patterns, string name)

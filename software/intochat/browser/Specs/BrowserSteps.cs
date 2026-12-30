@@ -1,10 +1,8 @@
-using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Browser.Contracts;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -21,8 +19,7 @@ public sealed class BrowserSteps : IAsyncDisposable
     private Exception? _lastReaderException;
     private SkyDiveState? _lastSkyDiveState;
     private string _lastScreenJson = string.Empty;
-    private long _tabsOpenedCount;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     [Given(@"""(.*)"" boots BrowserSoftware with all external search providers failing")]
     public async Task GivenBootsBrowser(string user)
@@ -120,22 +117,8 @@ public sealed class BrowserSteps : IAsyncDisposable
     public async Task WhenOpensBrowserAddsTabAndSplits(string _, string screenAlias)
     {
         Assert.Equal("app.browser", screenAlias);
-        _tabsOpenedCount = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.browser.tabs_opened")
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.browser.tabs_opened") { Interlocked.Add(ref _tabsOpenedCount, measurement); }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.browser.tabs_opened");
 
         var screen = _harness!.Get<IBrowserScreen>("default");
         await screen.Open();
@@ -153,13 +136,14 @@ public sealed class BrowserSteps : IAsyncDisposable
         Assert.Contains("viewport:browser-primary", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("viewport:browser-secondary", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("Grounded summary", _lastScreenJson, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _tabsOpenedCount) >= 1, "Expected intochat.browser.tabs_opened >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetLongSum("intochat.browser.tabs_opened") >= 1, "Expected intochat.browser.tabs_opened >= 1.");
     }
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

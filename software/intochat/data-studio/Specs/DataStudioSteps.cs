@@ -3,9 +3,7 @@ using IntoChat.Software.DataStudio.Internal;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.UI;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
-using System.Diagnostics.Metrics;
 using Orleans;
 using Reqnroll;
 using Xunit;
@@ -20,8 +18,7 @@ public sealed class DataStudioSteps : IAsyncDisposable
     private StorageRef? _lastSqliteRef;
     private DataStudioScreen? _screen;
     private string _lastScreenJson = string.Empty;
-    private int _queryTelemetrySamples;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     private IDataStudio Studio => _harness!.Get<IDataStudio>();
 
@@ -68,25 +65,8 @@ public sealed class DataStudioSteps : IAsyncDisposable
     public async Task GivenOwnerOpensDataStudio(string screenAlias)
     {
         Assert.Equal("app.data-studio", screenAlias);
-        _queryTelemetrySamples = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.data.query.duration_ms")
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
-        {
-            if (instrument.Name == "intochat.data.query.duration_ms")
-            {
-                Interlocked.Increment(ref _queryTelemetrySamples);
-            }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.data.query.duration_ms");
 
         _harness = await SoftwareTestHarness<DataStudioSoftware>.StartAsync(
             SoftwareRuntimeMode.InMemory,
@@ -121,13 +101,14 @@ public sealed class DataStudioSteps : IAsyncDisposable
         Assert.Contains(column, _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains(value, _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("ms", _lastScreenJson, StringComparison.Ordinal);
-        Assert.True(Volatile.Read(ref _queryTelemetrySamples) >= 1, "Expected intochat.data.query.duration_ms >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetCount("intochat.data.query.duration_ms") >= 1, "Expected intochat.data.query.duration_ms >= 1.");
     }
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

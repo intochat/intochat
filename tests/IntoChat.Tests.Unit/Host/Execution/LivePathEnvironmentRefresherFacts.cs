@@ -1,3 +1,4 @@
+using System.Collections;
 using IntoChat.Host.Execution;
 
 namespace IntoChat.Tests.Unit.Host.Execution;
@@ -63,19 +64,38 @@ public sealed class LivePathEnvironmentRefresherFacts
     {
         var tempDir = Directory.CreateTempSubdirectory("live-exec-");
         const string secretName = "INTOCHATOS_LIVE_PATH_TEST_SECRET";
-        Environment.SetEnvironmentVariable(secretName, "top-secret-value");
         try
         {
             _ = WriteEchoScript(tempDir.FullName, "postbootecho", secretName);
+            var baseEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+            {
+                if (entry.Key is string key && entry.Value is string value)
+                {
+                    baseEnvironment[key] = value;
+                }
+            }
+
+            baseEnvironment[secretName] = "top-secret-value";
+            var basePath = baseEnvironment.TryGetValue("PATH", out var existingPath) ? existingPath : null;
             var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["PATH"] = LivePathEnvironmentRefresher.BuildMergedPathValue(Environment.GetEnvironmentVariable("PATH"), tempDir.FullName),
+                ["PATH"] = LivePathEnvironmentRefresher.BuildMergedPathValue(
+                    basePath,
+                    name => baseEnvironment.TryGetValue(name, out var value) ? value : null,
+                    tempDir.FullName),
             };
             var command = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh";
             string[] args = OperatingSystem.IsWindows()
                 ? ["/d", "/c", "postbootecho.cmd"]
                 : ["-c", "postbootecho"];
-            var result = await HostProcess.RunAsync(new HostProcessRequest(command, args) { Environment = env }, TestContext.Current.CancellationToken);
+            var result = await HostProcess.RunAsync(
+                new HostProcessRequest(command, args)
+                {
+                    BaseEnvironment = baseEnvironment,
+                    Environment = env,
+                },
+                TestContext.Current.CancellationToken);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Contains("LIVE_OK", result.Output, StringComparison.Ordinal);
@@ -83,7 +103,6 @@ public sealed class LivePathEnvironmentRefresherFacts
         }
         finally
         {
-            Environment.SetEnvironmentVariable(secretName, null);
             tempDir.Delete(recursive: true);
         }
     }

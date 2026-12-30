@@ -1,9 +1,7 @@
-using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices;
 using IntoChat.Software.Assistant.Internal.Providers;
-using IntoChat.Telemetry;
+using IntoChat.Testing;
 using Microsoft.Extensions.AI;
 using Reqnroll;
 using Xunit;
@@ -11,7 +9,7 @@ using Xunit;
 namespace IntoChat.Software.Assistant.Specs.Steps;
 
 [Binding]
-public sealed class UnifiedAiContractsSteps(AssistantWorld world)
+public sealed class UnifiedAiContractsSteps(AssistantWorld world) : IDisposable
 {
     private readonly Dictionary<ModelRole, ResolvedRoute> _resolvedRoutes = [];
     private FakeRuntimeClientFactory? _foundry;
@@ -20,7 +18,7 @@ public sealed class UnifiedAiContractsSteps(AssistantWorld world)
     private AiModelRouter? _router;
     private RuntimeId _primarySelected;
     private RuntimeId _fallbackSelected;
-    private readonly ConcurrentDictionary<string, long> _observedMetrics = new(StringComparer.Ordinal);
+    private TestMeterCollector? _meterCollector;
 
     [Given("an IModelRegistry with LocalFirst routing profile")]
     public async Task GivenModelRegistryWithLocalFirst()
@@ -67,17 +65,8 @@ public sealed class UnifiedAiContractsSteps(AssistantWorld world)
     [When("all three engines are healthy and offer compatible models")]
     public async Task WhenAllThreeEnginesAreHealthyAndThenFoundryFails()
     {
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, meterListener) =>
-        {
-            if (instrument.Meter.Name == IntoChatTelemetry.ServiceName)
-            {
-                meterListener.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-            _observedMetrics.AddOrUpdate(instrument.Name, measurement, (_, prev) => prev + measurement));
-        listener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.ai.route_resolved", "intochat.ai.engine_fallback");
 
         var (_, primaryRuntime) = await _router!.SelectClientAsync(
             ModelRole.Light,
@@ -98,8 +87,14 @@ public sealed class UnifiedAiContractsSteps(AssistantWorld world)
     {
         Assert.Equal(RuntimeId.FoundryLocal, _primarySelected);
         Assert.Equal(RuntimeId.LlamaCpp, _fallbackSelected);
-        Assert.True(_observedMetrics.TryGetValue("intochat.ai.route_resolved", out var resolved) && resolved >= 2);
-        Assert.True(_observedMetrics.TryGetValue("intochat.ai.engine_fallback", out var fallbacks) && fallbacks >= 1);
+        Assert.True(_meterCollector!.GetLongSum("intochat.ai.route_resolved") >= 2);
+        Assert.True(_meterCollector!.GetLongSum("intochat.ai.engine_fallback") >= 1);
+    }
+
+    public void Dispose()
+    {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
     }
 
     private sealed class FakeRuntimeClientFactory(RuntimeId runtimeId, int priority, bool isHealthy) : IRuntimeClientFactory

@@ -1,9 +1,10 @@
-using System.Diagnostics.Metrics;
+using System.Collections;
 using System.Text.Json;
 using Hanzhad.Software.DevTools.Contracts;
+using Hanzhad.Software.DevTools.Internal;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
@@ -18,8 +19,7 @@ public sealed class DevToolsSecOpsSteps : IAsyncDisposable
     private DevContainerExecResult? _lastExec;
     private Exception? _lastException;
     private string _lastScreenJson = string.Empty;
-    private long _healthCheckCount;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     [When(@"""(.*)"" acquires a warm DevContainer slot and runs env with a sensitive key set")]
     public async Task WhenAcquiresSlotAndRunsEnv(string user)
@@ -28,23 +28,28 @@ public sealed class DevToolsSecOpsSteps : IAsyncDisposable
         Directory.CreateDirectory(_workspace);
 
         const string secretKey = "DEVTOOLS_SPEC_API_SECRET";
-        Environment.SetEnvironmentVariable(secretKey, "super-secret-value");
-        try
+        var testEnv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
         {
-            _harness = await SoftwareTestHarness<DevToolsSoftware>.StartAsync(
-                SoftwareRuntimeMode.OrleansTestCluster,
-                defaultBrain: user);
+            if (entry.Key is string key && entry.Value is string value)
+            {
+                testEnv[key] = value;
+            }
+        }
 
-            var pool = _harness.Get<IDevContainerPool>();
-            var lease = await pool.AcquireWarmSlotAsync(_workspace, "main");
-            _slotId = lease.SlotId;
-            string[] cmd = OperatingSystem.IsWindows() ? ["cmd.exe", "/c", "set"] : ["/usr/bin/env"];
-            _lastExec = await pool.ExecAsync(_slotId, cmd);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(secretKey, null);
-        }
+        testEnv[secretKey] = "super-secret-value";
+
+        _harness = await SoftwareTestHarness<DevToolsSoftware>.StartAsync(
+            SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: user,
+            configureFakes: services => services.AddSingleton<IDevContainerEnvironmentProvider>(
+                new StaticDevContainerEnvironmentProvider(testEnv)));
+
+        var pool = _harness.Get<IDevContainerPool>();
+        var lease = await pool.AcquireWarmSlotAsync(_workspace, "main");
+        _slotId = lease.SlotId;
+        string[] cmd = OperatingSystem.IsWindows() ? ["cmd.exe", "/c", "set"] : ["/usr/bin/env"];
+        _lastExec = await pool.ExecAsync(_slotId, cmd);
     }
 
     [Then(@"the child environment contains zero sensitive variables")]
@@ -79,22 +84,8 @@ public sealed class DevToolsSecOpsSteps : IAsyncDisposable
     public async Task GivenOwnerOpensDevTools(string screenAlias)
     {
         Assert.Equal("app.devtools", screenAlias);
-        _healthCheckCount = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.devtools.health_checks")
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.devtools.health_checks") { Interlocked.Add(ref _healthCheckCount, measurement); }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.devtools.health_checks");
 
         _harness = await SoftwareTestHarness<DevToolsSoftware>.StartAsync(
             SoftwareRuntimeMode.OrleansTestCluster,
@@ -121,18 +112,19 @@ public sealed class DevToolsSecOpsSteps : IAsyncDisposable
         Assert.Contains("viewport:devtools-inspector", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains(backLabel, _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("btn:back-to-stack", _lastScreenJson, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _healthCheckCount) >= 1, "Expected intochat.devtools.health_checks >= 1.");
+        Assert.True(_meterCollector!.GetLongSum("intochat.devtools.health_checks") >= 1, "Expected intochat.devtools.health_checks >= 1.");
 
         var screen = _harness!.Get<IDevToolsScreen>("default");
         await screen.Dispatch(new Command(".", "devtools.ui.back-to-stack"));
         var backView = await screen.Read();
         Assert.Contains("DevTools Stack Launchpad", backView!.View.GetRawText(), StringComparison.Ordinal);
-        _meterListener?.Dispose();
-        _meterListener = null;
     }
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();
@@ -142,5 +134,11 @@ public sealed class DevToolsSecOpsSteps : IAsyncDisposable
         {
             try { Directory.Delete(_workspace, recursive: true); } catch (IOException) { }
         }
+    }
+
+    private sealed class StaticDevContainerEnvironmentProvider(IReadOnlyDictionary<string, string> environment)
+        : IDevContainerEnvironmentProvider
+    {
+        public IReadOnlyDictionary<string, string> GetEnvironmentVariables() => environment;
     }
 }

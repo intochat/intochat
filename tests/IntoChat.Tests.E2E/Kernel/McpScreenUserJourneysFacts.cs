@@ -8,9 +8,15 @@ using ModelContextProtocol.Protocol;
 namespace IntoChat.Tests.E2E.Kernel;
 
 [Collection(KernelProcessCollection.Name)]
-public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
+public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host) : IAsyncLifetime
 {
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
+
+    public async ValueTask InitializeAsync()
+        => await ResetJourneyStateAsync(CancellationToken.None);
+
+    public async ValueTask DisposeAsync()
+        => await ResetJourneyStateAsync(CancellationToken.None);
 
     [Fact]
     public async Task McpServerExposesScreenAndNeuronTools()
@@ -212,6 +218,164 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
             Assert.Contains("btn:uninstall:github", raw, StringComparison.Ordinal);
             Assert.Contains("Installed", raw, StringComparison.Ordinal);
         }
+    }
+
+    private async Task ResetJourneyStateAsync(CancellationToken ct)
+    {
+        // 1. Unmount any behavior scripts mounted on the shared kernel's ISoftwareHost.
+        using (var ownerEdge = new NeuronsEdge(host.BaseAddress, host.Scope, new CliProof(CliProofKind.Presence, host.Kernel.PresenceToken), app: null))
+        {
+            var listBytes = await ownerEdge.Call(
+                typeof(ISoftwareHost).FullName!,
+                $"{host.Scope}/{ISoftwareHost.DefaultKey}",
+                nameof(ISoftwareHost.ListMountedAsync),
+                "{}"u8.ToArray(),
+                ct);
+            using var listDoc = JsonDocument.Parse(listBytes);
+            if (listDoc.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var entry in listDoc.RootElement.EnumerateArray())
+                {
+                    if (entry.TryGetProperty("softwareKey", out var keyProp)
+                        && keyProp.GetString() is { Length: > 0 } softwareKey)
+                    {
+                        await ownerEdge.Call(
+                            typeof(ISoftwareHost).FullName!,
+                            $"{host.Scope}/{ISoftwareHost.DefaultKey}",
+                            nameof(ISoftwareHost.UnmountAsync),
+                            JsonSerializer.SerializeToUtf8Bytes(new { softwareKey }, Json),
+                            ct);
+                    }
+                }
+            }
+        }
+
+        // 2. Reset Marketplace (cancel open modals, uninstall installed connectors, return to discover tab)
+        //    and reset Settings / DevTools screen navigation state.
+        await using var client = await CreateMcpClientAsync(ct: ct);
+
+        using (var marketRead = await TryCallToolJsonAsync(client, "screen_read", new Dictionary<string, object?> { ["appId"] = "marketplace" }, ct))
+        {
+            if (marketRead is not null)
+            {
+                var marketRaw = marketRead.RootElement.GetRawText();
+                if (marketRaw.Contains("btn:cancel-consent", StringComparison.Ordinal))
+                {
+                    using var _ = await TryCallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+                    {
+                        ["appId"] = "marketplace",
+                        ["key"] = "btn:cancel-consent",
+                    }, ct);
+                }
+
+                if (marketRaw.Contains("btn:cancel-install-link", StringComparison.Ordinal))
+                {
+                    using var _ = await TryCallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+                    {
+                        ["appId"] = "marketplace",
+                        ["key"] = "btn:cancel-install-link",
+                    }, ct);
+                }
+
+                using var installedTab = await TryCallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+                {
+                    ["appId"] = "marketplace",
+                    ["key"] = "tabs:store",
+                    ["value"] = "installed",
+                }, ct);
+
+                if (installedTab is not null)
+                {
+                    var uninstallKeys = CollectControlKeys(installedTab.RootElement, "btn:uninstall:");
+                    foreach (var uninstallKey in uninstallKeys)
+                    {
+                        using var _ = await TryCallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+                        {
+                            ["appId"] = "marketplace",
+                            ["key"] = uninstallKey,
+                        }, ct);
+                    }
+                }
+
+                using var _discover = await TryCallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+                {
+                    ["appId"] = "marketplace",
+                    ["key"] = "tabs:store",
+                    ["value"] = "discover",
+                }, ct);
+            }
+        }
+
+        using (var settingsRead = await TryCallToolJsonAsync(client, "screen_read", new Dictionary<string, object?> { ["appId"] = "settings" }, ct))
+        {
+            if (settingsRead is not null)
+            {
+                var navKeys = CollectControlKeys(settingsRead.RootElement, "nav:");
+                var defaultNav = navKeys.FirstOrDefault(k => string.Equals(k, "nav:general", StringComparison.Ordinal))
+                    ?? navKeys.FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(defaultNav))
+                {
+                    using var _ = await TryCallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+                    {
+                        ["appId"] = "settings",
+                        ["key"] = defaultNav,
+                    }, ct);
+                }
+            }
+        }
+
+        using var devToolsRead = await TryCallToolJsonAsync(client, "screen_read", new Dictionary<string, object?> { ["appId"] = "devtools" }, ct);
+        if (devToolsRead is not null)
+        {
+            var navKeys = CollectControlKeys(devToolsRead.RootElement, "nav:");
+            var defaultNav = navKeys.FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(defaultNav))
+            {
+                using var _ = await TryCallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+                {
+                    ["appId"] = "devtools",
+                    ["key"] = defaultNav,
+                }, ct);
+            }
+        }
+    }
+
+    private static List<string> CollectControlKeys(JsonElement root, string prefix)
+    {
+        var keys = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        void Visit(JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    if (element.TryGetProperty("key", out var keyProp)
+                        && keyProp.ValueKind == JsonValueKind.String
+                        && keyProp.GetString() is { } key
+                        && key.StartsWith(prefix, StringComparison.Ordinal)
+                        && seen.Add(key))
+                    {
+                        keys.Add(key);
+                    }
+
+                    foreach (var prop in element.EnumerateObject())
+                    {
+                        Visit(prop.Value);
+                    }
+                    break;
+
+                case JsonValueKind.Array:
+                    foreach (var item in element.EnumerateArray())
+                    {
+                        Visit(item);
+                    }
+                    break;
+            }
+        }
+
+        Visit(root);
+        return keys;
     }
 
     private Task<McpClient> CreateMcpClientAsync(string? path = null, CancellationToken ct = default)

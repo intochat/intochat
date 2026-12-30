@@ -1,4 +1,3 @@
-using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Memory;
@@ -6,7 +5,6 @@ using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Calls.Contracts;
 using IntoChat.Software.Calls.Internal;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,9 +22,7 @@ public sealed class CallsSteps : IAsyncDisposable
     private CallRoomInvite? _invite;
     private CallArchiveItem[]? _archiveItems;
     private string _lastScreenJson = string.Empty;
-    private long _activeRoomsMetric;
-    private long _transcriptSegmentsMetric;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     [Given("a Calls test runtime for brain {string}")]
     public async Task GivenCallsRuntime(string brainId)
@@ -121,25 +117,8 @@ public sealed class CallsSteps : IAsyncDisposable
     public async Task WhenOwnerJoinsCallRoomViaScreen(string roomId, string screenAlias)
     {
         Assert.Equal("app.calls", screenAlias);
-        _activeRoomsMetric = 0;
-        _transcriptSegmentsMetric = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName
-                    && (instrument.Name == "intochat.calls.active_rooms" || instrument.Name == "intochat.calls.transcript_segments"))
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.calls.active_rooms") { Interlocked.Add(ref _activeRoomsMetric, measurement); }
-            else if (instrument.Name == "intochat.calls.transcript_segments") { Interlocked.Add(ref _transcriptSegmentsMetric, measurement); }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.calls.active_rooms", "intochat.calls.transcript_segments");
 
         using var scope = EnterOwner();
         var screen = (CallsScreen)_harness!.Get<ICallsScreen>("default");
@@ -161,7 +140,7 @@ public sealed class CallsSteps : IAsyncDisposable
         Assert.Contains("\"key\":\"btn:copy-link\"", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("\"key\":\"btn:end\"", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("popover:audio-devices", _lastScreenJson, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _activeRoomsMetric) >= 1, "Expected intochat.calls.active_rooms >= 1.");
+        Assert.True(_meterCollector!.GetLongSum("intochat.calls.active_rooms") >= 1, "Expected intochat.calls.active_rooms >= 1.");
     }
 
     [Then(@"live transcription is enabled by default and emits EpisodeCaptured when utterances arrive")]
@@ -172,9 +151,7 @@ public sealed class CallsSteps : IAsyncDisposable
         await screen.On(new CallsAppendUtterance("Ship Slice 10 Calls vector dock today."));
         var emitted = _harness.EmittedSignals<EpisodeCaptured>();
         Assert.Contains(emitted, e => e.VerbatimExcerpt.Contains("Ship Slice 10 Calls vector dock today.", StringComparison.Ordinal));
-        Assert.True(Interlocked.Read(ref _transcriptSegmentsMetric) >= 1, "Expected intochat.calls.transcript_segments >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetLongSum("intochat.calls.transcript_segments") >= 1, "Expected intochat.calls.transcript_segments >= 1.");
     }
 
     private IDisposable EnterOwner()
@@ -182,6 +159,9 @@ public sealed class CallsSteps : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

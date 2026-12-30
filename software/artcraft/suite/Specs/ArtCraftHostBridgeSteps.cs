@@ -1,4 +1,3 @@
-using System.Diagnostics.Metrics;
 using System.Text;
 using ArtCraft.Software.Suite.Contracts;
 using ArtCraft.Software.Suite.Internal;
@@ -9,7 +8,6 @@ using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.UI;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -30,9 +28,7 @@ public sealed class ArtCraftHostBridgeSteps : IAsyncDisposable
     private byte[]? _initialBytes;
     private byte[]? _updatedBytes;
     private string? _hubJson;
-    private MeterListener? _meterListener;
-    private long _saveLatencySamples;
-    private long _opensCount;
+    private TestMeterCollector? _meterCollector;
 
     [Given(@"a leased document ""(.*)"" is opened in ArtCraftStudio ""(.*)""")]
     public async Task GivenLeasedDocumentOpened(string fileName, string studioId)
@@ -44,32 +40,8 @@ public sealed class ArtCraftHostBridgeSteps : IAsyncDisposable
         _initialBytes = Encoding.UTF8.GetBytes("{\"schema\":\"figcraft-v5\",\"revision\":1}");
         await File.WriteAllBytesAsync(_leasedFilePath, _initialBytes);
 
-        _meterListener?.Dispose();
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName)
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
-        {
-            if (instrument.Name == "intochat.artcraft.save_latency_ms")
-            {
-                Interlocked.Increment(ref _saveLatencySamples);
-            }
-        });
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.artcraft.opens")
-            {
-                Interlocked.Add(ref _opensCount, measurement);
-            }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.artcraft.save_latency_ms", "intochat.artcraft.opens");
 
         _cas = new InMemoryFastCdcInformationStore();
         _harness = await SoftwareTestHarness<ArtCraftSuiteSoftware>.StartAsync(
@@ -117,8 +89,8 @@ public sealed class ArtCraftHostBridgeSteps : IAsyncDisposable
     public void ThenSavedConfirmedAndTelemetryRecorded(string _)
     {
         Assert.Equal("save-1", _saveResult!.SaveId);
-        Assert.True(Interlocked.Read(ref _saveLatencySamples) >= 1);
-        Assert.True(Interlocked.Read(ref _opensCount) >= 1);
+        Assert.True(_meterCollector!.GetCount("intochat.artcraft.save_latency_ms") >= 1);
+        Assert.True(_meterCollector!.GetLongSum("intochat.artcraft.opens") >= 1);
     }
 
     [When(@"the owner opens ""(.*)""")]
@@ -160,7 +132,8 @@ public sealed class ArtCraftHostBridgeSteps : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _meterListener?.Dispose();
+        _meterCollector?.Dispose();
+        _meterCollector = null;
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

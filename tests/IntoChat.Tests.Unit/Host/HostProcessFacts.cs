@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Diagnostics;
 using IntoChat.Host.Execution;
 
@@ -53,34 +54,28 @@ public sealed class HostProcessFacts
         const string secret = "HOSTPROCESS_FACTS_DEPLOY_SECRET";
         const string custody = "HOSTPROCESS_FACTS_MASTER_KEY";
         const string cloud = "HOSTPROCESS_FACTS_CLOUD_TOKEN";
-        Environment.SetEnvironmentVariable(secret, "leaked-secret-value");
-        Environment.SetEnvironmentVariable(custody, "leaked-custody-value");
-        Environment.SetEnvironmentVariable(cloud, "forwarded-cloud-value");
-        try
-        {
-            var request = (OperatingSystem.IsWindows()
-                ? new HostProcessRequest("cmd.exe", ["/d", "/c", $"echo S=%{secret}% M=%{custody}% C=%{cloud}% E=%EXPLICIT%"])
-                : new HostProcessRequest("/bin/sh", ["-c", $"printf 'S=%s M=%s C=%s E=%s' \"${secret}\" \"${custody}\" \"${cloud}\" \"$EXPLICIT\""]))
-                with
-            {
-                Forward = [custody, "HOSTPROCESS_FACTS_CLOUD_*"],
-                Environment = new Dictionary<string, string> { ["EXPLICIT"] = "set" },
-            };
+        var baseEnvironment = SnapshotProcessEnvironment();
+        baseEnvironment[secret] = "leaked-secret-value";
+        baseEnvironment[custody] = "leaked-custody-value";
+        baseEnvironment[cloud] = "forwarded-cloud-value";
 
-            var result = await HostProcess.RunAsync(request, TestContext.Current.CancellationToken);
-
-            Assert.Equal(0, result.ExitCode);
-            Assert.DoesNotContain("leaked-secret-value", result.Output, StringComparison.Ordinal);
-            Assert.DoesNotContain("leaked-custody-value", result.Output, StringComparison.Ordinal);
-            Assert.Contains("C=forwarded-cloud-value", result.Output, StringComparison.Ordinal);
-            Assert.Contains("E=set", result.Output, StringComparison.Ordinal);
-        }
-        finally
+        var request = (OperatingSystem.IsWindows()
+            ? new HostProcessRequest("cmd.exe", ["/d", "/c", $"echo S=%{secret}% M=%{custody}% C=%{cloud}% E=%EXPLICIT%"])
+            : new HostProcessRequest("/bin/sh", ["-c", $"printf 'S=%s M=%s C=%s E=%s' \"${secret}\" \"${custody}\" \"${cloud}\" \"$EXPLICIT\""]))
+            with
         {
-            Environment.SetEnvironmentVariable(secret, null);
-            Environment.SetEnvironmentVariable(custody, null);
-            Environment.SetEnvironmentVariable(cloud, null);
-        }
+            BaseEnvironment = baseEnvironment,
+            Forward = [custody, "HOSTPROCESS_FACTS_CLOUD_*"],
+            Environment = new Dictionary<string, string> { ["EXPLICIT"] = "set" },
+        };
+
+        var result = await HostProcess.RunAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.DoesNotContain("leaked-secret-value", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("leaked-custody-value", result.Output, StringComparison.Ordinal);
+        Assert.Contains("C=forwarded-cloud-value", result.Output, StringComparison.Ordinal);
+        Assert.Contains("E=set", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -108,7 +103,8 @@ public sealed class HostProcessFacts
         Directory.CreateDirectory(sdkInternal);
         Directory.CreateDirectory(workDir);
 
-        var previousPath = Environment.GetEnvironmentVariable("PATH");
+        var baseEnvironment = SnapshotProcessEnvironment();
+        var previousPath = baseEnvironment.TryGetValue("PATH", out var existingPath) ? existingPath : string.Empty;
         try
         {
             await File.WriteAllTextAsync(Path.Combine(sdkInternal, "version.txt"), "sdk-ok-0.6.0", TestContext.Current.CancellationToken);
@@ -131,12 +127,15 @@ public sealed class HostProcessFacts
                 File.SetUnixFileMode(shPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
 
-            Environment.SetEnvironmentVariable("PATH", sdkBin + Path.PathSeparator + previousPath);
+            baseEnvironment["PATH"] = string.IsNullOrEmpty(previousPath)
+                ? sdkBin
+                : sdkBin + Path.PathSeparator + previousPath;
 
             var result = await HostProcess.RunCheckedAsync(new HostProcessRequest("fakeflutter", ["--version"])
             {
                 WorkingDirectory = workDir,
                 InheritConsole = true,
+                BaseEnvironment = baseEnvironment,
             }, TestContext.Current.CancellationToken);
 
             Assert.Equal(0, result.ExitCode);
@@ -144,7 +143,6 @@ public sealed class HostProcessFacts
         }
         finally
         {
-            Environment.SetEnvironmentVariable("PATH", previousPath);
             if (Directory.Exists(root)) { Directory.Delete(root, recursive: true); }
         }
     }
@@ -185,6 +183,20 @@ public sealed class HostProcessFacts
         var first = await Task.WhenAny(spawned.Task, run).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         Assert.True(first == spawned.Task, "the child ended before it reported its grandchild");
         return Process.GetProcessById(await spawned.Task);
+    }
+
+    private static Dictionary<string, string> SnapshotProcessEnvironment()
+    {
+        var snapshot = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+        {
+            if (entry.Key is string key && entry.Value is string value)
+            {
+                snapshot[key] = value;
+            }
+        }
+
+        return snapshot;
     }
 
     private static async Task AssertExitsAsync(Process grandchild)

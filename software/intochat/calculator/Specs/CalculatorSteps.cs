@@ -1,9 +1,7 @@
 using IntoChat.Sdk.UI;
 using IntoChat.Software.Calculator.Contracts;
 using IntoChat.Software.Calculator.Internal;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
-using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
@@ -16,8 +14,7 @@ public sealed class CalculatorSteps : IAsyncDisposable
     private SoftwareTestHarness<CalculatorSoftware>? _harness;
     private CalculationEntry? _lastEntry;
     private string _lastScreenJson = string.Empty;
-    private long _evalCount;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     private ICalculator Calc => _harness!.Get<ICalculator>();
 
@@ -87,25 +84,8 @@ public sealed class CalculatorSteps : IAsyncDisposable
     public async Task WhenOwnerEvaluatesOnScreen(string expression, string screenAlias)
     {
         Assert.Equal("app.calculator", screenAlias);
-        _evalCount = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.calculator.evaluations")
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.calculator.evaluations")
-            {
-                Interlocked.Add(ref _evalCount, measurement);
-            }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.calculator.evaluations");
 
         var screen = _harness!.Get<ICalculatorScreen>("default");
         await screen.Open();
@@ -122,13 +102,14 @@ public sealed class CalculatorSteps : IAsyncDisposable
         Assert.Contains(expected, _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("HISTORY TAPE", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("btn:key:=", _lastScreenJson, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _evalCount) >= 1, "Expected intochat.calculator.evaluations >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetLongSum("intochat.calculator.evaluations") >= 1, "Expected intochat.calculator.evaluations >= 1.");
     }
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();
