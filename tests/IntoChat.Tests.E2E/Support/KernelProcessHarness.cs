@@ -540,6 +540,8 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
 
         if (!string.IsNullOrWhiteSpace(postgresConnectionString))
         {
+            psi.Environment["IntoChatOS__Storage__Provider"] = "postgres";
+            psi.Environment["IntoChatOS__Software__postgres__postgres__Enabled"] = "true";
             psi.Environment["IntoChatOS__Software__postgres__postgres__ConnectionString"] = postgresConnectionString;
         }
 
@@ -552,8 +554,12 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         CancellationToken ct)
     {
         if (options.ExtraConfiguration is not null
-            && options.ExtraConfiguration.Keys.Any(static k =>
-                string.Equals(k, "IntoChatOS:Software:postgres:postgres:ConnectionString", StringComparison.OrdinalIgnoreCase)))
+            && options.ExtraConfiguration.Any(static kv =>
+                string.Equals(kv.Key, "IntoChatOS:Software:postgres:postgres:ConnectionString", StringComparison.OrdinalIgnoreCase)
+                || (string.Equals(kv.Key, "IntoChatOS:Storage:UseInMemory", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(kv.Value, "true", StringComparison.OrdinalIgnoreCase))
+                || (string.Equals(kv.Key, "IntoChatOS:Software:postgres:postgres:Enabled", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(kv.Value, "false", StringComparison.OrdinalIgnoreCase))))
         {
             return null;
         }
