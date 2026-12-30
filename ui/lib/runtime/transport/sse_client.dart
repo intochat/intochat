@@ -23,11 +23,19 @@ final class SseClient {
   Stream<SseEvent> connect(
     Uri uri, {
     Map<String, String> Function()? headers,
+    void Function(bool connected)? onConnectionChanged,
     Duration initialBackoff = const Duration(milliseconds: 500),
     Duration maxBackoff = const Duration(seconds: 5),
   }) {
     late final StreamController<SseEvent> controller;
     var cancelled = false;
+    var connected = false;
+
+    void setConnected(bool value) {
+      if (connected == value) return;
+      connected = value;
+      onConnectionChanged?.call(value);
+    }
 
     Future<void> run() async {
       String? lastEventId;
@@ -50,8 +58,13 @@ final class SseClient {
             await response.stream.drain<void>();
             throw StateError('SSE $uri returned HTTP ${response.statusCode}');
           }
+          if (cancelled) {
+            await response.stream.drain<void>();
+            break;
+          }
 
           backoff = initialBackoff;
+          setConnected(true);
           var eventType = 'message';
           String? eventId;
           final dataLines = <String>[];
@@ -95,6 +108,8 @@ final class SseClient {
           }
         } catch (_) {
           if (cancelled) break;
+        } finally {
+          setConnected(false);
         }
 
         if (cancelled) break;
@@ -106,6 +121,7 @@ final class SseClient {
         backoff = Duration(milliseconds: nextMs);
       }
 
+      setConnected(false);
       if (!controller.isClosed) {
         await controller.close();
       }
@@ -115,6 +131,7 @@ final class SseClient {
       onListen: () => unawaited(run()),
       onCancel: () {
         cancelled = true;
+        setConnected(false);
       },
     );
     return controller.stream;

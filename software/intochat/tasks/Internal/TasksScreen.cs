@@ -337,11 +337,11 @@ internal sealed class TasksScreen(
 
     [On]
     public Task On(TasksSearch msg)
-        => Show(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
+        => ShowEphemeral(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
 
     [On]
     public Task On(TasksFilterTag msg)
-        => Show(State with { ActiveTag = string.IsNullOrWhiteSpace(msg.Value) ? "all" : msg.Value.Trim() });
+        => ShowEphemeral(State with { ActiveTag = string.IsNullOrWhiteSpace(msg.Value) ? "all" : msg.Value.Trim() });
 
     [On]
     public Task On(TasksSetDraftTitle msg)

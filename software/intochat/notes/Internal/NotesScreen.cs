@@ -324,7 +324,7 @@ internal sealed class NotesScreen(
 
     [On]
     public Task On(NotesSearch msg)
-        => Show(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
+        => ShowEphemeral(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
 
     [On]
     public Task On(NotesSelectPage msg)

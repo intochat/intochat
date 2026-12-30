@@ -37,13 +37,23 @@ final class _FakeWatchableRepo implements WatchableScreenRepository {
   }
 
   @override
-  Stream<PublishedScreenView> watchScreen(String appId) => controller.stream;
+  Stream<PublishedScreenView> watchScreen(
+    String appId, {
+    void Function(bool connected)? onConnectionChanged,
+  }) {
+    onConnectionChanged?.call(true);
+    return controller.stream;
+  }
 
   @override
   Stream<PublishedScreenView> watchChildScreen(
     String parentAppId,
-    String childPath,
-  ) => controller.stream;
+    String childPath, {
+    void Function(bool connected)? onConnectionChanged,
+  }) {
+    onConnectionChanged?.call(true);
+    return controller.stream;
+  }
 }
 
 void main() {

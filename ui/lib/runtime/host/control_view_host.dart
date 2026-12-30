@@ -128,6 +128,10 @@ abstract final class IcV8ViewHost {
                 onSubmitted: n.onSubmit != null
                     ? (v) => onDispatch(n.onSubmit!.withValue(v))
                     : null,
+                debounceDuration: n.liveChange
+                    ? IcTextBox.defaultLiveChangeDebounce
+                    : null,
+                flushChangedOnSubmit: n.onChange != null,
               ),
             ),
     PasswordBoxUiNode n =>
@@ -185,6 +189,10 @@ abstract final class IcV8ViewHost {
               onSubmitted: n.onSubmit != null
                   ? (v) => onDispatch(n.onSubmit!.withValue(v))
                   : null,
+              debounceDuration: n.liveChange
+                  ? IcTextBox.defaultLiveChangeDebounce
+                  : null,
+              flushChangedOnSubmit: false,
             ),
     NumberBoxUiNode n =>
       !n.visible

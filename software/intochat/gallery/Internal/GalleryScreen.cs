@@ -226,7 +226,7 @@ internal sealed class GalleryScreen(
     public Task On(GallerySearch msg)
     {
         IntoChatTelemetry.GallerySmartSearches.Add(1, new KeyValuePair<string, object?>("source", "gallery-screen"));
-        return Show(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
+        return ShowEphemeral(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
     }
 
     [On]
