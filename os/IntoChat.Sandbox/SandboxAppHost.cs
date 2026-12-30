@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Wire;
 
 namespace IntoChat.Sandbox;
@@ -15,6 +16,12 @@ public sealed class SandboxAppHost(IHttpClientFactory httpClientFactory)
     public async Task<DeployAppResponse> DeployAsync(DeployAppRequest request, CancellationToken ct)
     {
         var peBytes = Convert.FromBase64String(request.AssemblyBase64);
+        var peErrors = PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBytes);
+        if (peErrors.Length > 0)
+        {
+            throw new InvalidOperationException($"Assembly verification failed: {string.Join("; ", peErrors)}");
+        }
+
         var key = Key(request.BrainId, request.AppKey);
 
         if (_apps.TryRemove(key, out var existing))

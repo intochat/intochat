@@ -44,7 +44,7 @@ internal sealed class LocalSandboxProcessHost(
                 CreateNoWindow = true,
             };
             psi.Environment["ASPNETCORE_URLS"] = url;
-            psi.Environment["IntoChatOS__Sandbox__EnrollKey"] = key;
+            psi.Environment["Sandbox__EnrollKey"] = key;
 
             var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start IntoChat.OS.Sandbox process.");
             var stderr = new System.Text.StringBuilder();

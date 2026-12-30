@@ -22,6 +22,17 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 var app = builder.Build();
 
+var startupPolicy = app.Services.GetRequiredService<KernelUrlPolicy>();
+var allowMissingEnrollKeyForTests = string.Equals(
+    app.Configuration["Sandbox:AllowMissingEnrollKeyForTests"],
+    "true",
+    StringComparison.OrdinalIgnoreCase);
+if (!startupPolicy.HasEnrollKey && !allowMissingEnrollKeyForTests)
+{
+    throw new InvalidOperationException(
+        "IntoChat.OS.Sandbox requires an enrollment key configured via 'Sandbox:EnrollKey', 'IntoChatOS:Sandbox:EnrollKey', or 'INTOCHAT_SANDBOX_ENROLL_KEY'.");
+}
+
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok", service = "IntoChat.OS.Sandbox" }));
 
 var api = app.MapGroup(string.Empty)
@@ -43,8 +54,19 @@ api.MapPost("/apps/deploy", async (DeployAppRequest request, KernelUrlPolicy pol
         return Results.BadRequest(new { error });
     }
 
-    var response = await host.DeployAsync(request, ct).ConfigureAwait(false);
-    return Results.Ok(response);
+    try
+    {
+        var response = await host.DeployAsync(request, ct).ConfigureAwait(false);
+        return Results.Ok(response);
+    }
+    catch (FormatException ex)
+    {
+        return Results.BadRequest(new { error = $"Invalid AssemblyBase64 payload: {ex.Message}" });
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
 });
 
 api.MapPost("/apps/dispatch", async (DispatchAppRequest request, KernelUrlPolicy policy, SandboxAppHost host, CancellationToken ct) =>

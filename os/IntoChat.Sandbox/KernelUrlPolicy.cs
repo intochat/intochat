@@ -15,9 +15,11 @@ public sealed class KernelUrlPolicy
 
     public KernelUrlPolicy(IConfiguration configuration)
     {
-        var enrollKey = configuration["Sandbox:EnrollKey"]
-            ?? configuration["INTOCHAT_SANDBOX_ENROLL_KEY"];
-        _enrollKeyBytes = string.IsNullOrEmpty(enrollKey) ? null : Encoding.UTF8.GetBytes(enrollKey);
+        var enrollKey = FirstNonWhiteSpace(
+            configuration["Sandbox:EnrollKey"],
+            configuration["IntoChatOS:Sandbox:EnrollKey"],
+            configuration["INTOCHAT_SANDBOX_ENROLL_KEY"]);
+        _enrollKeyBytes = enrollKey is null ? null : Encoding.UTF8.GetBytes(enrollKey);
 
         _allowedOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var pinned = configuration["Sandbox:KernelUrl"]
@@ -37,11 +39,13 @@ public sealed class KernelUrlPolicy
         _allowLoopback = _allowedOrigins.Count == 0;
     }
 
+    public bool HasEnrollKey => _enrollKeyBytes is not null;
+
     public bool ValidateEnrollKey(HttpContext context)
     {
         if (_enrollKeyBytes is null)
         {
-            return true;
+            return false;
         }
 
         if (!context.Request.Headers.TryGetValue("X-Sandbox-Enroll-Key", out var headerValues))
@@ -117,5 +121,18 @@ public sealed class KernelUrlPolicy
         {
             _allowedOrigins.Add(uri.GetLeftPart(UriPartial.Authority));
         }
+    }
+
+    private static string? FirstNonWhiteSpace(params ReadOnlySpan<string?> candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 }
