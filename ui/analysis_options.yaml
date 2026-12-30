@@ -19,3 +19,5 @@ linter:
     public_member_api_docs: false
     unawaited_futures: true
     avoid_print: true
+    depend_on_referenced_packages: true
+    implementation_imports: true
