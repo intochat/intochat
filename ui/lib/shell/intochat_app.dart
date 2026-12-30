@@ -303,9 +303,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     }
     final norm = ScreenWindowCatalog.normalizeAppId(appId);
     if (norm == 'onboarding') {
-      if (mounted) {
-        setState(() => _onboardingActive = true);
-      }
+      if (mounted) setState(() => _onboardingActive = true);
       return;
     }
     final isSecureVault = norm == 'vault-prompt';
@@ -461,6 +459,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   @override
   Widget build(BuildContext context) {
+    var shortcuts = const <ShortcutActivator, VoidCallback>{};
     Widget home;
     if (_isOrb) {
       home = FloatingCompanionScreen(windowService: _windows);
@@ -511,6 +510,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
               }
             : (app, cmd) => unawaited(_callMedia.handleScreenCommand(app, cmd)),
       );
+      if (!_onboardingActive) {
+        shortcuts = buildChatShellShortcuts(
+          onNewChat: () => _handleHostCommand('newChat'),
+          onToggleConsole: () => setState(() => _consoleOpen = !_consoleOpen),
+        );
+      }
       home = SurfaceHost(
         primary: primary,
         docked: _onboardingActive ? null : _dockedSurface,
@@ -539,6 +544,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       title: IntoChatOSHostEnv.cliWindowTitle ?? 'IntoChat',
       themeController: _themeController,
       transparentCanvas: _isOrb || _isConsole || _isTray,
+      shortcuts: shortcuts,
       home: CompanionStageBridge(
         onSyncStageAnchor: _syncStageAnchor,
         onUnregisterStageAnchor: _companionStage.unregisterStageAnchor,

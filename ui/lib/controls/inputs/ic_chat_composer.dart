@@ -55,18 +55,55 @@ final class IcChatComposer extends StatefulWidget {
   final double? maxWidth;
   final int draftRevision;
 
+  @visibleForTesting
+  static void clearDraftCache() => _IcChatComposerState._draftCache.clear();
+
   @override
   State<IcChatComposer> createState() => _IcChatComposerState();
 }
 
 final class _IcChatComposerState extends State<IcChatComposer> {
+  static final Map<Object, String> _draftCache = <Object, String>{};
+
   late final TextEditingController _controller = TextEditingController(
-    text: widget.value ?? '',
+    text: _resolveInitialText(),
   );
   late final FocusNode _focus = FocusNode(onKeyEvent: _handleKeyEvent);
   final LayerLink _link = LayerLink();
   final OverlayPortalController _portal = OverlayPortalController();
   bool _focused = false;
+
+  String _resolveInitialText() {
+    if (widget.value != null) {
+      return widget.value!;
+    }
+    final key = widget.key;
+    if (key != null) {
+      return _draftCache[key] ?? '';
+    }
+    return '';
+  }
+
+  void _syncDraftCache() {
+    final key = widget.key;
+    if (key == null) return;
+    final text = _controller.text;
+    if (text.isEmpty) {
+      _draftCache.remove(key);
+    } else {
+      _draftCache[key] = text;
+    }
+  }
+
+  void _handleEscape() {
+    if (widget.popoverOpen && widget.onDismissPopover != null) {
+      widget.onDismissPopover!();
+      return;
+    }
+    if (widget.mode == IcChatComposerMode.streaming && widget.onStop != null) {
+      widget.onStop!();
+    }
+  }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is KeyDownEvent &&
@@ -84,6 +121,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
   @override
   void initState() {
     super.initState();
+    _controller.addListener(_syncDraftCache);
     _focus.addListener(() {
       if (mounted) setState(() => _focused = _focus.hasFocus);
     });
@@ -136,6 +174,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
 
   @override
   void dispose() {
+    _controller.removeListener(_syncDraftCache);
     _controller.dispose();
     _focus.dispose();
     super.dispose();
@@ -146,6 +185,10 @@ final class _IcChatComposerState extends State<IcChatComposer> {
     if ((text.isEmpty && widget.attachments.isEmpty) ||
         widget.onSubmit == null) {
       return;
+    }
+    final key = widget.key;
+    if (key != null) {
+      _draftCache.remove(key);
     }
     widget.onSubmit!(text);
     _controller.clear();
@@ -397,6 +440,18 @@ final class _IcChatComposerState extends State<IcChatComposer> {
     }
 
     final hasOverlay = Overlay.maybeOf(context) != null;
+    final canHandleEscape =
+        (widget.popoverOpen && widget.onDismissPopover != null) ||
+        (isStreaming && widget.onStop != null);
+    final escapeBindings = canHandleEscape
+        ? <ShortcutActivator, VoidCallback>{
+            const SingleActivator(LogicalKeyboardKey.escape): _handleEscape,
+          }
+        : const <ShortcutActivator, VoidCallback>{};
+    final pillWithShortcuts = CallbackShortcuts(
+      bindings: escapeBindings,
+      child: pill,
+    );
     final Widget inner = hasOverlay
         ? CompositedTransformTarget(
             link: _link,
@@ -436,15 +491,11 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                   ),
                 ),
               ),
-              child: pill,
+              child: pillWithShortcuts,
             ),
           )
         : CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): () {
-                if (widget.popoverOpen) widget.onDismissPopover?.call();
-              },
-            },
+            bindings: escapeBindings,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

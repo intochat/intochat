@@ -78,4 +78,112 @@ public sealed class ChatWireBindingFacts
         Assert.Equal("chat.screen.send", command.Signal);
         Assert.Null(command.Args);
     }
+
+    [Fact]
+    public async Task ChatScreen_IsolatesAttachmentsAndComposerKeysPerThread_AndCleansUpOnSendAndDelete()
+    {
+        var state = new InMemoryNeuronState<ChatScreenState>
+        {
+            State = new ChatScreenState(ActiveThreadId: "   "),
+        };
+        var screen = new ChatScreen(state);
+        await screen.OnActivateAsync(TestContext.Current.CancellationToken);
+        _ = await screen.Open();
+
+        // Empty/whitespace ActiveThreadId falls back to "main".
+        var initialComposer = FindComposerNode((await screen.Read())!.View);
+        Assert.Equal("composer:chat:main", initialComposer.GetProperty("key").GetString());
+        Assert.False(initialComposer.TryGetProperty("attachments", out var initAtt) && initAtt.ValueKind == JsonValueKind.Array && initAtt.GetArrayLength() > 0);
+
+        // Attach a file in "main", then switch to a new thread.
+        await screen.On(new ChatScreenAttachFile("main-spec.md"));
+        var mainComposer = FindComposerNode((await screen.Read())!.View);
+        Assert.Equal("composer:chat:main", mainComposer.GetProperty("key").GetString());
+        Assert.Equal(["main-spec.md"], ReadAttachments(mainComposer));
+
+        await screen.On(new ChatScreenNewThread());
+        var secondThreadId = state.State.ActiveThreadId;
+        Assert.NotEqual("main", secondThreadId);
+        var secondComposer = FindComposerNode((await screen.Read())!.View);
+        Assert.Equal($"composer:chat:{secondThreadId}", secondComposer.GetProperty("key").GetString());
+        Assert.Empty(ReadAttachments(secondComposer));
+
+        // Attach a different file in the second thread; verify main still keeps its own attachment.
+        await screen.On(new ChatScreenAttachFile("thread2-notes.txt"));
+        Assert.Equal(["thread2-notes.txt"], ReadAttachments(FindComposerNode((await screen.Read())!.View)));
+
+        await screen.On(new ChatScreenSelectThread("main"));
+        Assert.Equal("composer:chat:main", FindComposerNode((await screen.Read())!.View).GetProperty("key").GetString());
+        Assert.Equal(["main-spec.md"], ReadAttachments(FindComposerNode((await screen.Read())!.View)));
+
+        // Sending in main clears only main's attachments, leaving thread 2 untouched.
+        screen.PostMessageOverride = (_, cmd) => Task.FromResult(new ChatMessageDto(
+            EntryId: "m-1",
+            Role: "user",
+            AuthorId: "owner",
+            AuthorName: "Owner",
+            Text: cmd.Text,
+            At: new DateTimeOffset(2026, 12, 30, 8, 0, 0, TimeSpan.Zero),
+            ClientMessageId: cmd.ClientMessageId));
+        await screen.On(new ChatScreenSendPrompt("Ship it"));
+        Assert.Empty(ReadAttachments(FindComposerNode((await screen.Read())!.View)));
+
+        await screen.On(new ChatScreenSelectThread(secondThreadId));
+        Assert.Equal(["thread2-notes.txt"], ReadAttachments(FindComposerNode((await screen.Read())!.View)));
+
+        // Deleting thread 2 prunes its attachments so re-selecting it has none.
+        await screen.On(new ChatScreenDeleteThread(secondThreadId));
+        Assert.Equal("main", state.State.ActiveThreadId);
+        await screen.On(new ChatScreenSelectThread(secondThreadId));
+        Assert.Empty(ReadAttachments(FindComposerNode((await screen.Read())!.View)));
+    }
+
+    private static JsonElement FindComposerNode(JsonElement root)
+    {
+        if (TryFindComposerNode(root, out var found))
+        {
+            return found;
+        }
+
+        throw new InvalidOperationException("No ChatComposer node found in rendered view.");
+    }
+
+    private static bool TryFindComposerNode(JsonElement el, out JsonElement found)
+    {
+        if (el.ValueKind == JsonValueKind.Object)
+        {
+            if (el.TryGetProperty("kind", out var kindProp)
+                && kindProp.ValueKind == JsonValueKind.String
+                && string.Equals(kindProp.GetString(), "chatComposer", StringComparison.Ordinal))
+            {
+                found = el;
+                return true;
+            }
+
+            foreach (var prop in el.EnumerateObject())
+            {
+                if (TryFindComposerNode(prop.Value, out found)) { return true; }
+            }
+        }
+        else if (el.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in el.EnumerateArray())
+            {
+                if (TryFindComposerNode(item, out found)) { return true; }
+            }
+        }
+
+        found = default;
+        return false;
+    }
+
+    private static string[] ReadAttachments(JsonElement composer)
+    {
+        if (!composer.TryGetProperty("attachments", out var attProp) || attProp.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return [.. attProp.EnumerateArray().Select(static item => item.GetString() ?? string.Empty)];
+    }
 }
