@@ -14,6 +14,7 @@ using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Chat.Internal;
 using IntoChat.Software.Memory.Internal;
 using IntoChat.Software.Settings.Internal.Panes;
+using IntoChat.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -218,24 +219,21 @@ public sealed class CalendarAndMemoryImportFacts
         var connScreen = new ConnectionsScreen(new InMemoryNeuronState<ConnectionsScreenState>());
         await connScreen.On(new SelectConnectionSignal("google-calendar"));
         var connPub = await connScreen.Read();
-        Assert.NotNull(connPub);
-        var connJson = connPub!.View.GetRawText();
-        Assert.Contains("Google Calendar", connJson, StringComparison.Ordinal);
-        Assert.Contains("btn:conn-connect:google-calendar", connJson, StringComparison.Ordinal);
-        Assert.Contains("btn:conn-sync:google-calendar", connJson, StringComparison.Ordinal);
-        Assert.Contains("calendar.readonly", connJson, StringComparison.Ordinal);
-        Assert.False(ViewValidation.TryFindEmojiTofu(connJson, out _));
+        var connView = ViewQuery.From(connPub);
+        connView.AssertContainsText("Google Calendar");
+        connView.AssertHasKey("btn:conn-connect:google-calendar");
+        connView.AssertHasKey("btn:conn-sync:google-calendar");
+        connView.AssertContainsText("calendar.readonly");
+        ViewValidation.ValidateNoEmojiTofu(connView.Element);
 
         // 2. BrainMemoryScreen renders Import meeting history panel and imports an .ics file
         var memScreen = new BrainMemoryScreen(new InMemoryNeuronState<BrainMemoryScreenState>());
         await memScreen.OnActivateAsync(TestContext.Current.CancellationToken);
-        var memPub = await memScreen.Read();
-        Assert.NotNull(memPub);
-        var memJson = memPub!.View.GetRawText();
-        Assert.Contains("Import meeting history", memJson, StringComparison.Ordinal);
-        Assert.Contains("Connect Google Calendar", memJson, StringComparison.Ordinal);
-        Assert.Contains("dropzone:memory-import", memJson, StringComparison.Ordinal);
-        Assert.False(ViewValidation.TryFindEmojiTofu(memJson, out _));
+        var memView = ViewQuery.From(await memScreen.Read());
+        memView.AssertContainsText("Import meeting history");
+        memView.AssertContainsText("Connect Google Calendar");
+        memView.AssertHasKey("dropzone:memory-import");
+        ViewValidation.ValidateNoEmojiTofu(memView.Element);
 
         var tempIcs = Path.Combine(Path.GetTempPath(), $"screen-import-{Guid.NewGuid():N}.ics");
         try
@@ -245,9 +243,9 @@ public sealed class CalendarAndMemoryImportFacts
                 "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:ui-evt-1\r\nSUMMARY:Launch Sync\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
                 TestContext.Current.CancellationToken);
             await memScreen.On(new MemoryScreenImportFile(tempIcs));
-            var afterImport = (await memScreen.Read())!.View.GetRawText();
-            Assert.Contains("Imported 1 meeting(s)", afterImport, StringComparison.Ordinal);
-            Assert.Contains("Launch Sync", afterImport, StringComparison.Ordinal);
+            var afterImport = ViewQuery.From(await memScreen.Read());
+            afterImport.AssertContainsText("Imported 1 meeting(s)");
+            afterImport.AssertContainsText("Launch Sync");
         }
         finally
         {
@@ -257,12 +255,10 @@ public sealed class CalendarAndMemoryImportFacts
         // 3. ChatScreen empty hero surfaces Google Calendar and meeting history import
         var chatScreen = new ChatScreen(new InMemoryNeuronState<ChatScreenState>());
         await chatScreen.OnActivateAsync(TestContext.Current.CancellationToken);
-        var chatPub = await chatScreen.Open();
-        Assert.NotNull(chatPub);
-        var chatJson = chatPub!.View.GetRawText();
-        Assert.Contains("Connect Google Calendar", chatJson, StringComparison.Ordinal);
-        Assert.Contains("Import meeting history (.ics / .sqlite)", chatJson, StringComparison.Ordinal);
-        Assert.False(ViewValidation.TryFindEmojiTofu(chatJson, out _));
+        var chatView = ViewQuery.From(await chatScreen.Open());
+        chatView.AssertContainsText("Connect Google Calendar");
+        chatView.AssertContainsText("Import meeting history (.ics / .sqlite)");
+        ViewValidation.ValidateNoEmojiTofu(chatView.Element);
     }
 
     private static async Task CreateCalendarSqliteAsync(string path, CancellationToken ct)

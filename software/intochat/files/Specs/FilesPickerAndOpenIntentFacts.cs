@@ -6,6 +6,7 @@ using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Sdk.Storage.Signals;
 using IntoChat.Sdk.UI;
 using IntoChat.Software.Files.Internal;
+using IntoChat.Testing;
 using Xunit;
 
 namespace IntoChat.Software.Files.Specs;
@@ -20,15 +21,15 @@ public sealed class FilesPickerAndOpenIntentFacts
         var screen = new FilesScreen(state, mounts: null, signalSink: sink);
 
         await screen.On(new SaveFile(RequestId: "save-1", SuggestedName: "IntoChat.figcraft", CallerAppId: "figcraft"));
-        var json = ViewValidation.Serialize(screen.Render());
+        var view = ViewQuery.From(screen.Render());
 
-        Assert.Contains("Save Figcraft Document", json, StringComparison.Ordinal);
-        Assert.Contains("Save to This PC (Windows Dialog)", json, StringComparison.Ordinal);
-        Assert.Contains("files.picker.native-dialog", json, StringComparison.Ordinal);
-        Assert.Contains("files.picker.confirm", json, StringComparison.Ordinal);
-        Assert.Contains("files.picker.cancel", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("picker:confirm:", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("panel:inspector", json, StringComparison.Ordinal);
+        view.AssertContainsText("Save Figcraft Document");
+        view.AssertContainsText("Save to This PC (Windows Dialog)");
+        view.AssertHasCommandSignal("files.picker.native-dialog");
+        view.AssertHasCommandSignal("files.picker.confirm");
+        view.AssertHasCommandSignal("files.picker.cancel");
+        Assert.Null(view.TryFind(static n => n.Key?.StartsWith("picker:confirm:", StringComparison.Ordinal) == true));
+        view.AssertNoKey("panel:inspector");
 
         await screen.On(new FilesTriggerNativeDialog());
         Assert.Contains(sink.Published, static s => s is RequestNativeFileDialog { RequestId: "save-1", Kind: NativeFileDialogKind.Save, SuggestedName: "IntoChat.figcraft" });
@@ -73,13 +74,13 @@ public sealed class FilesPickerAndOpenIntentFacts
         var screen = new FilesScreen(state, mount);
 
         await screen.On(new SelectFiles(RequestId: "fs-1", CallerAppId: "figcraft", Extensions: [".figcraft"]));
-        var json = ViewValidation.Serialize(screen.Render());
+        var view = ViewQuery.From(screen.Render());
 
-        Assert.Contains("Open in Figcraft", json, StringComparison.Ordinal);
-        Assert.Contains("design", json, StringComparison.Ordinal);
-        Assert.Contains("IntoChat.figcraft", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("notes.txt", json, StringComparison.Ordinal);
-        Assert.Contains("\"kind\":\"fileEntryRow\"", json, StringComparison.Ordinal);
+        view.AssertContainsText("Open in Figcraft");
+        var entryRows = view.FindByKind("fileEntryRow");
+        Assert.Contains(entryRows, static r => r.GetString("name") == "design");
+        Assert.Contains(entryRows, static r => r.GetString("name") == "IntoChat.figcraft");
+        Assert.DoesNotContain(entryRows, static r => r.GetString("name") == "notes.txt");
     }
 
     [Fact]
@@ -90,13 +91,13 @@ public sealed class FilesPickerAndOpenIntentFacts
         var screen = new FilesScreen(state, mount);
 
         await screen.On(new FilesOpen());
-        var json = ViewValidation.Serialize(screen.Render());
+        var view = ViewQuery.From(screen.Render());
 
-        Assert.Contains("figcraft?doc=storage%3A%2F%2Fworkspace%2FIntoChat.figcraft", json, StringComparison.Ordinal);
-        Assert.Contains("btn:files-new", json, StringComparison.Ordinal);
-        Assert.Contains("FigCraft Design (.figcraft)", json, StringComparison.Ordinal);
-        Assert.Contains("\"kind\":\"breadcrumbBar\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"kind\":\"statusBar\"", json, StringComparison.Ordinal);
+        view.AssertContainsStringValue("figcraft?doc=storage%3A%2F%2Fworkspace%2FIntoChat.figcraft");
+        var newMenu = view.Find("btn:files-new");
+        newMenu.AssertContainsText("FigCraft Design (.figcraft)");
+        view.AssertHasKind("breadcrumbBar");
+        view.AssertHasKind("statusBar");
     }
 
     [Fact]
@@ -121,20 +122,20 @@ public sealed class FilesPickerAndOpenIntentFacts
 
         // Picker mode with emoji filename on disk must serialize cleanly without emoji-tofu crash
         await screen.On(new SelectFiles(RequestId: "fs-emoji", CallerAppId: "figcraft"));
-        var pickerJson = ViewValidation.Serialize(screen.Render());
-        Assert.Contains("Open in Figcraft", pickerJson, StringComparison.Ordinal);
-        Assert.Contains("screenshot", pickerJson, StringComparison.Ordinal);
+        var pickerView = ViewQuery.From(screen.Render());
+        pickerView.AssertContainsText("Open in Figcraft");
+        Assert.Contains(pickerView.FindByKind("fileEntryRow"), static r => r.GetString("name")?.Contains("screenshot", StringComparison.Ordinal) == true);
 
         // Opening standalone Files must exit picker mode and render Explorer + Inspector cleanly
         await screen.On(new FilesOpen());
-        var explorerJson = ViewValidation.Serialize(screen.Render());
-        Assert.Contains("panel:inspector", explorerJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("Open in Figcraft", explorerJson, StringComparison.Ordinal);
+        var explorerView = ViewQuery.From(screen.Render());
+        explorerView.AssertHasKey("panel:inspector");
+        explorerView.AssertDoesNotContainText("Open in Figcraft");
 
         // Grid view with emoji filename must also serialize cleanly
         await screen.On(new FilesToggleViewMode("grid"));
-        var gridJson = ViewValidation.Serialize(screen.Render());
-        Assert.Contains("\"kind\":\"fileGridCard\"", gridJson, StringComparison.Ordinal);
+        var gridView = ViewQuery.From(screen.Render());
+        gridView.AssertHasKind("fileGridCard");
     }
 
     private sealed class HierarchicalTestMount(bool includeEmojiFile = false) : IStorageMounts, IStorage
