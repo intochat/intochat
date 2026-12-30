@@ -51,7 +51,8 @@ internal static class FilesViewBuilder
                 new TextBox("textbox:new-folder-name", "New Folder", Value: ctx.NewFolderName, Placeholder: "Folder name…", LiveChange: true).Sends(new FilesNewFolderNameChanged()),
                 new Button("btn:create-folder-confirm", "Create", Variant: ButtonVariant.Primary, Enabled: !string.IsNullOrWhiteSpace(ctx.NewFolderName)).Sends(new FilesCreateFolderSubmit()).WithSize(ControlSize.Sm),
                 new Button("btn:create-folder-cancel", "Cancel", Variant: ButtonVariant.Ghost).Sends(new FilesToggleNewFolder()).WithSize(ControlSize.Sm),
-            ]) { Extents = [1, 0, 0], Gap = 8, Padding = 8 });
+            ])
+            { Extents = [1, 0, 0], Gap = 8, Padding = 8 });
         }
 
         if (s.StatusBanner is { Length: > 0 } banner)
@@ -107,7 +108,8 @@ internal static class FilesViewBuilder
                         Content: RenderContextMenu(ctxFile),
                         Width: 320,
                         OnClose: ScreenCommands.Sends(new FilesCloseContextMenu())),
-                ]) { Gap = 0 });
+                ])
+                { Gap = 0 });
         }
 
         return new View("Files", root);
@@ -127,7 +129,8 @@ internal static class FilesViewBuilder
                 new Button("btn:picker-native", nativeLabel, Variant: ButtonVariant.Secondary, Icon: "folder-open").Sends(new FilesTriggerNativeDialog()).WithSize(ControlSize.Sm),
                 new IconButton("btn:picker-close", "x", "Cancel").Sends(new FilesCancelPicker()).SkipTabStop(),
             ]) { Gap = 8 },
-        ]) { Justify = "between", Padding = 4 };
+        ])
+        { Justify = "between", Padding = 4 };
 
         var navItems = new List<Node>
         {
@@ -149,7 +152,8 @@ internal static class FilesViewBuilder
         var topBar = new Column([
             headerRow,
             new Row([.. navItems]) { Extents = [.. navExtents], Gap = 8 },
-        ]) { Gap = 8, Padding = 12 };
+        ])
+        { Gap = 8, Padding = 12 };
 
         var center = new SplitPane(
             Ratio: 0.24,
@@ -171,7 +175,8 @@ internal static class FilesViewBuilder
                 new Text(ctx.PickerSaveTarget) { Tone = "muted", Role = "user-data" },
                 new Button("btn:picker-cancel", "Cancel", Variant: ButtonVariant.Ghost).Sends(new FilesCancelPicker()).WithSize(ControlSize.Sm),
                 new Button("btn:picker-confirm-save", "Save Here", Variant: ButtonVariant.Primary, Icon: "save", Enabled: !string.IsNullOrWhiteSpace(ctx.PickerFileName)).Sends(new FilesConfirmPicker()).WithSize(ControlSize.Sm),
-            ]) { Extents = [0.6, 1, 0, 0], Gap = 10, Padding = 12 };
+            ])
+            { Extents = [0.6, 1, 0, 0], Gap = 10, Padding = 12 };
         }
         else
         {
@@ -184,7 +189,8 @@ internal static class FilesViewBuilder
                     "Open",
                     Variant: ButtonVariant.Primary,
                     Enabled: chosenFile is not null).Sends(new FilesConfirmPicker()).WithSize(ControlSize.Sm),
-            ]) { Extents = [1, 0, 0], Gap = 10, Padding = 12 };
+            ])
+            { Extents = [1, 0, 0], Gap = 10, Padding = 12 };
         }
 
         return new View(
@@ -233,7 +239,8 @@ internal static class FilesViewBuilder
                 Variant: ButtonVariant.Secondary,
                 Icon: isGrid ? "list" : "layout-grid").Sends(new FilesToggleViewMode()).WithSize(ControlSize.Sm),
             new IconButton("btn:files-refresh", Icons.RefreshCw, "Refresh mounts").Sends(new FilesRefresh()),
-        ]) { Extents = [0, 0, 1, 0.55, 0, 0, 0, 0], Gap = 8 };
+        ])
+        { Extents = [0, 0, 1, 0.55, 0, 0, 0, 0], Gap = 8 };
     }
 
     private static Node RenderFilterStrip(FilesScreenState s)

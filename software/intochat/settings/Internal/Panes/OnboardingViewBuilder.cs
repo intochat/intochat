@@ -88,7 +88,8 @@ internal static class OnboardingViewBuilder
                     Value: s.OwnerName,
                     Placeholder: "Owner",
                     LiveChange: true).Sends(new OnboardingSetOwnerName()).WithTabIndex(1)),
-        ]) { MaxWidth = 520 };
+        ])
+        { MaxWidth = 520 };
 
         return new Column([
             new Lottie(
@@ -122,7 +123,8 @@ internal static class OnboardingViewBuilder
                 OnNext: ScreenCommands.Sends(new OnboardingStepMascot(+1)),
                 AdaptThemeColors: true),
             nameFields,
-        ]) { Align = "center", Gap = 18 };
+        ])
+        { Align = "center", Gap = 18 };
     }
 
     private static Node RenderStep2Capabilities(OnboardingState s, MascotEntry mascot, string companionName)
@@ -269,7 +271,8 @@ internal static class OnboardingViewBuilder
                     Intent: new Intent(IntentKind.OpenWindow, "files"),
                     Variant: ButtonVariant.Secondary,
                     Icon: "folder-open").WithSize(ControlSize.Sm),
-            ]) { Justify = "center" });
+            ])
+            { Justify = "center" });
         }
 
         return new Column([
@@ -282,7 +285,8 @@ internal static class OnboardingViewBuilder
                 TotalItems: 0),
             new Heading("Choose where IntoChat can access your files", 1, "Because IntoChat runs 100% locally, Full PC Access is enabled by default — or restrict to selected folders."),
             new Column([.. cards]) { MaxWidth = 640, Gap = 12 },
-        ]) { Align = "center", Gap = 16 };
+        ])
+        { Align = "center", Gap = 16 };
     }
 
     private static Node RenderStep4Sovereignty(MascotEntry mascot)
@@ -319,7 +323,8 @@ internal static class OnboardingViewBuilder
                             Control: new Badge("100% Yours", Tone: "done")),
                     ]),
             ]) { MaxWidth = 620 },
-        ]) { Align = "center", Gap = 18 };
+        ])
+        { Align = "center", Gap = 18 };
     }
 
     private static Node RenderStep5SuiteAndLaunch(OnboardingState s, MascotEntry mascot, string companionName)
