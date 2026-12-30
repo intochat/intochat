@@ -65,6 +65,7 @@ public sealed class ChatWorld : IAsyncDisposable
             defaultBrain: OwnerBrain.Value,
             configureFakes: services =>
             {
+                services.Configure<Options.ChatOptions>(static o => o.SearchIndexDirectory = ":memory:");
                 services.AddSingleton<IAgentTurnDispatcher>(Dispatcher);
                 services.AddSingleton<IGrainSignalSink>(SignalSink);
             });

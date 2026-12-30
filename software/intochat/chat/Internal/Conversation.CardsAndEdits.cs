@@ -155,11 +155,13 @@ internal sealed partial class Conversation
                 static m => string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
 
         var dispatchedTurns = new List<AgentTurnRequested>();
+        List<string>? removedEntryIds = null;
         if (hasTrailingAssistantReply)
         {
             var routedAgents = State.Meta.RoutedAgentsFor(ExtractMentions(trimmed));
             if (routedAgents.Length > 0)
             {
+                removedEntryIds = updatedMessages.Skip(idx + 1).Select(static m => m.EntryId).ToList();
                 updatedMessages.RemoveRange(idx + 1, updatedMessages.Count - (idx + 1));
                 var turnAuthority = BuildTurnAuthority();
                 foreach (var agentHandle in routedAgents)
@@ -190,6 +192,15 @@ internal sealed partial class Conversation
             await Get<IChatHistory>(this.PeerId<IChatHistory>(ChatDefaults.HistoryDefaultKey))
                 .TouchThreadAsync(Id.Key, trimmed, Clock.GetUtcNow(), ct);
 
+            if (searchIndex is not null)
+            {
+                await searchIndex.UpsertMessageAsync(Id.Brain.Value, Id.Key, next.Meta.Title, existing.EntryId, existing.Role, trimmed, existing.At, ct);
+                if (removedEntryIds is { Count: > 0 })
+                {
+                    await searchIndex.DeleteMessagesAsync(Id.Brain.Value, Id.Key, removedEntryIds, ct);
+                }
+            }
+
             if (turnDispatcher is not null)
             {
                 var history = updatedMessages
@@ -206,6 +217,11 @@ internal sealed partial class Conversation
         }
 
         await Save(next, new ConversationChanged(Id.Key, next.Revision));
+        if (searchIndex is not null)
+        {
+            await searchIndex.UpsertMessageAsync(Id.Brain.Value, Id.Key, next.Meta.Title, existing.EntryId, existing.Role, trimmed, existing.At, ct);
+        }
+
         if (_observers is not null)
         {
             await _observers.Notify(o => o.OnConversationChanged(next.Revision));
@@ -232,6 +248,11 @@ internal sealed partial class Conversation
         updatedMessages[idx] = State.Messages[idx] with { Text = string.Empty, Deleted = true };
         var next = State with { Messages = updatedMessages, Revision = State.Revision + 1 };
         await Save(next, new ConversationChanged(Id.Key, next.Revision));
+        if (searchIndex is not null)
+        {
+            await searchIndex.DeleteMessageAsync(Id.Brain.Value, Id.Key, entryId, ct);
+        }
+
         if (_observers is not null)
         {
             await _observers.Notify(o => o.OnConversationChanged(next.Revision));

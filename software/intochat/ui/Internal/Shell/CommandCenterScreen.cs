@@ -1,3 +1,4 @@
+using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.UI;
@@ -44,6 +45,13 @@ internal sealed record CommandCatalogEntry(
 internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
 {
     private CommandCatalogEntry[] _entries = [];
+    private ChatSearchHitDto[] _chatHits = [];
+    private long _searchGeneration;
+    private IGrainTimer? _searchDebounceTimer;
+    private CancellationTokenSource? _detachedSearchCts;
+
+    internal Func<string, CancellationToken, Task<ChatSearchResultDto>>? ChatSearchOverride { get; set; }
+    internal TimeSpan SearchDebounceDelay { get; set; } = TimeSpan.FromMilliseconds(150);
 
     [ActivatorUtilitiesConstructor]
     public CommandCenterScreen(
@@ -73,6 +81,12 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
         await ShowEphemeral(State);
     }
 
+    public override Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
+    {
+        CancelPendingSearch();
+        return base.OnDeactivateAsync(reason, cancellationToken);
+    }
+
     [On]
     public async Task Open(CommandCenterOpen _)
     {
@@ -81,7 +95,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
     }
 
     [On]
-    public Task OnSearch(CommandCenterSearch msg)
+    public async Task OnSearch(CommandCenterSearch msg)
     {
         ArgumentNullException.ThrowIfNull(msg);
         var query = msg.Value ?? string.Empty;
@@ -89,6 +103,9 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
 
         var recent = State.RecentQueries ?? [];
         var trimmed = query.Trim();
+        var generation = ++_searchGeneration;
+        CancelPendingSearch();
+
         if (trimmed.Length > 0)
         {
             recent =
@@ -97,8 +114,108 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
                 .. recent.Where(q => !string.Equals(q, trimmed, StringComparison.OrdinalIgnoreCase)).Take(9),
             ];
         }
+        else
+        {
+            _chatHits = [];
+        }
 
-        return ShowEphemeral(State with { Query = query, RecentQueries = recent });
+        await ShowEphemeral(State with { Query = query, RecentQueries = recent });
+        if (trimmed.Length > 0)
+        {
+            await ScheduleDebouncedChatSearchAsync(trimmed, generation);
+        }
+    }
+
+    private void CancelPendingSearch()
+    {
+        _searchDebounceTimer?.Dispose();
+        _searchDebounceTimer = null;
+        _detachedSearchCts?.Cancel();
+        _detachedSearchCts?.Dispose();
+        _detachedSearchCts = null;
+    }
+
+    private Task ScheduleDebouncedChatSearchAsync(string query, long generation)
+    {
+        if (SearchDebounceDelay <= TimeSpan.Zero)
+        {
+            return ExecuteChatSearchAsync(query, generation);
+        }
+
+        if (IsAttached && GrainContext is not null)
+        {
+            _searchDebounceTimer = this.RegisterGrainTimer(
+                static async (state, _) =>
+                {
+                    var (self, q, gen) = state;
+                    self._searchDebounceTimer?.Dispose();
+                    self._searchDebounceTimer = null;
+                    await self.ExecuteChatSearchAsync(q, gen);
+                },
+                (this, query, generation),
+                new GrainTimerCreationOptions
+                {
+                    DueTime = SearchDebounceDelay,
+                    Period = Timeout.InfiniteTimeSpan,
+                });
+            return Task.CompletedTask;
+        }
+
+        var cts = new CancellationTokenSource();
+        _detachedSearchCts = cts;
+        _ = RunDetachedDebouncedChatSearchAsync(query, generation, cts.Token);
+        return Task.CompletedTask;
+    }
+
+    private async Task RunDetachedDebouncedChatSearchAsync(string query, long generation, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(SearchDebounceDelay, ct);
+            if (!ct.IsCancellationRequested)
+            {
+                await ExecuteChatSearchAsync(query, generation);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task ExecuteChatSearchAsync(string query, long generation)
+    {
+        if (generation != _searchGeneration)
+        {
+            return;
+        }
+
+        ChatSearchHitDto[] hits = [];
+        try
+        {
+            if (ChatSearchOverride is not null)
+            {
+                var result = await ChatSearchOverride(query, CancellationToken.None);
+                hits = result.Hits;
+            }
+            else if (IsAttached)
+            {
+                var chatSearch = ResolveContract<IChatSearch>(ChatDefaults.HistoryId(Id.Brain));
+                var result = await chatSearch.SearchAsync(query, ChatSearchScope.All, limit: 5);
+                hits = result.Hits;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+
+        if (generation != _searchGeneration)
+        {
+            return;
+        }
+
+        _chatHits = hits;
+        await ShowEphemeral(State);
     }
 
     [On]
@@ -112,7 +229,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
     {
         var entries = _entries.Length > 0 ? _entries : BuildEntriesFromRegistry();
         var trimmed = (s.Query ?? string.Empty).Trim();
-        var items = BuildRows(s, entries, trimmed);
+        var items = BuildRows(s, entries, _chatHits, trimmed);
 
         return new View(
             "Command Center (Ctrl + /)",
@@ -230,7 +347,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             Keywords: $"{norm} {title} {category} {description}");
     }
 
-    private static List<Node> BuildRows(CommandCenterState s, CommandCatalogEntry[] entries, string trimmed)
+    private static List<Node> BuildRows(CommandCenterState s, CommandCatalogEntry[] entries, ChatSearchHitDto[] chatHits, string trimmed)
     {
         var rows = new List<Node>();
         if (trimmed.Length == 0)
@@ -263,6 +380,27 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
                 || entry.Keywords.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
             {
                 rows.Add(ToListItem(entry, selected: firstListItem));
+                firstListItem = false;
+            }
+        }
+
+        if (chatHits.Length > 0)
+        {
+            rows.Add(new Text("CHATS") { Role = TextRole.Overline, Tone = "muted" });
+            foreach (var hit in chatHits)
+            {
+                var target = string.IsNullOrWhiteSpace(hit.EntryId)
+                    ? $"chat:{hit.ThreadId}"
+                    : $"chat:{hit.ThreadId}|{hit.EntryId}";
+                rows.Add(new ListItem(
+                    Key: $"row:chat-{hit.ThreadId}",
+                    Title: hit.ThreadTitle,
+                    Subtitle: hit.Snippet,
+                    BrandAsset: BrandAssets.App("chat"),
+                    TrailingBadge: hit.Archived ? "Archived" : "Chat",
+                    TrailingTone: hit.Archived ? "warning" : "neutral",
+                    Selected: firstListItem,
+                    Intent: new Intent(IntentKind.OpenWindow, target)));
                 firstListItem = false;
             }
         }
