@@ -27,29 +27,14 @@ public sealed class DeviceConsentNeuron(NeuronId id, IServiceProvider services)
         var normalized = consentKey.Trim().ToLowerInvariant();
         var next = normalized switch
         {
-            DeviceConsentKeys.AllowClientCodeSandbox => State with { AllowClientCodeSandbox = allowed, MigratedFromLegacy = true },
-            DeviceConsentKeys.AllowWindowsFolderGateway => State with { AllowWindowsFolderGateway = allowed, MigratedFromLegacy = true },
-            DeviceConsentKeys.AllowConsole => State with { AllowConsole = allowed, MigratedFromLegacy = true },
-            DeviceConsentKeys.AllowConnectedEngineering => State with { AllowConnectedEngineering = allowed, MigratedFromLegacy = true },
-            DeviceConsentKeys.AllowLanMobile => State with { AllowLanMobile = allowed, MigratedFromLegacy = true },
+            DeviceConsentKeys.AllowClientCodeSandbox => State with { AllowClientCodeSandbox = allowed },
+            DeviceConsentKeys.AllowWindowsFolderGateway => State with { AllowWindowsFolderGateway = allowed },
+            DeviceConsentKeys.AllowConsole => State with { AllowConsole = allowed },
+            DeviceConsentKeys.AllowConnectedEngineering => State with { AllowConnectedEngineering = allowed },
+            DeviceConsentKeys.AllowLanMobile => State with { AllowLanMobile = allowed },
             _ => throw new ArgumentOutOfRangeException(nameof(consentKey), $"Unknown device consent key '{consentKey}'."),
         };
 
-        await Save(next, Changed(next));
-        return next;
-    }
-
-    public async Task<DeviceConsentState> MigrateFromLegacy(DeviceConsentState legacySnapshot)
-    {
-        RequireSameBrain();
-        ArgumentNullException.ThrowIfNull(legacySnapshot);
-
-        if (State.MigratedFromLegacy)
-        {
-            return State;
-        }
-
-        var next = legacySnapshot with { MigratedFromLegacy = true };
         await Save(next, Changed(next));
         return next;
     }
