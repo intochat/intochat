@@ -58,12 +58,13 @@ internal static partial class WorkspaceProjectionEndpoints
         var pins = ProjectPins(ws);
 
         var appearance = settings is not null ? AppearanceSettingsMapping.From(settings) : null;
+        var themeMode = appearance is not null ? AppearanceSettingsMapping.Id(appearance.Mode) : "auto";
         var density = appearance?.Density ?? "comfortable";
         var reducedMotion = string.Equals(appearance?.Motion, "reduced", StringComparison.OrdinalIgnoreCase);
         var onboardingRequired = settings is not null && !settings.OnboardingCompleted;
 
         return UiEndpointResponses.OkJson(
-            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, CompanionMascotId: companionMascotId, CompanionOrbEnabled: companionOrbEnabled, Density: density, ReducedMotion: reducedMotion, OnboardingRequired: onboardingRequired),
+            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, CompanionMascotId: companionMascotId, CompanionOrbEnabled: companionOrbEnabled, Density: density, ReducedMotion: reducedMotion, OnboardingRequired: onboardingRequired, ThemeMode: themeMode),
             UiShellJsonContext.Default.DesktopShellProjection);
     }
 

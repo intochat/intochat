@@ -71,21 +71,27 @@ internal static class UserSettingsPatchApplier
         _ => string.IsNullOrWhiteSpace(fallback) ? "dark" : fallback,
     };
 
-    public static UserSettingsChanged Changed(UserSettingsState next, UserSettingsState? previous = null) => new(
-        next.DisplayName,
-        next.Theme,
-        next.DefaultModel,
-        next.StylePreset,
-        next.BarLayout,
-        next.ThemeMode,
-        next.DesktopTone,
-        next.Language,
-        next.TimeZone,
-        next.DateFormat,
-        next.ArtCraftDefaultMode,
-        next.AssistantName,
-        previous is not null && !string.Equals(previous.AssistantName, next.AssistantName, StringComparison.Ordinal) ? previous.AssistantName : null,
-        previous is not null && !string.Equals(previous.DisplayName, next.DisplayName, StringComparison.Ordinal) ? previous.DisplayName : null);
+    public static UserSettingsChanged Changed(UserSettingsState next, UserSettingsState? previous = null)
+    {
+        var appearance = AppearanceSettingsMapping.From(next);
+        return new(
+            next.DisplayName,
+            next.Theme,
+            next.DefaultModel,
+            next.StylePreset,
+            next.BarLayout,
+            next.ThemeMode,
+            next.DesktopTone,
+            next.Language,
+            next.TimeZone,
+            next.DateFormat,
+            next.ArtCraftDefaultMode,
+            next.AssistantName,
+            previous is not null && !string.Equals(previous.AssistantName, next.AssistantName, StringComparison.Ordinal) ? previous.AssistantName : null,
+            previous is not null && !string.Equals(previous.DisplayName, next.DisplayName, StringComparison.Ordinal) ? previous.DisplayName : null,
+            appearance.Density,
+            string.Equals(appearance.Motion, "reduced", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static UserVariableEntry[] MergeVariables(UserVariableEntry[]? currentVariables, PreferencesPatch patch)
     {

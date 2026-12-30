@@ -43,4 +43,5 @@ public sealed record DesktopShellProjection(
     [property: Id(11)] bool CompanionOrbEnabled = true,
     [property: Id(12)] string Density = "comfortable",
     [property: Id(13)] bool ReducedMotion = false,
-    [property: Id(14)] bool OnboardingRequired = false);
+    [property: Id(14)] bool OnboardingRequired = false,
+    [property: Id(15)] string ThemeMode = "auto");

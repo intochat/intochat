@@ -55,21 +55,25 @@ internal static class SettingsWorkspaceAndSystemPanes
                         Title: "Text-to-Speech (ISpeakModel)",
                         Description: "Non-GPL G2P neural synthesis running on CPU.",
                         Control: new Select("select:voice-tts", "TTS Model", s.VoiceTtsModel, TtsModels, ScreenCommands.Sends(new SetVoiceTtsModelSignal()))),
-                    new SettingRow(
-                        Key: "row:voice-vad",
-                        Title: "Silero VAD v5 Sensitivity",
-                        Description: "Controls voice activity endpointing and instant barge-in threshold.",
-                        Control: new Slider("slider:voice-vad", "Sensitivity", s.VadSensitivity, 0, 100, ScreenCommands.Sends(new SetVoiceVadSensitivitySignal()))),
+                    SettingsCapabilities.VoiceVadSensitivity
+                        ? new SettingRow(
+                            Key: "row:voice-vad",
+                            Title: "Silero VAD v5 Sensitivity",
+                            Description: "Controls voice activity endpointing and instant barge-in threshold.",
+                            Control: new Slider("slider:voice-vad", "Sensitivity", s.VadSensitivity, 0, 100, ScreenCommands.Sends(new SetVoiceVadSensitivitySignal())))
+                        : null!,
                     new SettingRow(
                         Key: "row:voice-talk-mode",
                         Title: "Live Talk Pipeline (ITalkModel)",
                         Description: "Choose between 100% local cascaded voice or cloud realtime.",
                         Control: new SegmentedControl("segmented:voice-talk-mode", TalkModes, SelectedId: s.TalkPipelineMode, OnSelect: ScreenCommands.Sends(new SetVoiceTalkModeSignal()))),
-                    new SettingRow(
-                        Key: "row:voice-caramel2",
-                        Title: "Apple Silicon Caramel-2 48 kHz Pack (macOS MLX)",
-                        Description: "Optional studio-grade 48 kHz neural voice on Apple Silicon Macs.",
-                        Control: new Toggle("toggle:caramel2-mlx", "Enabled", s.Caramel2MlxEnabled, ScreenCommands.Sends(new ToggleSettingFlagSignal("voice.caramel2-mlx", !s.Caramel2MlxEnabled)))),
+                    SettingsCapabilities.IsToggleFlagSupported("voice.caramel2-mlx")
+                        ? new SettingRow(
+                            Key: "row:voice-caramel2",
+                            Title: "Apple Silicon Caramel-2 48 kHz Pack (macOS MLX)",
+                            Description: "Optional studio-grade 48 kHz neural voice on Apple Silicon Macs.",
+                            Control: new Toggle("toggle:caramel2-mlx", "Enabled", s.Caramel2MlxEnabled, ScreenCommands.Sends(new ToggleSettingFlagSignal("voice.caramel2-mlx", !s.Caramel2MlxEnabled))))
+                        : null!,
                     new SettingRow(
                         Key: "row:voice-latency-test",
                         Title: "Mic & Voice Latency Probe",
@@ -78,28 +82,49 @@ internal static class SettingsWorkspaceAndSystemPanes
                             Space.Sm,
                             new Button("btn:test-voice-latency", "Test Mic & Voice Latency", Variant: ButtonVariant.Secondary, Icon: "mic").Sends(new RunVoiceLatencyTestSignal()).WithSize(ControlSize.Sm),
                             new StatusPill(StatusKind.Done, latencyText))))),
-            Layout.Panel(
+        };
+        var audioRows = new List<Node>();
+        if (SettingsCapabilities.IsToggleFlagSupported("voice.auto-transcribe"))
+        {
+            audioRows.Add(new SettingRow(
+                Key: "row:auto-transcribe",
+                Title: "Auto-Transcribe Calls to Brain Memory",
+                Description: "Default ON for both human huddles and Assistant voice sessions.",
+                Control: new Toggle("toggle:auto-transcribe", "Enabled", s.AutoTranscribeCalls, ScreenCommands.Sends(new ToggleSettingFlagSignal("voice.auto-transcribe", !s.AutoTranscribeCalls)))));
+        }
+
+        if (SettingsCapabilities.IsToggleFlagSupported("voice.noise-suppression"))
+        {
+            audioRows.Add(new SettingRow(
+                Key: "row:noise-suppression",
+                Title: "Noise Suppression & Echo Cancellation",
+                Description: "Hardware-accelerated voice isolation for studio and array microphones.",
+                Control: new Toggle("toggle:noise-suppression", "Enabled", s.NoiseSuppression, ScreenCommands.Sends(new ToggleSettingFlagSignal("voice.noise-suppression", !s.NoiseSuppression)))));
+        }
+
+        if (SettingsCapabilities.IsToggleFlagSupported("voice.natural-tts"))
+        {
+            audioRows.Add(new SettingRow(
+                Key: "row:natural-tts",
+                Title: "Natural TTS Voice Replies",
+                Description: "Reads short Assistant responses aloud when invoked via microphone.",
+                Control: new Toggle("toggle:natural-tts", "Enabled", s.NaturalTtsReplies, ScreenCommands.Sends(new ToggleSettingFlagSignal("voice.natural-tts", !s.NaturalTtsReplies)))));
+        }
+
+        if (audioRows.Count > 0)
+        {
+            children.Add(Layout.Panel(
                 key: "panel:voice",
                 title: "Audio & Transcription",
-                child: Layout.VStack(
-                    Space.Sm,
-                    new SettingRow(
-                        Key: "row:auto-transcribe",
-                        Title: "Auto-Transcribe Calls to Brain Memory",
-                        Description: "Default ON for both human huddles and Assistant voice sessions.",
-                        Control: new Toggle("toggle:auto-transcribe", "Enabled", s.AutoTranscribeCalls, ScreenCommands.Sends(new ToggleSettingFlagSignal("voice.auto-transcribe", !s.AutoTranscribeCalls)))),
-                    new SettingRow(
-                        Key: "row:noise-suppression",
-                        Title: "Noise Suppression & Echo Cancellation",
-                        Description: "Hardware-accelerated voice isolation for studio and array microphones.",
-                        Control: new Toggle("toggle:noise-suppression", "Enabled", s.NoiseSuppression, ScreenCommands.Sends(new ToggleSettingFlagSignal("voice.noise-suppression", !s.NoiseSuppression)))),
-                    new SettingRow(
-                        Key: "row:natural-tts",
-                        Title: "Natural TTS Voice Replies",
-                        Description: "Reads short Assistant responses aloud when invoked via microphone.",
-                        Control: new Toggle("toggle:natural-tts", "Enabled", s.NaturalTtsReplies, ScreenCommands.Sends(new ToggleSettingFlagSignal("voice.natural-tts", !s.NaturalTtsReplies)))))),
-        };
+                child: Layout.VStack(Space.Sm, [.. audioRows])));
+        }
+
         SettingsVaultAndAccessPanes.AppendContributors(children, contributors, SettingsSectionId.Voice);
+        if (!string.IsNullOrWhiteSpace(s.StatusMessage))
+        {
+            children.Add(new StatusPill(s.LastActionOk ? StatusKind.Done : StatusKind.Error, s.StatusMessage));
+        }
+
         return Layout.VStack(Space.Lg, [.. children]);
     }
 
@@ -176,16 +201,20 @@ internal static class SettingsWorkspaceAndSystemPanes
                         Title: "24h Friend Invite Code",
                         Description: "Generate a rotating code in Mesh Devices to pair trusted friends for E2EE DMs and Spaces.",
                         Control: new Button("btn:open-mesh-pairing", "Open Mesh Devices", Intent: new Intent(IntentKind.OpenWindow, "mesh"), Variant: ButtonVariant.Secondary, Icon: "monitor-smartphone").WithSize(ControlSize.Sm)),
-                    new SettingRow(
-                        Key: "row:room-safe-ai",
-                        Title: "Allow Room-Safe AI in Shared Spaces",
-                        Description: "Assistant only sees messages inside that room — never private files.",
-                        Control: new Toggle("toggle:room-safe-ai", "Enabled", s.AllowRoomSafeAi, ScreenCommands.Sends(new ToggleSettingFlagSignal("people.room-safe-ai", !s.AllowRoomSafeAi)))),
-                    new SettingRow(
-                        Key: "row:require-2fa",
-                        Title: "Require 2FA for New Mesh Devices",
-                        Description: "Prompts hardware key or authenticator before joining your mesh.",
-                        Control: new Toggle("toggle:require-2fa", "Required", s.Require2FaForMesh, ScreenCommands.Sends(new ToggleSettingFlagSignal("people.require-2fa", !s.Require2FaForMesh)))))),
+                    SettingsCapabilities.IsToggleFlagSupported("people.room-safe-ai")
+                        ? new SettingRow(
+                            Key: "row:room-safe-ai",
+                            Title: "Allow Room-Safe AI in Shared Spaces",
+                            Description: "Assistant only sees messages inside that room — never private files.",
+                            Control: new Toggle("toggle:room-safe-ai", "Enabled", s.AllowRoomSafeAi, ScreenCommands.Sends(new ToggleSettingFlagSignal("people.room-safe-ai", !s.AllowRoomSafeAi))))
+                        : null!,
+                    SettingsCapabilities.IsToggleFlagSupported("people.require-2fa")
+                        ? new SettingRow(
+                            Key: "row:require-2fa",
+                            Title: "Require 2FA for New Mesh Devices",
+                            Description: "Prompts hardware key or authenticator before joining your mesh.",
+                            Control: new Toggle("toggle:require-2fa", "Required", s.Require2FaForMesh, ScreenCommands.Sends(new ToggleSettingFlagSignal("people.require-2fa", !s.Require2FaForMesh))))
+                        : null!)),
             Layout.Panel(
                 key: "panel:pending-invites",
                 title: "Pending invites",
@@ -259,29 +288,49 @@ internal static class SettingsWorkspaceAndSystemPanes
         return Layout.VStack(Space.Lg, [.. children]);
     }
 
-    public static Node RenderNotifications(SettingsShellState s) => Layout.VStack(
-        Space.Lg,
-        new Heading("Notifications", 2, "In-app alerts, email digests & quiet hours."),
-        Layout.Panel(
-            key: "panel:notifications",
-            title: "Alerts & Sound",
-            child: Layout.VStack(
-                Space.Sm,
-                new SettingRow(
-                    Key: "row:desktop-banners",
-                    Title: "Desktop Banners for Mentions & Calls",
-                    Description: "Shows native Windows toast alerts for incoming huddles and DMs.",
-                    Control: new Toggle("toggle:desktop-banners", "Enabled", s.DesktopBanners, ScreenCommands.Sends(new ToggleSettingFlagSignal("notifications.banners", !s.DesktopBanners)))),
-                new SettingRow(
-                    Key: "row:quiet-hours",
-                    Title: "Quiet Hours (22:00 – 08:00)",
-                    Description: "Silences non-urgent task reminders while keeping urgent calls active.",
-                    Control: new Toggle("toggle:quiet-hours", "Enabled", s.QuietHours, ScreenCommands.Sends(new ToggleSettingFlagSignal("notifications.quiet-hours", !s.QuietHours)))),
-                new SettingRow(
-                    Key: "row:sound-effects",
-                    Title: "Sound Effects on Message Sent",
-                    Description: "Subtle editorial chime when Assistant finishes long background tasks.",
-                    Control: new Toggle("toggle:sound-effects", "Enabled", s.SoundEffects, ScreenCommands.Sends(new ToggleSettingFlagSignal("notifications.sounds", !s.SoundEffects)))))));
+    public static Node RenderNotifications(SettingsShellState s)
+    {
+        var rows = new List<Node>();
+        if (SettingsCapabilities.IsToggleFlagSupported("notifications.banners"))
+        {
+            rows.Add(new SettingRow(
+                Key: "row:desktop-banners",
+                Title: "Desktop Banners for Mentions & Calls",
+                Description: "Shows native Windows toast alerts for incoming huddles and DMs.",
+                Control: new Toggle("toggle:desktop-banners", "Enabled", s.DesktopBanners, ScreenCommands.Sends(new ToggleSettingFlagSignal("notifications.banners", !s.DesktopBanners)))));
+        }
+
+        if (SettingsCapabilities.IsToggleFlagSupported("notifications.quiet-hours"))
+        {
+            rows.Add(new SettingRow(
+                Key: "row:quiet-hours",
+                Title: "Quiet Hours (22:00 – 08:00)",
+                Description: "Silences non-urgent task reminders while keeping urgent calls active.",
+                Control: new Toggle("toggle:quiet-hours", "Enabled", s.QuietHours, ScreenCommands.Sends(new ToggleSettingFlagSignal("notifications.quiet-hours", !s.QuietHours)))));
+        }
+
+        if (SettingsCapabilities.IsToggleFlagSupported("notifications.sounds"))
+        {
+            rows.Add(new SettingRow(
+                Key: "row:sound-effects",
+                Title: "Sound Effects on Message Sent",
+                Description: "Subtle editorial chime when Assistant finishes long background tasks.",
+                Control: new Toggle("toggle:sound-effects", "Enabled", s.SoundEffects, ScreenCommands.Sends(new ToggleSettingFlagSignal("notifications.sounds", !s.SoundEffects)))));
+        }
+
+        if (rows.Count == 0)
+        {
+            rows.Add(new Text("Desktop notification toggles are not configurable in this build.") { Tone = "muted" });
+        }
+
+        return Layout.VStack(
+            Space.Lg,
+            new Heading("Notifications", 2, "In-app alerts and notification preferences."),
+            Layout.Panel(
+                key: "panel:notifications",
+                title: "Alerts & Sound",
+                child: Layout.VStack(Space.Sm, [.. rows])));
+    }
 
     public static Node RenderKeyboard(SettingsShellState s) => Layout.VStack(
         Space.Lg,
@@ -298,7 +347,9 @@ internal static class SettingsWorkspaceAndSystemPanes
                     Control: Layout.HStack(
                         Space.Sm,
                         new KeyCap("Ctrl + /"),
-                        new Toggle("toggle:kb-command-center", "Enabled", s.HotkeyCommandCenter, ScreenCommands.Sends(new ToggleSettingFlagSignal("keyboard.command-center", !s.HotkeyCommandCenter))))),
+                        SettingsCapabilities.IsToggleFlagSupported("keyboard.command-center")
+                            ? new Toggle("toggle:kb-command-center", "Enabled", s.HotkeyCommandCenter, ScreenCommands.Sends(new ToggleSettingFlagSignal("keyboard.command-center", !s.HotkeyCommandCenter)))
+                            : null)),
                 new SettingRow(
                     Key: "row:kb-new-chat",
                     Title: "New Chat Session — Ctrl + N",
@@ -306,7 +357,9 @@ internal static class SettingsWorkspaceAndSystemPanes
                     Control: Layout.HStack(
                         Space.Sm,
                         new KeyCap("Ctrl + N"),
-                        new Toggle("toggle:kb-new-chat", "Enabled", s.HotkeyNewChat, ScreenCommands.Sends(new ToggleSettingFlagSignal("keyboard.new-chat", !s.HotkeyNewChat))))),
+                        SettingsCapabilities.IsToggleFlagSupported("keyboard.new-chat")
+                            ? new Toggle("toggle:kb-new-chat", "Enabled", s.HotkeyNewChat, ScreenCommands.Sends(new ToggleSettingFlagSignal("keyboard.new-chat", !s.HotkeyNewChat)))
+                            : null)),
                 new SettingRow(
                     Key: "row:kb-settings",
                     Title: "Open Settings Window — Ctrl + ,",
@@ -314,14 +367,16 @@ internal static class SettingsWorkspaceAndSystemPanes
                     Control: Layout.HStack(
                         Space.Sm,
                         new KeyCap("Ctrl + ,"),
-                        new Toggle("toggle:kb-settings", "Enabled", s.HotkeySettings, ScreenCommands.Sends(new ToggleSettingFlagSignal("keyboard.settings", !s.HotkeySettings))))))));
+                        SettingsCapabilities.IsToggleFlagSupported("keyboard.settings")
+                            ? new Toggle("toggle:kb-settings", "Enabled", s.HotkeySettings, ScreenCommands.Sends(new ToggleSettingFlagSignal("keyboard.settings", !s.HotkeySettings)))
+                            : null)))));
 
     public static Node RenderDanger(SettingsShellState s) => Layout.VStack(
         Space.Lg,
-        new Heading("Danger Zone", 2, "Export all sovereign data or reset local cache."),
+        new Heading("Danger Zone", 2, "Export an encrypted archive of your sovereign data."),
         Layout.Panel(
             key: "panel:danger-zone",
-            title: "Irreversible & Custody Actions",
+            title: "Custody Actions",
             child: Layout.VStack(
                 Space.Sm,
                 new SettingRow(
@@ -329,16 +384,20 @@ internal static class SettingsWorkspaceAndSystemPanes
                     Title: "Export All Sovereign Data",
                     Description: "Download an encrypted archive of chats, memories, notes, and settings.",
                     Control: new Button("btn:danger-export", "Export Archive", Variant: ButtonVariant.Secondary, Icon: "folder-open").Sends(new TriggerDangerActionSignal("export")).WithSize(ControlSize.Sm)),
-                new SettingRow(
-                    Key: "row:danger-reset-cache",
-                    Title: "Reset Local Brain Cache",
-                    Description: "Clears derived vector indexes without touching your source files.",
-                    Control: new Button("btn:danger-reset-cache", "Reset Cache", Variant: ButtonVariant.Secondary, Icon: "refresh-cw").Sends(new TriggerDangerActionSignal("reset-cache")).WithSize(ControlSize.Sm)),
-                new SettingRow(
-                    Key: "row:danger-delete-workspace",
-                    Title: "Delete Workspace & Account",
-                    Description: "Permanently erases local vault keys and revokes all mesh device pairings.",
-                    Control: new Button("btn:danger-delete-workspace", "Delete Account", Variant: ButtonVariant.DangerPrimary, Icon: "triangle-alert").Sends(new TriggerDangerActionSignal("delete-workspace")).WithSize(ControlSize.Sm)))),
+                SettingsCapabilities.ResetBrainCache
+                    ? new SettingRow(
+                        Key: "row:danger-reset-cache",
+                        Title: "Reset Local Brain Cache",
+                        Description: "Clears derived vector indexes without touching your source files.",
+                        Control: new Button("btn:danger-reset-cache", "Reset Cache", Variant: ButtonVariant.Secondary, Icon: "refresh-cw").Sends(new TriggerDangerActionSignal("reset-cache")).WithSize(ControlSize.Sm))
+                    : null!,
+                SettingsCapabilities.DeleteWorkspace
+                    ? new SettingRow(
+                        Key: "row:danger-delete-workspace",
+                        Title: "Delete Workspace & Account",
+                        Description: "Permanently erases local vault keys and revokes all mesh device pairings.",
+                        Control: new Button("btn:danger-delete-workspace", "Delete Account", Variant: ButtonVariant.DangerPrimary, Icon: "triangle-alert").Sends(new TriggerDangerActionSignal("delete-workspace")).WithSize(ControlSize.Sm))
+                    : null!)),
         !string.IsNullOrWhiteSpace(s.StatusMessage)
             ? new StatusPill(s.LastActionOk ? StatusKind.Done : StatusKind.Error, s.StatusMessage)
             : null);
