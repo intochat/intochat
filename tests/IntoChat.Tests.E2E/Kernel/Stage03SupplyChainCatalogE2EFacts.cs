@@ -1,8 +1,6 @@
 using System.Text.Json;
 using IntoChat.Sdk.AI;
 using IntoChat.Tests.Support;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 
 namespace IntoChat.Tests.E2E.Kernel;
 
@@ -36,10 +34,10 @@ public sealed class Stage03SupplyChainCatalogE2EFacts
             },
             ct))
         {
-            await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
+            await using var mcp1 = await kernel1.CreateMcpClientAsync(ct: ct);
 
             // Step 4: Query IModelRegistry.ListManifestsAsync via live /mcp
-            using (var manifestsDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var manifestsDoc = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
@@ -68,7 +66,7 @@ public sealed class Stage03SupplyChainCatalogE2EFacts
             }
 
             // PreferApacheOnly swaps Light default away from LFM-1.0 to Apache-2.0
-            using (var lightRoute = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var lightRoute = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
@@ -82,7 +80,7 @@ public sealed class Stage03SupplyChainCatalogE2EFacts
             }
 
             // Persist an allowed Apache-2.0 role binding before kill/restart
-            using (var bindRes = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var bindRes = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
@@ -108,9 +106,9 @@ public sealed class Stage03SupplyChainCatalogE2EFacts
             },
             ct))
         {
-            await using var mcp2 = await CreateMcpClientAsync(kernel2, ct);
+            await using var mcp2 = await kernel2.CreateMcpClientAsync(ct: ct);
 
-            using var readAfter = await CallToolJsonAsync(mcp2, "neurons_call", new Dictionary<string, object?>
+            using var readAfter = await mcp2.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel2.Scope}/{IModelRegistry.DefaultKey}",
@@ -126,23 +124,5 @@ public sealed class Stage03SupplyChainCatalogE2EFacts
         }
 
         otlp.AssertZeroErrors(includeClientSpans: false);
-    }
-
-    private static Task<McpClient> CreateMcpClientAsync(KernelProcessHarness kernel, CancellationToken ct)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(kernel.BaseAddress, $"/brains/{kernel.Scope}/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, kernel.Client, ownsHttpClient: false),
-            cancellationToken: ct);
-
-    private static async Task<JsonDocument> CallToolJsonAsync(McpClient client, string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, arguments, cancellationToken: ct);
-        var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-        Assert.False(string.IsNullOrWhiteSpace(text), $"MCP tool '{name}' returned empty content.");
-        return JsonDocument.Parse(text);
     }
 }

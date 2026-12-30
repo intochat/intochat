@@ -1,11 +1,7 @@
-using System.Diagnostics;
 using System.Net;
-using System.Net.Sockets;
-using System.Text;
+using IntoChat.Testing.Orleans;
 using IntoChat.Tests.E2E.Desktop;
 using IntoChat.Tests.Support;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 using Npgsql;
 
 namespace IntoChat.Tests.E2E.Kernel;
@@ -18,7 +14,7 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
         var ct = TestContext.Current.CancellationToken;
         await using var otlp = await OtlpZeroErrorCollector.StartAsync(ct);
 
-        var pgPort = GetFreeTcpPort();
+        var pgPort = PortReservation.ReserveLoopbackPort();
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var pgContainer = $"intochat-e2e-s09-pg18-{suffix}";
         var cs = $"Host=127.0.0.1;Port={pgPort};Database=intochat_s09;Username=postgres;Password=intochat_s09_pw";
@@ -26,10 +22,10 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
 
         try
         {
-            await RunDockerAsync(
+            await DockerTestHelper.RunDockerAsync(
                 $"run --rm -d --name {pgContainer} -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=intochat_s09_pw -e POSTGRES_DB=intochat_s09 -p 127.0.0.1:{pgPort}:5432 postgres:18.6",
                 ct);
-            await WaitForPostgresReadyAsync(cs, ct);
+            await DockerTestHelper.WaitForPostgresReadyAsync(cs, ct: ct);
 
             var extraConfig = new Dictionary<string, string?>
             {
@@ -55,11 +51,11 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
                 },
                 ct))
             {
-                await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
+                await using var mcp1 = await kernel1.CreateMcpClientAsync(ct: ct);
 
                 // Navigate to Settings -> Storage & Studios ("files")
-                await PostScreenActAsync(kernel1, "settings", ".", "settings.select-pane", """{"pane":"files"}""", ct);
-                var storageView = await CallToolAsync(mcp1, "screen_read", new Dictionary<string, object?>
+                await kernel1.PostScreenActAsync("settings", ".", "settings.select-pane", """{"pane":"files"}""", ct);
+                var storageView = await mcp1.CallToolTextAsync("screen_read", new Dictionary<string, object?>
                 {
                     ["appId"] = "settings",
                 }, ct);
@@ -68,7 +64,7 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
                 Assert.Contains("btn:export-encrypted-backup", storageView, StringComparison.OrdinalIgnoreCase);
 
                 // Trigger AES-256-GCM sovereign backup
-                await PostScreenActAsync(kernel1, "settings", ".", "settings.storage.export-backup", "{}", ct);
+                await kernel1.PostScreenActAsync("settings", ".", "settings.storage.export-backup", "{}", ct);
 
                 // Poll until BackupExportWorker writes the encrypted .intochat-backup archive
                 var backupsDir = Path.Combine(durableHome.Path, "backups");
@@ -90,15 +86,15 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
                 Assert.False(string.IsNullOrWhiteSpace(backupArchivePath), "Expected BackupExportWorker to write an encrypted .intochat-backup archive.");
 
                 // Verify archive decryption, pgAdmin action, and DataStudio SQLite import action
-                await PostScreenActAsync(kernel1, "settings", ".", "settings.storage.restore-backup", "{}", ct);
-                var verifiedView = await CallToolAsync(mcp1, "screen_read", new Dictionary<string, object?>
+                await kernel1.PostScreenActAsync("settings", ".", "settings.storage.restore-backup", "{}", ct);
+                var verifiedView = await mcp1.CallToolTextAsync("screen_read", new Dictionary<string, object?>
                 {
                     ["appId"] = "settings",
                 }, ct);
                 Assert.Contains("Verified AES-256-GCM archive", verifiedView, StringComparison.OrdinalIgnoreCase);
 
-                await PostScreenActAsync(kernel1, "settings", ".", "settings.storage.open-pgadmin", "{}", ct);
-                await PostScreenActAsync(kernel1, "settings", ".", "settings.storage.import-sqlite", "{}", ct);
+                await kernel1.PostScreenActAsync("settings", ".", "settings.storage.open-pgadmin", "{}", ct);
+                await kernel1.PostScreenActAsync("settings", ".", "settings.storage.import-sqlite", "{}", ct);
 
                 // Verify deduplicated milestone notification arrived in INotificationsInbox
                 using var notifResp = await kernel1.Client.GetAsync($"/brains/{kernel1.Scope}/notifications", ct);
@@ -131,8 +127,8 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
                 },
                 ct))
             {
-                await using var mcp2 = await CreateMcpClientAsync(kernel2, ct);
-                var persistedView = await CallToolAsync(mcp2, "screen_read", new Dictionary<string, object?>
+                await using var mcp2 = await kernel2.CreateMcpClientAsync(ct: ct);
+                var persistedView = await mcp2.CallToolTextAsync("screen_read", new Dictionary<string, object?>
                 {
                     ["appId"] = "settings",
                 }, ct);
@@ -146,7 +142,7 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
         }
         finally
         {
-            await TryStopDockerContainerAsync(pgContainer);
+            await DockerTestHelper.TryStopContainerAsync(pgContainer);
         }
     }
 
@@ -159,174 +155,44 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
         }
 
         var ct = TestContext.Current.CancellationToken;
-        var envDir = Environment.GetEnvironmentVariable("INTOCHAT_E2E_SCREENSHOT_DIR");
-        var isTemp = string.IsNullOrWhiteSpace(envDir);
-        var screenshotDir = isTemp
-            ? Path.Combine(Path.GetTempPath(), "intochat-stage09-" + Guid.NewGuid().ToString("N")[..8])
-            : envDir!;
-        Directory.CreateDirectory(screenshotDir);
+        using var screenshots = E2EScreenshotDirectory.Create("intochat-stage09-");
 
-        try
-        {
-            await using var otlp = await OtlpZeroErrorCollector.StartAsync(ct);
-            await using var kernel = await KernelProcessHarness.StartAsync(
-                new KernelProcessOptions
+        await using var otlp = await OtlpZeroErrorCollector.StartAsync(ct);
+        await using var kernel = await KernelProcessHarness.StartAsync(
+            new KernelProcessOptions
+            {
+                DisableLocalOllamaProbe = true,
+                OtlpEndpoint = otlp.Endpoint,
+                ExtraConfiguration = new Dictionary<string, string?>
                 {
-                    DisableLocalOllamaProbe = true,
-                    OtlpEndpoint = otlp.Endpoint,
-                    ExtraConfiguration = new Dictionary<string, string?>
-                    {
-                        ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
-                        ["IntoChatOS:Storage:UseInMemory"] = "true",
-                        ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
-                    },
+                    ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
+                    ["IntoChatOS:Storage:UseInMemory"] = "true",
+                    ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
                 },
-                ct);
+            },
+            ct);
 
-            var exePath = await WindowsDesktopShellHarness.EnsureBuiltAsync(TestHome.RepoRoot(), ct);
-            await Task.Delay(TimeSpan.FromMilliseconds(300), ct);
-            otlp.Reset();
-
-            await using var desktop = new WindowsDesktopShellHarness();
-
+        var exePath = await WindowsDesktopShellHarness.EnsureBuiltAsync(TestHome.RepoRoot(), ct);
+        await using (var desktop = new WindowsDesktopShellHarness())
+        {
             foreach (var mode in new[] { "light", "dark" })
             {
-                await PostScreenActAsync(kernel, "settings", ".", "settings.select-pane", """{"pane":"appearance"}""", ct);
-                await PostScreenActAsync(kernel, "settings", "appearance", "settings.appearance.set-theme", $$"""{"value":"{{mode}}"}""", ct);
-                await PostScreenActAsync(kernel, "settings", ".", "settings.select-pane", """{"pane":"files"}""", ct);
+                await kernel.PostScreenActAsync("settings", ".", "settings.select-pane", """{"pane":"appearance"}""", ct);
+                await kernel.PostScreenActAsync("settings", "appearance", "settings.appearance.set-theme", $$"""{"value":"{{mode}}"}""", ct);
+                await kernel.PostScreenActAsync("settings", ".", "settings.select-pane", """{"pane":"files"}""", ct);
 
                 var proc = desktop.StartWindow(exePath, kernel, windowApp: "settings");
                 var shot = await WindowsDesktopShellHarness.CaptureSettledScreenshotAsync(
                     proc,
-                    Path.Combine(screenshotDir, $"win-stage09-storage-{mode}.png"),
+                    screenshots.FilePath($"win-stage09-storage-{mode}.png"),
                     TimeSpan.FromSeconds(30),
                     ct);
                 Assert.True(shot.Width >= 400 && shot.Height >= 300 && shot.DistinctColors > 8);
             }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(300), ct);
-            otlp.AssertZeroErrors(kernel.ReadDiagnostics(), includeClientSpans: false);
-            kernel.AssertZeroConsoleErrors();
-        }
-        finally
-        {
-            if (isTemp && Directory.Exists(screenshotDir))
-            {
-                try { Directory.Delete(screenshotDir, recursive: true); } catch (IOException) { }
-            }
-        }
-    }
-
-    private static int GetFreeTcpPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
-    private static async Task RunDockerAsync(string args, CancellationToken ct)
-    {
-        using var proc = Process.Start(new ProcessStartInfo
-        {
-            FileName = "docker",
-            Arguments = args,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        }) ?? throw new InvalidOperationException("Failed to start docker CLI.");
-
-        var stderr = await proc.StandardError.ReadToEndAsync(ct);
-        await proc.WaitForExitAsync(ct);
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"docker {args} failed ({proc.ExitCode}): {stderr}");
-        }
-    }
-
-    private static async Task TryStopDockerContainerAsync(string name)
-    {
-        try
-        {
-            using var proc = Process.Start(new ProcessStartInfo
-            {
-                FileName = "docker",
-                Arguments = $"rm -f {name}",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            });
-            if (proc is not null)
-            {
-                await proc.WaitForExitAsync();
-            }
-        }
-        catch (System.ComponentModel.Win32Exception) { }
-        catch (InvalidOperationException) { }
-    }
-
-    private static async Task WaitForPostgresReadyAsync(string connectionString, CancellationToken ct)
-    {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(45);
-        Exception? lastError = null;
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            try
-            {
-                await using var conn = new NpgsqlConnection(connectionString);
-                await conn.OpenAsync(ct);
-                await using var cmd = conn.CreateCommand();
-                cmd.CommandText = "SELECT 1";
-                _ = await cmd.ExecuteScalarAsync(ct);
-                return;
-            }
-            catch (NpgsqlException ex) { lastError = ex; await Task.Delay(500, ct); }
-            catch (SocketException ex) { lastError = ex; await Task.Delay(500, ct); }
-            catch (IOException ex) { lastError = ex; await Task.Delay(500, ct); }
         }
 
-        throw new TimeoutException($"PostgreSQL 18 container did not become ready in time: {lastError?.Message}", lastError);
-    }
-
-    private static Task<McpClient> CreateMcpClientAsync(KernelProcessHarness kernel, CancellationToken ct)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(kernel.BaseAddress, $"/brains/{kernel.Scope}/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, kernel.Client, ownsHttpClient: false),
-            cancellationToken: ct);
-
-    private static async Task<string> CallToolAsync(
-        McpClient client,
-        string name,
-        IReadOnlyDictionary<string, object?> args,
-        CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, args, cancellationToken: ct);
-        var text = string.Join(
-            Environment.NewLine,
-            result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-        return text;
-    }
-
-    private static async Task PostScreenActAsync(
-        KernelProcessHarness kernel,
-        string appId,
-        string target,
-        string signal,
-        string argsJson,
-        CancellationToken ct)
-    {
-        var payload = $$"""{"neuron":"{{kernel.Scope}}/apps/{{appId}}","target":"{{target}}","signal":"{{signal}}","args":{{argsJson}}}""";
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"/brains/{kernel.Scope}/act")
-        {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
-        };
-        using var resp = await kernel.Client.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        Assert.True(resp.IsSuccessStatusCode, $"Screen act '{signal}' on '{appId}' failed with HTTP {(int)resp.StatusCode}: {body}");
+        await otlp.WaitForDrainAsync(kernel, ct: ct);
+        otlp.AssertZeroErrors(kernel.ReadDiagnostics(), includeClientSpans: false);
+        kernel.AssertZeroConsoleErrors();
     }
 }

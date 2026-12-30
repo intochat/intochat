@@ -7,7 +7,6 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Tests.Support;
 using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 
 namespace IntoChat.Tests.E2E;
 
@@ -78,10 +77,10 @@ public sealed class CleanMachineDay0LifecycleFacts
             },
             ct))
         {
-            await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
+            await using var mcp1 = await kernel1.CreateMcpClientAsync(ct: ct);
 
             // (a) Clean INTOCHAT_HOME: IModelRegistry.ReadRouterAsync() reports honest !AnyEngineReady with 0 fake defaults.
-            using (var routerDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var routerDoc = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
@@ -106,7 +105,7 @@ public sealed class CleanMachineDay0LifecycleFacts
             }
 
             // (a2) OnboardingScreen renders honest Day-0 choices with 0 fake defaults.
-            var onboardingView = await CallToolTextAsync(mcp1, "screen_read", new Dictionary<string, object?>
+            var onboardingView = await mcp1.CallToolTextAsync("screen_read", new Dictionary<string, object?>
             {
                 ["appId"] = "onboarding",
             }, ct);
@@ -154,7 +153,7 @@ public sealed class CleanMachineDay0LifecycleFacts
             },
             ct))
         {
-            await using var mcp2 = await CreateMcpClientAsync(kernel2, ct);
+            await using var mcp2 = await kernel2.CreateMcpClientAsync(ct: ct);
 
             var swCacheHit = Stopwatch.StartNew();
             using var reInstallReq = new HttpRequestMessage(HttpMethod.Post, $"/brains/{kernel2.Scope}/ai/provisioner/install")
@@ -192,7 +191,7 @@ public sealed class CleanMachineDay0LifecycleFacts
         var sw = Stopwatch.StartNew();
         while (sw.Elapsed < timeout)
         {
-            using var transferDoc = await CallToolJsonAsync(mcp, "neurons_call", new Dictionary<string, object?>
+            using var transferDoc = await mcp.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelTransfer).FullName,
                 ["key"] = $"{scope}/transfer/{modelId}",
@@ -217,36 +216,5 @@ public sealed class CleanMachineDay0LifecycleFacts
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
         var hash = await SHA256.HashDataAsync(stream, ct);
         return Convert.ToHexStringLower(hash);
-    }
-
-    private static Task<McpClient> CreateMcpClientAsync(KernelProcessHarness kernel, CancellationToken ct)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(kernel.BaseAddress, $"/brains/{kernel.Scope}/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, kernel.Client, ownsHttpClient: false),
-            cancellationToken: ct);
-
-    private static async Task<string> CallToolTextAsync(
-        McpClient client,
-        string name,
-        IReadOnlyDictionary<string, object?> arguments,
-        CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, arguments, cancellationToken: ct);
-        var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-        return text;
-    }
-
-    private static async Task<JsonDocument> CallToolJsonAsync(
-        McpClient client,
-        string name,
-        IReadOnlyDictionary<string, object?> arguments,
-        CancellationToken ct)
-    {
-        var text = await CallToolTextAsync(client, name, arguments, ct);
-        return JsonDocument.Parse(text);
     }
 }

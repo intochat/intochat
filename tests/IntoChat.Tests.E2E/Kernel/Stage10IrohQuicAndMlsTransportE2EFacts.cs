@@ -1,6 +1,4 @@
 using IntoChat.Tests.Support;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 
 namespace IntoChat.Tests.E2E.Kernel;
 
@@ -31,8 +29,8 @@ public sealed class Stage10IrohQuicAndMlsTransportE2EFacts
             },
             ct))
         {
-            await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
-            var meshView = await CallToolAsync(mcp1, "screen_read", new Dictionary<string, object?>
+            await using var mcp1 = await kernel1.CreateMcpClientAsync(ct: ct);
+            var meshView = await mcp1.CallToolTextAsync("screen_read", new Dictionary<string, object?>
             {
                 ["appId"] = "mesh",
             }, ct);
@@ -52,8 +50,8 @@ public sealed class Stage10IrohQuicAndMlsTransportE2EFacts
             },
             ct))
         {
-            await using var mcp2 = await CreateMcpClientAsync(kernel2, ct);
-            var meshView2 = await CallToolAsync(mcp2, "screen_read", new Dictionary<string, object?>
+            await using var mcp2 = await kernel2.CreateMcpClientAsync(ct: ct);
+            var meshView2 = await mcp2.CallToolTextAsync("screen_read", new Dictionary<string, object?>
             {
                 ["appId"] = "mesh",
             }, ct);
@@ -63,28 +61,5 @@ public sealed class Stage10IrohQuicAndMlsTransportE2EFacts
         }
 
         otlp.AssertZeroErrors(includeClientSpans: false);
-    }
-
-    private static Task<McpClient> CreateMcpClientAsync(KernelProcessHarness kernel, CancellationToken ct)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(kernel.BaseAddress, $"/brains/{kernel.Scope}/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, kernel.Client, ownsHttpClient: false),
-            cancellationToken: ct);
-
-    private static async Task<string> CallToolAsync(
-        McpClient client,
-        string name,
-        IReadOnlyDictionary<string, object?> args,
-        CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, args, cancellationToken: ct);
-        var text = string.Join(
-            Environment.NewLine,
-            result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-        return text;
     }
 }

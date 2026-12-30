@@ -46,8 +46,7 @@ namespace IntoChat.Testing
             string? description = null,
             CancellationToken ct = default)
         {
-            _ = pollInterval;
-            _ = await ForValueAsync(predicate, static ok => ok, timeout, beforeCheck, message, description, ct);
+            _ = await ForValueAsync(predicate, static ok => ok, timeout, beforeCheck, message, description, ct, pollInterval);
         }
 
         public static async Task EventuallyAsync(
@@ -59,8 +58,7 @@ namespace IntoChat.Testing
             string? description = null,
             CancellationToken ct = default)
         {
-            _ = pollInterval;
-            _ = await ForValueAsync(() => Task.FromResult(predicate()), static ok => ok, timeout, beforeCheck, message, description, ct);
+            _ = await ForValueAsync(() => Task.FromResult(predicate()), static ok => ok, timeout, beforeCheck, message, description, ct, pollInterval);
         }
 
         public static async Task<T> ForValueAsync<T>(
@@ -70,24 +68,54 @@ namespace IntoChat.Testing
             Func<Task>? beforeCheck = null,
             string? message = null,
             string? description = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            TimeSpan? pollInterval = null)
         {
-            _ = message;
-            _ = description;
-            var deadline = DateTimeOffset.UtcNow + (timeout ?? TimeSpan.FromSeconds(10));
-            var delay = TimeSpan.FromMilliseconds(25);
+            ArgumentNullException.ThrowIfNull(probe);
+            ArgumentNullException.ThrowIfNull(predicate);
+            var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(10);
+            var delay = pollInterval ?? TimeSpan.FromMilliseconds(25);
+            if (delay < TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(pollInterval), pollInterval, "Poll interval must be non-negative.");
+            }
+
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
                 if (beforeCheck is not null) { await beforeCheck(); }
                 var last = await probe();
                 if (predicate(last)) { return last; }
-                if (DateTimeOffset.UtcNow >= deadline)
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(started) >= effectiveTimeout)
                 {
-                    throw new TimeoutException($"Condition was not met within {(timeout ?? TimeSpan.FromSeconds(10)).TotalSeconds:F1}s.");
+                    throw new TimeoutException(FormatTimeoutMessage(effectiveTimeout, message, description));
                 }
                 await Task.Delay(delay, ct);
             }
+        }
+
+        private static string FormatTimeoutMessage(TimeSpan timeout, string? message, string? description)
+        {
+            var baseText = $"Condition was not met within {timeout.TotalSeconds:F1}s.";
+            var hasMessage = !string.IsNullOrWhiteSpace(message);
+            var hasDescription = !string.IsNullOrWhiteSpace(description);
+            if (hasMessage && hasDescription)
+            {
+                return $"{message} ({description}) — {baseText}";
+            }
+
+            if (hasMessage)
+            {
+                return $"{message} — {baseText}";
+            }
+
+            if (hasDescription)
+            {
+                return $"{description} — {baseText}";
+            }
+
+            return baseText;
         }
 
         public static async Task<T> UntilAsync<T>(
@@ -127,6 +155,13 @@ namespace IntoChat.Testing.Orleans
     public static class PortReservation
     {
         public static PortLease ReservePair() => PortLease.Reserve(3);
+
+        public static int ReserveLoopbackPort()
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            return ((IPEndPoint)listener.LocalEndpoint).Port;
+        }
     }
 
     public sealed class PortLease : IDisposable

@@ -1,10 +1,5 @@
-using System.Diagnostics;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
+using IntoChat.Testing.Orleans;
 using IntoChat.Tests.Support;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 using Npgsql;
 
 namespace IntoChat.Tests.E2E.Kernel;
@@ -17,8 +12,8 @@ public sealed class Stage08PostgresPgVectorAndPgAdminE2EFacts
         var ct = TestContext.Current.CancellationToken;
         await using var otlp = await OtlpZeroErrorCollector.StartAsync(ct);
 
-        var pgPort = GetFreeTcpPort();
-        var pgAdminPort = GetFreeTcpPort();
+        var pgPort = PortReservation.ReserveLoopbackPort();
+        var pgAdminPort = PortReservation.ReserveLoopbackPort();
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var pgContainer = $"intochat-e2e-pg18-{suffix}";
         var pgAdminContainer = $"intochat-e2e-pgadmin-{suffix}";
@@ -27,15 +22,15 @@ public sealed class Stage08PostgresPgVectorAndPgAdminE2EFacts
         try
         {
             // 1. Start real Docker PostgreSQL 18 + pgAdmin 4 containers
-            await RunDockerAsync(
+            await DockerTestHelper.RunDockerAsync(
                 $"run --rm -d --name {pgContainer} -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=intochat_e2e_pw -e POSTGRES_DB=intochat_e2e -p 127.0.0.1:{pgPort}:5432 postgres:18.6",
                 ct);
-            await RunDockerAsync(
+            await DockerTestHelper.RunDockerAsync(
                 $"run --rm -d --name {pgAdminContainer} -e PGADMIN_DEFAULT_EMAIL=dev@intochat.example.com -e PGADMIN_DEFAULT_PASSWORD=intochat_e2e_pw -p 127.0.0.1:{pgAdminPort}:80 dpage/pgadmin4:9.19.0",
                 ct);
 
-            await WaitForPostgresReadyAsync(cs, ct);
-            await WaitForHttpReadyAsync($"http://127.0.0.1:{pgAdminPort}/misc/ping", ct);
+            await DockerTestHelper.WaitForPostgresReadyAsync(cs, ct: ct);
+            await DockerTestHelper.WaitForHttpReadyAsync($"http://127.0.0.1:{pgAdminPort}/misc/ping", ct: ct);
 
             var extraConfig = new Dictionary<string, string?>
             {
@@ -58,15 +53,14 @@ public sealed class Stage08PostgresPgVectorAndPgAdminE2EFacts
                 },
                 ct))
             {
-                await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
-                _ = await CallToolAsync(mcp1, "screen_act", new Dictionary<string, object?>
+                await using var mcp1 = await kernel1.CreateMcpClientAsync(ct: ct);
+                _ = await mcp1.CallToolTextAsync("screen_act", new Dictionary<string, object?>
                 {
                     ["appId"] = "settings",
                     ["key"] = "nav:ai",
                 }, ct);
 
-                await PostScreenActAsync(
-                    kernel1,
+                await kernel1.PostScreenActAsync(
                     "settings",
                     "ai",
                     "settings.ai.set-role-model",
@@ -98,13 +92,13 @@ public sealed class Stage08PostgresPgVectorAndPgAdminE2EFacts
                 },
                 ct))
             {
-                await using var mcp2 = await CreateMcpClientAsync(kernel2, ct);
-                _ = await CallToolAsync(mcp2, "screen_act", new Dictionary<string, object?>
+                await using var mcp2 = await kernel2.CreateMcpClientAsync(ct: ct);
+                _ = await mcp2.CallToolTextAsync("screen_act", new Dictionary<string, object?>
                 {
                     ["appId"] = "settings",
                     ["key"] = "nav:ai",
                 }, ct);
-                var aiView = await CallToolAsync(mcp2, "screen_read", new Dictionary<string, object?>
+                var aiView = await mcp2.CallToolTextAsync("screen_read", new Dictionary<string, object?>
                 {
                     ["appId"] = "settings",
                 }, ct);
@@ -116,168 +110,8 @@ public sealed class Stage08PostgresPgVectorAndPgAdminE2EFacts
         }
         finally
         {
-            await TryStopDockerContainerAsync(pgAdminContainer);
-            await TryStopDockerContainerAsync(pgContainer);
+            await DockerTestHelper.TryStopContainerAsync(pgAdminContainer);
+            await DockerTestHelper.TryStopContainerAsync(pgContainer);
         }
-    }
-
-    private static int GetFreeTcpPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
-    private static async Task RunDockerAsync(string args, CancellationToken ct)
-    {
-        using var proc = Process.Start(new ProcessStartInfo
-        {
-            FileName = "docker",
-            Arguments = args,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        }) ?? throw new InvalidOperationException("Failed to start docker CLI.");
-
-        var stderr = await proc.StandardError.ReadToEndAsync(ct);
-        await proc.WaitForExitAsync(ct);
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"docker {args} failed ({proc.ExitCode}): {stderr}");
-        }
-    }
-
-    private static async Task TryStopDockerContainerAsync(string name)
-    {
-        try
-        {
-            using var proc = Process.Start(new ProcessStartInfo
-            {
-                FileName = "docker",
-                Arguments = $"rm -f {name}",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            });
-            if (proc is not null)
-            {
-                await proc.WaitForExitAsync();
-            }
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            // Best-effort cleanup.
-        }
-        catch (InvalidOperationException)
-        {
-            // Best-effort cleanup.
-        }
-    }
-
-    private static async Task WaitForPostgresReadyAsync(string connectionString, CancellationToken ct)
-    {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(45);
-        Exception? lastError = null;
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            try
-            {
-                await using var conn = new NpgsqlConnection(connectionString);
-                await conn.OpenAsync(ct);
-                await using var cmd = conn.CreateCommand();
-                cmd.CommandText = "SELECT 1";
-                _ = await cmd.ExecuteScalarAsync(ct);
-                return;
-            }
-            catch (NpgsqlException ex)
-            {
-                lastError = ex;
-                await Task.Delay(500, ct);
-            }
-            catch (SocketException ex)
-            {
-                lastError = ex;
-                await Task.Delay(500, ct);
-            }
-            catch (IOException ex)
-            {
-                lastError = ex;
-                await Task.Delay(500, ct);
-            }
-        }
-
-        throw new TimeoutException($"PostgreSQL 18 container did not become ready in time: {lastError?.Message}", lastError);
-    }
-
-    private static async Task WaitForHttpReadyAsync(string url, CancellationToken ct)
-    {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            try
-            {
-                using var resp = await http.GetAsync(url, ct);
-                if (resp.StatusCode == HttpStatusCode.OK)
-                {
-                    return;
-                }
-            }
-            catch (HttpRequestException)
-            {
-                // Keep waiting for pgAdmin gunicorn startup.
-            }
-            catch (TaskCanceledException)
-            {
-                // Keep waiting for pgAdmin gunicorn startup.
-            }
-
-            await Task.Delay(1000, ct);
-        }
-
-        throw new TimeoutException($"pgAdmin endpoint '{url}' did not return 200 OK in time.");
-    }
-
-    private static Task<McpClient> CreateMcpClientAsync(KernelProcessHarness kernel, CancellationToken ct)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(kernel.BaseAddress, $"/brains/{kernel.Scope}/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, kernel.Client, ownsHttpClient: false),
-            cancellationToken: ct);
-
-    private static async Task<string> CallToolAsync(
-        McpClient client,
-        string name,
-        IReadOnlyDictionary<string, object?> args,
-        CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, args, cancellationToken: ct);
-        var text = string.Join(
-            Environment.NewLine,
-            result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-        return text;
-    }
-
-    private static async Task PostScreenActAsync(
-        KernelProcessHarness kernel,
-        string appId,
-        string target,
-        string signal,
-        string argsJson,
-        CancellationToken ct)
-    {
-        var payload = $$"""{"neuron":"{{kernel.Scope}}/apps/{{appId}}","target":"{{target}}","signal":"{{signal}}","args":{{argsJson}}}""";
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"/brains/{kernel.Scope}/act")
-        {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
-        };
-        using var resp = await kernel.Client.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        Assert.True(resp.IsSuccessStatusCode, $"Screen act '{signal}' on '{appId}' failed with HTTP {(int)resp.StatusCode}: {body}");
     }
 }

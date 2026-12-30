@@ -1,9 +1,6 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using IntoChat.Client;
-using IntoChat.Sdk.Sandbox;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
+using IntoChat.Tests.Support;
 
 namespace IntoChat.Tests.E2E.Kernel;
 
@@ -16,7 +13,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
     public async Task McpServerExposesScreenAndNeuronTools()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var client = await CreateMcpClientAsync(ct: ct);
+        await using var client = await host.Kernel.CreateMcpClientAsync(ct: ct);
         var tools = await client.ListToolsAsync(cancellationToken: ct);
         var toolNames = tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
 
@@ -36,9 +33,9 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
     public async Task ScreenSurface_ReadsAndActsAcrossBuiltInApps()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var client = await CreateMcpClientAsync(ct: ct);
+        await using var client = await host.Kernel.CreateMcpClientAsync(ct: ct);
 
-        using var listPayload = await CallToolJsonAsync(client, "screen_list", new Dictionary<string, object?>(), ct);
+        using var listPayload = await client.CallToolJsonAsync("screen_list", new Dictionary<string, object?>(), ct);
         var initialAppIds = listPayload.RootElement
             .EnumerateArray()
             .Select(s => s.GetProperty("appId").GetString() ?? "")
@@ -47,7 +44,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
         Assert.Contains("settings", initialAppIds);
         Assert.Contains("ino", initialAppIds);
 
-        using var devuiSnapshot = await CallToolJsonAsync(client, "screen_read", new Dictionary<string, object?> { ["appId"] = "devtools" }, ct);
+        using var devuiSnapshot = await client.CallToolJsonAsync("screen_read", new Dictionary<string, object?> { ["appId"] = "devtools" }, ct);
         Assert.Equal("devtools", devuiSnapshot.RootElement.GetProperty("appId").GetString());
         var devuiGen = devuiSnapshot.RootElement.GetProperty("generation").GetInt64();
         var devuiControlKey = devuiSnapshot.RootElement
@@ -61,7 +58,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
                 || !string.IsNullOrWhiteSpace(k));
         Assert.False(string.IsNullOrWhiteSpace(devuiControlKey));
 
-        using var devuiAction = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+        using var devuiAction = await client.CallToolJsonAsync("screen_act", new Dictionary<string, object?>
         {
             ["appId"] = "devtools",
             ["key"] = devuiControlKey,
@@ -69,7 +66,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
         }, ct);
         Assert.True(devuiAction.RootElement.GetProperty("accepted").GetBoolean());
 
-        using var settingsSnapshot = await CallToolJsonAsync(client, "screen_read", new Dictionary<string, object?> { ["appId"] = "settings" }, ct);
+        using var settingsSnapshot = await client.CallToolJsonAsync("screen_read", new Dictionary<string, object?> { ["appId"] = "settings" }, ct);
         Assert.Equal("settings", settingsSnapshot.RootElement.GetProperty("appId").GetString());
         var settingsGen = settingsSnapshot.RootElement.GetProperty("generation").GetInt64();
         var navKey = settingsSnapshot.RootElement
@@ -79,7 +76,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
             .FirstOrDefault(k => k.StartsWith("nav:", StringComparison.Ordinal));
         if (!string.IsNullOrWhiteSpace(navKey))
         {
-            using var settingsNav = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+            using var settingsNav = await client.CallToolJsonAsync("screen_act", new Dictionary<string, object?>
             {
                 ["appId"] = "settings",
                 ["key"] = navKey,
@@ -88,13 +85,13 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
             Assert.True(settingsNav.RootElement.GetProperty("accepted").GetBoolean());
         }
 
-        using var gallerySnapshot = await CallToolJsonAsync(client, "screen_read", new Dictionary<string, object?> { ["appId"] = "gallery" }, ct);
+        using var gallerySnapshot = await client.CallToolJsonAsync("screen_read", new Dictionary<string, object?> { ["appId"] = "gallery" }, ct);
         Assert.Equal("gallery", gallerySnapshot.RootElement.GetProperty("appId").GetString());
 
-        using var inoSnapshot = await CallToolJsonAsync(client, "screen_read", new Dictionary<string, object?> { ["appId"] = "ino" }, ct);
+        using var inoSnapshot = await client.CallToolJsonAsync("screen_read", new Dictionary<string, object?> { ["appId"] = "ino" }, ct);
         Assert.Equal("ino", inoSnapshot.RootElement.GetProperty("appId").GetString());
 
-        using var marketplaceSnapshot = await CallToolJsonAsync(client, "screen_read", new Dictionary<string, object?> { ["appId"] = "marketplace" }, ct);
+        using var marketplaceSnapshot = await client.CallToolJsonAsync("screen_read", new Dictionary<string, object?> { ["appId"] = "marketplace" }, ct);
         Assert.Equal("marketplace", marketplaceSnapshot.RootElement.GetProperty("appId").GetString());
     }
 
@@ -102,8 +99,8 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
     public async Task BehaviorHost_InspectsAndMountsApprovedScript()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var journeyClient = await CreateMcpClientAsync(ct: ct);
-        await using var ownerClient = await CreateLoopbackOwnerMcpClientAsync(ct: ct);
+        await using var journeyClient = await host.Kernel.CreateMcpClientAsync(ct: ct);
+        await using var ownerClient = await host.Kernel.CreateMcpClientAsync(path: "/mcp", withPresence: false, ct: ct);
 
         const string scriptId = "organizer-work-notes";
         const string behaviorSource = """
@@ -113,7 +110,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
             await memory.RememberFactOrRule("organizer-work-notes", "mcp-journey-mounted", "fact", importance: 3);
             """;
 
-        using var inspectDoc = await CallToolJsonAsync(journeyClient, "neurons_call", new Dictionary<string, object?>
+        using var inspectDoc = await journeyClient.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
         {
             ["contract"] = typeof(IntoChat.Sdk.Sandbox.ISoftwareHost).FullName,
             ["key"] = $"{host.Scope}/{IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey}",
@@ -132,8 +129,8 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
             ["method"] = nameof(IntoChat.Sdk.Sandbox.ISoftwareHost.MountAsync),
             ["arguments"] = JsonSerializer.Serialize(new { softwareKey = scriptId, csharpSource = behaviorSource, featureGherkin = (string?)null, approvedSha256 = sha256 }, Json),
         }, cancellationToken: ct);
-        Assert.True(mcpMountRefused.IsError == true, $"Expected MCP Mount to be refused as Actor.Agent, got: {ExtractText(mcpMountRefused)}");
-        Assert.Contains("Person or Kernel caller", ExtractText(mcpMountRefused), StringComparison.Ordinal);
+        Assert.True(mcpMountRefused.IsError == true, $"Expected MCP Mount to be refused as Actor.Agent, got: {KernelMcpHelpers.ExtractText(mcpMountRefused)}");
+        Assert.Contains("Person or Kernel caller", KernelMcpHelpers.ExtractText(mcpMountRefused), StringComparison.Ordinal);
 
         // The direct owner caller (gRPC with PresenceProof) mounts the approved script.
         using var ownerEdge = new NeuronsEdge(host.BaseAddress, host.Scope, new CliProof(CliProofKind.Presence, host.Kernel.PresenceToken), app: null);
@@ -146,7 +143,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
         using var mountDoc = JsonDocument.Parse(mountBytes);
         Assert.Equal(scriptId, mountDoc.RootElement.GetProperty("softwareKey").GetString());
 
-        using var mountedDoc = await CallToolJsonAsync(ownerClient, "neurons_call", new Dictionary<string, object?>
+        using var mountedDoc = await ownerClient.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
         {
             ["contract"] = typeof(IntoChat.Sdk.Sandbox.ISoftwareHost).FullName,
             ["key"] = $"{host.Scope}/{IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey}",
@@ -163,9 +160,9 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
     public async Task Marketplace_InstallsCreativeStudioExperience()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var client = await CreateMcpClientAsync(ct: ct);
+        await using var client = await host.Kernel.CreateMcpClientAsync(ct: ct);
 
-        using (var connectorsTab = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+        using (var connectorsTab = await client.CallToolJsonAsync("screen_act", new Dictionary<string, object?>
         {
             ["appId"] = "marketplace",
             ["key"] = "tabs:store",
@@ -179,7 +176,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
             Assert.DoesNotContain("\"kind\":\"codeBlock\"", raw, StringComparison.Ordinal);
         }
 
-        using (var consentModal = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+        using (var consentModal = await client.CallToolJsonAsync("screen_act", new Dictionary<string, object?>
         {
             ["appId"] = "marketplace",
             ["key"] = "btn:install:github",
@@ -192,7 +189,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
             Assert.Contains("btn:confirm-install", raw, StringComparison.Ordinal);
         }
 
-        using (var confirmed = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+        using (var confirmed = await client.CallToolJsonAsync("screen_act", new Dictionary<string, object?>
         {
             ["appId"] = "marketplace",
             ["key"] = "btn:confirm-install",
@@ -201,7 +198,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
             Assert.True(confirmed.RootElement.GetProperty("accepted").GetBoolean());
         }
 
-        using (var installedTab = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+        using (var installedTab = await client.CallToolJsonAsync("screen_act", new Dictionary<string, object?>
         {
             ["appId"] = "marketplace",
             ["key"] = "tabs:store",
@@ -213,46 +210,4 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
             Assert.Contains("Installed", raw, StringComparison.Ordinal);
         }
     }
-
-    private Task<McpClient> CreateMcpClientAsync(string? path = null, CancellationToken ct = default)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(host.BaseAddress, path ?? $"/brains/{host.Scope}/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, host.Client, ownsHttpClient: false),
-            cancellationToken: ct);
-
-    private Task<McpClient> CreateLoopbackOwnerMcpClientAsync(CancellationToken ct = default)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(host.BaseAddress, "/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, host.Kernel.CreateClient(withPresence: false), ownsHttpClient: true),
-            cancellationToken: ct);
-
-    private static async Task<JsonDocument> CallToolJsonAsync(McpClient client, string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, arguments, cancellationToken: ct);
-        var text = ExtractText(result);
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-        Assert.False(string.IsNullOrWhiteSpace(text), $"MCP tool '{name}' returned empty content.");
-        return JsonDocument.Parse(text);
-    }
-
-    private static async Task<JsonDocument?> TryCallToolJsonAsync(McpClient client, string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, arguments, cancellationToken: ct);
-        if (result.IsError == true)
-        {
-            return null;
-        }
-
-        var text = ExtractText(result);
-        return string.IsNullOrWhiteSpace(text) ? null : JsonDocument.Parse(text);
-    }
-
-    private static string ExtractText(CallToolResult result)
-        => string.Join('\n', result.Content.OfType<TextContentBlock>().Select(b => b.Text));
 }
