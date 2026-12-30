@@ -37,7 +37,7 @@ jobs:
         include:
           - { platform: win-x64,   os: windows-latest, flutter_flag: '' }
           - { platform: linux-x64, os: ubuntu-24.04,   flutter_flag: '--enable-linux-desktop' }
-          - { platform: osx-arm64, os: macos-14,       flutter_flag: '--enable-macos-desktop' }
+          - { platform: osx-arm64, os: macos-15,       flutter_flag: '--enable-macos-desktop' }
     steps:
       - uses: actions/checkout@v7
         with:
