@@ -94,6 +94,19 @@ public sealed class SandboxScriptCompiler
                 Errors: [$"Compiled assembly is {peBytes.Length} bytes, exceeding the {MaxAssemblyBytes}-byte (1 MiB) cap."]);
         }
 
+        var peErrors = PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBytes);
+        if (peErrors.Length > 0)
+        {
+            return new CompileScriptWireResponse(
+                Succeeded: false,
+                Sha256: string.Empty,
+                AssemblyBase64: null,
+                ScopedContracts: inspection.ScopedContracts,
+                SubscribedSignals: inspection.SubscribedSignals,
+                PersonOnlyCalls: inspection.PersonOnlyCalls,
+                Errors: peErrors);
+        }
+
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(peBytes));
         return new CompileScriptWireResponse(
             Succeeded: true,
@@ -141,11 +154,28 @@ public sealed class SandboxScriptCompiler
                 Errors: compile.Errors);
         }
 
+        var peBytes = Convert.FromBase64String(compile.AssemblyBase64);
+        var peErrors = PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBytes);
+        if (peErrors.Length > 0)
+        {
+            sw.Stop();
+            return new EvaluateRuleWireResponse(
+                Succeeded: false,
+                Abstained: true,
+                CompiledSha256: compile.Sha256,
+                ResultValueJson: null,
+                ResponseText: null,
+                PlannedCalls: [],
+                ElapsedMicroseconds: (long)(sw.Elapsed.TotalMilliseconds * 1000),
+                AllocatedBytes: 0,
+                Errors: peErrors);
+        }
+
         var allocBefore = GC.GetAllocatedBytesForCurrentThread();
         var alc = new BehaviorAlc($"rule-{request.RuleId}");
         try
         {
-            using var ms = new MemoryStream(Convert.FromBase64String(compile.AssemblyBase64), writable: false);
+            using var ms = new MemoryStream(peBytes, writable: false);
             var asm = alc.LoadFromStream(ms);
             var type = asm.GetType("IntoChat.Sandbox.Rules.RuleEntry");
             var method = type?.GetMethod("Evaluate", BindingFlags.Public | BindingFlags.Static);
@@ -195,7 +225,7 @@ public sealed class SandboxScriptCompiler
             IsPackage: false));
 
         sw.Stop();
-        if (!compile.Succeeded)
+        if (!compile.Succeeded || string.IsNullOrEmpty(compile.AssemblyBase64))
         {
             var failedScenario = new VerifySkillScenarioWire(
                 ScenarioName: "Compile",
@@ -216,9 +246,32 @@ public sealed class SandboxScriptCompiler
                 Scenarios: [failedScenario]);
         }
 
+        var peBytes = Convert.FromBase64String(compile.AssemblyBase64);
+        var peErrors = PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBytes);
+        if (peErrors.Length > 0)
+        {
+            var failedScenario = new VerifySkillScenarioWire(
+                ScenarioName: "VerifyPeSurface",
+                Passed: false,
+                ElapsedMs: sw.Elapsed.TotalMilliseconds,
+                FailureMessage: string.Join("; ", peErrors),
+                Steps: [],
+                CausalTrace: peErrors);
+            return new VerifySkillWireResponse(
+                ScriptId: request.ScriptId,
+                FeatureName: request.ScriptId,
+                Passed: false,
+                TotalCount: 1,
+                PassedCount: 0,
+                FailedCount: 1,
+                ElapsedMs: sw.Elapsed.TotalMilliseconds,
+                Summary: $"PE verification failed: {failedScenario.FailureMessage}",
+                Scenarios: [failedScenario]);
+        }
+
         return GherkinBddRunner.Run(
             request.ScriptId,
-            Convert.FromBase64String(compile.AssemblyBase64 ?? string.Empty),
+            peBytes,
             request.FeatureText,
             compile.Sha256);
     }

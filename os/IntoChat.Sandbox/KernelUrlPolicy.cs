@@ -4,6 +4,14 @@ using System.Text;
 namespace IntoChat.Sandbox;
 
 /// <summary>
+/// Holds an enrollment key delivered out-of-band (e.g. via startup stdin channel) so it never resides in environment variables.
+/// </summary>
+public sealed class SandboxEnrollKey(string? value)
+{
+    public string? Value { get; } = string.IsNullOrEmpty(value) ? null : value;
+}
+
+/// <summary>
 /// Enforces constant-time enrollment key authentication and strict KernelUrl pinning
 /// to prevent SSRF and AppToken exfiltration from untrusted sandbox deploy/dispatch requests.
 /// </summary>
@@ -13,9 +21,10 @@ public sealed class KernelUrlPolicy
     private readonly HashSet<string> _allowedOrigins;
     private readonly bool _allowLoopback;
 
-    public KernelUrlPolicy(IConfiguration configuration)
+    public KernelUrlPolicy(IConfiguration configuration, SandboxEnrollKey? stdinEnrollKey = null)
     {
-        var enrollKey = configuration["Sandbox:EnrollKey"]
+        var enrollKey = stdinEnrollKey?.Value
+            ?? configuration["Sandbox:EnrollKey"]
             ?? configuration["INTOCHAT_SANDBOX_ENROLL_KEY"];
         _enrollKeyBytes = string.IsNullOrEmpty(enrollKey) ? null : Encoding.UTF8.GetBytes(enrollKey);
 
