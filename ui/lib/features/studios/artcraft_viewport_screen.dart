@@ -93,6 +93,7 @@ final class _PickerRequest {
 
 final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   final ArtCraftEmbedController _embedController = ArtCraftEmbedController();
+  StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
   int _reloadNonce = 0;
   bool _dirty = false;
   String? _activeDocPath;
@@ -102,6 +103,94 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   void initState() {
     super.initState();
     _activeDocPath = widget.documentPath?.trim();
+    final client = widget.kernelClient;
+    if (client != null) {
+      _workspaceEventsSub = client.watchWorkspaceEvents().listen(
+        _handleWorkspaceSignal,
+        onError: (_) {},
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_workspaceEventsSub?.cancel());
+    super.dispose();
+  }
+
+  void _handleWorkspaceSignal(Map<String, dynamic> event) {
+    final req = _pickerRequest;
+    if (req == null) return;
+    final eventType = event['event']?.toString() ?? '';
+    final reqId = event['requestId']?.toString() ?? '';
+    final activeId = req.mode == 'save' ? req.saveId : req.reqId;
+    if (reqId.isNotEmpty && activeId.isNotEmpty && reqId != activeId) return;
+
+    if (eventType == 'files-selected') {
+      final rawFiles = event['files'];
+      final paths = <String>[];
+      if (rawFiles is List) {
+        for (final f in rawFiles) {
+          if (f is Map && f['value'] is String) {
+            paths.add(f['value'] as String);
+          } else if (f is String && f.isNotEmpty) {
+            paths.add(f);
+          }
+        }
+      }
+      if (mounted) setState(() => _pickerRequest = null);
+      if (paths.isNotEmpty) {
+        if (req.reqId.isNotEmpty) {
+          unawaited(_embedController.completeFsOpen(req.reqId, paths));
+        } else {
+          unawaited(_embedController.openDocumentPath(paths.first));
+        }
+      }
+      return;
+    }
+
+    if (eventType == 'save-target-selected') {
+      final rawTarget = event['target'];
+      final target = rawTarget is Map
+          ? rawTarget['value']?.toString() ?? ''
+          : rawTarget?.toString() ?? '';
+      if (mounted) setState(() => _pickerRequest = null);
+      if (target.isNotEmpty) {
+        unawaited(_embedController.completeSaveTarget(req.saveId, target));
+      }
+      return;
+    }
+
+    if (eventType == 'file-selection-cancelled') {
+      if (mounted) setState(() => _pickerRequest = null);
+      if (req.mode == 'save' && req.saveId.isNotEmpty) {
+        unawaited(
+          _embedController.completeSaveTarget(req.saveId, null, cancelled: true),
+        );
+      } else if (req.reqId.isNotEmpty) {
+        unawaited(
+          _embedController.completeFsOpen(req.reqId, const [], cancelled: true),
+        );
+      }
+      return;
+    }
+
+    if (eventType == 'native-file-dialog-requested') {
+      final kind = event['kind']?.toString().toLowerCase() ?? '';
+      if (kind == 'save' || req.mode == 'save') {
+        final suggested =
+            event['suggestedName']?.toString() ?? req.suggestedName;
+        unawaited(_runNativeSaveDialog(req.saveId, suggested));
+      } else {
+        unawaited(
+          _runNativeOpenDialog(
+            reqId: req.reqId,
+            accept: req.accept,
+            multiple: req.multiple,
+          ),
+        );
+      }
+    }
   }
 
   String get _studio =>
@@ -146,6 +235,9 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
       unawaited(_runNativeSaveDialog(saveId, suggestedName));
       return;
     }
+    final resolvedSaveId = saveId.isNotEmpty
+        ? saveId
+        : 'save-${DateTime.now().millisecondsSinceEpoch}';
     unawaited(
       repo.dispatch(
         'files',
@@ -153,9 +245,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
           target: '.',
           signal: 'files.save',
           args: {
-            'requestId': saveId.isNotEmpty
-                ? saveId
-                : 'save-${DateTime.now().millisecondsSinceEpoch}',
+            'requestId': resolvedSaveId,
             'suggestedName': suggestedName,
             'callerAppId': _studio,
           },
@@ -166,7 +256,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
       setState(() {
         _pickerRequest = _PickerRequest(
           mode: 'save',
-          saveId: saveId,
+          saveId: resolvedSaveId,
           suggestedName: suggestedName,
           currentPath: currentPath,
         );
@@ -187,6 +277,9 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
         .map((e) => e.trim())
         .where((e) => e.startsWith('.'))
         .toList(growable: false);
+    final resolvedReqId = reqId.isNotEmpty
+        ? reqId
+        : 'select-${DateTime.now().millisecondsSinceEpoch}';
     unawaited(
       repo.dispatch(
         'files',
@@ -194,9 +287,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
           target: '.',
           signal: 'files.select',
           args: {
-            'requestId': reqId.isNotEmpty
-                ? reqId
-                : 'select-${DateTime.now().millisecondsSinceEpoch}',
+            'requestId': resolvedReqId,
             'callerAppId': _studio,
             if (extList.isNotEmpty) 'extensions': extList,
             'allowMultiple': multiple,
@@ -208,7 +299,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
       setState(() {
         _pickerRequest = _PickerRequest(
           mode: 'open',
-          reqId: reqId,
+          reqId: resolvedReqId,
           accept: accept,
           multiple: multiple,
           currentPath: _activeDocPath ?? '',
@@ -284,63 +375,6 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
     }
   }
 
-  void _handlePickerIntent(UiIntent intent) {
-    final arg = intent.arg?.trim() ?? '';
-    final req = _pickerRequest;
-    if (arg == 'picker:cancel') {
-      if (mounted) setState(() => _pickerRequest = null);
-      if (req != null && req.mode == 'save' && req.saveId.isNotEmpty) {
-        unawaited(
-          _embedController.completeSaveTarget(
-            req.saveId,
-            null,
-            cancelled: true,
-          ),
-        );
-      } else if (req != null && req.mode == 'open' && req.reqId.isNotEmpty) {
-        unawaited(
-          _embedController.completeFsOpen(req.reqId, const [], cancelled: true),
-        );
-      }
-      return;
-    }
-    if (arg.startsWith('picker:native-save:')) {
-      final suggested = Uri.decodeComponent(
-        arg.substring('picker:native-save:'.length),
-      );
-      unawaited(_runNativeSaveDialog(req?.saveId ?? '', suggested));
-      return;
-    }
-    if (arg == 'picker:native-open') {
-      unawaited(
-        _runNativeOpenDialog(
-          reqId: req?.reqId ?? '',
-          accept: req?.accept ?? '',
-          multiple: req?.multiple ?? false,
-        ),
-      );
-      return;
-    }
-    if (arg.startsWith('picker:confirm:')) {
-      final target = Uri.decodeComponent(
-        arg.substring('picker:confirm:'.length),
-      );
-      if (mounted) setState(() => _pickerRequest = null);
-      unawaited(_finishPickedTarget(req, target));
-    }
-  }
-
-  Future<void> _finishPickedTarget(_PickerRequest? req, String target) async {
-    await _ensureLocalFolderLease(target);
-    if (req != null && req.mode == 'save') {
-      await _embedController.completeSaveTarget(req.saveId, target);
-    } else if (req != null && req.reqId.isNotEmpty) {
-      await _embedController.completeFsOpen(req.reqId, [target]);
-    } else {
-      await _embedController.openDocumentPath(target);
-    }
-  }
-
   static String _defaultExtForStudio(String studio) => switch (studio) {
     'figcraft' => 'figcraft',
     'effectcraft' => 'ecproj',
@@ -408,40 +442,38 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
         onReload: () => setState(() => _reloadNonce++),
       ),
     );
-    final viewport = _pickerRequest != null && widget.screenRepository != null
-        ? Stack(
-            fit: StackFit.expand,
-            children: [
-              baseViewport,
-              ColoredBox(
-                color: const Color(0x99000000),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: 960,
-                      maxHeight: 640,
-                    ),
-                    child: ClipRRect(
+    final viewport = Stack(
+      fit: StackFit.expand,
+      children: [
+        baseViewport,
+        if (_pickerRequest != null && widget.screenRepository != null)
+          ColoredBox(
+            color: const Color(0x99000000),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 960,
+                  maxHeight: 640,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(t.radii.card),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: t.colors.canvas,
+                      border: Border.all(color: t.colors.border),
                       borderRadius: BorderRadius.circular(t.radii.card),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: t.colors.canvas,
-                          border: Border.all(color: t.colors.border),
-                          borderRadius: BorderRadius.circular(t.radii.card),
-                        ),
-                        child: NeuronWindowScreen(
-                          appId: 'files',
-                          repository: widget.screenRepository!,
-                          onIntent: _handlePickerIntent,
-                        ),
-                      ),
+                    ),
+                    child: NeuronWindowScreen(
+                      appId: 'files',
+                      repository: widget.screenRepository!,
                     ),
                   ),
                 ),
               ),
-            ],
-          )
-        : baseViewport;
+            ),
+          ),
+      ],
+    );
     // Zero duplicate 44px inner titlebar on native desktop (!kIsWeb).
     final showInnerHeader = kIsWeb && widget.onClose != null;
     if (!showInnerHeader) {

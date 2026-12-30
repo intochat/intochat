@@ -7,6 +7,7 @@ using IntoChat.Software.UI.Internal;
 using IntoChat.Software.UI.Contracts;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.Storage.Signals;
 using IntoChat.Software.UI.Internal.Shell.Shared;
 using IntoChat.Software.UI.Internal.Shell.Workspace;
 
@@ -37,6 +38,10 @@ namespace IntoChat.Software.UI.Internal.Shell;
 [JsonSerializable(typeof(PublishedView))]
 [JsonSerializable(typeof(View))]
 [JsonSerializable(typeof(WindowOpenRequested))]
+[JsonSerializable(typeof(FilesSelected))]
+[JsonSerializable(typeof(SaveTargetSelected))]
+[JsonSerializable(typeof(FileSelectionCancelled))]
+[JsonSerializable(typeof(RequestNativeFileDialog))]
 [JsonSerializable(typeof(WebBrowserView))]
 [JsonSerializable(typeof(WorkspaceCommandRequest))]
 [JsonSerializable(typeof(WorkspaceState))]

@@ -302,9 +302,11 @@ final class IcViewHost extends StatelessWidget {
                   shortcutHint: n.shortcutHint,
                   sealed: n.sealed,
                   autofocus: n.autofocus,
-                  onChanged: n.liveChange && n.onSubmit != null
-                      ? (v) => onDispatch(n.onSubmit!.withValue(v))
-                      : null,
+                  onChanged: n.onChange != null
+                      ? (v) => onDispatch(n.onChange!.withValue(v))
+                      : (n.liveChange && n.onSubmit != null
+                            ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                            : null),
                   onSubmitted: n.onSubmit != null
                       ? (v) => onDispatch(n.onSubmit!.withValue(v))
                       : null,

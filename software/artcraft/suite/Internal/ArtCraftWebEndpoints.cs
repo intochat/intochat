@@ -865,9 +865,9 @@ internal static class ArtCraftWebEndpoints
                 async function handleFromHost(raw) {
                   const msg = typeof raw === "string" ? JSON.parse(raw) : raw;
                   if (!msg || !msg.type) return;
+                  if (typeof msg.presenceToken === "string" && msg.presenceToken.length > 0) hostPresenceToken = msg.presenceToken;
+                  if (typeof msg.brain === "string" && msg.brain.trim()) activeBrain = msg.brain.trim();
                   if (msg.type === studio + ":auth") {
-                    if (typeof msg.presenceToken === "string") hostPresenceToken = msg.presenceToken;
-                    if (typeof msg.brain === "string" && msg.brain.trim()) activeBrain = msg.brain.trim();
                     return;
                   }
                   if (msg.type === studio + ":save-target-picked") {

@@ -116,6 +116,7 @@ final class TextBoxUiNode extends UiCoreNode {
     this.visible = true,
     this.tooltip,
     this.onSubmit,
+    this.onChange,
     this.maxLength,
     this.shortcutHint,
     this.sealed = false,
@@ -127,7 +128,7 @@ final class TextBoxUiNode extends UiCoreNode {
   final String? value, placeholder, helper, error, shortcutHint, tooltip;
   final int? maxLength;
   final bool liveChange, enabled, visible, sealed, autofocus;
-  final UiCommand? onSubmit;
+  final UiCommand? onSubmit, onChange;
 }
 
 final class ButtonUiNode extends UiCoreNode {

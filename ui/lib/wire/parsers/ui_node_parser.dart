@@ -69,6 +69,7 @@ abstract final class UiNodeParser {
         visible: json['visible'] != false,
         tooltip: _strOrNull(json['tooltip']),
         onSubmit: UiCommand.fromJson(json['onSubmit']),
+        onChange: UiCommand.fromJson(json['onChange']),
         maxLength: json['maxLength'] is num
             ? (json['maxLength'] as num).toInt()
             : null,

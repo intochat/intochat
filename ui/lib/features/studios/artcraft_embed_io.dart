@@ -88,17 +88,29 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
     unawaited(_init());
   }
 
+  Future<Map<String, String>> _authPayload() async {
+    final client = widget.kernelClient;
+    if (client == null) return const {};
+    await client.ensureAuthenticated();
+    return {
+      'presenceToken': client.presenceToken ?? '',
+      'brain': client.brainId,
+    };
+  }
+
   Future<void> _sendSaveTargetPicked(
     String saveId,
     String? path, {
     bool cancelled = false,
   }) async {
+    final auth = await _authPayload();
     await _controller.postWebMessage(
       jsonEncode({
         'type': '${widget.studioId}:save-target-picked',
         'id': saveId,
         'path': path ?? '',
         'cancelled': cancelled,
+        ...auth,
       }),
     );
   }
@@ -108,12 +120,14 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
     List<String> paths, {
     bool cancelled = false,
   }) async {
+    final auth = await _authPayload();
     await _controller.postWebMessage(
       jsonEncode({
         'type': '${widget.studioId}:fs-open-result',
         'reqId': reqId,
         'paths': paths,
         'cancelled': cancelled,
+        ...auth,
       }),
     );
   }
@@ -238,10 +252,12 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
         _leaseRequiredFolder = null;
       });
     }
+    final auth = await _authPayload();
     await _controller.postWebMessage(
       jsonEncode({
         'type': '${widget.studioId}:open-path',
         'path': trimmed,
+        ...auth,
       }),
     );
   }

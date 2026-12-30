@@ -1,4 +1,5 @@
 using System.Text.Json;
+using IntoChat.Invocation;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
@@ -12,20 +13,56 @@ namespace IntoChat.Software.Files.Specs;
 public sealed class FilesPickerAndOpenIntentFacts
 {
     [Fact]
-    public async Task FilesScreen_SaveFile_Signal_Renders_Clean_Picker_Without_Inspector()
+    public async Task FilesScreen_SaveFile_Signal_Renders_Clean_Picker_And_Emits_Typed_DigitalBrain_Signals()
     {
+        var sink = new RecordingSignalSink();
         var state = new InMemoryPersistentState<FilesScreenState>();
-        var screen = new FilesScreen(state, mounts: null);
+        var screen = new FilesScreen(state, mounts: null, signalSink: sink);
 
         await screen.On(new SaveFile(RequestId: "save-1", SuggestedName: "IntoChat.figcraft", CallerAppId: "figcraft"));
         var json = ViewValidation.Serialize(screen.Render());
 
         Assert.Contains("Save Figcraft Document", json, StringComparison.Ordinal);
         Assert.Contains("Save to This PC (Windows Dialog)", json, StringComparison.Ordinal);
-        Assert.Contains("picker:native-save:IntoChat.figcraft", json, StringComparison.Ordinal);
-        Assert.Contains("picker:confirm:storage%3A%2F%2Fworkspace%2FIntoChat.figcraft", json, StringComparison.Ordinal);
-        Assert.Contains("picker:cancel", json, StringComparison.Ordinal);
+        Assert.Contains("files.picker.native-dialog", json, StringComparison.Ordinal);
+        Assert.Contains("files.picker.confirm", json, StringComparison.Ordinal);
+        Assert.Contains("files.picker.cancel", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("picker:confirm:", json, StringComparison.Ordinal);
         Assert.DoesNotContain("panel:inspector", json, StringComparison.Ordinal);
+
+        await screen.On(new FilesTriggerNativeDialog());
+        Assert.Contains(sink.Published, static s => s is RequestNativeFileDialog { RequestId: "save-1", Kind: NativeFileDialogKind.Save, SuggestedName: "IntoChat.figcraft" });
+
+        await screen.On(new FilesConfirmPicker());
+        Assert.Contains(sink.Published, static s => s is SaveTargetSelected { RequestId: "save-1" } st && st.Target.Value == "storage://workspace/IntoChat.figcraft");
+    }
+
+    [Fact]
+    public async Task FilesScreen_SelectFiles_Signal_Emits_FilesSelected_And_Cancel_Emits_FileSelectionCancelled()
+    {
+        var sink = new RecordingSignalSink();
+        var mount = new HierarchicalTestMount();
+        var state = new InMemoryPersistentState<FilesScreenState>();
+        var screen = new FilesScreen(state, mount, signalSink: sink);
+
+        await screen.On(new SelectFiles(RequestId: "fs-42", CallerAppId: "figcraft", Extensions: [".figcraft"]));
+        await screen.On(new FilesConfirmPicker());
+        Assert.Contains(sink.Published, static s => s is FilesSelected { RequestId: "fs-42" } fs && fs.Files.Length == 1 && fs.Files[0].Value == "storage://workspace/IntoChat.figcraft");
+
+        await screen.On(new SelectFiles(RequestId: "fs-99", CallerAppId: "figcraft"));
+        await screen.On(new FilesCancelPicker());
+        Assert.Contains(sink.Published, static s => s is FileSelectionCancelled { RequestId: "fs-99" });
+    }
+
+    private sealed class RecordingSignalSink : IGrainSignalSink
+    {
+        public List<Signal> Published { get; } = [];
+
+        public Task PublishAsync(NeuronId source, Signal signal, bool ephemeral = false, CancellationToken ct = default)
+        {
+            Published.Add(signal);
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]

@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading.Channels;
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Storage.Signals;
 using IntoChat.Software.UI.Internal.Shell;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Sandbox.Catalog;
@@ -69,28 +71,110 @@ internal static partial class AppUiEndpoints
         ArgumentNullException.ThrowIfNull(brains);
         ArgumentException.ThrowIfNullOrWhiteSpace(scope);
 
-        long seq = 0;
-        string? lastKey = null;
-        var lastAt = DateTimeOffset.MinValue;
-        await foreach (var signal in brains.Open(scope).On<WindowOpenRequested>(NeuronTarget.All, ct))
+        var channel = Channel.CreateBounded<SseItem<string>>(new BoundedChannelOptions(32)
         {
-            if (string.IsNullOrWhiteSpace(signal.AppId)) { continue; }
-            var now = clock.GetUtcNow();
-            var dedupeKey = $"{signal.AppId.Trim()}|{signal.DocumentPath?.Trim() ?? string.Empty}";
-            if (string.Equals(dedupeKey, lastKey, StringComparison.OrdinalIgnoreCase)
-                && (now - lastAt) < TimeSpan.FromMilliseconds(500))
-            {
-                continue;
-            }
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false,
+        });
 
-            lastKey = dedupeKey;
-            lastAt = now;
-            yield return new SseItem<string>(
-                JsonSerializer.Serialize(signal, UiShellJsonContext.Default.WindowOpenRequested),
-                eventType: "window-open")
+        var openBrain = brains.Open(scope);
+        long seq = 0;
+
+        static async Task PumpAsync(Func<Task> body)
+        {
+            try { await body().ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { _ = ex; }
+        }
+
+        var tasks = new[]
+        {
+            PumpAsync(async () =>
             {
-                EventId = (++seq).ToString(CultureInfo.InvariantCulture),
-            };
+                string? lastKey = null;
+                var lastAt = DateTimeOffset.MinValue;
+                await foreach (var signal in openBrain.On<WindowOpenRequested>(NeuronTarget.All, ct))
+                {
+                    if (string.IsNullOrWhiteSpace(signal.AppId)) { continue; }
+                    var now = clock.GetUtcNow();
+                    var dedupeKey = $"{signal.AppId.Trim()}|{signal.DocumentPath?.Trim() ?? string.Empty}";
+                    if (string.Equals(dedupeKey, lastKey, StringComparison.OrdinalIgnoreCase)
+                        && (now - lastAt) < TimeSpan.FromMilliseconds(500))
+                    {
+                        continue;
+                    }
+
+                    lastKey = dedupeKey;
+                    lastAt = now;
+                    var id = Interlocked.Increment(ref seq);
+                    await channel.Writer.WriteAsync(
+                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.WindowOpenRequested), eventType: "window-open")
+                        {
+                            EventId = id.ToString(CultureInfo.InvariantCulture),
+                        },
+                        ct).ConfigureAwait(false);
+                }
+            }),
+            PumpAsync(async () =>
+            {
+                await foreach (var signal in openBrain.On<FilesSelected>(NeuronTarget.All, ct))
+                {
+                    var id = Interlocked.Increment(ref seq);
+                    await channel.Writer.WriteAsync(
+                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.FilesSelected), eventType: "files-selected")
+                        {
+                            EventId = id.ToString(CultureInfo.InvariantCulture),
+                        },
+                        ct).ConfigureAwait(false);
+                }
+            }),
+            PumpAsync(async () =>
+            {
+                await foreach (var signal in openBrain.On<SaveTargetSelected>(NeuronTarget.All, ct))
+                {
+                    var id = Interlocked.Increment(ref seq);
+                    await channel.Writer.WriteAsync(
+                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.SaveTargetSelected), eventType: "save-target-selected")
+                        {
+                            EventId = id.ToString(CultureInfo.InvariantCulture),
+                        },
+                        ct).ConfigureAwait(false);
+                }
+            }),
+            PumpAsync(async () =>
+            {
+                await foreach (var signal in openBrain.On<FileSelectionCancelled>(NeuronTarget.All, ct))
+                {
+                    var id = Interlocked.Increment(ref seq);
+                    await channel.Writer.WriteAsync(
+                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.FileSelectionCancelled), eventType: "file-selection-cancelled")
+                        {
+                            EventId = id.ToString(CultureInfo.InvariantCulture),
+                        },
+                        ct).ConfigureAwait(false);
+                }
+            }),
+            PumpAsync(async () =>
+            {
+                await foreach (var signal in openBrain.On<RequestNativeFileDialog>(NeuronTarget.All, ct))
+                {
+                    var id = Interlocked.Increment(ref seq);
+                    await channel.Writer.WriteAsync(
+                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.RequestNativeFileDialog), eventType: "native-file-dialog-requested")
+                        {
+                            EventId = id.ToString(CultureInfo.InvariantCulture),
+                        },
+                        ct).ConfigureAwait(false);
+                }
+            }),
+        };
+
+        _ = Task.WhenAll(tasks).ContinueWith(static (_, state) => ((ChannelWriter<SseItem<string>>)state!).TryComplete(), channel.Writer, TaskScheduler.Default);
+
+        await foreach (var item in channel.Reader.ReadAllAsync(ct))
+        {
+            yield return item;
         }
     }
 

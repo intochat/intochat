@@ -159,7 +159,9 @@ final class KernelClient {
       try {
         final decoded = jsonDecode(ev.data);
         if (decoded is Map) {
-          yield Map<String, dynamic>.from(decoded);
+          final map = Map<String, dynamic>.from(decoded);
+          map['event'] = ev.event;
+          yield map;
         }
       } catch (_) {}
     }
@@ -175,7 +177,9 @@ final class KernelClient {
       try {
         final decoded = jsonDecode(ev.data);
         if (decoded is Map) {
-          yield Map<String, dynamic>.from(decoded);
+          final map = Map<String, dynamic>.from(decoded);
+          map['event'] = ev.event;
+          yield map;
         }
       } catch (_) {}
     }
@@ -197,7 +201,9 @@ final class KernelClient {
       try {
         final decoded = jsonDecode(ev.data);
         if (decoded is Map) {
-          yield Map<String, dynamic>.from(decoded);
+          final map = Map<String, dynamic>.from(decoded);
+          map['event'] = ev.event;
+          yield map;
         }
       } catch (_) {}
     }

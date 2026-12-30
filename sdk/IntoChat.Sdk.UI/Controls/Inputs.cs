@@ -56,6 +56,9 @@ public sealed record TextBox : InputControl
     public Command? OnSubmit { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnChange { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MaxLength { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -74,7 +77,13 @@ public sealed record TextBox : InputControl
     }
 
     public TextBox SendsOnChange<TSignal>(TSignal signal) where TSignal : Signal
-        => this with { LiveChange = true, OnSubmit = ScreenCommands.Sends(signal) };
+        => this with { LiveChange = true, OnChange = ScreenCommands.Sends(signal) };
+
+    public TextBox WithOnChange<TSignal>(TSignal signal) where TSignal : Signal
+        => this with { OnChange = ScreenCommands.Sends(signal) };
+
+    public TextBox WithOnSubmit<TSignal>(TSignal signal) where TSignal : Signal
+        => this with { OnSubmit = ScreenCommands.Sends(signal) };
 }
 
 public sealed record Toggle : InputControl

@@ -4,6 +4,7 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Storage.Signals;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
@@ -98,6 +99,15 @@ public sealed record FilesPickerToggleAllFiles : Signal;
 [Signal("files.create-new")]
 public sealed record FilesCreateNew(string? Value = null) : Signal;
 
+[Signal("files.picker.confirm")]
+public sealed record FilesConfirmPicker : Signal;
+
+[Signal("files.picker.cancel")]
+public sealed record FilesCancelPicker : Signal;
+
+[Signal("files.picker.native-dialog")]
+public sealed record FilesTriggerNativeDialog : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(FilesScreenState))]
 [JsonSerializable(typeof(FilesEntryRecord))]
@@ -111,6 +121,9 @@ public sealed record FilesCreateNew(string? Value = null) : Signal;
 [JsonSerializable(typeof(FilesPickerFileNameChanged))]
 [JsonSerializable(typeof(FilesPickerToggleAllFiles))]
 [JsonSerializable(typeof(FilesCreateNew))]
+[JsonSerializable(typeof(FilesConfirmPicker))]
+[JsonSerializable(typeof(FilesCancelPicker))]
+[JsonSerializable(typeof(FilesTriggerNativeDialog))]
 internal sealed partial class FilesScreenJsonContext : JsonSerializerContext;
 
 [GrainType("app.files")]
@@ -119,7 +132,8 @@ internal sealed partial class FilesScreenJsonContext : JsonSerializerContext;
 internal sealed class FilesScreen(
     [PersistentState("files-screen", "brain-state")] IPersistentState<FilesScreenState> state,
     IStorageMounts? mounts = null,
-    IGrainSignalSink? signalSink = null)
+    IGrainSignalSink? signalSink = null,
+    ILocalFolderLeaseBroker? leaseBroker = null)
     : Screen<FilesScreenState>(state), IFilesScreen
 {
     private FilesEntryRecord[] _entries = [];
@@ -131,10 +145,12 @@ internal sealed class FilesScreen(
 
     // Active DigitalBrain SelectFiles / SaveFile request state (ephemeral activation state)
     private string? _pickerKind; // "select" | "save"
+    private string _pickerRequestId = string.Empty;
     private string? _pickerCallerAppId;
     private string _pickerFileName = string.Empty;
     private string[]? _pickerExtensions;
     private bool _pickerShowAllFiles;
+    private bool _pickerAllowMultiple;
 
     internal IReadOnlyList<FilesEntryRecord> Entries => _entries;
 
@@ -267,15 +283,12 @@ internal sealed class FilesScreen(
             ? "Studio"
             : char.ToUpperInvariant(_pickerCallerAppId[0]) + _pickerCallerAppId[1..];
         var nativeLabel = isSave ? "Save to This PC (Windows Dialog)…" : "Browse This PC (Windows Dialog)…";
-        var nativeIntentArg = isSave
-            ? $"picker:native-save:{Uri.EscapeDataString(_pickerFileName)}"
-            : "picker:native-open";
 
         var headerRow = new Row([
             new Heading(isSave ? $"Save {callerLabel} Document" : $"Open in {callerLabel}", 3),
             new Row([
-                new Button("btn:picker-native", nativeLabel, Intent: new Intent(IntentKind.OpenWindow, nativeIntentArg), Variant: ButtonVariant.Secondary, Icon: "folder-open").WithSize(ControlSize.Sm),
-                new IconButton("btn:picker-close", "x", "Cancel", Intent: new Intent(IntentKind.OpenWindow, "picker:cancel")),
+                new Button("btn:picker-native", nativeLabel, Variant: ButtonVariant.Secondary, Icon: "folder-open").Sends(new FilesTriggerNativeDialog()).WithSize(ControlSize.Sm),
+                new IconButton("btn:picker-close", "x", "Cancel").Sends(new FilesCancelPicker()).SkipTabStop(),
             ]) { Gap = 8 },
         ]) { Justify = "between", Padding = 4 };
 
@@ -314,10 +327,14 @@ internal sealed class FilesScreen(
         {
             var resolvedTarget = BuildPickerSaveTarget(s);
             footer = new Row([
-                new TextBox("textbox:picker-filename", "File Name", Value: _pickerFileName, Placeholder: "Untitled.figcraft", LiveChange: true).Sends(new FilesPickerFileNameChanged()),
+                new TextBox("textbox:picker-filename", "File Name", Value: _pickerFileName, Placeholder: "Untitled.figcraft")
+                    .WithOnChange(new FilesPickerFileNameChanged())
+                    .WithOnSubmit(new FilesConfirmPicker())
+                    .WithAutoFocus()
+                    .WithTabIndex(0),
                 new Text(resolvedTarget) { Tone = "muted", Role = "user-data" },
-                new Button("btn:picker-cancel", "Cancel", Intent: new Intent(IntentKind.OpenWindow, "picker:cancel"), Variant: ButtonVariant.Ghost).WithSize(ControlSize.Sm),
-                new Button("btn:picker-confirm-save", "Save Here", Intent: new Intent(IntentKind.OpenWindow, $"picker:confirm:{Uri.EscapeDataString(resolvedTarget)}"), Variant: ButtonVariant.Primary, Icon: "save", Enabled: !string.IsNullOrWhiteSpace(_pickerFileName)).WithSize(ControlSize.Sm),
+                new Button("btn:picker-cancel", "Cancel", Variant: ButtonVariant.Ghost).Sends(new FilesCancelPicker()).WithSize(ControlSize.Sm),
+                new Button("btn:picker-confirm-save", "Save Here", Variant: ButtonVariant.Primary, Icon: "save", Enabled: !string.IsNullOrWhiteSpace(_pickerFileName)).Sends(new FilesConfirmPicker()).WithSize(ControlSize.Sm),
             ]) { Extents = [0.6, 1, 0, 0], Gap = 10, Padding = 12 };
         }
         else
@@ -325,13 +342,12 @@ internal sealed class FilesScreen(
             var chosenFile = selected is { IsFolder: false } ? selected : null;
             footer = new Row([
                 new Text(chosenFile?.FullDisplayPath ?? "Select a file to open") { Tone = "muted", Role = "user-data" },
-                new Button("btn:picker-cancel", "Cancel", Intent: new Intent(IntentKind.OpenWindow, "picker:cancel"), Variant: ButtonVariant.Ghost).WithSize(ControlSize.Sm),
+                new Button("btn:picker-cancel", "Cancel", Variant: ButtonVariant.Ghost).Sends(new FilesCancelPicker()).WithSize(ControlSize.Sm),
                 new Button(
                     "btn:picker-confirm-open",
                     "Open",
-                    Intent: chosenFile is not null ? new Intent(IntentKind.OpenWindow, $"picker:confirm:{Uri.EscapeDataString(chosenFile.FullDisplayPath)}") : null,
                     Variant: ButtonVariant.Primary,
-                    Enabled: chosenFile is not null).WithSize(ControlSize.Sm),
+                    Enabled: chosenFile is not null).Sends(new FilesConfirmPicker()).WithSize(ControlSize.Sm),
             ]) { Extents = [1, 0, 0], Gap = 10, Padding = 12 };
         }
 
@@ -683,10 +699,12 @@ internal sealed class FilesScreen(
     public async Task On(SelectFiles msg)
     {
         _pickerKind = "select";
+        _pickerRequestId = string.IsNullOrWhiteSpace(msg.RequestId) ? $"select-{Guid.NewGuid():N}" : msg.RequestId.Trim();
         _pickerCallerAppId = msg.CallerAppId?.Trim();
         _pickerFileName = string.Empty;
         _pickerExtensions = NormalizeExtensions(msg.Extensions);
         _pickerShowAllFiles = false;
+        _pickerAllowMultiple = msg.AllowMultiple;
         await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, CancellationToken.None);
     }
 
@@ -694,22 +712,144 @@ internal sealed class FilesScreen(
     public async Task On(SaveFile msg)
     {
         _pickerKind = "save";
+        _pickerRequestId = string.IsNullOrWhiteSpace(msg.RequestId) ? $"save-{Guid.NewGuid():N}" : msg.RequestId.Trim();
         _pickerCallerAppId = msg.CallerAppId?.Trim();
         _pickerFileName = msg.SuggestedName?.Trim() ?? string.Empty;
         _pickerExtensions = NormalizeExtensions(msg.Extensions);
         _pickerShowAllFiles = false;
+        _pickerAllowMultiple = false;
         await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, CancellationToken.None);
+    }
+
+    [On]
+    public async Task On(FilesConfirmPicker _)
+    {
+        var kind = _pickerKind;
+        var reqId = _pickerRequestId;
+        if (string.IsNullOrWhiteSpace(kind))
+        {
+            return;
+        }
+
+        var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
+        var broker = leaseBroker ?? Services?.GetService<ILocalFolderLeaseBroker>();
+        var sourceId = new NeuronId(Id.Brain, "app.files", "default");
+
+        if (string.Equals(kind, "save", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(_pickerFileName))
+            {
+                return;
+            }
+
+            var target = BuildPickerSaveTarget(State);
+            await EnsureLocalFolderLeaseAsync(broker, target, CancellationToken.None);
+            ClearPickerState();
+            await ShowEphemeral(State);
+            if (sink is not null)
+            {
+                await sink.PublishAsync(sourceId, new SaveTargetSelected(reqId, new StorageUri(target)), ephemeral: true, CancellationToken.None);
+            }
+
+            return;
+        }
+
+        var activeExtFilter = !_pickerShowAllFiles ? _pickerExtensions : null;
+        var visible = FilesCatalogBuilder.FilterEntries(_entries, State.ActiveMountId, State.SourceFilter, State.TypeFilter, State.SearchQuery, activeExtFilter);
+        var chosenFile = visible.FirstOrDefault(e => !e.IsFolder && string.Equals(e.Id, State.SelectedFileId, StringComparison.OrdinalIgnoreCase))
+            ?? visible.FirstOrDefault(static e => !e.IsFolder);
+        if (chosenFile is null)
+        {
+            return;
+        }
+
+        await EnsureLocalFolderLeaseAsync(broker, chosenFile.FullDisplayPath, CancellationToken.None);
+        ClearPickerState();
+        await ShowEphemeral(State);
+        if (sink is not null)
+        {
+            await sink.PublishAsync(sourceId, new FilesSelected(reqId, [new StorageUri(chosenFile.FullDisplayPath)]), ephemeral: true, CancellationToken.None);
+        }
+    }
+
+    [On]
+    public async Task On(FilesCancelPicker _)
+    {
+        var reqId = _pickerRequestId;
+        ClearPickerState();
+        await ShowEphemeral(State);
+        var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
+        if (sink is not null && !string.IsNullOrWhiteSpace(reqId))
+        {
+            await sink.PublishAsync(
+                new NeuronId(Id.Brain, "app.files", "default"),
+                new FileSelectionCancelled(reqId),
+                ephemeral: true,
+                CancellationToken.None);
+        }
+    }
+
+    [On]
+    public async Task On(FilesTriggerNativeDialog _)
+    {
+        var isSave = string.Equals(_pickerKind, "save", StringComparison.OrdinalIgnoreCase);
+        var reqId = _pickerRequestId;
+        var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
+        if (sink is not null)
+        {
+            await sink.PublishAsync(
+                new NeuronId(Id.Brain, "app.files", "default"),
+                new RequestNativeFileDialog(
+                    reqId,
+                    isSave ? NativeFileDialogKind.Save : NativeFileDialogKind.Open,
+                    SuggestedName: isSave ? _pickerFileName : null,
+                    Extensions: _pickerExtensions,
+                    AllowMultiple: _pickerAllowMultiple),
+                ephemeral: true,
+                CancellationToken.None);
+        }
     }
 
     [On]
     public Task On(FileSelectionCancelled _)
     {
+        ClearPickerState();
+        return ShowEphemeral(State);
+    }
+
+    private void ClearPickerState()
+    {
         _pickerKind = null;
+        _pickerRequestId = string.Empty;
         _pickerCallerAppId = null;
         _pickerExtensions = null;
         _pickerShowAllFiles = false;
+        _pickerAllowMultiple = false;
         _pickerFileName = string.Empty;
-        return ShowEphemeral(State);
+    }
+
+    private async Task EnsureLocalFolderLeaseAsync(ILocalFolderLeaseBroker? broker, string targetPath, CancellationToken ct)
+    {
+        if (broker is null || string.IsNullOrWhiteSpace(targetPath) || targetPath.StartsWith("storage://", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            if (Path.IsPathRooted(targetPath))
+            {
+                var dir = Path.GetDirectoryName(Path.GetFullPath(targetPath));
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    await broker.AllowRootAsync(Id.Brain, dir, ct);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
     }
 
     [On]
