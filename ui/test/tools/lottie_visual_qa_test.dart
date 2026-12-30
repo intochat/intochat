@@ -14,6 +14,8 @@ import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 import 'package:lottie/lottie.dart';
 
+import '../test_helpers.dart';
+
 const bool _exportQa = bool.fromEnvironment('EXPORT_LOTTIE_QA');
 const String _outDir = 'test/.lottie_qa';
 
@@ -269,9 +271,7 @@ void main() {
       });
 
       // 4. Full Step 1 Onboarding screenshots (Light & Dark)
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+      configureTestView(tester, const Size(1280, 800));
 
       for (final isDark in [false, true]) {
         final key = GlobalKey();

@@ -6,6 +6,8 @@ import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
+import '../test_helpers.dart';
+
 final class _StaticChatRepo implements ScreenRepository {
   _StaticChatRepo(this.view);
   final PublishedScreenView view;
@@ -163,9 +165,7 @@ void main() {
     testWidgets(
       'ChatScreen neuron shell locks header top, composer bottom-centered, sidebar footer bottom (${theme.brightness})',
       (tester) async {
-        tester.view.physicalSize = const Size(1280, 800);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
+        configureTestView(tester, const Size(1280, 800));
 
         await tester.pumpWidget(
           Directionality(

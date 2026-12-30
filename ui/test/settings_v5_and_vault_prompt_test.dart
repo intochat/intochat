@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/ic_view_host.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
+import 'test_helpers.dart';
+
 void main() {
   testWidgets(
     'Settings 14-section NavigationView and SecureWindow ModalOverlay render with zero overflow',
@@ -99,9 +101,7 @@ void main() {
       });
 
       for (final size in const [Size(1280, 820), Size(720, 520)]) {
-        tester.view.physicalSize = size;
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
+        configureTestView(tester, size);
 
         await tester.pumpWidget(
           IcRootApp(

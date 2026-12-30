@@ -45,6 +45,7 @@ void main() {
   test('ScreenViewModel.retryFailedAction replays failed command', () async {
     final repo = _FlakyRepo();
     final vm = ScreenViewModel(appId: 'app.ino', repository: repo);
+    addTearDown(vm.dispose);
     await vm.load();
 
     const cmd = UiCommand(
@@ -60,7 +61,6 @@ void main() {
     await vm.retryFailedAction();
     expect(vm.actionError, isNull);
     expect(vm.failedCommand, isNull);
-    vm.dispose();
   });
 }
 

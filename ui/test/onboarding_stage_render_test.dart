@@ -10,13 +10,13 @@ import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
+import 'test_helpers.dart';
+
 void main() {
   testWidgets(
     'IcStepFlow + IcMascotStage Step 1 (Carousel) renders with zero layout errors or overlaps',
     (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+      configureTestView(tester, const Size(1280, 800));
 
       final node = UiNode.parse({
         'kind': 'stepFlow',
@@ -110,9 +110,7 @@ void main() {
   testWidgets(
     'IcStepFlow + IcMascotStage Step 2 (Orbital) renders 5 capability nodes with zero overflow',
     (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+      configureTestView(tester, const Size(1280, 800));
 
       final node = UiNode.parse({
         'kind': 'stepFlow',
@@ -193,10 +191,7 @@ void main() {
   testWidgets(
     'IcMascotStage Stage 5 DockedExternally renders Portal Ring and reports anchor via CompanionStageBridge',
     (tester) async {
-      tester.view.physicalSize = const Size(1280, 820);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      configureTestView(tester, const Size(1280, 820));
 
       String? syncedMascot;
       bool? syncedDocked;

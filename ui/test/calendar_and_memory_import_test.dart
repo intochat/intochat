@@ -5,6 +5,8 @@ import 'package:intochat_os_flutter_shell/runtime/host/ic_view_host.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
+import 'test_helpers.dart';
+
 void main() {
   testWidgets(
     'IcChatComposer attach button surfaces meeting history import formats',
@@ -76,9 +78,7 @@ void main() {
       };
 
       for (final size in const [Size(1280, 820), Size(760, 560)]) {
-        tester.view.physicalSize = size;
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.reset);
+        configureTestView(tester, size);
 
         await tester.pumpWidget(
           Directionality(

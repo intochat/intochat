@@ -17,13 +17,13 @@ import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
+import '../test_helpers.dart';
+
 void main() {
   testWidgets(
     'IcSplitPane honors Ratio 0.70 when shellFrame is true and leadingExtent is 0',
     (tester) async {
-      tester.view.physicalSize = const Size(1000, 600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+      configureTestView(tester, const Size(1000, 600));
       await tester.pumpWidget(
         Directionality(
           textDirection: TextDirection.ltr,
