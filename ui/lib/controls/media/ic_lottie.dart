@@ -196,8 +196,33 @@ final class IcLottie extends StatefulWidget {
 }
 
 final class _IcLottieState extends State<IcLottie>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(vsync: this);
+  late final AnimationController _transitionController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 160),
+    value: 1.0,
+  );
+  late final Animation<double> _transitionScale = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 0.93,
+        end: 1.03,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+      weight: 60,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.03,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 40,
+    ),
+  ]).animate(_transitionController);
+  late final Animation<double> _transitionOpacity =
+      Tween<double>(begin: 0.78, end: 1.0).animate(
+        CurvedAnimation(parent: _transitionController, curve: Curves.easeOut),
+      );
   LottieComposition? _composition;
   Uint8List? _normalizedBytes;
   Uint8List? _cachedDotLottieRaw;
@@ -295,7 +320,11 @@ final class _IcLottieState extends State<IcLottie>
     if (suppressPlayback || !widget.autoplay) {
       _controller.stop();
       _controller.value = themeReduced ? 0.0 : (widget.loop ? start : end);
+      _transitionController.value = 1.0;
       return;
+    }
+    if (isTransition) {
+      _transitionController.forward(from: 0.0);
     }
     if (widget.loop) {
       _controller.repeat(min: start, max: end, period: period);
@@ -320,6 +349,7 @@ final class _IcLottieState extends State<IcLottie>
   @override
   void dispose() {
     _playbackGen++;
+    _transitionController.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -391,9 +421,18 @@ final class _IcLottieState extends State<IcLottie>
       child = fallback();
     }
 
+    final animated = AnimatedBuilder(
+      animation: _transitionController,
+      builder: (_, inner) => Opacity(
+        opacity: _transitionOpacity.value,
+        child: Transform.scale(scale: _transitionScale.value, child: inner),
+      ),
+      child: child,
+    );
+
     if (widget.semanticsLabel != null) {
-      return Semantics(label: widget.semanticsLabel, child: child);
+      return Semantics(label: widget.semanticsLabel, child: animated);
     }
-    return child;
+    return animated;
   }
 }

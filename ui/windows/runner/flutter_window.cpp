@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <commdlg.h>
+#include <mmsystem.h>
 #include <flutter/standard_method_codec.h>
 
 #include <algorithm>
@@ -42,14 +43,11 @@ constexpr ULONG_PTR kCopyDataCompanionState = 0x49434F52;  // 'ICOR'
 constexpr ULONG_PTR kCopyDataHostCommand = 0x49434843;     // 'ICHC'
 constexpr ULONG_PTR kCopyDataOrbTransition = 0x49434F54;   // 'ICOT'
 
-double EvaluateSpringEase(double t) {
+double EvaluateQuinticEaseOut(double t) {
   if (t <= 0.0) return 0.0;
   if (t >= 1.0) return 1.0;
-  constexpr double kDecay = 8.0;
-  constexpr double kFreq = 5.2;
-  const double raw = 1.0 - std::exp(-kDecay * t) * std::cos(kFreq * t);
-  const double end_val = 1.0 - std::exp(-kDecay) * std::cos(kFreq);
-  return end_val > 1e-6 ? (raw / end_val) : t;
+  const double inv = 1.0 - t;
+  return 1.0 - (inv * inv * inv * inv * inv);
 }
 
 std::optional<double> GetDoubleArg(
@@ -328,6 +326,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  ReleaseOrbTimerPeriod();
   RemovePropW(GetHandle(), L"IntoChatMainRoot");
   RemovePropW(GetHandle(), L"IntoChatWindowDirty");
   PersistWindowGeometry();
@@ -663,8 +662,9 @@ void FlutterWindow::HandleHostShellCall(
       }
     }
 
+    const int mascot_center_y = static_cast<int>(std::lround(67.0 * scale));
     const int start_x = anchor_pt.x - orb_phys_w / 2;
-    const int start_y = anchor_pt.y - orb_phys_h / 2;
+    const int start_y = anchor_pt.y - mascot_center_y;
 
     // Option A: right outside the IntoChat window's right edge, clamped to work area.
     int dock_x = win_rect.right + gap;
@@ -691,7 +691,7 @@ void FlutterWindow::HandleHostShellCall(
     packet.start_y = start_y;
     packet.end_x = docked_external ? dock_x : start_x;
     packet.end_y = docked_external ? dock_y : start_y;
-    packet.duration_ms = reduced_motion ? 0 : (docked_external ? 320 : 280);
+    packet.duration_ms = reduced_motion ? 0 : (docked_external ? 480 : 420);
     strncpy_s(packet.mascot, mascot.c_str(), _TRUNCATE);
     strncpy_s(packet.status_label, status_label.c_str(), _TRUNCATE);
 
@@ -1525,6 +1525,13 @@ void FlutterWindow::PushOrbStateToDart(const std::string& persona,
       std::make_unique<flutter::EncodableValue>(std::move(payload)));
 }
 
+void FlutterWindow::ReleaseOrbTimerPeriod() {
+  if (orb_timer_period_active_) {
+    timeEndPeriod(1);
+    orb_timer_period_active_ = false;
+  }
+}
+
 void FlutterWindow::StartOrbAnimation(const OrbTransitionPacket& packet) {
   HWND hwnd = GetHandle();
   if (!hwnd || !config_.is_orb) {
@@ -1533,6 +1540,7 @@ void FlutterWindow::StartOrbAnimation(const OrbTransitionPacket& packet) {
   KillTimer(hwnd, kOrbAnimTimerId);
   KillTimer(hwnd, kOrbSettleTimerId);
   orb_anim_active_ = false;
+  ReleaseOrbTimerPeriod();
 
   const std::string mascot =
       packet.mascot[0] != '\0' ? std::string(packet.mascot) : active_mascot_;
@@ -1546,6 +1554,12 @@ void FlutterWindow::StartOrbAnimation(const OrbTransitionPacket& packet) {
   if (packet.mode == 0) {
     PushOrbStateToDart(mascot, "idle", label);
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    return;
+  }
+
+  if (packet.mode == 2 && !IsWindowVisible(hwnd)) {
+    // Never un-hide a hidden orb for FlyBack!
+    ForwardCommandToMainWindow("companionOrbDocked");
     return;
   }
 
@@ -1578,11 +1592,18 @@ void FlutterWindow::StartOrbAnimation(const OrbTransitionPacket& packet) {
     return;
   }
 
+  const double scale = static_cast<double>(GetDpiForWindow(hwnd)) / 96.0;
+  orb_anim_arc_px_ = 16.0 * (scale > 0.0 ? scale : 1.0);
+  QueryPerformanceFrequency(&orb_anim_qpc_freq_);
+  QueryPerformanceCounter(&orb_anim_qpc_start_);
+  if (timeBeginPeriod(1) == TIMERR_NOERROR) {
+    orb_timer_period_active_ = true;
+  }
+
   orb_anim_active_ = true;
-  orb_anim_start_tick_ = GetTickCount64();
   orb_settle_mascot_ = mascot;
   orb_settle_label_ = label;
-  SetTimer(hwnd, kOrbAnimTimerId, 16, nullptr);
+  SetTimer(hwnd, kOrbAnimTimerId, 10, nullptr);
 }
 
 void FlutterWindow::StepOrbAnimation() {
@@ -1590,17 +1611,23 @@ void FlutterWindow::StepOrbAnimation() {
   if (!hwnd || !orb_anim_active_) {
     return;
   }
-  const ULONGLONG elapsed = GetTickCount64() - orb_anim_start_tick_;
+  LARGE_INTEGER now{};
+  QueryPerformanceCounter(&now);
+  const double elapsed_ms = orb_anim_qpc_freq_.QuadPart > 0
+      ? (static_cast<double>(now.QuadPart - orb_anim_qpc_start_.QuadPart) * 1000.0) /
+            static_cast<double>(orb_anim_qpc_freq_.QuadPart)
+      : static_cast<double>(orb_anim_packet_.duration_ms);
   const double duration = static_cast<double>(std::max(1, orb_anim_packet_.duration_ms));
-  const double t = std::clamp(static_cast<double>(elapsed) / duration, 0.0, 1.0);
-  const double eased = EvaluateSpringEase(t);
+  const double t = std::clamp(elapsed_ms / duration, 0.0, 1.0);
+  const double eased = EvaluateQuinticEaseOut(t);
+  const double arc_y = -std::sin(3.14159265358979323846 * t) * orb_anim_arc_px_;
 
   const int cur_x = static_cast<int>(std::lround(
       orb_anim_packet_.start_x +
       (orb_anim_packet_.end_x - orb_anim_packet_.start_x) * eased));
   const int cur_y = static_cast<int>(std::lround(
       orb_anim_packet_.start_y +
-      (orb_anim_packet_.end_y - orb_anim_packet_.start_y) * eased));
+      (orb_anim_packet_.end_y - orb_anim_packet_.start_y) * eased + arc_y));
 
   SetWindowPos(hwnd, HWND_TOPMOST, cur_x, cur_y, 0, 0,
                SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -1608,10 +1635,11 @@ void FlutterWindow::StepOrbAnimation() {
   if (t >= 1.0) {
     KillTimer(hwnd, kOrbAnimTimerId);
     orb_anim_active_ = false;
+    ReleaseOrbTimerPeriod();
     if (orb_anim_packet_.mode == 1) {
       SaveOrbPosition(orb_anim_packet_.end_x, orb_anim_packet_.end_y);
       PushOrbStateToDart(orb_settle_mascot_, "happy", orb_settle_label_);
-      SetTimer(hwnd, kOrbSettleTimerId, 900, nullptr);
+      SetTimer(hwnd, kOrbSettleTimerId, 650, nullptr);
     } else {
       ShowWindow(hwnd, SW_HIDE);
       ForwardCommandToMainWindow("companionOrbDocked");

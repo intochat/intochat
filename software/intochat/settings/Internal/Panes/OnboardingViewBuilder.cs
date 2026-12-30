@@ -152,13 +152,26 @@ internal static class OnboardingViewBuilder
                 new Button(
                     "btn:onboarding-start-local",
                     "Start Private Local AI",
-                    Variant: ButtonVariant.Primary).Sends(new StartLocalOnboarding(selectedModelId)),
+                    Enabled: !s.IsStarting,
+                    Variant: ButtonVariant.Primary,
+                    Loading: s.IsStarting).Sends(new StartLocalOnboarding(selectedModelId)),
                 new Button(
                     "btn:onboarding-open-cloud",
                     "Connect Cloud / BYOK",
-                    Variant: ButtonVariant.Secondary).Sends(new OpenCloudOnboarding()),
+                    Intent: new Intent(IntentKind.OpenWindow, "vault-prompt"),
+                    Variant: ButtonVariant.Secondary,
+                    Icon: "shield-check"),
             ]) { Justify = "center", Gap = 10 },
         };
+
+        if (s.IsStarting)
+        {
+            primaryActions.Add(new ProgressBar(
+                Key: "progress:onboarding-setup",
+                Value: null,
+                Label: s.StatusMessage ?? "Installing local AI model…",
+                Tone: "accent"));
+        }
 
         if (detected.Length > 0)
         {
@@ -174,45 +187,100 @@ internal static class OnboardingViewBuilder
                         new Button(
                             "btn:onboarding-use-detected",
                             "Use Existing Local Models (0 MB · Instant)",
+                            Enabled: !s.IsStarting,
                             Variant: ButtonVariant.Soft).Sends(new UseDetectedLocalModel(firstDetected)).WithSize(ControlSize.Sm),
                     ]) { Extents = [1, 0], Gap = 10 },
                 ]));
         }
 
+        var statusKind = s.Completed
+            ? StatusKind.Done
+            : s.IsStarting
+                ? StatusKind.Working
+                : !string.IsNullOrWhiteSpace(s.ErrorMessage)
+                    ? StatusKind.Error
+                    : StatusKind.Idle;
+        var statusLabel = s.Completed
+            ? "Ready"
+            : s.IsStarting
+                ? "Starting…"
+                : !string.IsNullOrWhiteSpace(s.ErrorMessage)
+                    ? "Setup Failed"
+                    : "Setup Needed";
+
+        var statusRowChildren = new List<Node>
+        {
+            new StatusPill(statusKind, statusLabel),
+            new Badge(s.HardwareSummary, Tone: s.HardwareProbeFailed ? "warning" : "neutral"),
+        };
+        if (s.HardwareProbeFailed)
+        {
+            statusRowChildren.Add(
+                new Button(
+                    "btn:onboarding-retry-hardware",
+                    "Retry",
+                    Variant: ButtonVariant.Ghost).Sends(new RetryHardwareProbe()).WithSize(ControlSize.Sm));
+        }
+
         var children = new List<Node>
         {
             new Heading($"{companionName}'s capabilities", 1, "Pre-configured with recommended defaults. Choose your primary brain below."),
-            new Row([
-                new StatusPill(s.Completed ? StatusKind.Done : s.IsStarting ? StatusKind.Working : StatusKind.Idle, s.Completed ? "Ready" : s.IsStarting ? "Starting…" : "Setup Needed"),
-                new Badge(s.HardwareSummary, Tone: "neutral"),
-            ]) { Justify = "center", Gap = 8 },
-            new MascotStage(
-                Key: $"mascot-orbital:{mascot.Id}",
-                ActiveMascotId: mascot.Id,
-                LottieAsset: mascot.LottieAsset,
-                StateMarker: "thinking",
-                HaloSize: 112,
-                TotalItems: 0,
-                OrbitalNodes:
-                [
-                    new MascotOrbitalNode("cap:llm", "PRIMARY LLM · READY", selectedDisplay, s.HardwareSummary, Highlight: true, Checked: false),
-                    new MascotOrbitalNode("cap:talk", "VOICE-TO-VOICE", "Cascaded Local · Auto", "CPU ONNX · Zero GPU contention"),
-                    new MascotOrbitalNode("cap:stt", "SPEECH-TO-TEXT", "Moonshine · CPU ONNX", "Instant local voice transcription"),
-                    new MascotOrbitalNode("cap:tts", "TEXT-TO-SPEECH", "Kokoro 82M · CPU ONNX", "Natural on-device voice synthesis"),
-                    new MascotOrbitalNode("cap:embed", "EMBEDDINGS", "Arctic Embed v2 · 256-D", "Private semantic memory & search"),
-                ]),
-            new Column([
-                Layout.Panel(
-                    "panel:primary-brain",
-                    surface: SurfaceKind.Elevated,
-                    padding: 16,
-                    children: [.. primaryActions]),
-            ]) { MaxWidth = 600 },
+            new Row([.. statusRowChildren]) { Justify = "center", Gap = 8 },
         };
+
+        if (!string.IsNullOrWhiteSpace(s.ErrorMessage))
+        {
+            children.Add(new Column([
+                new Banner(
+                    Key: "banner:onboarding-error",
+                    Title: "Setup could not complete",
+                    Message: s.ErrorMessage,
+                    Tone: "error",
+                    Action: new Button(
+                        "btn:onboarding-retry",
+                        "Retry",
+                        Variant: ButtonVariant.Secondary).Sends(new RetryOnboardingSetup()),
+                    OnDismiss: ScreenCommands.Sends(new DismissOnboardingError())),
+            ]) { MaxWidth = 600 });
+        }
+
+        children.Add(new MascotStage(
+            Key: $"mascot-orbital:{mascot.Id}",
+            ActiveMascotId: mascot.Id,
+            LottieAsset: mascot.LottieAsset,
+            StateMarker: "thinking",
+            HaloSize: 112,
+            TotalItems: 0,
+            OrbitalNodes:
+            [
+                new MascotOrbitalNode("cap:llm", "PRIMARY LLM · READY", selectedDisplay, s.HardwareSummary, Highlight: true, Checked: false),
+                new MascotOrbitalNode("cap:talk", "VOICE-TO-VOICE", "Cascaded Local · Auto", "CPU ONNX · Zero GPU contention"),
+                new MascotOrbitalNode("cap:stt", "SPEECH-TO-TEXT", "Moonshine · CPU ONNX", "Instant local voice transcription"),
+                new MascotOrbitalNode("cap:tts", "TEXT-TO-SPEECH", "Kokoro 82M · CPU ONNX", "Natural on-device voice synthesis"),
+                new MascotOrbitalNode("cap:embed", "EMBEDDINGS", "Arctic Embed v2 · 256-D", "Private semantic memory & search"),
+            ]));
+        children.Add(new Column([
+            Layout.Panel(
+                "panel:primary-brain",
+                surface: SurfaceKind.Elevated,
+                padding: 16,
+                children: [.. primaryActions]),
+        ]) { MaxWidth = 600 });
 
         if (!string.IsNullOrWhiteSpace(s.StatusMessage))
         {
             children.Add(new StatusPill(s.Completed ? StatusKind.Done : StatusKind.Idle, s.StatusMessage));
+        }
+
+        if (s.Completed)
+        {
+            children.Add(new Row([
+                new Button(
+                    "btn:onboarding-continue-chat",
+                    "Continue to Chat",
+                    Intent: new Intent(IntentKind.CloseWindow),
+                    Variant: ButtonVariant.Primary),
+            ]) { Justify = "center", Gap = 8 });
         }
 
         return new Column([.. children]) { Align = "center", Gap = 16 };
