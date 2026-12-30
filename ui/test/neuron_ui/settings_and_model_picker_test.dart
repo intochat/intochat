@@ -33,8 +33,7 @@ void main() {
                     children: [
                       IcSettingRow(
                         title: 'Intelligence Mode',
-                        description:
-                            'Local First keeps everything on-device; Balanced uses OpenAI for Deep Reasoning.',
+                        description: 'Local First keeps everything on-device; Balanced uses OpenAI for Deep Reasoning.',
                         control: IcSegmentedControl(
                           selectedId: 'local-first',
                           options: options,

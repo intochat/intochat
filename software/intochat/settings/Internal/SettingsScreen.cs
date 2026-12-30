@@ -898,6 +898,10 @@ internal sealed class SettingsScreen(
                     : $"{verb} {role} invite to {first.EmailMasked}.",
             });
         }
+        catch (CloudInviteException ex) when (string.Equals(ex.Code, "ENDPOINT_UNAVAILABLE", StringComparison.OrdinalIgnoreCase))
+        {
+            await MintLocalFriendCodeFallbackAsync(email);
+        }
         catch (CloudInviteException ex)
         {
             await Show(State with
@@ -1047,6 +1051,11 @@ internal sealed class SettingsScreen(
                     item.LastSendFailed))
                 .ToArray();
         }
+        catch (CloudInviteException ex) when (string.Equals(ex.Code, "ENDPOINT_UNAVAILABLE", StringComparison.OrdinalIgnoreCase))
+        {
+            await Show(State with { CloudInvitesAvailable = false, PendingInvites = [] });
+            return null;
+        }
         catch (CloudInviteException ex)
         {
             await Show(State with
@@ -1081,7 +1090,7 @@ internal sealed class SettingsScreen(
     private static string NormalizePane(string? raw) => (raw ?? string.Empty).Trim().ToLowerInvariant() switch
     {
         "appearance" or "theme" or "style" or "desktop" or "companion" or "mascot" or "orb" => "appearance",
-        "ai" or "models" or "routing" or "providers" => "ai",
+        "ai" or "models" or "routing" or "providers" or "billing" or "subscription" => "ai",
         "vault" or "secrets" or "keys" or "api-keys" or "apps" or "access" or "permissions" => "vault",
         "connections" or "connectors" or "mcp" => "connections",
         "people" or "team" or "friends" or "invites" => "people",
@@ -1089,6 +1098,7 @@ internal sealed class SettingsScreen(
         "voice" or "transcripts" or "audio" or "calls" => "voice",
         "keyboard" or "shortcuts" or "hotkeys" or "notifications" or "alerts" => "keyboard",
         "danger" or "danger-zone" or "data" => "danger",
+        "updates" or "update" => "general",
         _ => "general",
     };
 }

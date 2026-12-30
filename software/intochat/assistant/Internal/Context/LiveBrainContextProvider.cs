@@ -20,8 +20,14 @@ internal sealed class LiveBrainContextProvider(
     string? requestedAgentHandle,
     ProviderRouterSnapshotDto? routerSnapshot = null) : AIContextProvider
 {
+    public const string StateKey = "intochat.context.live-brain";
+
+    private static readonly string[] s_stateKeys = [StateKey];
+
     private AIContext? _cached;
     private AgentDefinition? _resolvedDefinition;
+
+    public override IReadOnlyList<string> StateKeys => s_stateKeys;
 
     public AgentDefinition ResolvedDefinition => _resolvedDefinition ?? new AgentDefinition { Handle = IAgentDirectory.PrimaryAgentHandle, DisplayName = "Ino" };
 

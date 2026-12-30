@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.Settings.Contracts;
+using IntoChat.Software.Settings.Contracts;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.Settings;
 using IntoChat.Access;

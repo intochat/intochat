@@ -10,7 +10,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>IntoChat.Kernel</PackageId>
     <Description>IntoChat OS Kernel (IntoChat.OS.Kernel): Native-AOT Orleans silo host, software registry, sandbox edge gateway, and HTTP/gRPC/MCP surface.</Description>
-    <NoWarn>$(NoWarn);CA1031;CA1812;CA2007;CS1591;DB0062;DB0064;IDE0004;IDE0019;IDE0023;IDE0040;IDE0047;IDE0051;IDE0058;IDE0060;IDE0065;IDE0170;IDE0250;IDE0290;IDE0305;MEAI001;MAAI001;OPENAI001;OPENAI002;ORLEANSEXP005</NoWarn>
+    <NoWarn>$(NoWarn);CA1031;CA1812;CA2007;CS1591;DB0062;DB0064;IDE0004;IDE0019;IDE0023;IDE0040;IDE0047;IDE0051;IDE0058;IDE0060;IDE0065;IDE0170;IDE0250;IDE0290;IDE0305;MEAI001;MAAI001;OPENAI001;OPENAI002</NoWarn>
     <IntoChatOSBundleAzureStorage Condition="'$(IntoChatOSBundleAzureStorage)' == '' And '$(PublishAot)' == 'true'">false</IntoChatOSBundleAzureStorage>
     <IntoChatOSBundleAzureStorage Condition="'$(IntoChatOSBundleAzureStorage)' == ''">true</IntoChatOSBundleAzureStorage>
   </PropertyGroup>
@@ -48,7 +48,6 @@
     <PackageReference Include="Microsoft.Agents.AI.Hosting.OpenAI" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
-    <PackageReference Include="Microsoft.Orleans.DurableJobs" />
   </ItemGroup>
   <ItemGroup Condition="'$(IntoChatOSBundleAzureStorage)' == 'true'">
     <PackageReference Include="Aspire.Azure.Data.Tables" />
@@ -113,6 +112,7 @@
     <ProjectReference Include="../../software/intochat/gallery/IntoChat.Software.Gallery.csproj" />
     <ProjectReference Include="../../software/intochat/spaces/IntoChat.Software.Spaces.csproj" />
     <ProjectReference Include="../../software/intochat/tasks/IntoChat.Software.Tasks.csproj" />
+    <ProjectReference Include="../../software/google/calendar/Google.Software.Calendar.csproj" />
     <ProjectReference Include="../../software/google/drive/Google.Software.Drive.csproj" />
     <ProjectReference Include="../../software/google/gmail/Google.Software.Gmail.csproj" />
     <ProjectReference Include="../../software/1password/connect/OnePassword.Software.Connect.csproj" />
@@ -126,7 +126,6 @@
     <ProjectReference Include="../../software/intochat/mesh/IntoChat.Software.Mesh.csproj" />
     <ProjectReference Include="../../software/github/github/GitHub.Software.GitHub.csproj" />
     <ProjectReference Include="../../software/linear/linear/Linear.Software.Linear.csproj" />
-    <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Grpc.AspNetCore" />
@@ -155,6 +154,17 @@
     <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
     <InternalsVisibleTo Include="IntoChat.Architecture.Tests.Unit" />
   </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <TrimmerRootDescriptor Include="AotRoots.xml" />
+  </ItemGroup>
+  <Target Name="RootOrleansApplicationPartsForAot"
+          BeforeTargets="PrepareForILLink;ComputeManagedAssemblyToLink;WriteIlcRspFileForCompilation"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <TrimmerRootAssembly Include="@(ReferencePath->'%(FileName)')"
+                           Condition="$([System.String]::Copy('%(FileName)').StartsWith('Orleans.'))" />
+    </ItemGroup>
+  </Target>
   <Target Name="UnrollFirstPartyIlcWarnings"
           BeforeTargets="WriteIlcRspFileForCompilation"
           Condition="'$(PublishAot)' == 'true'">

@@ -11,6 +11,11 @@ internal static class OsBundleLaunchers
         ArgumentNullException.ThrowIfNull(layout);
         if (layout.IsMacAppBundle)
         {
+            if (File.Exists(Path.Combine(layout.MacOsExecutablesDir, "IntoChat.OS")))
+            {
+                OsBundleStage.PatchMacInfoPlistExecutable(Path.Combine(layout.MacContentsDir, "Info.plist"), "IntoChat.OS");
+            }
+
             await WriteMacLaunchersAsync(layout, cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -52,6 +57,9 @@ internal static class OsBundleLaunchers
             if [ "${1:-}" = "--kernel-only" ] || [ "${1:-}" = "--custody-wrap" ] || [ "${1:-}" = "--pin-receiver" ]; then
                 exec "$APP_CONTENTS/Resources/runtime/os/IntoChat.Kernel" "$@"
             fi
+            if [ -x "$APP_CONTENTS/MacOS/IntoChat.OS" ]; then
+                exec "$APP_CONTENTS/MacOS/IntoChat.OS" "$@"
+            fi
             exec "$APP_CONTENTS/MacOS/intochat_os_flutter" "$@"
             """;
         await WriteShimAsync(Path.Combine(layout.CliDir, "intochat"), macCliScript.Replace("\r\n", "\n", StringComparison.Ordinal) + "\n", Utf8NoBom, isWindows: false, ct).ConfigureAwait(false);
@@ -69,19 +77,24 @@ internal static class OsBundleLaunchers
         => layout.Platform.IsWindowsDesktop()
             ? WriteShimAsync(
                 Path.Combine(layout.RootDir, "intochat.cmd"),
-                "@echo off\r\nif exist \"%~dp0intochat_os_flutter.exe\" (\r\n  \"%~dp0intochat_os_flutter.exe\" %*\r\n) else (\r\n  \"%~dp0IntoChat.Kernel.exe\" %*\r\n)\r\n",
+                "@echo off\r\nif exist \"%~dp0IntoChat.OS.exe\" (\r\n  \"%~dp0IntoChat.OS.exe\" %*\r\n) else if exist \"%~dp0intochat_os_flutter.exe\" (\r\n  \"%~dp0intochat_os_flutter.exe\" %*\r\n) else (\r\n  \"%~dp0IntoChat.Kernel.exe\" %*\r\n)\r\n",
                 Encoding.ASCII,
                 isWindows: true,
                 ct)
             : WriteShimAsync(
                 Path.Combine(layout.RootDir, "intochat"),
-                "#!/bin/sh\nset -eu\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nif [ -x \"$SCRIPT_DIR/intochat_os_flutter\" ] && [ \"${1:-}\" != \"--kernel-only\" ]; then\n  exec \"$SCRIPT_DIR/intochat_os_flutter\" \"$@\"\nfi\nexec \"$SCRIPT_DIR/IntoChat.Kernel\" \"$@\"\n",
+                "#!/bin/sh\nset -eu\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nif [ -x \"$SCRIPT_DIR/IntoChat.OS\" ]; then\n  exec \"$SCRIPT_DIR/IntoChat.OS\" \"$@\"\nfi\nif [ -x \"$SCRIPT_DIR/intochat_os_flutter\" ] && [ \"${1:-}\" != \"--kernel-only\" ]; then\n  exec \"$SCRIPT_DIR/intochat_os_flutter\" \"$@\"\nfi\nexec \"$SCRIPT_DIR/IntoChat.Kernel\" \"$@\"\n",
                 Utf8NoBom,
                 isWindows: false,
                 ct);
 
     private static void PromoteRootDesktopPayloads(OsBundleLayout layout)
     {
+        if (File.Exists(Path.Combine(layout.RootDir, layout.Platform.OsLauncherExecutableName())))
+        {
+            return;
+        }
+
         var shellFlutterExe = Path.Combine(layout.ShellDir, layout.Platform.FlutterExecutableName());
         if (File.Exists(shellFlutterExe))
         {

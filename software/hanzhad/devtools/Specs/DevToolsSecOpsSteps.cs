@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.Metrics;
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using Hanzhad.Software.DevTools.Contracts;
 using IntoChat.Sdk.UI.Screens;

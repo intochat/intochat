@@ -72,6 +72,7 @@
     <Project Path="software/github/github/GitHub.Software.GitHub.csproj" />
   </Folder>
   <Folder Name="/software/google/">
+    <Project Path="software/google/calendar/Google.Software.Calendar.csproj" />
     <Project Path="software/google/drive/Google.Software.Drive.csproj" />
     <Project Path="software/google/gmail/Google.Software.Gmail.csproj" />
   </Folder>

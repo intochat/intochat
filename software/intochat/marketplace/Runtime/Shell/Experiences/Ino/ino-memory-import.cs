@@ -7,8 +7,15 @@ const string Script = "ino/ino-memory-import";
 await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
 {
     var a = ev.Signal;
-    if (a.MediaType != "application/vnd.sqlite3") { continue; }
+    var isSqlite = string.Equals(a.MediaType, "application/vnd.sqlite3", StringComparison.OrdinalIgnoreCase);
+    var isCalendar = string.Equals(a.MediaType, "text/calendar", StringComparison.OrdinalIgnoreCase);
+    if (!isSqlite && !isCalendar) { continue; }
     var importers = Brain.Get<ISqliteImporters>();
+    if (isCalendar)
+    {
+        await importers.Import(a.AttachmentId, a.FileName, "calendar-ics", a.ConversationKey, Script, ct);
+        continue;
+    }
     var match = await importers.Recognize(a.AttachmentId, ct: ct);
     if (!match.Matched)
     {

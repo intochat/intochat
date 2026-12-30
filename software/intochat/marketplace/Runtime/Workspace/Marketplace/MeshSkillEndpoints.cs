@@ -4,6 +4,7 @@ using IntoChat.Sdk.Storage.Mesh;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
@@ -52,7 +53,8 @@ internal static class MeshSkillEndpoints
         var payload = await SkillBundleHttpValidator.ReadBoundedBodyAsync(http.Request.Body, readLimit, ct).ConfigureAwait(false);
         if (payload is null) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
         if (ShardCid.Compute(payload) != skillCid) { return Results.BadRequest("Skill bundle SHA-256 does not match URL digest."); }
-        if (SkillBundleHttpValidator.DeserializeAndVerify(payload).Error is { } error) { return error; }
+        var trustStore = http.RequestServices.GetService<ISkillSignerTrustStore>() ?? InMemorySkillSignerTrustStore.Empty;
+        if (SkillBundleHttpValidator.DeserializeAndVerify(payload, trustStore).Error is { } error) { return error; }
         return await StoreValidatedSkillAsync(prefix, grant, skillCid, payload, store, ct).ConfigureAwait(false);
     }
 

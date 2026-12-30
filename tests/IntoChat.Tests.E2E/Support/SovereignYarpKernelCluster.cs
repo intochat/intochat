@@ -123,6 +123,7 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
         public int HttpPort { get; } = httpPort;
         public TestHome Home { get; } = home;
         public PortLease OrleansPorts { get; } = orleansPorts;
+        public string? PresenceToken { get; set; }
         public Process? Process { get; set; }
 
         public async ValueTask DisposeAsync()
@@ -386,6 +387,10 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
         {
             using (var direct = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{slot.HttpPort}"), Timeout = TimeSpan.FromSeconds(5) })
             {
+                if (!string.IsNullOrEmpty(slot.PresenceToken))
+                {
+                    direct.DefaultRequestHeaders.Add(PresenceProof.HeaderName, slot.PresenceToken);
+                }
                 using var drainResp = await direct.PostAsync("/drain", null, ct).ConfigureAwait(false);
                 Assert.Equal(HttpStatusCode.Accepted, drainResp.StatusCode);
             }
@@ -423,6 +428,7 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
         var presenceToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(PresenceProof.SecretByteCount))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var presenceHash = PresenceProof.ComputeTokenHash(presenceToken);
+        slot.PresenceToken = presenceToken;
         WriteRestrictedFile(slot.Home.PresenceFilePath, Encoding.UTF8.GetBytes(presenceToken));
 
         var configRoot = new JsonObject

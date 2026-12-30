@@ -14,7 +14,7 @@ public sealed class PostgresModuleOptions
     public bool AutoStartLocalSidecar { get; set; }
     public string? BinaryDirectory { get; set; }
     public string? DataDirectory { get; set; }
-    public int LocalPort { get; set; } = 54329;
+    public int LocalPort { get; set; }
 
     public static string DefaultEngineForCurrentOs()
         => OperatingSystem.IsWindows() ? EnginePostgres18 : EnginePgRust;

@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <OutputType Condition="'$(IntoChatOSWinGui)' == 'true'">WinExe</OutputType>
+    <OutputType Condition="'$(IntoChatOSWinGui)' != 'true'">Exe</OutputType>
+    <ApplicationIcon>..\..\ui\windows\runner\resources\app_icon.ico</ApplicationIcon>
     <AssemblyName>IntoChat.OS</AssemblyName>
     <RootNamespace>IntoChat.OS.Supervisor</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -11,7 +13,7 @@
     <PublishAot Condition="'$(IntoChatOSAot)' == 'true'">true</PublishAot>
     <PackageId>IntoChat.OS</PackageId>
     <Description>Pure Native-AOT Sovereign Operating System supervisor (--pid1 bare-metal &amp; desktop daemon): Ring-0 custody, identity, pin-vault broker, Stage-0 software.lock, Cloud Allowance &amp; signature gate, RollingSoftwareUpdater, and DigitalBrain signal bus.</Description>
-    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;CA1812;IDE0058;IDE0290;IDE0059;IDE0051;CA1031;CA2007;EnableGenerateDocumentationFile</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;CA1812;IDE0058;IDE0290;IDE0059;IDE0051;CA1031;CA2007;EnableGenerateDocumentationFile</NoWarn>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PublishAot)' == 'true'">
     <IntoChatOSAot>true</IntoChatOSAot>
@@ -69,6 +71,7 @@
     <PackageReference Include="Polly.Core" />
     <PackageReference Include="System.Numerics.Tensors" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <PackageReference Include="Velopack" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.Kernel" />

@@ -30,15 +30,17 @@ public sealed class WaveBPersistenceAndVectorRatchetFacts
     }
 
     [Fact]
-    public void PgVectorHybridStore_ImplementsMevdVectorStoreAndIVectorIndex()
+    public void PgVectorHybridStore_ImplementsIVectorIndexWithBoundedFallback()
     {
         var path = Path.Combine(RepoRoot, "software", "intochat", "memory", "Internal", "PgVectorHybridStore.cs");
-        Assert.True(File.Exists(path), $"Expected MEVD PgVectorHybridStore at {path}");
+        Assert.True(File.Exists(path), $"Expected PgVectorHybridStore at {path}");
 
         var source = File.ReadAllText(path);
-        Assert.Contains("VectorStore, IVectorIndex", source, StringComparison.Ordinal);
+        Assert.Contains(": IVectorIndex", source, StringComparison.Ordinal);
         Assert.Contains("memory_vectors", source, StringComparison.Ordinal);
         Assert.Contains("Dimensions = 256", source, StringComparison.Ordinal);
+        Assert.Contains("MaxFallbackScanRows", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("NotSupportedException", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -98,5 +100,29 @@ public sealed class WaveBPersistenceAndVectorRatchetFacts
         var source = File.ReadAllText(workerPath);
         Assert.Contains("AesGcm", source, StringComparison.Ordinal);
         Assert.Contains("INotificationsInbox", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SqliteOrleansStorageProvider_IsPermanentlyDeleted()
+    {
+        var internalDir = Path.Combine(RepoRoot, "software", "sqlite", "sqlite", "Internal");
+        Assert.False(File.Exists(Path.Combine(internalDir, "SqliteOrleansStorageProvider.cs")));
+        Assert.False(File.Exists(Path.Combine(internalDir, "SqliteGrainStorage.cs")));
+        Assert.False(File.Exists(Path.Combine(internalDir, "SqliteReminderTable.cs")));
+
+        var sqliteSoftware = File.ReadAllText(Path.Combine(RepoRoot, "software", "sqlite", "sqlite", "SqliteSoftware.cs"));
+        Assert.DoesNotContain("orleans.storage.sqlite", sqliteSoftware, StringComparison.Ordinal);
+        Assert.DoesNotContain("IOrleansStorageProvider", sqliteSoftware, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IntoChatOs_EmbedsAppIconAndUsesDynamicKernelBinding()
+    {
+        var csproj = File.ReadAllText(Path.Combine(RepoRoot, "os", "IntoChat.OS", "IntoChat.OS.csproj"));
+        Assert.Contains("app_icon.ico", csproj, StringComparison.Ordinal);
+
+        var program = File.ReadAllText(Path.Combine(RepoRoot, "os", "IntoChat.OS", "Program.cs"));
+        Assert.Contains("ASPNETCORE_URLS", program, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"http://localhost:5310\"", program, StringComparison.Ordinal);
     }
 }

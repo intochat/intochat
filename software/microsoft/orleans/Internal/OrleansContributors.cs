@@ -10,7 +10,7 @@ internal sealed class OrleansDevStackContributor : IDevStackServiceContributor
             Id: "orleans",
             DisplayName: "Microsoft Orleans",
             BrandAsset: "assets/icons/brands/orleans.png",
-            StatusSummary: "Healthy · Silo Active (SQLite WAL)",
+            StatusSummary: "Healthy · Silo Active (PostgreSQL / pgrust)",
             EndpointUrl: "/orleans/",
             AssistantAccessible: true,
             EmbeddedUiUrl: "/orleans/"));

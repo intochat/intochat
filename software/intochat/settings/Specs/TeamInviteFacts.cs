@@ -173,7 +173,7 @@ public sealed class TeamInviteFacts
             };
         });
 
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://cloud.intochat.test") };
+        using var http = new StubHttpClient(handler) { BaseAddress = new Uri("https://cloud.intochat.test") };
         var client = new CloudInviteHttpClient(http);
 
         var sent = await client.SendInvitesAsync(["bob@example.com"], "Admin", ct);
@@ -202,6 +202,8 @@ public sealed class TeamInviteFacts
         Assert.NotNull(published);
         return published.View.GetRawText();
     }
+
+    private sealed class StubHttpClient(HttpMessageHandler handler) : HttpClient(handler);
 
     private sealed class FakeCloudInvitePort : ICloudInvitePort
     {

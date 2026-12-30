@@ -70,6 +70,15 @@ public interface IArtCraftStudio : INeuron
         bool saveAs = false,
         CancellationToken ct = default);
 
+    Task<StudioSaveResult> RecordLeasedSaveAsync(
+        string filePath,
+        long bytesWritten,
+        string contentCid,
+        string? rollbackCid = null,
+        string? saveId = null,
+        bool saveAs = false,
+        CancellationToken ct = default);
+
     Task<StudioToolResult> InvokeToolAsync(
         string tool,
         StorageRef documentRef,

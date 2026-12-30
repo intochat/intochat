@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using IntoChat.Invocation;
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Sandbox.Apps;
@@ -130,7 +132,12 @@ internal sealed record CallsMediaSyncPayload(
     string? AgentPhase = null,
     string? Engine = null,
     string? Error = null,
-    string[]? Participants = null);
+    string[]? Participants = null,
+    string? QuotaCode = null,
+    string? Fallback = null,
+    double? UtilizationRatio = null,
+    string? ResetAt = null,
+    string? PeriodKey = null);
 
 internal sealed record CallsDevicesSyncPayload(
     string[]? Mics = null,
@@ -157,6 +164,7 @@ internal sealed class CallsScreen(
     private string _agentPhase = "listening";
     private string _activeEngine = "";
     private string? _liveError;
+    private ComputeQuotaNotice? _liveQuota;
     private string[] _remoteParticipants = [];
     private string[] _availableMics = ["System Default"];
     private string[] _availableSpeakers = ["System Default"];
@@ -182,6 +190,7 @@ internal sealed class CallsScreen(
         _agentPhase = "listening";
         _activeEngine = "";
         _liveError = null;
+        _liveQuota = null;
         _remoteParticipants = [];
         if (!string.IsNullOrWhiteSpace(State.ActiveRoomId))
         {
@@ -275,12 +284,7 @@ internal sealed class CallsScreen(
             var lobbyItems = new List<Node>();
             if (!string.IsNullOrWhiteSpace(_liveError))
             {
-                lobbyItems.Add(new Banner(
-                    "banner:calls-error",
-                    _liveError,
-                    Tone: UiTone.Danger,
-                    Title: "Voice call could not start",
-                    Action: new Button("btn:voice-settings", "Open Voice Settings", Intent: new Intent(IntentKind.OpenSettings, "voice"), Icon: "settings", Variant: ButtonVariant.Secondary)));
+                lobbyItems.Add(RenderCallErrorBanner("calls-lobby", s));
             }
 
             lobbyItems.Add(new Panel(
@@ -369,12 +373,7 @@ internal sealed class CallsScreen(
             var stageChildren = new List<Node>();
             if (!string.IsNullOrWhiteSpace(_liveError))
             {
-                stageChildren.Add(new Banner(
-                    "banner:calls-live-error",
-                    _liveError,
-                    Tone: UiTone.Danger,
-                    Title: "Voice connection notice",
-                    Action: new Button("btn:live-voice-settings", "Voice Settings", Intent: new Intent(IntentKind.OpenSettings, "voice"), Icon: "settings", Variant: ButtonVariant.Secondary)));
+                stageChildren.Add(RenderCallErrorBanner("calls-live", s));
             }
             else if (!string.IsNullOrWhiteSpace(s.StatusBanner))
             {
@@ -509,6 +508,7 @@ internal sealed class CallsScreen(
         _phase = "connecting";
         _agentPhase = "listening";
         _liveError = null;
+        _liveQuota = null;
         _remoteParticipants = [];
         IntoChatTelemetry.CallsActiveRooms.Add(1, new KeyValuePair<string, object?>("room", "assistant"));
         if (IsAttached)
@@ -537,6 +537,7 @@ internal sealed class CallsScreen(
         if (string.IsNullOrWhiteSpace(roomId)) { roomId = "huddle"; }
         _phase = "connecting";
         _liveError = null;
+        _liveQuota = null;
         IntoChatTelemetry.CallsActiveRooms.Add(1, new KeyValuePair<string, object?>("room", roomId));
         if (IsAttached)
         {
@@ -596,6 +597,7 @@ internal sealed class CallsScreen(
         _agentPhase = "listening";
         _activeEngine = "";
         _liveError = null;
+        _liveQuota = null;
         _remoteParticipants = [];
         if (IsAttached && !string.IsNullOrWhiteSpace(prevRoom))
         {
@@ -684,7 +686,7 @@ internal sealed class CallsScreen(
             if (!string.IsNullOrWhiteSpace(payload.Phase)) { _phase = payload.Phase.Trim(); }
             if (!string.IsNullOrWhiteSpace(payload.AgentPhase)) { _agentPhase = payload.AgentPhase.Trim(); }
             if (payload.Engine is not null) { _activeEngine = payload.Engine.Trim(); }
-            _liveError = string.IsNullOrWhiteSpace(payload.Error) ? null : payload.Error.Trim();
+            ApplySyncedError(payload);
             if (payload.Participants is not null) { _remoteParticipants = payload.Participants; }
             if (_phase == "idle")
             {
@@ -760,6 +762,94 @@ internal sealed class CallsScreen(
             TransportMode = nextMode,
             StatusBanner = null,
         });
+    }
+
+    private void ApplySyncedError(CallsMediaSyncPayload payload)
+    {
+        var hasStructuredQuota = !string.IsNullOrWhiteSpace(payload.QuotaCode)
+            || string.Equals(payload.Fallback, "byo_key", StringComparison.OrdinalIgnoreCase);
+
+        if (hasStructuredQuota)
+        {
+            var code = payload.QuotaCode?.Trim() ?? "quota_exceeded";
+            var isWarning = string.Equals(code, "soft-80", StringComparison.OrdinalIgnoreCase);
+            var isLocalBudget = string.Equals(code, "budget_exceeded", StringComparison.OrdinalIgnoreCase);
+            DateTimeOffset? resetAt = DateTimeOffset.TryParse(
+                payload.ResetAt,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind,
+                out var parsedReset)
+                ? parsedReset
+                : null;
+
+            _liveQuota = new ComputeQuotaNotice(
+                Severity: isWarning ? ComputeQuotaSeverity.SoftWarning : ComputeQuotaSeverity.HardStop,
+                Source: isLocalBudget ? ComputeQuotaSource.LocalMonthlyBudget : ComputeQuotaSource.CloudAllowance,
+                UtilizationRatio: payload.UtilizationRatio ?? (isWarning ? ComputeQuotaNotice.SoftWarningThreshold : ComputeQuotaNotice.HardStopThreshold),
+                ResetAt: resetAt ?? ComputeQuotaParser.TryDeriveResetAt(payload.PeriodKey),
+                PeriodKey: string.IsNullOrWhiteSpace(payload.PeriodKey) ? null : payload.PeriodKey.Trim(),
+                Fallback: string.IsNullOrWhiteSpace(payload.Fallback) ? "byo_key" : payload.Fallback.Trim(),
+                ErrorCode: code);
+            _liveError = ComputeQuotaParser.FormatUserMessage(_liveQuota);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(payload.Error)
+            && ComputeQuotaParser.TryParseErrorText(payload.Error, out var parsedNotice)
+            && parsedNotice is not null)
+        {
+            _liveQuota = parsedNotice;
+            _liveError = ComputeQuotaParser.FormatUserMessage(parsedNotice);
+            return;
+        }
+
+        _liveQuota = null;
+        _liveError = string.IsNullOrWhiteSpace(payload.Error) ? null : payload.Error.Trim();
+    }
+
+    private Node RenderCallErrorBanner(string keyPrefix, CallsScreenState s)
+    {
+        if (_liveQuota is { } quota)
+        {
+            var retryCommand = string.IsNullOrWhiteSpace(s.ActiveRoomId)
+                || string.Equals(s.ActiveRoomId, "assistant", StringComparison.OrdinalIgnoreCase)
+                ? Sends(new CallsStartAssistantCall())
+                : Sends(new CallsScreenJoinRoom(s.ActiveRoomId));
+
+            return new Panel(
+                $"panel:{keyPrefix}-quota",
+                [
+                    Layout.VStack(
+                        Space.Sm,
+                        new Banner(
+                            $"banner:{keyPrefix}-quota",
+                            ComputeQuotaParser.FormatUserMessage(quota),
+                            Tone: quota.Severity == ComputeQuotaSeverity.HardStop ? UiTone.Danger : UiTone.Warning,
+                            Title: ComputeQuotaParser.FormatTitle(quota),
+                            Icon: "alert-triangle"),
+                        Layout.HStack(
+                            Space.Xs,
+                            new Button($"btn:{keyPrefix}-upgrade", "Upgrade plan", Intent: new Intent(IntentKind.OpenSettings, "ai"), Icon: "sparkles", Variant: ButtonVariant.Primary).WithSize(ControlSize.Sm),
+                            new Button($"btn:{keyPrefix}-byok", "Add BYO key", Intent: new Intent(IntentKind.OpenSettings, "ai"), Icon: "key", Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm),
+                            new Button($"btn:{keyPrefix}-switch-model", "Switch Model", Intent: new Intent(IntentKind.OpenSettings, "voice"), Icon: "cpu", Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm),
+                            new Button($"btn:{keyPrefix}-retry", "Retry", Command: retryCommand, Icon: "refresh-cw", Variant: ButtonVariant.Ghost).WithSize(ControlSize.Sm))),
+                ],
+                Surface: "subtle",
+                Padding: 12);
+        }
+
+        var isLobby = string.Equals(keyPrefix, "calls-lobby", StringComparison.Ordinal);
+        return new Banner(
+            isLobby ? "banner:calls-error" : "banner:calls-live-error",
+            _liveError ?? "Voice session error.",
+            Tone: UiTone.Danger,
+            Title: isLobby ? "Voice call could not start" : "Voice connection notice",
+            Action: new Button(
+                isLobby ? "btn:voice-settings" : "btn:live-voice-settings",
+                isLobby ? "Open Voice Settings" : "Voice Settings",
+                Intent: new Intent(IntentKind.OpenSettings, "voice"),
+                Icon: "settings",
+                Variant: ButtonVariant.Secondary));
     }
 }
 

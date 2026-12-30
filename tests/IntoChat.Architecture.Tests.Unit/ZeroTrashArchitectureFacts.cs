@@ -455,4 +455,19 @@ public sealed class ZeroTrashArchitectureFacts
 
         Assert.True(violations.Count == 0, "Wireframe annotation or mock leaks found in production code:\n" + string.Join('\n', violations));
     }
+
+    [Fact]
+    public void UiShellHasZeroMultiFilePartialEndpointGodClasses()
+    {
+        var root = FindRepoRoot();
+        var sharedDir = Path.Combine(root, "software", "intochat", "ui", "Internal", "Shell", "Shared");
+        Assert.True(Directory.Exists(sharedDir), $"Expected directory '{sharedDir}' to exist.");
+
+        var forbiddenPartials = Directory.EnumerateFiles(sharedDir, "*Endpoints.*.cs", SearchOption.TopDirectoryOnly)
+            .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
+            .ToArray();
+        Assert.True(forbiddenPartials.Length == 0,
+            "Multi-file partial endpoint god-classes are forbidden; decompose into cohesive single-file endpoint classes:\n"
+            + string.Join('\n', forbiddenPartials));
+    }
 }

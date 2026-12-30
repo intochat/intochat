@@ -59,7 +59,9 @@ final class IcListItem extends StatelessWidget {
               : state.isHovered
               ? t.colors.overlayHover
               : const Color(0x00000000),
-          borderRadius: BorderRadius.circular(compact ? t.radii.md : t.radii.card),
+          borderRadius: BorderRadius.circular(
+            compact ? t.radii.md : t.radii.card,
+          ),
           border: Border.all(
             color: selected && !caretIndicator
                 ? t.colors.borderStrong
@@ -75,7 +77,7 @@ final class IcListItem extends StatelessWidget {
                 height: 16,
                 decoration: BoxDecoration(
                   color: t.colors.accent,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(t.radii.bar),
                 ),
               ),
             if (brandAsset != null)

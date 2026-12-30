@@ -4,6 +4,7 @@
 #include <gio/gio.h>
 #include <glib-unix.h>
 #include <glib/gstdio.h>
+#include <math.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/types.h>
@@ -31,12 +32,27 @@ struct _MyApplication {
   gboolean is_console;
   gboolean is_orb;
   gboolean is_secondary;
+  gboolean start_hidden;
   guint dbus_host_cmd_sub_id;
+  guint dbus_companion_state_sub_id;
+  guint dbus_orb_transition_sub_id;
+  guint orb_anim_timer_id;
+  gint64 orb_anim_start_us;
+  gint orb_anim_duration_ms;
+  gint orb_anim_start_x;
+  gint orb_anim_start_y;
+  gint orb_anim_end_x;
+  gint orb_anim_end_y;
+  gboolean orb_anim_is_step_out;
+  gchar* orb_anim_mascot;
+  gchar* orb_anim_label;
   gboolean x11_hotkey_grabbed;
   guint x11_hotkey_keycode;
   guint x11_hotkey_mods;
   gboolean update_ready;
   gchar* active_mascot;
+  GDBusConnection* sni_bus;
+  guint sni_reg_id;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -296,6 +312,16 @@ static gboolean console_focus_out_cb(GtkWidget* widget,
   return FALSE;
 }
 
+static void send_host_command(MyApplication* self, const gchar* command) {
+  if (self->host_shell_channel == nullptr) {
+    return;
+  }
+  g_autoptr(FlValue) payload = fl_value_new_map();
+  fl_value_set_string_take(payload, "command", fl_value_new_string(command));
+  fl_method_channel_invoke_method(self->host_shell_channel, "onHostCommand",
+                                  payload, nullptr, nullptr, nullptr);
+}
+
 static gboolean console_sigusr1_cb(gpointer user_data) {
   MyApplication* self = MY_APPLICATION(user_data);
   if (self->main_window != nullptr) {
@@ -309,16 +335,6 @@ static gboolean console_sigusr1_cb(gpointer user_data) {
     }
   }
   return G_SOURCE_CONTINUE;
-}
-
-static void send_host_command(MyApplication* self, const gchar* command) {
-  if (self->host_shell_channel == nullptr) {
-    return;
-  }
-  g_autoptr(FlValue) payload = fl_value_new_map();
-  fl_value_set_string_take(payload, "command", fl_value_new_string(command));
-  fl_method_channel_invoke_method(self->host_shell_channel, "onHostCommand",
-                                  payload, nullptr, nullptr, nullptr);
 }
 
 static void snap_orb_to_screen_edge(GtkWindow* window) {
@@ -482,6 +498,223 @@ static void forward_host_command_dbus(const gchar* command) {
   g_dbus_connection_emit_signal(
       bus, nullptr, "/io/intochat/os/HostShell", "io.intochat.os.HostShell",
       "Command", g_variant_new("(s)", command), nullptr);
+}
+
+static void emit_companion_state_dbus(const gchar* persona,
+                                      const gchar* state,
+                                      const gchar* tool_label) {
+  g_autoptr(GError) err = nullptr;
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &err);
+  if (bus == nullptr) {
+    return;
+  }
+  g_dbus_connection_emit_signal(
+      bus, nullptr, "/io/intochat/os/HostShell", "io.intochat.os.HostShell",
+      "CompanionState",
+      g_variant_new("(sss)", persona ? persona : "ino", state ? state : "idle",
+                    tool_label ? tool_label : ""),
+      nullptr);
+}
+
+static void emit_orb_transition_dbus(const gchar* mode,
+                                     gint start_x,
+                                     gint start_y,
+                                     gint end_x,
+                                     gint end_y,
+                                     gint duration_ms,
+                                     const gchar* mascot,
+                                     const gchar* status_label) {
+  g_autoptr(GError) err = nullptr;
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &err);
+  if (bus == nullptr) {
+    return;
+  }
+  g_dbus_connection_emit_signal(
+      bus, nullptr, "/io/intochat/os/HostShell", "io.intochat.os.HostShell",
+      "OrbTransition",
+      g_variant_new("(siiiiiss)", mode ? mode : "showDirect", start_x, start_y,
+                    end_x, end_y, duration_ms, mascot ? mascot : "ino",
+                    status_label ? status_label : ""),
+      nullptr);
+}
+
+static void push_companion_state_to_dart(MyApplication* self,
+                                         const gchar* persona,
+                                         const gchar* state,
+                                         const gchar* tool_label) {
+  if (self->host_shell_channel == nullptr) {
+    return;
+  }
+  g_autoptr(FlValue) payload = fl_value_new_map();
+  fl_value_set_string_take(payload, "persona",
+                           fl_value_new_string(persona ? persona : "ino"));
+  fl_value_set_string_take(payload, "state",
+                           fl_value_new_string(state ? state : "idle"));
+  fl_value_set_string_take(payload, "activeToolLabel",
+                           fl_value_new_string(tool_label ? tool_label : ""));
+  fl_method_channel_invoke_method(self->host_shell_channel, "onCompanionState",
+                                  payload, nullptr, nullptr, nullptr);
+}
+
+static gboolean orb_anim_tick_cb(gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (self->main_window == nullptr) {
+    self->orb_anim_timer_id = 0;
+    return G_SOURCE_REMOVE;
+  }
+  const gint64 elapsed_ms = (g_get_monotonic_time() - self->orb_anim_start_us) / 1000;
+  const double dur = self->orb_anim_duration_ms > 0 ? static_cast<double>(self->orb_anim_duration_ms) : 1.0;
+  double t = static_cast<double>(elapsed_ms) / dur;
+  if (t < 0.0) t = 0.0;
+  if (t > 1.0) t = 1.0;
+  const double raw = 1.0 - exp(-8.0 * t) * cos(5.2 * t);
+  const double end_val = 1.0 - exp(-8.0) * cos(5.2);
+  const double eased = end_val > 1e-6 ? (raw / end_val) : t;
+  const gint cur_x = static_cast<gint>(lround(
+      self->orb_anim_start_x + (self->orb_anim_end_x - self->orb_anim_start_x) * eased));
+  const gint cur_y = static_cast<gint>(lround(
+      self->orb_anim_start_y + (self->orb_anim_end_y - self->orb_anim_start_y) * eased));
+  gtk_window_move(self->main_window, cur_x, cur_y);
+
+  if (t >= 1.0) {
+    self->orb_anim_timer_id = 0;
+    if (self->orb_anim_is_step_out) {
+      push_companion_state_to_dart(self, self->orb_anim_mascot, "idle",
+                                   self->orb_anim_label);
+    } else {
+      gtk_widget_hide(GTK_WIDGET(self->main_window));
+      forward_host_command_dbus("companionOrbDocked");
+    }
+    return G_SOURCE_REMOVE;
+  }
+  return G_SOURCE_CONTINUE;
+}
+
+static void on_dbus_companion_state(GDBusConnection* connection,
+                                    const gchar* sender_name,
+                                    const gchar* object_path,
+                                    const gchar* interface_name,
+                                    const gchar* signal_name,
+                                    GVariant* parameters,
+                                    gpointer user_data) {
+  (void)connection;
+  (void)sender_name;
+  (void)object_path;
+  (void)interface_name;
+  (void)signal_name;
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* persona = nullptr;
+  const gchar* state = nullptr;
+  const gchar* tool = nullptr;
+  g_variant_get(parameters, "(&s&s&s)", &persona, &state, &tool);
+  push_companion_state_to_dart(self, persona, state, tool);
+}
+
+static void on_dbus_orb_transition(GDBusConnection* connection,
+                                   const gchar* sender_name,
+                                   const gchar* object_path,
+                                   const gchar* interface_name,
+                                   const gchar* signal_name,
+                                   GVariant* parameters,
+                                   gpointer user_data) {
+  (void)connection;
+  (void)sender_name;
+  (void)object_path;
+  (void)interface_name;
+  (void)signal_name;
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (!self->is_orb || self->main_window == nullptr) {
+    return;
+  }
+  const gchar* mode = nullptr;
+  gint start_x = 0, start_y = 0, end_x = 0, end_y = 0, duration_ms = 0;
+  const gchar* mascot = nullptr;
+  const gchar* label = nullptr;
+  g_variant_get(parameters, "(&siiiiis&s)", &mode, &start_x, &start_y, &end_x,
+                &end_y, &duration_ms, &mascot, &label);
+  if (self->orb_anim_timer_id != 0) {
+    g_source_remove(self->orb_anim_timer_id);
+    self->orb_anim_timer_id = 0;
+  }
+  if (g_strcmp0(mode, "hideDirect") == 0) {
+    gtk_widget_hide(GTK_WIDGET(self->main_window));
+    return;
+  }
+  if (g_strcmp0(mode, "showDirect") == 0) {
+    push_companion_state_to_dart(self, mascot, "idle", label);
+    gtk_window_set_focus_on_map(self->main_window, FALSE);
+    gtk_widget_show(GTK_WIDGET(self->main_window));
+    return;
+  }
+
+  g_clear_pointer(&self->orb_anim_mascot, g_free);
+  g_clear_pointer(&self->orb_anim_label, g_free);
+  self->orb_anim_mascot = g_strdup(mascot ? mascot : "ino");
+  self->orb_anim_label = g_strdup(label ? label : "");
+  self->orb_anim_duration_ms = duration_ms;
+  self->orb_anim_is_step_out = (g_strcmp0(mode, "stepOut") == 0);
+  if (self->orb_anim_is_step_out) {
+    self->orb_anim_start_x = start_x;
+    self->orb_anim_start_y = start_y;
+    self->orb_anim_end_x = end_x;
+    self->orb_anim_end_y = end_y;
+    push_companion_state_to_dart(self, mascot, "takeoff", label);
+    gtk_window_set_focus_on_map(self->main_window, FALSE);
+    gtk_window_move(self->main_window, start_x, start_y);
+    gtk_widget_show(GTK_WIDGET(self->main_window));
+  } else {
+    gint cur_x = start_x, cur_y = start_y;
+    gtk_window_get_position(self->main_window, &cur_x, &cur_y);
+    self->orb_anim_start_x = cur_x;
+    self->orb_anim_start_y = cur_y;
+    self->orb_anim_end_x = end_x;
+    self->orb_anim_end_y = end_y;
+    push_companion_state_to_dart(self, mascot, "land", "");
+  }
+
+  if (duration_ms <= 0) {
+    if (self->orb_anim_is_step_out) {
+      gtk_window_move(self->main_window, end_x, end_y);
+      push_companion_state_to_dart(self, mascot, "idle", label);
+    } else {
+      gtk_widget_hide(GTK_WIDGET(self->main_window));
+      forward_host_command_dbus("companionOrbDocked");
+    }
+    return;
+  }
+
+  self->orb_anim_start_us = g_get_monotonic_time();
+  self->orb_anim_timer_id = g_timeout_add(16, orb_anim_tick_cb, self);
+}
+
+static gboolean ensure_orb_process_spawned(MyApplication* self,
+                                           gboolean start_hidden) {
+  if (self->orb_pid > 0 && kill(self->orb_pid, 0) == 0) {
+    return TRUE;
+  }
+  kill_orb_if_running(self);
+  g_autofree gchar* exe = resolve_self_executable();
+  if (exe == nullptr) {
+    return FALSE;
+  }
+  gchar* argv[4];
+  int idx = 0;
+  argv[idx++] = exe;
+  argv[idx++] = const_cast<gchar*>("--into-window-kind=orb");
+  if (start_hidden) {
+    argv[idx++] = const_cast<gchar*>("--background");
+  }
+  argv[idx] = nullptr;
+  GPid pid = 0;
+  g_autoptr(GError) error = nullptr;
+  if (g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DO_NOT_REAP_CHILD, nullptr,
+                    nullptr, &pid, &error)) {
+    self->orb_pid = pid;
+    return TRUE;
+  }
+  return FALSE;
 }
 
 static void on_dbus_host_command(GDBusConnection* connection,
@@ -690,6 +923,74 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
       response = FL_METHOD_RESPONSE(
           fl_method_success_response_new(fl_value_new_bool(closed)));
     }
+  } else if (g_strcmp0(method, "prewarmCompanionOrb") == 0) {
+    gboolean ok = ensure_orb_process_spawned(self, TRUE);
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(ok)));
+  } else if (g_strcmp0(method, "transitionCompanionOrb") == 0) {
+    gboolean docked_external = TRUE;
+    gboolean reduced_motion = FALSE;
+    const gchar* mascot = self->active_mascot ? self->active_mascot : "ino";
+    const gchar* status_label = "";
+    double anchor_x = 520.0;
+    double anchor_y = 160.0;
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+      FlValue* v = fl_value_lookup_string(args, "dockedExternal");
+      if (v && fl_value_get_type(v) == FL_VALUE_TYPE_BOOL) docked_external = fl_value_get_bool(v);
+      v = fl_value_lookup_string(args, "reducedMotion");
+      if (v && fl_value_get_type(v) == FL_VALUE_TYPE_BOOL) reduced_motion = fl_value_get_bool(v);
+      v = fl_value_lookup_string(args, "mascot");
+      if (v && fl_value_get_type(v) == FL_VALUE_TYPE_STRING) mascot = fl_value_get_string(v);
+      v = fl_value_lookup_string(args, "statusLabel");
+      if (v && fl_value_get_type(v) == FL_VALUE_TYPE_STRING) status_label = fl_value_get_string(v);
+      v = fl_value_lookup_string(args, "anchorLogicalX");
+      if (v && fl_value_get_type(v) == FL_VALUE_TYPE_FLOAT) anchor_x = fl_value_get_float(v);
+      v = fl_value_lookup_string(args, "anchorLogicalY");
+      if (v && fl_value_get_type(v) == FL_VALUE_TYPE_FLOAT) anchor_y = fl_value_get_float(v);
+    }
+    if (docked_external) {
+      ensure_orb_process_spawned(self, TRUE);
+    }
+    gint wx = 0, wy = 0, ww = 1040, wh = 720;
+    if (self->main_window != nullptr) {
+      gtk_window_get_position(self->main_window, &wx, &wy);
+      gtk_window_get_size(self->main_window, &ww, &wh);
+    }
+    constexpr gint kOrbW = 148;
+    constexpr gint kOrbH = 164;
+    constexpr gint kGap = 16;
+    constexpr gint kMargin = 12;
+    GdkRectangle work{0, 0, 1920, 1080};
+    if (self->main_window != nullptr) {
+      GdkDisplay* dpy = gtk_widget_get_display(GTK_WIDGET(self->main_window));
+      GdkWindow* gwin = gtk_widget_get_window(GTK_WIDGET(self->main_window));
+      if (dpy != nullptr && gwin != nullptr) {
+        GdkMonitor* mon = gdk_display_get_monitor_at_window(dpy, gwin);
+        if (mon != nullptr) gdk_monitor_get_workarea(mon, &work);
+      }
+    }
+    const gint start_x = wx + static_cast<gint>(lround(anchor_x)) - kOrbW / 2;
+    const gint start_y = wy + static_cast<gint>(lround(anchor_y)) - kOrbH / 2;
+    gint dock_x = wx + ww + kGap;
+    gint dock_y = CLAMP(start_y, work.y + kMargin, work.y + work.height - kOrbH - kMargin);
+    if (dock_x + kOrbW > work.x + work.width - kMargin) {
+      const gint left_x = wx - kOrbW - kGap;
+      if (left_x >= work.x + kMargin) {
+        dock_x = left_x;
+      } else {
+        dock_x = work.x + work.width - kOrbW - 24;
+        dock_y = work.y + work.height - kOrbH - 24;
+      }
+    }
+    emit_orb_transition_dbus(
+        docked_external ? "stepOut" : "flyBack",
+        start_x, start_y,
+        docked_external ? dock_x : start_x,
+        docked_external ? dock_y : start_y,
+        reduced_motion ? 0 : (docked_external ? 320 : 280),
+        mascot, status_label);
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
   } else if (g_strcmp0(method, "setCompanionOrbVisible") == 0) {
     FlValue* visible_val =
         (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
@@ -702,23 +1003,14 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
     } else {
       gboolean visible = fl_value_get_bool(visible_val);
       if (visible) {
-        if (self->orb_pid <= 0 || kill(self->orb_pid, 0) != 0) {
-          kill_orb_if_running(self);
-          g_autofree gchar* exe = resolve_self_executable();
-          gchar* argv[3] = {exe, const_cast<gchar*>("--into-window-kind=orb"),
-                            nullptr};
-          GPid pid = 0;
-          g_autoptr(GError) error = nullptr;
-          if (exe != nullptr &&
-              g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DO_NOT_REAP_CHILD,
-                            nullptr, nullptr, &pid, &error)) {
-            self->orb_pid = pid;
-          }
-        }
-        response = FL_METHOD_RESPONSE(fl_method_success_response_new(
-            fl_value_new_bool(self->orb_pid > 0)));
+        gboolean ok = ensure_orb_process_spawned(self, FALSE);
+        emit_orb_transition_dbus("showDirect", 0, 0, 0, 0, 0,
+                                 self->active_mascot ? self->active_mascot : "ino", "");
+        response = FL_METHOD_RESPONSE(
+            fl_method_success_response_new(fl_value_new_bool(ok)));
       } else {
-        kill_orb_if_running(self);
+        emit_orb_transition_dbus("hideDirect", 0, 0, 0, 0, 0,
+                                 self->active_mascot ? self->active_mascot : "ino", "");
         response = FL_METHOD_RESPONSE(
             fl_method_success_response_new(fl_value_new_bool(TRUE)));
       }
@@ -849,9 +1141,35 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
   } else if (g_strcmp0(method, "getStartAtLogin") == 0) {
     response = FL_METHOD_RESPONSE(
         fl_method_success_response_new(fl_value_new_bool(get_start_at_login())));
-  } else if (g_strcmp0(method, "pushCompanionState") == 0 ||
-             g_strcmp0(method, "updatePresenceState") == 0 ||
-             g_strcmp0(method, "startOrbDrag") == 0) {
+  } else if (g_strcmp0(method, "pushCompanionState") == 0) {
+    const gchar* persona = self->active_mascot ? self->active_mascot : "ino";
+    const gchar* state = "idle";
+    const gchar* tool = "";
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+      FlValue* v = fl_value_lookup_string(args, "persona");
+      if (v && fl_value_get_type(v) == FL_VALUE_TYPE_STRING) persona = fl_value_get_string(v);
+      v = fl_value_lookup_string(args, "state");
+      if (v && fl_value_get_type(v) == FL_VALUE_TYPE_STRING) state = fl_value_get_string(v);
+      v = fl_value_lookup_string(args, "activeToolLabel");
+      if (v && fl_value_get_type(v) == FL_VALUE_TYPE_STRING) tool = fl_value_get_string(v);
+    }
+    emit_companion_state_dbus(persona, state, tool);
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "startOrbDrag") == 0) {
+    if (self->is_orb && self->main_window != nullptr) {
+      GdkDisplay* dpy = gtk_widget_get_display(GTK_WIDGET(self->main_window));
+      GdkSeat* seat = dpy ? gdk_display_get_default_seat(dpy) : nullptr;
+      GdkDevice* ptr = seat ? gdk_seat_get_pointer(seat) : nullptr;
+      if (ptr != nullptr) {
+        gint rx = 0, ry = 0;
+        gdk_device_get_position(ptr, nullptr, &rx, &ry);
+        gtk_window_begin_move_drag(self->main_window, 1, rx, ry, GDK_CURRENT_TIME);
+      }
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "updatePresenceState") == 0) {
     response = FL_METHOD_RESPONSE(
         fl_method_success_response_new(fl_value_new_bool(TRUE)));
   } else {
@@ -863,7 +1181,148 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
-  gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+  if (!self->start_hidden) {
+    gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+  }
+}
+
+static void set_window_icon_from_bundle_if_present(GtkWindow* window) {
+  g_autofree gchar* exe = resolve_self_executable();
+  if (exe != nullptr) {
+    g_autofree gchar* exe_dir = g_path_get_dirname(exe);
+    const gchar* candidates[] = {
+        g_build_filename(exe_dir, "intochat.png", nullptr),
+        g_build_filename(exe_dir, "..", "intochat.png", nullptr),
+        g_strdup("/usr/share/icons/hicolor/512x512/apps/intochat.png"),
+    };
+    gboolean applied = FALSE;
+    for (size_t i = 0; i < G_N_ELEMENTS(candidates); ++i) {
+      if (!applied && g_file_test(candidates[i], G_FILE_TEST_IS_REGULAR)) {
+        applied = gtk_window_set_icon_from_file(window, candidates[i], nullptr);
+      }
+      g_free(const_cast<gchar*>(candidates[i]));
+    }
+  }
+}
+
+static constexpr const gchar* kSniIntrospectionXml =
+    "<node>"
+    "  <interface name='org.kde.StatusNotifierItem'>"
+    "    <method name='Activate'>"
+    "      <arg type='i' name='x' direction='in'/>"
+    "      <arg type='i' name='y' direction='in'/>"
+    "    </method>"
+    "    <method name='SecondaryActivate'>"
+    "      <arg type='i' name='x' direction='in'/>"
+    "      <arg type='i' name='y' direction='in'/>"
+    "    </method>"
+    "    <method name='ContextMenu'>"
+    "      <arg type='i' name='x' direction='in'/>"
+    "      <arg type='i' name='y' direction='in'/>"
+    "    </method>"
+    "    <property name='Category' type='s' access='read'/>"
+    "    <property name='Id' type='s' access='read'/>"
+    "    <property name='Title' type='s' access='read'/>"
+    "    <property name='Status' type='s' access='read'/>"
+    "    <property name='IconName' type='s' access='read'/>"
+    "    <property name='ItemIsMenu' type='b' access='read'/>"
+    "  </interface>"
+    "</node>";
+
+static void sni_method_call_cb(GDBusConnection* connection,
+                               const gchar* sender,
+                               const gchar* object_path,
+                               const gchar* interface_name,
+                               const gchar* method_name,
+                               GVariant* parameters,
+                               GDBusMethodInvocation* invocation,
+                               gpointer user_data) {
+  auto* self = static_cast<MyApplication*>(user_data);
+  if (g_strcmp0(method_name, "Activate") == 0 ||
+      g_strcmp0(method_name, "ContextMenu") == 0) {
+    if (self->main_window != nullptr) {
+      gtk_window_present(self->main_window);
+    }
+    send_host_command(self, "openChat");
+  } else if (g_strcmp0(method_name, "SecondaryActivate") == 0) {
+    send_host_command(self, "openConsole");
+  }
+  g_dbus_method_invocation_return_value(invocation, nullptr);
+}
+
+static GVariant* sni_get_property_cb(GDBusConnection* connection,
+                                     const gchar* sender,
+                                     const gchar* object_path,
+                                     const gchar* interface_name,
+                                     const gchar* property_name,
+                                     GError** error,
+                                     gpointer user_data) {
+  if (g_strcmp0(property_name, "Category") == 0) {
+    return g_variant_new_string("ApplicationStatus");
+  }
+  if (g_strcmp0(property_name, "Id") == 0) {
+    return g_variant_new_string("io.intochat.os");
+  }
+  if (g_strcmp0(property_name, "Title") == 0) {
+    return g_variant_new_string("IntoChat OS");
+  }
+  if (g_strcmp0(property_name, "Status") == 0) {
+    return g_variant_new_string("Active");
+  }
+  if (g_strcmp0(property_name, "IconName") == 0) {
+    return g_variant_new_string("intochat");
+  }
+  if (g_strcmp0(property_name, "ItemIsMenu") == 0) {
+    return g_variant_new_boolean(FALSE);
+  }
+  return nullptr;
+}
+
+static const GDBusInterfaceVTable kSniVTable = {
+    sni_method_call_cb,
+    sni_get_property_cb,
+    nullptr,
+    {nullptr},
+};
+
+static void install_status_notifier_tray(MyApplication* self) {
+  if (self->sni_reg_id != 0) {
+    return;
+  }
+  g_autoptr(GError) err = nullptr;
+  GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &err);
+  if (bus == nullptr) {
+    return;
+  }
+  g_autoptr(GDBusNodeInfo) node_info =
+      g_dbus_node_info_new_for_xml(kSniIntrospectionXml, &err);
+  if (node_info == nullptr || node_info->interfaces == nullptr ||
+      node_info->interfaces[0] == nullptr) {
+    g_object_unref(bus);
+    return;
+  }
+  guint reg_id = g_dbus_connection_register_object(
+      bus, "/StatusNotifierItem", node_info->interfaces[0], &kSniVTable, self,
+      nullptr, &err);
+  if (reg_id == 0) {
+    g_object_unref(bus);
+    return;
+  }
+  self->sni_bus = bus;
+  self->sni_reg_id = reg_id;
+  g_dbus_connection_call(
+      bus, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+      "org.kde.StatusNotifierWatcher", "RegisterStatusNotifierItem",
+      g_variant_new("(s)", "/StatusNotifierItem"), nullptr,
+      G_DBUS_CALL_FLAGS_NONE, 2000, nullptr, nullptr, nullptr);
+}
+
+static void uninstall_status_notifier_tray(MyApplication* self) {
+  if (self->sni_bus != nullptr && self->sni_reg_id != 0) {
+    g_dbus_connection_unregister_object(self->sni_bus, self->sni_reg_id);
+    self->sni_reg_id = 0;
+  }
+  g_clear_object(&self->sni_bus);
 }
 
 // Implements GApplication::activate.
@@ -880,6 +1339,8 @@ static void my_application_activate(GApplication* application) {
       has_arg(self->dart_entrypoint_arguments, "--into-window-kind=console");
   self->is_console = is_console;
   self->is_orb = is_orb;
+  self->start_hidden =
+      has_arg(self->dart_entrypoint_arguments, "--background");
   const char* custom_title =
       find_arg_value(self->dart_entrypoint_arguments, "--into-window-title=");
   const char* app_id_arg =
@@ -993,7 +1454,24 @@ static void my_application_activate(GApplication* application) {
   fl_method_channel_set_method_call_handler(
       self->host_shell_channel, host_shell_method_call_cb, self, nullptr);
 
-  if (!is_orb && !is_console && !is_secondary) {
+  if (is_orb) {
+    g_autoptr(GError) bus_err = nullptr;
+    g_autoptr(GDBusConnection) bus =
+        g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &bus_err);
+    if (bus != nullptr) {
+      self->dbus_companion_state_sub_id = g_dbus_connection_signal_subscribe(
+          bus, nullptr, "io.intochat.os.HostShell", "CompanionState",
+          "/io/intochat/os/HostShell", nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+          on_dbus_companion_state, self, nullptr);
+      self->dbus_orb_transition_sub_id = g_dbus_connection_signal_subscribe(
+          bus, nullptr, "io.intochat.os.HostShell", "OrbTransition",
+          "/io/intochat/os/HostShell", nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+          on_dbus_orb_transition, self, nullptr);
+    }
+  } else if (!is_console && !is_secondary) {
+    gtk_window_set_default_icon_name("intochat");
+    set_window_icon_from_bundle_if_present(window);
+    install_status_notifier_tray(self);
     register_portal_or_x11_hotkey(self, "Ctrl+/");
     g_autoptr(GError) bus_err = nullptr;
     g_autoptr(GDBusConnection) bus =
@@ -1038,6 +1516,7 @@ static void my_application_startup(GApplication* application) {
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  uninstall_status_notifier_tray(self);
 #ifdef GDK_WINDOWING_X11
   unregister_x11_hotkey(self);
 #endif
@@ -1050,12 +1529,19 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  uninstall_status_notifier_tray(self);
 #ifdef GDK_WINDOWING_X11
   unregister_x11_hotkey(self);
 #endif
   kill_orb_if_running(self);
   kill_console_if_running(self);
   terminate_spawned_windows(self);
+  if (self->orb_anim_timer_id != 0) {
+    g_source_remove(self->orb_anim_timer_id);
+    self->orb_anim_timer_id = 0;
+  }
+  g_clear_pointer(&self->orb_anim_mascot, g_free);
+  g_clear_pointer(&self->orb_anim_label, g_free);
   g_clear_pointer(&self->spawned_windows, g_hash_table_destroy);
   g_clear_pointer(&self->app_id, g_free);
   g_clear_pointer(&self->active_mascot, g_free);
@@ -1088,6 +1574,8 @@ static void my_application_init(MyApplication* self) {
   self->x11_hotkey_mods = 0;
   self->update_ready = FALSE;
   self->active_mascot = g_strdup("Ino");
+  self->sni_bus = nullptr;
+  self->sni_reg_id = 0;
 }
 
 MyApplication* my_application_new() {

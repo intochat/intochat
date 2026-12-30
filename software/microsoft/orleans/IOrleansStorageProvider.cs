@@ -17,7 +17,7 @@ internal sealed class InMemoryOrleansStorageProvider : IOrleansStorageProvider
     public void Configure(ISiloBuilder silo, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(silo);
-        silo.UseLocalhostClustering()
+        silo.UseDynamicLocalhostClustering(configuration)
             .AddMemoryGrainStorageAsDefault()
             .AddMemoryGrainStorage(BrainStorage.Store)
             .AddMemoryGrainStorage("brain-state")

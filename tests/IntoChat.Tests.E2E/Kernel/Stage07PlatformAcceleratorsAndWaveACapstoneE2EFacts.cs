@@ -21,8 +21,6 @@ public sealed class Stage07PlatformAcceleratorsAndWaveACapstoneE2EFacts
         var extraConfig = new Dictionary<string, string?>
         {
             ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
-            ["IntoChatOS:Storage:Provider"] = "sqlite",
-            ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
         };
 
         await using (var kernel1 = await KernelProcessHarness.StartAsync(
@@ -134,7 +132,7 @@ public sealed class Stage07PlatformAcceleratorsAndWaveACapstoneE2EFacts
                     ExtraConfiguration = new Dictionary<string, string?>
                     {
                         ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
-                        ["IntoChatOS:Storage:Provider"] = "sqlite",
+                        ["IntoChatOS:Storage:UseInMemory"] = "true",
                         ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
                     },
                 },

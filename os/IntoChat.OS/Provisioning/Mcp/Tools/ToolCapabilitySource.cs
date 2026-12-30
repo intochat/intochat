@@ -13,15 +13,34 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.Tools;
 
-public sealed partial class ToolCapabilitySource(
-    IBrainObserver kernel,
-    IServiceProvider? plain = null,
-    ILogger<ToolCapabilitySource>? logger = null) : IRuntimeCapabilitySource
+public sealed partial class ToolCapabilitySource : IRuntimeCapabilitySource
 {
     internal const int MaxTools = 200;
     internal const int MaxDescription = 1000;
+    internal const int MaxDiscoveryConcurrency = 8;
 
-    private readonly ILogger _log = (ILogger?)logger ?? NullLogger<ToolCapabilitySource>.Instance;
+    private readonly IBrainObserver kernel;
+    private readonly IServiceProvider? plain;
+    private readonly Func<Type, NeuronId, IToolSource>? resolveSource;
+    private readonly ILogger _log;
+
+    public ToolCapabilitySource(
+        IBrainObserver kernel,
+        IServiceProvider? plain = null,
+        ILogger<ToolCapabilitySource>? logger = null)
+        : this(kernel, plain, resolveSource: null, logger) { }
+
+    internal ToolCapabilitySource(
+        IBrainObserver kernel,
+        IServiceProvider? plain,
+        Func<Type, NeuronId, IToolSource>? resolveSource,
+        ILogger<ToolCapabilitySource>? logger = null)
+    {
+        this.kernel = kernel;
+        this.plain = plain;
+        this.resolveSource = resolveSource;
+        _log = (ILogger?)logger ?? NullLogger<ToolCapabilitySource>.Instance;
+    }
 
     private static readonly FrozenDictionary<string, Type> KnownPlainSources = new Dictionary<string, Type>(StringComparer.Ordinal)
     {
@@ -39,7 +58,7 @@ public sealed partial class ToolCapabilitySource(
         List<NeuronType> capabilities = [];
         foreach (var source in (await kernel.Types(ct)).Where(type => type.Kind == TypeKind.Neuron))
         {
-            var contract = plain is null ? null : ResolvePlainSource(source.Name);
+            var contract = (plain is null && resolveSource is null) ? null : ResolvePlainSource(source.Name);
             if (contract is null) { continue; }
             await CollectInstanceCapabilitiesAsync(source, contract, capabilities, ct).ConfigureAwait(false);
         }
@@ -60,18 +79,43 @@ public sealed partial class ToolCapabilitySource(
 
     private async Task CollectInstanceCapabilitiesAsync(BrainType source, Type contract, List<NeuronType> capabilities, CancellationToken ct)
     {
+        var instances = new List<BrainInstance>();
         await foreach (var instance in kernel.Instances(source.Alias, ct))
         {
-            try
+            instances.Add(instance);
+        }
+
+        if (instances.Count == 0) { return; }
+
+        var batches = new NeuronType[]?[instances.Count];
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, instances.Count),
+            new ParallelOptions
             {
-                var tools = (IToolSource)SiloNeurons.Get(plain!, contract, PlainNeuronContracts.IdOf(contract, instance.Key));
-                var set = await tools.Tools(ct).WaitAsync(ct);
-                capabilities.AddRange(set.Tools.Take(MaxTools).Select(tool => Capability(instance.Key, source.Name, set.Title, tool)));
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
+                MaxDegreeOfParallelism = MaxDiscoveryConcurrency,
+                CancellationToken = ct,
+            },
+            async (index, token) =>
             {
-                WarnSkippingFailingSource(_log, error);
-            }
+                var instance = instances[index];
+                try
+                {
+                    var neuronId = PlainNeuronContracts.IdOf(contract, instance.Key);
+                    var tools = resolveSource is not null
+                        ? resolveSource(contract, neuronId)
+                        : (IToolSource)SiloNeurons.Get(plain!, contract, neuronId);
+                    var set = await tools.Tools(token).WaitAsync(token);
+                    batches[index] = [.. set.Tools.Take(MaxTools).Select(tool => Capability(instance.Key, source.Name, set.Title, tool))];
+                }
+                catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
+                {
+                    WarnSkippingFailingSource(_log, error);
+                }
+            }).ConfigureAwait(false);
+
+        foreach (var batch in batches)
+        {
+            if (batch is not null) { capabilities.AddRange(batch); }
         }
     }
 

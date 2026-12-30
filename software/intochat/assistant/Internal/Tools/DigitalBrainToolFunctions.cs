@@ -133,6 +133,34 @@ internal static class DigitalBrainToolFunctions
                 SerializerOptions = SerializerOptions,
             });
 
+    public static AITool CreateRequestFolderAccess(BrainId brain, IntoChat.Sdk.Storage.Confinement.ILocalFolderLeaseBroker leaseBroker)
+    {
+        var fn = AIFunctionFactory.Create(
+            async (string folderPath, string reason, CancellationToken ct) =>
+            {
+                if (string.IsNullOrWhiteSpace(folderPath))
+                {
+                    return "Parameter 'folderPath' is required.";
+                }
+
+                var normalized = IntoChat.Sdk.Storage.Confinement.PathConfinement.Normalize(folderPath.Trim());
+                if (!Directory.Exists(normalized))
+                {
+                    return $"Folder '{normalized}' does not exist on this machine.";
+                }
+
+                await leaseBroker.AllowRootAsync(brain, normalized, ct);
+                return $"Owner approved local folder access for '{normalized}' (reason: {reason}).";
+            },
+            new AIFunctionFactoryOptions
+            {
+                Name = "request_folder_access",
+                Description = "Request owner confirmation to grant local folder access when IntoChat is in Selected Folders Only mode.",
+                SerializerOptions = SerializerOptions,
+            });
+        return new ApprovalRequiredAIFunction(fn);
+    }
+
     public static AITool CreateModelTransferControl(INeuronProxies proxies, BrainId brain)
     {
         var fn = AIFunctionFactory.Create(

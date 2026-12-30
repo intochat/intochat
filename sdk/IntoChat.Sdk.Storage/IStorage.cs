@@ -3,34 +3,35 @@ using System.Text;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.Storage.Operations;
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
 
 namespace IntoChat.Sdk.Storage;
 
 [Capability("storage", 1), NeuronAlias("storage")]
 public interface IStorage
 {
-    [Description("Describe this storage: its label, kind, quota and the actions it allows.")]
+    [ReadOnly, Description("Describe this storage: its label, kind, quota and the actions it allows.")]
     Task<StorageDescriptor> Describe(CancellationToken ct = default);
 
-    [Description("The top-level folders this storage offers.")]
+    [ReadOnly, Description("The top-level folders this storage offers.")]
     Task<IReadOnlyList<Item>> Roots(CancellationToken ct = default);
 
-    [Description("List one page of the files and folders inside a folder, sorted.")]
+    [ReadOnly, Description("List one page of the files and folders inside a folder, sorted.")]
     Task<Page<Item>> List(ItemId folder, ListQuery query, CancellationToken ct = default);
 
-    [Description("Get the name, kind, size, modified time and allowed actions of one item.")]
+    [ReadOnly, Description("Get the name, kind, size, modified time and allowed actions of one item.")]
     Task<Item> Stat(ItemId id, CancellationToken ct = default);
 
-    [Description("Read the bytes of a file, whole or a byte range.")]
+    [ReadOnly, Description("Read the bytes of a file, whole or a byte range.")]
     Task<Content> Read(ItemId id, ByteRange? range, CancellationToken ct = default);
 
     [Description("Start a change: create a folder, write a file, move, copy, rename or delete. Returns the operation id.")]
     Task<OperationId> Write(WritePlan plan, CancellationToken ct = default);
 
-    [Description("Search this storage for items by name.")]
+    [ReadOnly, Description("Search this storage for items by name.")]
     Task<Page<Item>> Search(SearchQuery query, CancellationToken ct = default);
 
-    [Description("The folders that contain an item, from the root down.")]
+    [ReadOnly, Description("The folders that contain an item, from the root down.")]
     Task<IReadOnlyList<Item>> Ancestors(ItemId id, CancellationToken ct = default);
 
     [Description("Open a file for streaming read, whole or a byte range. Host-local only.")]

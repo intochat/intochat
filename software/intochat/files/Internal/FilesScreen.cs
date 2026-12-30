@@ -4,10 +4,13 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Confinement;
+using IntoChat.Sdk.Storage.Signals;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.Theme;
 using IntoChat.Software.Files.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,10 +33,10 @@ internal sealed record FilesScreenState(
     [property: Id(9)] string? StatusBanner = null,
     [property: Id(10)] string[]? LeasedFolders = null)
 {
-    public FilesScreenState() : this("all", "", "", "all", "all", "list", null, null, [], null, []) { }
+    public FilesScreenState() : this("all", "", "", "all", "all", "list", null, null, null, null, null) { }
 }
 
-[Signal("files.open")]
+[Signal("files.explorer.open")]
 public sealed record FilesOpen(string? Mount = null, string? Query = null, string? ViewMode = null) : Signal;
 
 [Signal("files.refresh")]
@@ -63,24 +66,64 @@ public sealed record FilesCloseContextMenu : Signal;
 [Signal("files.open-in-app")]
 public sealed record FilesOpenInApp(string Id) : Signal;
 
-[Signal("files.ask-assistant")]
-public sealed record FilesAskAssistant(string Id) : Signal;
-
-[Signal("files.share-mesh")]
-public sealed record FilesShareViaMesh(string Id) : Signal;
-
-[Signal("files.manage-custody")]
-public sealed record FilesManageCustody(string Id) : Signal;
-
 [Signal("files.reset-filters")]
 public sealed record FilesResetFilters : Signal;
 
 [Signal("files.dismiss-banner")]
 public sealed record FilesDismissBanner : Signal;
 
+[Signal("files.navigate-up")]
+public sealed record FilesNavigateUp : Signal;
+
+[Signal("files.navigate-back")]
+public sealed record FilesNavigateBack : Signal;
+
+[Signal("files.breadcrumb-select")]
+public sealed record FilesBreadcrumbSelect(string? Value = null) : Signal;
+
+[Signal("files.toggle-new-folder")]
+public sealed record FilesToggleNewFolder : Signal;
+
+[Signal("files.new-folder-name")]
+public sealed record FilesNewFolderNameChanged(string? Value = null) : Signal;
+
+[Signal("files.create-folder-submit")]
+public sealed record FilesCreateFolderSubmit : Signal;
+
+[Signal("files.picker-filename")]
+public sealed record FilesPickerFileNameChanged(string? Value = null) : Signal;
+
+[Signal("files.picker-toggle-all")]
+public sealed record FilesPickerToggleAllFiles : Signal;
+
+[Signal("files.create-new")]
+public sealed record FilesCreateNew(string? Value = null) : Signal;
+
+[Signal("files.picker.confirm")]
+public sealed record FilesConfirmPicker : Signal;
+
+[Signal("files.picker.cancel")]
+public sealed record FilesCancelPicker : Signal;
+
+[Signal("files.picker.native-dialog")]
+public sealed record FilesTriggerNativeDialog : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(FilesScreenState))]
 [JsonSerializable(typeof(FilesEntryRecord))]
+[JsonSerializable(typeof(FilesOpen))]
+[JsonSerializable(typeof(FilesNavigateUp))]
+[JsonSerializable(typeof(FilesNavigateBack))]
+[JsonSerializable(typeof(FilesBreadcrumbSelect))]
+[JsonSerializable(typeof(FilesToggleNewFolder))]
+[JsonSerializable(typeof(FilesNewFolderNameChanged))]
+[JsonSerializable(typeof(FilesCreateFolderSubmit))]
+[JsonSerializable(typeof(FilesPickerFileNameChanged))]
+[JsonSerializable(typeof(FilesPickerToggleAllFiles))]
+[JsonSerializable(typeof(FilesCreateNew))]
+[JsonSerializable(typeof(FilesConfirmPicker))]
+[JsonSerializable(typeof(FilesCancelPicker))]
+[JsonSerializable(typeof(FilesTriggerNativeDialog))]
 internal sealed partial class FilesScreenJsonContext : JsonSerializerContext;
 
 [GrainType("app.files")]
@@ -88,9 +131,29 @@ internal sealed partial class FilesScreenJsonContext : JsonSerializerContext;
 [Screen("app.files", Title = "Files", Icon = "folder", Category = "Workspace", Dock = 4)]
 internal sealed class FilesScreen(
     [PersistentState("files-screen", "brain-state")] IPersistentState<FilesScreenState> state,
-    IStorageMounts? mounts = null)
+    IStorageMounts? mounts = null,
+    IGrainSignalSink? signalSink = null,
+    ILocalFolderLeaseBroker? leaseBroker = null)
     : Screen<FilesScreenState>(state), IFilesScreen
 {
+    private FilesEntryRecord[] _entries = [];
+    private FilesLocalRoot[] _localRoots = [];
+    private readonly Dictionary<string, string> _shaCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Stack<(string MountId, string Path)> _history = new();
+    private bool _creatingFolder;
+    private string _newFolderName = string.Empty;
+
+    // Active DigitalBrain SelectFiles / SaveFile request state (ephemeral activation state)
+    private string? _pickerKind; // "select" | "save"
+    private string _pickerRequestId = string.Empty;
+    private string? _pickerCallerAppId;
+    private string _pickerFileName = string.Empty;
+    private string[]? _pickerExtensions;
+    private bool _pickerShowAllFiles;
+    private bool _pickerAllowMultiple;
+
+    internal IReadOnlyList<FilesEntryRecord> Entries => _entries;
+
     static FilesScreen()
     {
         RuntimeProtocol.Register(FilesScreenJsonContext.Default);
@@ -98,8 +161,8 @@ internal sealed class FilesScreen(
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<FilesScreen>(
         "files",
-        "1.6.0",
-        description: "Multi-source Files Explorer with associated ArtCraft app icons, custody leases, and rich metadata inspector.",
+        "2.0.0",
+        description: "Multi-source hierarchical Files Explorer and DigitalBrain SelectFiles/SaveFile picker with associated ArtCraft icons, breadcrumbs, and custody leases.",
         operations:
         [
             new("open", "Open Files Explorer on the requested mount or view mode."),
@@ -108,248 +171,65 @@ internal sealed class FilesScreen(
 
     public View Render() => Preview(State);
 
-    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        await base.OnActivateAsync(cancellationToken);
-        await HydrateMountsAsync(cancellationToken);
+        try
+        {
+            await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await ShowEphemeral(State with { StatusBanner = $"Could not load mounts: {ex.Message}" });
+        }
     }
 
     protected override View Render(FilesScreenState s)
+        => FilesViewBuilder.Build(
+            s,
+            new FilesRenderContext(
+                _entries,
+                _localRoots,
+                _shaCache,
+                _history.Count > 0,
+                _creatingFolder,
+                _newFolderName,
+                _pickerKind,
+                _pickerCallerAppId,
+                _pickerFileName,
+                _pickerExtensions,
+                _pickerShowAllFiles,
+                BuildPickerSaveTarget(s)));
+
+    private string BuildPickerSaveTarget(FilesScreenState s)
     {
-        var allEntries = s.Entries ?? [];
-        var visible = FilesCatalogBuilder.FilterEntries(allEntries, s.ActiveMountId, s.SourceFilter, s.TypeFilter, s.SearchQuery);
-        var selected = visible.FirstOrDefault(e => string.Equals(e.Id, s.SelectedFileId, StringComparison.OrdinalIgnoreCase))
-            ?? visible.FirstOrDefault();
-
-        var rootNodes = new List<Node> { RenderToolbar(s) };
-
-        if (s.StatusBanner is { Length: > 0 } banner)
+        var name = string.IsNullOrWhiteSpace(_pickerFileName) ? "Untitled.figcraft" : _pickerFileName.Trim();
+        var mount = string.IsNullOrWhiteSpace(s.ActiveMountId) || s.ActiveMountId == "all"
+            ? "workspace"
+            : s.ActiveMountId.Trim().ToLowerInvariant();
+        if (mount == "local")
         {
-            rootNodes.Add(new Banner(
-                "banner:files-status",
-                banner,
-                Tone: "info",
-                Action: new Button("btn:dismiss-status", "Dismiss", Variant: ButtonVariant.Ghost).Sends(new FilesDismissBanner()).WithSize(ControlSize.Sm)));
+            var baseDir = !string.IsNullOrWhiteSpace(s.CurrentPath)
+                ? s.CurrentPath
+                : _localRoots.FirstOrDefault()?.FullPath;
+            if (!string.IsNullOrWhiteSpace(baseDir))
+            {
+                return Path.Combine(baseDir, name);
+            }
         }
 
-        rootNodes.Add(new SplitPane(
-            Ratio: 0.19,
-            LeadingExtent: 230,
-            Gap: 16,
-            Leading: RenderMountTree(s),
-            Trailing: new SplitPane(
-                Ratio: 0.68,
-                LeadingExtent: 560,
-                Gap: 16,
-                Leading: string.Equals(s.ViewMode, "grid", StringComparison.OrdinalIgnoreCase)
-                    ? RenderThumbnailGrid(visible, selected)
-                    : RenderFileList(visible, selected),
-                Trailing: RenderRichInspector(selected)), ShellFrame: true));
-
-        if (s.ContextMenuFileId is { Length: > 0 } ctxId
-            && allEntries.FirstOrDefault(e => string.Equals(e.Id, ctxId, StringComparison.OrdinalIgnoreCase)) is { } ctxFile)
-        {
-            rootNodes.Add(new ModalOverlay(
-                Key: "modal:file-context-menu",
-                Title: ctxFile.Name,
-                Content: RenderContextMenu(ctxFile),
-                Width: 340,
-                OnClose: ScreenCommands.Sends(new FilesCloseContextMenu())));
-        }
-
-        return new View("Files", Layout.VStack(Space.Sm, [.. rootNodes]));
+        var relFolder = (s.CurrentPath ?? string.Empty).Trim('/');
+        return string.IsNullOrEmpty(relFolder)
+            ? $"storage://{mount}/{name}"
+            : $"storage://{mount}/{relFolder}/{name}";
     }
 
-    private static Node RenderToolbar(FilesScreenState s)
+    private async Task BrowseCurrentAsync(string mountId, string folderPath, bool persistNavigation, CancellationToken ct)
     {
-        var isGrid = string.Equals(s.ViewMode, "grid", StringComparison.OrdinalIgnoreCase);
-        return Layout.HStack(
-            Space.Sm,
-            new TextBox(
-                "textbox:files-search",
-                "Search",
-                Kind: TextBoxKind.Search,
-                Value: s.SearchQuery,
-                Placeholder: "Search PC, Workspace, Drive & Mesh...",
-                LiveChange: true).Sends(new FilesSearch()),
-            new FilterChipBar(
-                "chips:files-filter",
-                [
-                    new("all", "All Types", string.Equals(s.TypeFilter, "all", StringComparison.OrdinalIgnoreCase)),
-                    new("spreadsheets", "Spreadsheets", string.Equals(s.TypeFilter, "spreadsheets", StringComparison.OrdinalIgnoreCase)),
-                    new("designs", "Designs", string.Equals(s.TypeFilter, "designs", StringComparison.OrdinalIgnoreCase)),
-                    new("pdfs", "PDFs", string.Equals(s.TypeFilter, "pdfs", StringComparison.OrdinalIgnoreCase)),
-                    new("source-cycle", $"Source: {SourceLabel(s.SourceFilter)}", !string.Equals(s.SourceFilter, "all", StringComparison.OrdinalIgnoreCase)),
-                ],
-                ScreenCommands.Sends(new FilesToggleFilter())),
-            new Button(
-                "btn:toggle-view-mode",
-                isGrid ? "List View" : "Grid View",
-                Variant: ButtonVariant.Secondary,
-                Icon: isGrid ? "list" : "layout-grid").Sends(new FilesToggleViewMode()).WithSize(ControlSize.Sm),
-            new IconButton("btn:files-refresh", Icons.RefreshCw, "Refresh mounts").Sends(new FilesRefresh()));
-    }
-
-    private static Node RenderMountTree(FilesScreenState s)
-    {
-        var localLabel = s.LeasedFolders is { Length: > 0 } leased
-            ? $"This PC · {leased[0]}"
-            : "This PC · Downloads";
-        return Layout.Panel(
-            "panel:mounts",
-            surface: SurfaceKind.Recessed,
-            padding: 10,
-            children:
-            [
-                new TreeView(
-                    "tree:mounts",
-                    [
-                        new("all", "All Sources", Icon: "layers"),
-                        new("local", localLabel, Icon: "monitor"),
-                        new("workspace", "IntoChat Workspace", BrandAsset: "assets/icons/apps/files.png"),
-                        new("gdrive", "Google Drive", BrandAsset: "assets/icons/brands/gdrive.png"),
-                        new("cloud", "IntoChat Cloud", Icon: "cloud"),
-                        new("mesh", "Shared via Mesh", BrandAsset: "assets/icons/apps/mesh_devices.png"),
-                    ],
-                    SelectedId: s.ActiveMountId,
-                    OnSelect: ScreenCommands.Sends(new FilesSelectMount())),
-            ]);
-    }
-
-    private static Node RenderFileList(IReadOnlyList<FilesEntryRecord> visible, FilesEntryRecord? selected)
-    {
-        if (visible.Count == 0)
-        {
-            return RenderNoMatchesPanel();
-        }
-
-        var rows = new List<Node>(visible.Count);
-        foreach (var file in visible)
-        {
-            var isSel = selected is not null && string.Equals(file.Id, selected.Id, StringComparison.OrdinalIgnoreCase);
-            rows.Add(Layout.Panel(
-                key: $"row:{file.Id}",
-                surface: isSel ? SurfaceKind.Elevated : SurfaceKind.Recessed,
-                padding: 12,
-                children:
-                [
-                    Layout.HStack(
-                        Space.Sm,
-                        new BrandIcon($"icon:{file.Id}", file.IconAsset, Size: 30, IsAppTile: file.IsAppTile),
-                        new Button($"btn:select:{file.Id}", file.Name, Variant: isSel ? ButtonVariant.Soft : ButtonVariant.Ghost).Sends(new FilesSelectFile(file.Id)).WithSize(ControlSize.Sm),
-                        new Badge(file.SourceBadge, Tone: isSel ? "accent" : "neutral"),
-                        new Text(FilesCatalogBuilder.FormatBytes(file.SizeBytes)) { Tone = "muted", Tabular = true },
-                        new Button($"btn:open-row:{file.Id}", file.AppDisplayName, Variant: ButtonVariant.Secondary, Icon: "external-link").Sends(new FilesOpenInApp(file.Id)).WithSize(ControlSize.Sm),
-                        new IconButton($"btn:menu:{file.Id}", "ellipsis-vertical", $"Actions for {file.Name}").Sends(new FilesOpenContextMenu(file.Id))),
-                ]));
-        }
-
-        return Layout.VStack(Space.Sm, [.. rows]);
-    }
-
-    private static Node RenderThumbnailGrid(IReadOnlyList<FilesEntryRecord> visible, FilesEntryRecord? selected)
-    {
-        if (visible.Count == 0)
-        {
-            return RenderNoMatchesPanel();
-        }
-
-        var cards = new List<Node>(visible.Count);
-        foreach (var file in visible)
-        {
-            var isSel = selected is not null && string.Equals(file.Id, selected.Id, StringComparison.OrdinalIgnoreCase);
-            cards.Add(Layout.Panel(
-                key: $"grid-card:{file.Id}",
-                surface: isSel ? SurfaceKind.Elevated : SurfaceKind.Recessed,
-                padding: 14,
-                children:
-                [
-                    Layout.HStack(
-                        Space.Sm,
-                        new BrandIcon($"grid-icon:{file.Id}", file.IconAsset, Size: 36, IsAppTile: file.IsAppTile),
-                        new Heading(file.Name, 3, FilesCatalogBuilder.FormatBytes(file.SizeBytes))),
-                    Layout.HStack(
-                        Space.Xs,
-                        new Badge(file.SourceBadge, Tone: isSel ? "accent" : "neutral"),
-                        new Button($"btn:select:{file.Id}", isSel ? "Selected" : "Inspect", Variant: isSel ? ButtonVariant.Soft : ButtonVariant.Secondary).Sends(new FilesSelectFile(file.Id)).WithSize(ControlSize.Sm),
-                        new IconButton($"btn:menu:{file.Id}", "ellipsis-vertical", $"Actions for {file.Name}").Sends(new FilesOpenContextMenu(file.Id))),
-                ]));
-        }
-
-        return Layout.Grid(columns: 2, gap: 14, children: [.. cards]);
-    }
-
-    private static Node RenderRichInspector(FilesEntryRecord? selected)
-    {
-        if (selected is null)
-        {
-            return Layout.Panel(
-                "panel:inspector-none",
-                title: "Metadata Inspector",
-                subtitle: "Select a file to inspect its Source, Custody lease, and SHA-256 digest.",
-                surface: SurfaceKind.Recessed,
-                children: [new Text("All mounted folders enforce HardDenyList confinement.") { Tone = "muted" }]);
-        }
-
-        return Layout.Panel(
-            "panel:inspector",
-            surface: SurfaceKind.Elevated,
-            padding: 14,
-            children:
-            [
-                Layout.HStack(
-                    Space.Sm,
-                    new BrandIcon("inspector:icon", selected.IconAsset, Size: 38, IsAppTile: selected.IsAppTile),
-                    new Heading(selected.Name, 3, $"{selected.Category} · {FilesCatalogBuilder.FormatBytes(selected.SizeBytes)}")),
-                Layout.HStack(
-                    Space.Xs,
-                    new Button(
-                        "btn:inspector-open",
-                        $"Open in {selected.AppDisplayName}",
-                        Intent: new Intent(IntentKind.OpenWindow, selected.AppId),
-                        Variant: ButtonVariant.Primary,
-                        Icon: "external-link").WithSize(ControlSize.Sm),
-                    new Button(
-                        "btn:inspector-ask",
-                        "Ask Assistant",
-                        Variant: ButtonVariant.Secondary,
-                        Icon: "sparkles").Sends(new FilesAskAssistant(selected.Id)).WithSize(ControlSize.Sm)),
-                new PropertyGrid(
-                    "inspector:metadata",
-                    [
-                        new("Source", selected.SourceDetail),
-                        new("Custody", selected.CustodyLabel),
-                        new("Modified", selected.ModifiedLabel),
-                        new("Used In", selected.UsedInLabel),
-                        new("SHA-256", selected.Sha256Short, Copyable: true),
-                    ]),
-            ]);
-    }
-
-    private static Node RenderContextMenu(FilesEntryRecord file)
-        => Layout.VStack(
-            Space.Xs,
-            new Button("ctx:open-in-app", $"Open in {file.AppDisplayName}", Intent: new Intent(IntentKind.OpenWindow, file.AppId), Variant: ButtonVariant.Primary, Icon: "external-link").WithSize(ControlSize.Sm),
-            new Button("ctx:ask-assistant", "Ask Assistant", Variant: ButtonVariant.Secondary, Icon: "sparkles").Sends(new FilesAskAssistant(file.Id)).WithSize(ControlSize.Sm),
-            new Button("ctx:share-mesh", "Share via Mesh", Variant: ButtonVariant.Secondary, Icon: "share-2").Sends(new FilesShareViaMesh(file.Id)).WithSize(ControlSize.Sm),
-            new Button("ctx:manage-custody", "Manage Custody", Variant: ButtonVariant.Secondary, Icon: "shield-check").Sends(new FilesManageCustody(file.Id)).WithSize(ControlSize.Sm),
-            new Button("ctx:copy-path", "Copy Path", Intent: new Intent(IntentKind.Copy, file.FullDisplayPath), Variant: ButtonVariant.Ghost, Icon: "copy").WithSize(ControlSize.Sm));
-
-    private static Node RenderNoMatchesPanel()
-        => Layout.Panel(
-            "panel:no-files",
-            title: "No matching files",
-            subtitle: "Clear your search or filter chips to view files across mounted drives.",
-            surface: SurfaceKind.Recessed,
-            children: [new Button("btn:clear-filters", "Reset Filters", Variant: ButtonVariant.Secondary).Sends(new FilesResetFilters()).WithSize(ControlSize.Sm)]);
-
-    private async Task HydrateMountsAsync(CancellationToken ct)
-    {
-        var storageMounts = mounts ?? Services.GetService<IStorageMounts>();
+        var storageMounts = mounts ?? Services?.GetService<IStorageMounts>();
         ILocalDiskStorage? localDisk = null;
         try
         {
-            if (Services.GetService<INeuronProxies>() is { } proxies)
+            if (Services?.GetService<INeuronProxies>() is { } proxies)
             {
                 localDisk = proxies.Get<ILocalDiskStorage>(new NeuronId(Id.Brain, ILocalDiskStorage.TypeName, ILocalDiskStorage.DefaultKey));
             }
@@ -359,38 +239,276 @@ internal sealed class FilesScreen(
             _ = ex;
         }
 
-        var (entries, leased) = await FilesCatalogBuilder.HydrateAsync(Id.Brain, storageMounts, localDisk, ct);
+        var result = await FilesCatalogBuilder.BrowseDirectoryAsync(Id.Brain, storageMounts, localDisk, mountId, folderPath, ct);
+        _entries = result.Entries;
+        _localRoots = result.LocalRoots;
+
         var selected = State.SelectedFileId;
-        if (string.IsNullOrWhiteSpace(selected) || !entries.Any(e => string.Equals(e.Id, selected, StringComparison.OrdinalIgnoreCase)))
+        if (string.IsNullOrWhiteSpace(selected) || !_entries.Any(e => string.Equals(e.Id, selected, StringComparison.OrdinalIgnoreCase)))
         {
-            selected = entries.FirstOrDefault()?.Id;
+            selected = _entries.FirstOrDefault(static e => !e.IsFolder)?.Id ?? _entries.FirstOrDefault()?.Id;
         }
 
-        await Show(State with
+        var navigationChanged = !string.Equals(result.ResolvedMountId, State.ActiveMountId, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(result.ResolvedFolderPath, State.CurrentPath, StringComparison.Ordinal);
+        var next = State with
         {
-            Entries = entries,
+            ActiveMountId = result.ResolvedMountId,
+            CurrentPath = result.ResolvedFolderPath,
+            Entries = null,
             SelectedFileId = selected,
-            LeasedFolders = leased,
-        });
+            LeasedFolders = null,
+        };
+
+        if (persistNavigation && navigationChanged)
+        {
+            await Show(next);
+        }
+        else
+        {
+            await ShowEphemeral(next);
+        }
     }
 
     [On]
     public async Task On(FilesOpen msg)
     {
-        await HydrateMountsAsync(CancellationToken.None);
+        _pickerKind = null;
+        _pickerCallerAppId = null;
+        _pickerExtensions = null;
+        _pickerShowAllFiles = false;
+        _pickerFileName = string.Empty;
+
         var mount = string.IsNullOrWhiteSpace(msg.Mount) ? State.ActiveMountId : msg.Mount.Trim().ToLowerInvariant();
         var mode = msg.ViewMode is "grid" or "list" ? msg.ViewMode : State.ViewMode;
-        await Show(State with { ActiveMountId = mount, SearchQuery = msg.Query?.Trim() ?? State.SearchQuery, ViewMode = mode });
+        await BrowseCurrentAsync(mount, string.Empty, persistNavigation: false, CancellationToken.None);
+        await Show(State with { SearchQuery = msg.Query?.Trim() ?? State.SearchQuery, ViewMode = mode });
     }
 
     [On]
-    public Task On(FilesRefresh _) => HydrateMountsAsync(CancellationToken.None);
+    public async Task On(SelectFiles msg)
+    {
+        _pickerKind = "select";
+        _pickerRequestId = string.IsNullOrWhiteSpace(msg.RequestId) ? $"select-{Guid.NewGuid():N}" : msg.RequestId.Trim();
+        _pickerCallerAppId = msg.CallerAppId?.Trim();
+        _pickerFileName = string.Empty;
+        _pickerExtensions = NormalizeExtensions(msg.Extensions);
+        _pickerShowAllFiles = false;
+        _pickerAllowMultiple = msg.AllowMultiple;
+        await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, CancellationToken.None);
+    }
+
+    [On]
+    public async Task On(SaveFile msg)
+    {
+        _pickerKind = "save";
+        _pickerRequestId = string.IsNullOrWhiteSpace(msg.RequestId) ? $"save-{Guid.NewGuid():N}" : msg.RequestId.Trim();
+        _pickerCallerAppId = msg.CallerAppId?.Trim();
+        _pickerFileName = msg.SuggestedName?.Trim() ?? string.Empty;
+        _pickerExtensions = NormalizeExtensions(msg.Extensions);
+        _pickerShowAllFiles = false;
+        _pickerAllowMultiple = false;
+        await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, CancellationToken.None);
+    }
+
+    [On]
+    public async Task On(FilesConfirmPicker _)
+    {
+        var kind = _pickerKind;
+        var reqId = _pickerRequestId;
+        if (string.IsNullOrWhiteSpace(kind))
+        {
+            return;
+        }
+
+        var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
+        var broker = leaseBroker ?? Services?.GetService<ILocalFolderLeaseBroker>();
+        var sourceId = new NeuronId(Id.Brain, "app.files", "default");
+
+        if (string.Equals(kind, "save", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(_pickerFileName))
+            {
+                return;
+            }
+
+            var target = BuildPickerSaveTarget(State);
+            await EnsureLocalFolderLeaseAsync(broker, target, CancellationToken.None);
+            ClearPickerState();
+            await ShowEphemeral(State);
+            if (sink is not null)
+            {
+                await sink.PublishAsync(sourceId, new SaveTargetSelected(reqId, new StorageUri(target)), ephemeral: true, CancellationToken.None);
+            }
+
+            return;
+        }
+
+        var activeExtFilter = !_pickerShowAllFiles ? _pickerExtensions : null;
+        var visible = FilesCatalogBuilder.FilterEntries(_entries, State.ActiveMountId, State.SourceFilter, State.TypeFilter, State.SearchQuery, activeExtFilter);
+        var chosenFile = visible.FirstOrDefault(e => !e.IsFolder && string.Equals(e.Id, State.SelectedFileId, StringComparison.OrdinalIgnoreCase))
+            ?? visible.FirstOrDefault(static e => !e.IsFolder);
+        if (chosenFile is null)
+        {
+            return;
+        }
+
+        await EnsureLocalFolderLeaseAsync(broker, chosenFile.FullDisplayPath, CancellationToken.None);
+        ClearPickerState();
+        await ShowEphemeral(State);
+        if (sink is not null)
+        {
+            await sink.PublishAsync(sourceId, new FilesSelected(reqId, [new StorageUri(chosenFile.FullDisplayPath)]), ephemeral: true, CancellationToken.None);
+        }
+    }
+
+    [On]
+    public async Task On(FilesCancelPicker _)
+    {
+        var reqId = _pickerRequestId;
+        ClearPickerState();
+        await ShowEphemeral(State);
+        var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
+        if (sink is not null && !string.IsNullOrWhiteSpace(reqId))
+        {
+            await sink.PublishAsync(
+                new NeuronId(Id.Brain, "app.files", "default"),
+                new FileSelectionCancelled(reqId),
+                ephemeral: true,
+                CancellationToken.None);
+        }
+    }
+
+    [On]
+    public async Task On(FilesTriggerNativeDialog _)
+    {
+        var isSave = string.Equals(_pickerKind, "save", StringComparison.OrdinalIgnoreCase);
+        var reqId = _pickerRequestId;
+        var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
+        if (sink is not null)
+        {
+            await sink.PublishAsync(
+                new NeuronId(Id.Brain, "app.files", "default"),
+                new RequestNativeFileDialog(
+                    reqId,
+                    isSave ? NativeFileDialogKind.Save : NativeFileDialogKind.Open,
+                    SuggestedName: isSave ? _pickerFileName : null,
+                    Extensions: _pickerExtensions,
+                    AllowMultiple: _pickerAllowMultiple),
+                ephemeral: true,
+                CancellationToken.None);
+        }
+    }
+
+    [On]
+    public Task On(FileSelectionCancelled _)
+    {
+        ClearPickerState();
+        return ShowEphemeral(State);
+    }
+
+    private void ClearPickerState()
+    {
+        _pickerKind = null;
+        _pickerRequestId = string.Empty;
+        _pickerCallerAppId = null;
+        _pickerExtensions = null;
+        _pickerShowAllFiles = false;
+        _pickerAllowMultiple = false;
+        _pickerFileName = string.Empty;
+    }
+
+    private async Task EnsureLocalFolderLeaseAsync(ILocalFolderLeaseBroker? broker, string targetPath, CancellationToken ct)
+    {
+        if (broker is null || string.IsNullOrWhiteSpace(targetPath) || targetPath.StartsWith("storage://", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            if (Path.IsPathRooted(targetPath))
+            {
+                var dir = Path.GetDirectoryName(Path.GetFullPath(targetPath));
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    await broker.AllowRootAsync(Id.Brain, dir, ct);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+    }
+
+    [On]
+    public async Task On(BrowseFolder msg)
+    {
+        _history.Push((State.ActiveMountId, State.CurrentPath));
+        var mount = string.IsNullOrWhiteSpace(msg.MountId) ? State.ActiveMountId : msg.MountId.Trim().ToLowerInvariant();
+        var raw = msg.Folder.Value ?? string.Empty;
+        if (raw.StartsWith("storage://", StringComparison.OrdinalIgnoreCase))
+        {
+            var rest = raw["storage://".Length..];
+            var slash = rest.IndexOf('/');
+            if (slash >= 0)
+            {
+                mount = rest[..slash].Trim().ToLowerInvariant();
+                raw = rest[(slash + 1)..];
+            }
+        }
+
+        await BrowseCurrentAsync(mount, raw, persistNavigation: true, CancellationToken.None);
+    }
+
+    [On]
+    public async Task On(FilesNavigateUp _)
+    {
+        if (string.IsNullOrWhiteSpace(State.CurrentPath)) { return; }
+        _history.Push((State.ActiveMountId, State.CurrentPath));
+        var parent = Path.GetDirectoryName(State.CurrentPath.TrimEnd('/', '\\')) ?? string.Empty;
+        if (State.ActiveMountId == "local"
+            && !_localRoots.Any(r => parent.StartsWith(r.FullPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            parent = string.Empty;
+        }
+
+        await BrowseCurrentAsync(State.ActiveMountId, parent, persistNavigation: true, CancellationToken.None);
+    }
+
+    [On]
+    public async Task On(FilesNavigateBack _)
+    {
+        if (_history.Count == 0) { return; }
+        var (prevMount, prevPath) = _history.Pop();
+        await BrowseCurrentAsync(prevMount, prevPath, persistNavigation: true, CancellationToken.None);
+    }
+
+    [On]
+    public async Task On(FilesBreadcrumbSelect msg)
+    {
+        var raw = (msg.Value ?? string.Empty).Trim();
+        if (raw.StartsWith("mount:", StringComparison.Ordinal))
+        {
+            _history.Push((State.ActiveMountId, State.CurrentPath));
+            await BrowseCurrentAsync(raw["mount:".Length..], string.Empty, persistNavigation: true, CancellationToken.None);
+        }
+        else if (raw.StartsWith("path:", StringComparison.Ordinal))
+        {
+            _history.Push((State.ActiveMountId, State.CurrentPath));
+            await BrowseCurrentAsync(State.ActiveMountId, raw["path:".Length..], persistNavigation: true, CancellationToken.None);
+        }
+    }
+
+    [On]
+    public Task On(FilesRefresh _) => BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, CancellationToken.None);
 
     [On]
     public Task On(FilesSearch msg)
     {
         IntoChatTelemetry.FilesSearches.Add(1);
-        return Show(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
+        return ShowEphemeral(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
     }
 
     [On]
@@ -408,12 +526,12 @@ internal sealed class FilesScreen(
                 "cloud" => "mesh",
                 _ => "all",
             };
-            return Show(State with { SourceFilter = nextSource });
+            return ShowEphemeral(State with { SourceFilter = nextSource });
         }
 
         if (raw.StartsWith("source:", StringComparison.Ordinal))
         {
-            return Show(State with { SourceFilter = raw["source:".Length..] });
+            return ShowEphemeral(State with { SourceFilter = raw["source:".Length..] });
         }
 
         var normalizedType = raw switch
@@ -423,14 +541,25 @@ internal sealed class FilesScreen(
             "pdfs" => "pdfs",
             _ => "all",
         };
-        return Show(State with { TypeFilter = normalizedType });
+        return ShowEphemeral(State with { TypeFilter = normalizedType });
     }
 
     [On]
-    public Task On(FilesSelectMount msg)
+    public async Task On(FilesSelectMount msg)
     {
-        var mountId = (msg.Value ?? "all").Trim().ToLowerInvariant();
-        return Show(State with { ActiveMountId = mountId, SourceFilter = mountId == "all" ? "all" : mountId });
+        var raw = (msg.Value ?? "all").Trim();
+        _history.Push((State.ActiveMountId, State.CurrentPath));
+        if (raw.StartsWith("local-root:", StringComparison.Ordinal))
+        {
+            var folder = raw["local-root:".Length..];
+            await BrowseCurrentAsync("local", folder, persistNavigation: true, CancellationToken.None);
+            await ShowEphemeral(State with { SourceFilter = "local" });
+            return;
+        }
+
+        var mountId = raw.ToLowerInvariant();
+        await BrowseCurrentAsync(mountId, string.Empty, persistNavigation: true, CancellationToken.None);
+        await ShowEphemeral(State with { SourceFilter = mountId == "all" ? "all" : mountId });
     }
 
     [On]
@@ -443,82 +572,183 @@ internal sealed class FilesScreen(
     }
 
     [On]
-    public Task On(FilesSelectFile msg)
-        => Show(State with { SelectedFileId = msg.Id, ContextMenuFileId = null });
+    public async Task On(FilesSelectFile msg)
+    {
+        var entry = FindEntry(msg.Id);
+        if (entry is not null && _pickerKind == "save" && !entry.IsFolder)
+        {
+            _pickerFileName = entry.Name;
+        }
+
+        if (entry is not null && !entry.IsFolder && !_shaCache.ContainsKey(entry.Id))
+        {
+            var storageMounts = mounts ?? Services?.GetService<IStorageMounts>();
+            ILocalDiskStorage? localDisk = null;
+            try
+            {
+                if (Services?.GetService<INeuronProxies>() is { } proxies)
+                {
+                    localDisk = proxies.Get<ILocalDiskStorage>(new NeuronId(Id.Brain, ILocalDiskStorage.TypeName, ILocalDiskStorage.DefaultKey));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+
+            var sha = await FilesCatalogBuilder.ComputeSha256Async(Id.Brain, storageMounts, localDisk, entry, CancellationToken.None);
+            if (!string.IsNullOrWhiteSpace(sha))
+            {
+                _shaCache[entry.Id] = sha;
+            }
+        }
+
+        await ShowEphemeral(State with { SelectedFileId = msg.Id, ContextMenuFileId = null });
+    }
 
     [On]
     public Task On(FilesOpenContextMenu msg)
-        => Show(State with { SelectedFileId = msg.Id, ContextMenuFileId = msg.Id });
+        => ShowEphemeral(State with { SelectedFileId = msg.Id, ContextMenuFileId = msg.Id });
 
     [On]
     public Task On(FilesCloseContextMenu _)
-        => Show(State with { ContextMenuFileId = null });
+        => ShowEphemeral(State with { ContextMenuFileId = null });
 
     [On]
-    public Task On(FilesOpenInApp msg)
+    public async Task On(OpenFile msg)
+    {
+        var assoc = FileAssociationCatalog.Resolve(msg.File.Value);
+        var appId = string.IsNullOrWhiteSpace(msg.TargetAppId) ? assoc.AppId : msg.TargetAppId.Trim();
+        IntoChatTelemetry.FilesOpens.Add(1, new KeyValuePair<string, object?>("app_id", appId));
+        var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
+        if (sink is not null)
+        {
+            await sink.PublishAsync(
+                new NeuronId(Id.Brain, "app.files", "default"),
+                new WindowOpenRequested(appId, msg.File.Value, PopOut: true),
+                ephemeral: true,
+                CancellationToken.None);
+        }
+    }
+
+    [On]
+    public async Task On(FilesOpenInApp msg)
     {
         var entry = FindEntry(msg.Id);
         var appId = entry?.AppId ?? "files";
         IntoChatTelemetry.FilesOpens.Add(1, new KeyValuePair<string, object?>("app_id", appId));
-        return Show(State with
+        var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
+        if (entry is not null && sink is not null)
         {
-            SelectedFileId = msg.Id,
-            ContextMenuFileId = null,
-            StatusBanner = entry is null ? null : $"Opened {entry.Name} in {entry.AppDisplayName}.",
-        });
+            await sink.PublishAsync(
+                new NeuronId(Id.Brain, "app.files", "default"),
+                new WindowOpenRequested(entry.AppId, entry.FullDisplayPath, PopOut: true),
+                ephemeral: true,
+                CancellationToken.None);
+        }
+
+        await Show(State with { SelectedFileId = msg.Id, ContextMenuFileId = null });
     }
 
     [On]
-    public Task On(FilesAskAssistant msg)
+    public Task On(FilesToggleNewFolder _)
     {
-        var entry = FindEntry(msg.Id);
-        return Show(State with
-        {
-            ContextMenuFileId = null,
-            StatusBanner = entry is null ? null : $"Attached @{entry.Name} to Assistant prompt.",
-        });
+        _creatingFolder = !_creatingFolder;
+        if (!_creatingFolder) { _newFolderName = string.Empty; }
+        return ShowEphemeral(State);
     }
 
     [On]
-    public Task On(FilesShareViaMesh msg)
+    public Task On(FilesNewFolderNameChanged msg)
     {
-        var entry = FindEntry(msg.Id);
-        return Show(State with
-        {
-            ContextMenuFileId = null,
-            StatusBanner = entry is null ? null : $"Prepared encrypted Mesh share link for {entry.Name}.",
-        });
+        _newFolderName = msg.Value?.Trim() ?? string.Empty;
+        return ShowEphemeral(State);
     }
 
     [On]
-    public Task On(FilesManageCustody msg)
+    public async Task On(FilesCreateFolderSubmit _)
     {
-        var entry = FindEntry(msg.Id);
-        return Show(State with
+        if (string.IsNullOrWhiteSpace(_newFolderName)) { return; }
+        var parentUri = State.ActiveMountId == "local" && !string.IsNullOrWhiteSpace(State.CurrentPath)
+            ? new StorageUri(State.CurrentPath)
+            : StorageUri.For(State.ActiveMountId == "all" ? "workspace" : State.ActiveMountId, State.CurrentPath);
+        await On(new CreateFolder(parentUri, _newFolderName));
+        _creatingFolder = false;
+        _newFolderName = string.Empty;
+        await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, CancellationToken.None);
+    }
+
+    [On]
+    public async Task On(CreateFolder msg)
+    {
+        if (string.IsNullOrWhiteSpace(msg.Name)) { return; }
+        var storageMounts = mounts ?? Services?.GetService<IStorageMounts>();
+        if (storageMounts is null) { return; }
+        var list = await storageMounts.ListAsync(Id.Brain, CancellationToken.None);
+        var targetMountId = State.ActiveMountId == "all" ? "workspace" : State.ActiveMountId;
+        var mount = list.FirstOrDefault(m => string.Equals(FilesCatalogBuilder.ResolveMountId(m), targetMountId, StringComparison.OrdinalIgnoreCase));
+        if (mount is null) { return; }
+        await mount.Storage.Write(WritePlan.CreateFolder(new ItemId(State.CurrentPath), msg.Name.Trim()), CancellationToken.None);
+    }
+
+    [On]
+    public Task On(FilesPickerFileNameChanged msg)
+    {
+        _pickerFileName = msg.Value?.Trim() ?? string.Empty;
+        return ShowEphemeral(State);
+    }
+
+    [On]
+    public Task On(FilesPickerToggleAllFiles _)
+    {
+        _pickerShowAllFiles = !_pickerShowAllFiles;
+        return ShowEphemeral(State);
+    }
+
+    [On]
+    public async Task On(FilesCreateNew msg)
+    {
+        var appId = msg.Value?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(appId)) { return; }
+        await On(new CreateNewDocument(appId));
+        await ShowEphemeral(State);
+    }
+
+    [On]
+    public async Task On(CreateNewDocument msg)
+    {
+        if (string.IsNullOrWhiteSpace(msg.AppId)) { return; }
+        IntoChatTelemetry.FilesOpens.Add(1, new KeyValuePair<string, object?>("app_id", msg.AppId));
+        var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
+        if (sink is not null)
         {
-            ContextMenuFileId = null,
-            StatusBanner = entry is null ? null : $"Custody verified: {entry.CustodyLabel} ({entry.SourceBadge}).",
-        });
+            await sink.PublishAsync(
+                new NeuronId(Id.Brain, "app.files", "default"),
+                new WindowOpenRequested(msg.AppId.Trim(), null, PopOut: true),
+                ephemeral: true,
+                CancellationToken.None);
+        }
     }
 
     [On]
     public Task On(FilesResetFilters _)
-        => Show(State with { ActiveMountId = "all", SourceFilter = "all", TypeFilter = "all", SearchQuery = string.Empty });
+        => ShowEphemeral(State with { ActiveMountId = "all", CurrentPath = string.Empty, SourceFilter = "all", TypeFilter = "all", SearchQuery = string.Empty });
 
     [On]
     public Task On(FilesDismissBanner _)
-        => Show(State with { StatusBanner = null });
+        => ShowEphemeral(State with { StatusBanner = null });
 
     private FilesEntryRecord? FindEntry(string id)
-        => (State.Entries ?? []).FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
+        => _entries.FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
 
-    private static string SourceLabel(string sourceFilter) => sourceFilter.ToLowerInvariant() switch
+    private static string[]? NormalizeExtensions(string[]? raw)
     {
-        "local" => "Local PC",
-        "workspace" => "Workspace",
-        "gdrive" => "Google Drive",
-        "cloud" => "Cloud",
-        "mesh" => "Mesh",
-        _ => "All",
-    };
+        if (raw is null || raw.Length == 0) { return null; }
+        var exts = raw
+            .SelectMany(static r => (r ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Where(static t => t.StartsWith('.'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return exts.Length > 0 ? exts : null;
+    }
 }

@@ -229,11 +229,17 @@ abstract final class UiV8NodeParser {
           onSelectModel: UiCommand.fromJson(json['onSelectModel']),
           onVoice: UiCommand.fromJson(json['onVoice']),
           popoverContent: json['popoverContent'] is Map
-              ? UiNode.parse(Map<String, dynamic>.from(json['popoverContent'] as Map))
+              ? UiNode.parse(
+                  Map<String, dynamic>.from(json['popoverContent'] as Map),
+                )
               : null,
           popoverOpen: json['popoverOpen'] == true,
           onDismissPopover: UiCommand.fromJson(json['onDismissPopover']),
-          maxWidth: json['maxWidth'] is num ? (json['maxWidth'] as num).toDouble() : 760,
+          onEditLast: UiCommand.fromJson(json['onEditLast']),
+          maxWidth: json['maxWidth'] is num
+              ? (json['maxWidth'] as num).toDouble()
+              : 760,
+          draftRevision: _int(json['draftRevision'], 0),
           enabled: json['enabled'] != false,
           visible: json['visible'] != false,
         ),
@@ -267,7 +273,9 @@ abstract final class UiV8NodeParser {
           providers: _maps(json['providers']),
           models: _maps(json['models']),
           selectedProviderId: _strOrNull(json['selectedProviderId']),
-          activeModelId: _strOrNull(json['selectedModelId'] ?? json['activeModelId']),
+          activeModelId: _strOrNull(
+            json['selectedModelId'] ?? json['activeModelId'],
+          ),
           searchQuery: _strOrNull(json['searchQuery']),
           onSelectModel: UiCommand.fromJson(json['onSelectModel']),
           onManageProviders: UiCommand.fromJson(json['onManageProviders']),
@@ -307,7 +315,9 @@ abstract final class UiV8NodeParser {
           onExpand: UiCommand.fromJson(json['onExpand']),
           onOpenFull: UiCommand.fromJson(json['onOpenFull']),
           content: json['content'] is Map
-              ? UiNodeParser.parse(Map<String, dynamic>.from(json['content'] as Map))
+              ? UiNodeParser.parse(
+                  Map<String, dynamic>.from(json['content'] as Map),
+                )
               : null,
         ),
         _ => null,

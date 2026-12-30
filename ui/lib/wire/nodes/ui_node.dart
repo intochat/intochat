@@ -16,13 +16,15 @@ export 'package:intochat_os_flutter_shell/wire/nodes/feedback_and_chrome_nodes.d
 export 'package:intochat_os_flutter_shell/wire/nodes/v18_nodes.dart';
 
 abstract class UiNode {
-  const UiNode();
+  const UiNode({this.tabIndex});
+
+  final int? tabIndex;
 
   static UiNode parse(Map<String, dynamic> json) => UiNodeParser.parse(json);
 }
 
 sealed class UiCoreNode extends UiNode {
-  const UiCoreNode();
+  const UiCoreNode({super.tabIndex});
 }
 
 final class PanelUiNode extends UiCoreNode {
@@ -66,7 +68,14 @@ final class GridUiNode extends UiCoreNode {
 }
 
 final class ColumnUiNode extends UiCoreNode {
-  const ColumnUiNode({required this.gap, required this.padding, required this.children, this.extents, this.align, this.maxWidth});
+  const ColumnUiNode({
+    required this.gap,
+    required this.padding,
+    required this.children,
+    this.extents,
+    this.align,
+    this.maxWidth,
+  });
   final double gap, padding;
   final List<double>? extents;
   final String? align;
@@ -75,7 +84,13 @@ final class ColumnUiNode extends UiCoreNode {
 }
 
 final class RowUiNode extends UiCoreNode {
-  const RowUiNode({required this.gap, required this.padding, required this.children, this.extents, this.justify});
+  const RowUiNode({
+    required this.gap,
+    required this.padding,
+    required this.children,
+    this.extents,
+    this.justify,
+  });
   final double gap, padding;
   final List<double>? extents;
   final String? justify;
@@ -101,17 +116,19 @@ final class TextBoxUiNode extends UiCoreNode {
     this.visible = true,
     this.tooltip,
     this.onSubmit,
+    this.onChange,
     this.maxLength,
     this.shortcutHint,
     this.sealed = false,
     this.autofocus = false,
+    super.tabIndex,
   });
   final String key, label;
   final IcTextBoxKind kind;
   final String? value, placeholder, helper, error, shortcutHint, tooltip;
   final int? maxLength;
   final bool liveChange, enabled, visible, sealed, autofocus;
-  final UiCommand? onSubmit;
+  final UiCommand? onSubmit, onChange;
 }
 
 final class ButtonUiNode extends UiCoreNode {
@@ -465,6 +482,9 @@ final class LottieUiNode extends UiCoreNode {
     required this.key,
     required this.source,
     this.stateMarker,
+    this.loopMarker,
+    this.adaptThemeColors = false,
+    this.colorPalette,
     required this.width,
     required this.height,
     required this.loop,
@@ -474,7 +494,9 @@ final class LottieUiNode extends UiCoreNode {
     this.semanticsLabel,
   });
   final String key, source;
-  final String? stateMarker, fallbackIcon, semanticsLabel;
+  final String? stateMarker, loopMarker, fallbackIcon, semanticsLabel;
+  final bool adaptThemeColors;
+  final Map<String, String>? colorPalette;
   final double width, height, speed;
   final bool loop, autoplay;
 }

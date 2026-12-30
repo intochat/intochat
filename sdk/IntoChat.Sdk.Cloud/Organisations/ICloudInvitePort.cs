@@ -122,7 +122,7 @@ public sealed class CloudInviteHttpClient(HttpClient http) : ICloudInvitePort
         {
             401 => "UNAUTHORIZED",
             403 => "FORBIDDEN",
-            404 => "INVITE_NOT_FOUND",
+            404 or 501 => "ENDPOINT_UNAVAILABLE",
             409 => "MEMBERSHIP_CONFLICT",
             _ => $"HTTP_{statusCode}",
         };

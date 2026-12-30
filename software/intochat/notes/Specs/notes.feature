@@ -13,4 +13,4 @@ Feature: Notes & Meeting Recorder (intochat/notes)
   Scenario: Notes colored tab rename and slash-menu insertion
     Given the owner opens "app.notes"
     When the owner renames tab "Architecture" to "OS Architecture" and opens the "/" slash menu
-    Then the tab displays "OS Architecture" with color "#1F5EFF" and the slash menu offers "Ask Assistant to Draft"
+    Then the tab displays "OS Architecture" with color "primary" and the slash menu offers "Ask Assistant to Draft"

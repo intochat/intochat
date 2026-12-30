@@ -1,12 +1,19 @@
+using IntoChat.Invocation;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Sdk.UI.Theme;
 using IntoChat.Software.Settings.Contracts;
 using IntoChat.Telemetry;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 using Orleans.Runtime;
 
@@ -20,10 +27,20 @@ internal sealed record OnboardingState(
     [property: Id(3)] string SelectedModelId = "",
     [property: Id(4)] string[]? DetectedExternalModels = null,
     [property: Id(5)] bool IsStarting = false,
-    [property: Id(6)] string? StatusMessage = null)
+    [property: Id(6)] string? StatusMessage = null,
+    [property: Id(7)] int CurrentStep = 1,
+    [property: Id(8)] string MascotId = "ino",
+    [property: Id(9)] string CompanionName = "Ino",
+    [property: Id(10)] string OwnerName = "Owner",
+    [property: Id(11)] string IntelligenceMode = "local",
+    [property: Id(12)] bool CustomizeModelsExpanded = false,
+    [property: Id(13)] bool ShowFloatingCompanion = true,
+    [property: Id(14)] bool AgreementsRejected = false,
+    [property: Id(15)] string FileAccessScope = "full-local",
+    [property: Id(16)] string[]? SelectedFolders = null)
 {
     public OnboardingState()
-        : this(false, "Probing hardware…", "", "", null, false, null) { }
+        : this(false, "Probing hardware…", "", "", null, false, null, 1, "ino", "Ino", "Owner", "local", false, true, false, "full-local", null) { }
 }
 
 [Signal("onboarding.select-model")]
@@ -38,33 +55,64 @@ public sealed record UseDetectedLocalModel(string? ModelId = null) : Signal;
 [Signal("onboarding.open-cloud")]
 public sealed record OpenCloudOnboarding() : Signal;
 
+[Signal("onboarding.go-step")]
+public sealed record OnboardingGoStep(int Step = 1) : Signal;
+
+[Signal("onboarding.step-mascot")]
+public sealed record OnboardingStepMascot(int Delta = 1) : Signal;
+
+[Signal("onboarding.select-mascot")]
+public sealed record OnboardingSelectMascot(string MascotId = "ino") : Signal;
+
+[Signal("onboarding.set-companion-name")]
+public sealed record OnboardingSetCompanionName(string? Value = null) : Signal;
+
+[Signal("onboarding.set-owner-name")]
+public sealed record OnboardingSetOwnerName(string? Value = null) : Signal;
+
+[Signal("onboarding.select-mode")]
+public sealed record OnboardingSelectMode(string Value = "local") : Signal;
+
+[Signal("onboarding.toggle-customize-models")]
+public sealed record OnboardingToggleCustomizeModels() : Signal;
+
+[Signal("onboarding.toggle-floating-companion")]
+public sealed record OnboardingToggleFloatingCompanion() : Signal;
+
+[Signal("onboarding.reject-agreements")]
+public sealed record OnboardingRejectAgreements() : Signal;
+
+[Signal("onboarding.set-file-access")]
+public sealed record OnboardingSetFileAccessScope(string Value = "full-local") : Signal;
+
+[Signal("onboarding.finish")]
+public sealed record OnboardingFinish() : Signal;
+
+[Signal("onboarding.skip")]
+public sealed record OnboardingSkip() : Signal;
+
 [GrainType("app.onboarding")]
-[Screen("app.onboarding", Title = "Welcome to IntoChat", Icon = "sparkles", Category = "System", Role = WindowRole.Sheet, Width = 680, Height = 540)]
-internal sealed class OnboardingScreen(
-    [PersistentState("onboarding", "brain-state")] IPersistentState<OnboardingState> state)
+[Screen("app.onboarding", Title = "Welcome to IntoChat", Icon = "sparkles", Category = "System", Role = WindowRole.Workspace, Width = 1040, Height = 720)]
+internal sealed partial class OnboardingScreen(
+    [PersistentState("onboarding", "brain-state")] IPersistentState<OnboardingState> state,
+    IGrainSignalSink? signalSink = null,
+    ILocalFolderLeaseBroker? leaseBroker = null,
+    ILogger<OnboardingScreen>? logger = null)
     : Screen<OnboardingState>(state), IOnboardingScreen
 {
-    private static readonly ComboBoxOption[] CuratedModelOptions =
-        OfficialModelCatalog.CuratedDownloads
-            .Select(static m =>
-            {
-                var bytes = m.Artifacts.Sum(static a => Math.Max(0L, a.Bytes));
-                var sizeLabel = bytes >= 1024L * 1024L * 1024L
-                    ? $"{bytes / (1024d * 1024d * 1024d):0.#} GB"
-                    : $"{Math.Max(1d, bytes / (1024d * 1024d)):0} MB";
-                return new ComboBoxOption(m.Id.Value, $"{m.DisplayName} ({sizeLabel})");
-            })
-            .ToArray();
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
+    private bool _dirtyEphemeral;
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<OnboardingScreen>(
         "onboarding",
-        "1.0.0",
-        description: "Neuron-first Day-0 onboarding screen for selecting private local AI, existing local runtimes, or cloud BYOK.",
+        "2.0.0",
+        description: "Full-stage 5-step macOS-style Day-0 Setup Assistant with living mascots, orbital intelligence defaults, local file access, sovereign custody, and pre-installed software showcase with live desktop companion step-out.",
         operations:
         [
             new("start-local", "Download and activate the selected private local AI model."),
             new("use-detected", "Bind an already-installed Ollama, LM Studio, or Foundry Local model."),
             new("open-cloud", "Open PIN-Vault to connect a cloud AI provider."),
+            new("finish", "Persist companion identity, model selection, and enter IntoChat."),
         ]);
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
@@ -73,75 +121,127 @@ internal sealed class OnboardingScreen(
         await HydrateFromRuntimeAsync(cancellationToken);
     }
 
-    protected override View Render(OnboardingState s)
+    public override async Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
     {
-        var selectedModelId = !string.IsNullOrWhiteSpace(s.SelectedModelId)
-            ? s.SelectedModelId
-            : !string.IsNullOrWhiteSpace(s.RecommendedModelId)
-                ? s.RecommendedModelId
-                : OfficialModelCatalog.CuratedDownloads.FirstOrDefault()?.Id.Value ?? string.Empty;
-
-        var detected = s.DetectedExternalModels ?? [];
-        var children = new List<Node>
+        if (_dirtyEphemeral && IsAttached)
         {
-            Layout.HStack(
-                Space.Sm,
-                new Heading("Welcome to IntoChat", 2),
-                new StatusPill(
-                    s.Completed ? StatusKind.Done : s.IsStarting ? StatusKind.Working : StatusKind.Idle,
-                    s.Completed ? "Ready" : s.IsStarting ? "Starting…" : "Setup Needed")),
-            new Text(s.HardwareSummary),
-            Layout.Panel(
-                "Start Private Local AI (Free · On-Device)",
-                Layout.VStack(
-                    Space.Sm,
-                    new Text("Download a verified on-device model matched to your hardware. You can switch models anytime."),
-                    new Select(
-                        "select:onboarding-model",
-                        "Model",
-                        selectedModelId,
-                        CuratedModelOptions,
-                        Sends(new SelectOnboardingModel())),
-                    new Button(
-                        "btn:onboarding-start-local",
-                        "Start Private Local AI",
-                        Variant: ButtonVariant.Primary).Sends(new StartLocalOnboarding(selectedModelId)))),
-        };
-
-        if (detected.Length > 0)
-        {
-            var firstDetected = detected[0];
-            children.Add(
-                Layout.Panel(
-                    "Use Existing Local Models (0 MB · Instant)",
-                    Layout.VStack(
-                        Space.Sm,
-                        new Text($"Detected {detected.Length} local model(s): {string.Join(", ", detected.Take(3))}"),
-                        new Button(
-                            "btn:onboarding-use-detected",
-                            "Use Existing Local Models (0 MB · Instant)",
-                            Variant: ButtonVariant.Secondary).Sends(new UseDetectedLocalModel(firstDetected)))));
+            _dirtyEphemeral = false;
+            try { await PersistentState.WriteStateAsync(cancellationToken); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { LogOnboardingWarning(_logger, "flush ephemeral state on deactivate", ex); }
         }
 
-        children.Add(
-            Layout.Panel(
-                "Connect Cloud / BYOK",
-                Layout.VStack(
-                    Space.Sm,
-                    new Text("Connect OpenAI, Anthropic, Google, or OpenRouter via PIN-Vault and skip local downloads."),
-                    new Button(
-                        "btn:onboarding-open-cloud",
-                        "Connect Cloud / BYOK",
-                        Variant: ButtonVariant.Secondary).Sends(new OpenCloudOnboarding()))));
+        await base.OnDeactivateAsync(reason, cancellationToken);
+    }
 
-        if (!string.IsNullOrWhiteSpace(s.StatusMessage))
+    protected override View Render(OnboardingState s)
+        => OnboardingViewBuilder.Build(s);
+
+    [On]
+    public async Task On(OnboardingGoStep msg)
+    {
+        var nextStep = Math.Clamp(msg.Step, 1, 5);
+        if (nextStep == 5 && State.CurrentStep != 5)
         {
-            children.Add(new StatusPill(s.Completed ? StatusKind.Done : StatusKind.Idle, s.StatusMessage));
+            await SyncCompanionPreviewAsync(State.MascotId, State.ShowFloatingCompanion);
+        }
+        else if (State.CurrentStep == 5 && nextStep < 5)
+        {
+            await SyncCompanionPreviewAsync(State.MascotId, enabled: false);
         }
 
-        return new View(
-            "Welcome to IntoChat",
-            Layout.VStack(Space.Md, [.. children]));
+        _dirtyEphemeral = false;
+        await Show(State with { CurrentStep = nextStep });
+    }
+
+    [On]
+    public async Task On(OnboardingStepMascot msg)
+    {
+        var currentMascot = MascotCatalog.Find(State.MascotId);
+        var nextMascot = MascotCatalog.Step(State.MascotId, msg.Delta == 0 ? 1 : msg.Delta);
+        var nextName = string.IsNullOrWhiteSpace(State.CompanionName)
+            || string.Equals(State.CompanionName.Trim(), currentMascot.DefaultName, StringComparison.OrdinalIgnoreCase)
+            ? nextMascot.DefaultName
+            : State.CompanionName;
+        if (State.CurrentStep == 5 && State.ShowFloatingCompanion)
+        {
+            await SyncCompanionPreviewAsync(nextMascot.Id, enabled: true);
+        }
+
+        _dirtyEphemeral = false;
+        await Show(State with { MascotId = nextMascot.Id, CompanionName = nextName });
+    }
+
+    [On]
+    public async Task On(OnboardingSelectMascot msg)
+    {
+        var currentMascot = MascotCatalog.Find(State.MascotId);
+        var nextMascot = MascotCatalog.Find(msg.MascotId);
+        var nextName = string.IsNullOrWhiteSpace(State.CompanionName)
+            || string.Equals(State.CompanionName.Trim(), currentMascot.DefaultName, StringComparison.OrdinalIgnoreCase)
+            ? nextMascot.DefaultName
+            : State.CompanionName;
+        if (State.CurrentStep == 5 && State.ShowFloatingCompanion)
+        {
+            await SyncCompanionPreviewAsync(nextMascot.Id, enabled: true);
+        }
+
+        _dirtyEphemeral = false;
+        await Show(State with { MascotId = nextMascot.Id, CompanionName = nextName });
+    }
+
+    [On]
+    public Task On(OnboardingSetCompanionName msg)
+    {
+        _dirtyEphemeral = true;
+        return ShowEphemeral(State with { CompanionName = msg.Value ?? string.Empty });
+    }
+
+    [On]
+    public Task On(OnboardingSetOwnerName msg)
+    {
+        _dirtyEphemeral = true;
+        return ShowEphemeral(State with { OwnerName = msg.Value ?? string.Empty });
+    }
+
+    [On]
+    public Task On(OnboardingSelectMode msg)
+        => Show(State with { IntelligenceMode = string.IsNullOrWhiteSpace(msg.Value) ? "local" : msg.Value.Trim().ToLowerInvariant() });
+
+    [On]
+    public Task On(OnboardingToggleCustomizeModels _)
+        => Show(State with { CustomizeModelsExpanded = !State.CustomizeModelsExpanded });
+
+    [On]
+    public async Task On(OnboardingToggleFloatingCompanion _)
+    {
+        var nextEnabled = !State.ShowFloatingCompanion;
+        await SyncCompanionPreviewAsync(State.MascotId, nextEnabled);
+        _dirtyEphemeral = false;
+        await Show(State with { ShowFloatingCompanion = nextEnabled });
+    }
+
+    [On]
+    public async Task On(OnboardingRejectAgreements _)
+    {
+        await SyncCompanionPreviewAsync(State.MascotId, State.ShowFloatingCompanion);
+        _dirtyEphemeral = false;
+        await Show(State with { AgreementsRejected = true, CurrentStep = 5 });
+    }
+
+    [On]
+    public async Task On(OnboardingSetFileAccessScope msg)
+    {
+        var normalized = string.Equals(msg.Value?.Trim(), "selected-folders", StringComparison.OrdinalIgnoreCase)
+            ? "selected-folders"
+            : "full-local";
+        var scope = normalized == "selected-folders" ? LocalAccessScope.SelectedFolders : LocalAccessScope.FullLocal;
+        if (IsAttached && leaseBroker is not null)
+        {
+            try { await leaseBroker.SetScopeAsync(Id.Brain, scope); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { LogOnboardingWarning(_logger, "set local file access scope", ex); }
+        }
+
+        await Show(State with { FileAccessScope = normalized });
     }
 
     [On]
@@ -176,12 +276,13 @@ internal sealed class OnboardingScreen(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _ = ex;
+                LogOnboardingWarning(_logger, "start local model provisioning", ex);
             }
         }
 
         IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "local_download"));
         IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "local_download"));
+        await MarkUserSettingsOnboardingCompletedAsync();
 
         await Show(State with
         {
@@ -211,12 +312,13 @@ internal sealed class OnboardingScreen(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _ = ex;
+                LogOnboardingWarning(_logger, "start local model provisioning", ex);
             }
         }
 
         IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "existing_runtime"));
         IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "existing_runtime"));
+        await MarkUserSettingsOnboardingCompletedAsync();
 
         await Show(State with
         {
@@ -243,12 +345,13 @@ internal sealed class OnboardingScreen(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _ = ex;
+                LogOnboardingWarning(_logger, "start local model provisioning", ex);
             }
         }
 
         IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "cloud_byok"));
         IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "cloud_byok"));
+        await MarkUserSettingsOnboardingCompletedAsync();
 
         await Show(State with
         {
@@ -256,6 +359,107 @@ internal sealed class OnboardingScreen(
             Completed = true,
             StatusMessage = "Opened PIN-Vault for Cloud / BYOK setup.",
         });
+    }
+
+    [On]
+    public async Task On(OnboardingFinish _)
+    {
+        var mascot = MascotCatalog.Find(State.MascotId);
+        var companionName = string.IsNullOrWhiteSpace(State.CompanionName) ? mascot.DefaultName : State.CompanionName.Trim();
+        var ownerName = string.IsNullOrWhiteSpace(State.OwnerName) ? "Owner" : State.OwnerName.Trim();
+
+        await PersistIdentityAndCompanionAsync(mascot.Id, companionName, ownerName, State.ShowFloatingCompanion);
+        await MarkUserSettingsOnboardingCompletedAsync();
+        await PublishOnboardingCompleteAsync();
+
+        IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "wizard_finish"));
+        await Show(State with
+        {
+            Completed = true,
+            StatusMessage = $"{companionName} is ready.",
+        });
+    }
+
+    [On]
+    public async Task On(OnboardingSkip _)
+    {
+        await MarkUserSettingsOnboardingCompletedAsync();
+        await PublishOnboardingCompleteAsync();
+        await Show(State with { Completed = true, StatusMessage = "Onboarding skipped." });
+    }
+
+    private async Task SyncCompanionPreviewAsync(string mascotId, bool enabled)
+    {
+        if (!IsAttached)
+        {
+            return;
+        }
+
+        try
+        {
+            var companion = ResolveContract<ICompanion>(new NeuronId(Id.Brain, "os.companion", ICompanion.DefaultKey));
+            await companion.SelectMascot(mascotId);
+            await companion.SetEnabled(enabled);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogOnboardingWarning(_logger, "sync companion preview state", ex);
+        }
+    }
+
+    private async Task PersistIdentityAndCompanionAsync(string mascotId, string companionName, string ownerName, bool orbEnabled)
+    {
+        if (!IsAttached) { return; }
+        try
+        {
+            var settings = ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey));
+            await settings.Patch(new PreferencesPatch(DisplayName: ownerName, AssistantName: companionName));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogOnboardingWarning(_logger, "persist owner and companion names", ex);
+        }
+
+        await SyncCompanionPreviewAsync(mascotId, orbEnabled);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "OnboardingScreen failed to {Operation}.")]
+    private static partial void LogOnboardingWarning(ILogger logger, string operation, Exception ex);
+
+    private async Task PublishOnboardingCompleteAsync()
+    {
+        var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
+        if (sink is null) { return; }
+        try
+        {
+            await sink.PublishAsync(
+                new NeuronId(Id.Brain, "app.onboarding", "default"),
+                new WindowOpenRequested("onboarding:complete", null, PopOut: false),
+                ephemeral: true,
+                CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+    }
+
+    private async Task MarkUserSettingsOnboardingCompletedAsync()
+    {
+        if (!IsAttached)
+        {
+            return;
+        }
+
+        try
+        {
+            await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey))
+                .SetOnboardingCompleted(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
     }
 
     private async Task HydrateFromRuntimeAsync(CancellationToken ct)

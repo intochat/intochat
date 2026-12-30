@@ -198,12 +198,12 @@ public sealed class ClientDistributionAndAppleNotaryFacts
     [Fact]
     public void BuildVelopackArguments_ReadsAppleSigningEnvironmentFallbacksAndResolvesAllDesktopChannels()
     {
-        Assert.Equal("win", ClientPlatform.WinX64.VelopackChannel());
-        Assert.Equal("win", ClientPlatform.WinArm64.VelopackChannel());
-        Assert.Equal("linux", ClientPlatform.LinuxX64.VelopackChannel());
-        Assert.Equal("linux", ClientPlatform.LinuxArm64.VelopackChannel());
-        Assert.Equal("osx", ClientPlatform.OsxArm64.VelopackChannel());
-        Assert.Equal("osx", ClientPlatform.OsxX64.VelopackChannel());
+        Assert.Equal("win-x64", ClientPlatform.WinX64.VelopackChannel());
+        Assert.Equal("win-arm64", ClientPlatform.WinArm64.VelopackChannel());
+        Assert.Equal("linux-x64", ClientPlatform.LinuxX64.VelopackChannel());
+        Assert.Equal("linux-arm64", ClientPlatform.LinuxArm64.VelopackChannel());
+        Assert.Equal("osx-arm64", ClientPlatform.OsxArm64.VelopackChannel());
+        Assert.Equal("osx-x64", ClientPlatform.OsxX64.VelopackChannel());
 
         var repoRoot = RepoRoot();
         var options = new DistributionOptions
@@ -227,5 +227,49 @@ public sealed class ClientDistributionAndAppleNotaryFacts
         Assert.Contains("Developer ID Application: IntoChat (ABCDE12345)", args);
         Assert.Contains("--notaryProfile", args);
         Assert.Contains("intochat-keychain-notary", args);
+    }
+
+    [Fact]
+    public void PlatformIntegration_SingleInstanceLockAndInstallRootResolutionWork()
+    {
+        var temp = Directory.CreateTempSubdirectory("intochat-lock-");
+        try
+        {
+            using var first = IntoChat.OS.Supervisor.PlatformIntegration.TryAcquireSingleInstanceLock(temp.FullName);
+            Assert.NotNull(first);
+
+            using var second = IntoChat.OS.Supervisor.PlatformIntegration.TryAcquireSingleInstanceLock(temp.FullName);
+            Assert.Null(second);
+
+            var velopackCurrent = Path.Combine(temp.FullName, "IntoChatOS", "current");
+            Assert.Equal(
+                Path.Combine(temp.FullName, "IntoChatOS"),
+                IntoChat.OS.Supervisor.PlatformIntegration.ResolveInstallRoot(velopackCurrent));
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OsBundleStage_PatchMacInfoPlistExecutableUpdatesCFBundleExecutable()
+    {
+        var temp = Directory.CreateTempSubdirectory("intochat-plist-");
+        try
+        {
+            var plist = Path.Combine(temp.FullName, "Info.plist");
+            File.WriteAllText(plist, "<plist><dict><key>CFBundleExecutable</key>\n<string>intochat_os_flutter</string></dict></plist>");
+
+            OsBundleStage.PatchMacInfoPlistExecutable(plist, "IntoChat.OS");
+
+            var updated = File.ReadAllText(plist);
+            Assert.Contains("<string>IntoChat.OS</string>", updated, StringComparison.Ordinal);
+            Assert.DoesNotContain("intochat_os_flutter", updated, StringComparison.Ordinal);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
     }
 }

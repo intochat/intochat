@@ -92,6 +92,25 @@ public static class OsBundleStage
         string[] candidateDirs = [Path.Combine(repoRoot, "artifacts", "runtime-bin", rid), Path.Combine(repoRoot, "eng", "runtime", rid, "bin"), Path.Combine(repoRoot, "tools", "bin", rid)];
         foreach (var baseName in CompanionRuntimeBinaryNames) { StageSingleCompanionBinaryIfPresent(baseName, isWindows, candidateDirs, layout.RuntimeBinDir); }
         StageNativeLibrariesIfPresent(repoRoot, rid, layout);
+        StagePostgresRuntimeIfPresent(repoRoot, rid, layout);
+    }
+
+    private static void StagePostgresRuntimeIfPresent(string repoRoot, string rid, OsBundleLayout layout)
+    {
+        var sourceDir = Path.Combine(repoRoot, "artifacts", "runtime-bin", rid, "postgres");
+        if (!Directory.Exists(sourceDir))
+        {
+            return;
+        }
+
+        var runtimeDir = Path.GetDirectoryName(layout.RuntimeBinDir) ?? layout.RootDir;
+        var targetDir = Path.Combine(runtimeDir, "postgres");
+        CompanionArchiveExtractor.CopyDirectoryPreservingLinks(sourceDir, targetDir);
+        if (!layout.Platform.IsWindowsDesktop())
+        {
+            CompanionArchiveExtractor.SetExecutableIfPosix(Path.Combine(targetDir, "bin", "postgres"));
+            CompanionArchiveExtractor.SetExecutableIfPosix(Path.Combine(targetDir, "bin", "initdb"));
+        }
     }
 
     private static void StageNativeLibrariesIfPresent(string repoRoot, string rid, OsBundleLayout layout)
@@ -155,11 +174,24 @@ public static class OsBundleStage
         Directory.CreateDirectory(layout.RuntimeBinDir);
         Directory.CreateDirectory(layout.CliDir);
 
-        var kernelProj = Path.Combine(options.RepoRoot, "os", "IntoChat.Kernel", "IntoChat.Kernel.csproj");
         var osProj = Path.Combine(options.RepoRoot, "os", "IntoChat.OS", "IntoChat.OS.csproj");
-        await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, ct).ConfigureAwait(false);
+        var kernelProj = Path.Combine(options.RepoRoot, "os", "IntoChat.Kernel", "IntoChat.Kernel.csproj");
+        var sandboxProj = Path.Combine(options.RepoRoot, "os", "IntoChat.Sandbox", "IntoChat.Sandbox.csproj");
+        var version = options.Stamp.Version;
+
+        var osOutDir = layout.IsMacAppBundle ? layout.MacOsExecutablesDir : layout.RootDir;
+        await PublishDotnetAsync(osProj, options.Configuration, rid, osOutDir, options.RepoRoot, version, ct, winGui: options.Platform.IsWindowsDesktop()).ConfigureAwait(false);
+        SetExecutableIfPosix(Path.Combine(osOutDir, options.Platform.OsLauncherExecutableName()));
+        if (layout.IsMacAppBundle)
+        {
+            PatchMacInfoPlistExecutable(Path.Combine(layout.MacContentsDir, "Info.plist"), options.Platform.OsLauncherExecutableName());
+        }
+
+        await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, version, ct).ConfigureAwait(false);
         SetExecutableIfPosix(Path.Combine(layout.KernelDir, options.Platform.KernelExecutableName()));
-        await PublishDotnetAsync(osProj, options.Configuration, rid, layout.UnitHostDir, options.RepoRoot, ct).ConfigureAwait(false);
+
+        await PublishDotnetAsync(sandboxProj, options.Configuration, rid, layout.UnitHostDir, options.RepoRoot, version, ct).ConfigureAwait(false);
+        SetExecutableIfPosix(Path.Combine(layout.UnitHostDir, options.Platform.IsWindowsDesktop() ? "IntoChat.Sandbox.exe" : "IntoChat.Sandbox"));
     }
 
     private static void SetExecutableIfPosix(string path)
@@ -199,8 +231,45 @@ public static class OsBundleStage
         }
     }
 
-    private static Task PublishDotnetAsync(string project, string configuration, string rid, string outputDir, string repoRoot, CancellationToken ct)
-        => CompanionArchiveExtractor.RunCheckedAsync("dotnet", ["publish", project, "-c", configuration, "-r", rid, "-o", outputDir, "-p:DebugType=none", "--nologo", "--self-contained", "-p:PublishReadyToRun=true"], repoRoot, ct);
+    public static void PatchMacInfoPlistExecutable(string infoPlistPath, string executableName)
+    {
+        if (string.IsNullOrWhiteSpace(infoPlistPath) || !File.Exists(infoPlistPath) || string.IsNullOrWhiteSpace(executableName))
+        {
+            return;
+        }
+
+        var content = File.ReadAllText(infoPlistPath);
+        const string key = "<key>CFBundleExecutable</key>";
+        var keyIndex = content.IndexOf(key, StringComparison.Ordinal);
+        if (keyIndex < 0)
+        {
+            return;
+        }
+
+        var openTag = content.IndexOf("<string>", keyIndex + key.Length, StringComparison.Ordinal);
+        var closeTag = openTag >= 0 ? content.IndexOf("</string>", openTag + "<string>".Length, StringComparison.Ordinal) : -1;
+        if (openTag < 0 || closeTag < 0)
+        {
+            return;
+        }
+
+        var updated = string.Concat(
+            content.AsSpan(0, openTag + "<string>".Length),
+            executableName,
+            content.AsSpan(closeTag));
+        File.WriteAllText(infoPlistPath, updated);
+    }
+
+    private static Task PublishDotnetAsync(string project, string configuration, string rid, string outputDir, string repoRoot, string version, CancellationToken ct, bool winGui = false)
+    {
+        List<string> args = ["publish", project, "-c", configuration, "-r", rid, "-o", outputDir, "-p:DebugType=none", $"-p:IntoChatOSVersion={version}", "-p:IntoChatOSProductionOnly=true", "--nologo", "--self-contained", "-p:PublishReadyToRun=true"];
+        if (winGui)
+        {
+            args.Add("-p:IntoChatOSWinGui=true");
+        }
+
+        return CompanionArchiveExtractor.RunCheckedAsync("dotnet", args, repoRoot, ct);
+    }
 
     private static async Task BuildFlutterDesktopShellAsync(string uiDir, OsBundleLayout layout, ClientPlatform platform, CancellationToken ct)
     {
@@ -213,6 +282,12 @@ public static class OsBundleStage
         {
             CompanionArchiveExtractor.CopyDirectoryPreservingLinks(await toolchain.BuildLinuxDesktopAsync(true, ct).ConfigureAwait(false), layout.ShellDir);
             CompanionArchiveExtractor.SetExecutableIfPosix(Path.Combine(layout.ShellDir, ClientPlatformTargets.FlutterDesktopBinaryBaseName));
+            var linuxIconSrc = Path.Combine(uiDir, "web", "icons", "Icon-512.png");
+            if (File.Exists(linuxIconSrc))
+            {
+                File.Copy(linuxIconSrc, Path.Combine(layout.ShellDir, "intochat.png"), overwrite: true);
+                File.Copy(linuxIconSrc, Path.Combine(layout.RootDir, "intochat.png"), overwrite: true);
+            }
         }
         else if (platform.IsMacOsDesktop())
         {

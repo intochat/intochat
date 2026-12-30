@@ -3,30 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_approval_card.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_code_block.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_markdown.dart';
-import 'package:intochat_os_flutter_shell/controls/dataviz/ic_data_table.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_list_item.dart';
-import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
-import 'package:intochat_os_flutter_shell/controls/layout/ic_master_detail.dart';
-import 'package:intochat_os_flutter_shell/controls/layout/ic_panel.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_check_box.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_inline_save.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_select.dart';
-import 'package:intochat_os_flutter_shell/controls/layout/ic_setting_row.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_slider.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/ic_banner.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart';
-import 'package:intochat_os_flutter_shell/controls/navigation/ic_tabs.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_toggle.dart';
+import 'package:intochat_os_flutter_shell/controls.dart';
 import 'package:intochat_os_flutter_shell/controls/overlays/ic_hover_hint.dart';
-import 'package:intochat_os_flutter_shell/controls/media/ic_web_viewport.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/layout_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/control_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/shell_view_host.dart';
@@ -79,6 +58,7 @@ final class IcViewHost extends StatelessWidget {
 
   static bool _isFullViewportNode(UiNode n) =>
       n is DockPanelUiNode ||
+      n is StepFlowUiNode ||
       n is ScrollViewerUiNode ||
       n is SplitPaneUiNode ||
       n is MasterDetailUiNode ||
@@ -157,13 +137,26 @@ final class IcViewHost extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _withFocusOrder(node.tabIndex, _buildInner(context));
+
+  static Widget _withFocusOrder(int? tabIndex, Widget child) {
+    if (tabIndex == null) return child;
+    if (tabIndex < 0) return ExcludeFocusTraversal(child: child);
+    return FocusTraversalOrder(
+      order: NumericFocusOrder(tabIndex.toDouble()),
+      child: child,
+    );
+  }
+
+  Widget _buildInner(BuildContext context) {
     final current = node;
     if (current is UiV5LayoutNode) {
       return IcV5ViewHost.buildLayout(
         node: current,
         child: _child,
         onDispatch: onDispatch,
+        onIntent: onIntent,
       );
     }
     if (current is UiV5AppNode) {
@@ -175,10 +168,19 @@ final class IcViewHost extends StatelessWidget {
       );
     }
     if (current is UiShellChatNode) {
-      return IcShellViewHost.build(node: current, child: _child, onDispatch: onDispatch);
+      return IcShellViewHost.build(
+        node: current,
+        child: _child,
+        onDispatch: onDispatch,
+      );
     }
     if (current is UiFeedbackChromeNode) {
-      return IcFeedbackViewHost.build(context: context, node: current, child: _child, onDispatch: onDispatch);
+      return IcFeedbackViewHost.build(
+        context: context,
+        node: current,
+        child: _child,
+        onDispatch: onDispatch,
+      );
     }
     if (current is UiV8ControlNode) {
       return IcV8ViewHost.build(
@@ -244,7 +246,7 @@ final class IcViewHost extends StatelessWidget {
             : n.justify != null
             ? Row(
                 mainAxisAlignment: switch (n.justify!.toLowerCase()) {
-                  'between' => MainAxisAlignment.spaceBetween,
+                  'between' || 'spacebetween' => MainAxisAlignment.spaceBetween,
                   'center' => MainAxisAlignment.center,
                   'end' => MainAxisAlignment.end,
                   _ => MainAxisAlignment.start,
@@ -261,38 +263,138 @@ final class IcViewHost extends StatelessWidget {
               ),
       ),
       DividerUiNode n => IcDivider(label: n.label),
-      TextBoxUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcTextBox(
-        semanticsId: n.key, label: n.label, kind: n.kind, value: n.value, placeholder: n.placeholder,
-        helper: n.helper, error: n.error, enabled: n.enabled, maxLength: n.maxLength, shortcutHint: n.shortcutHint, sealed: n.sealed, autofocus: n.autofocus,
-        onChanged: n.liveChange && n.onSubmit != null ? (v) => onDispatch(n.onSubmit!.withValue(v)) : null,
-        onSubmitted: n.onSubmit != null ? (v) => onDispatch(n.onSubmit!.withValue(v)) : null,
-      )),
-      ButtonUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcButton(
-        semanticsId: n.key, label: n.label, icon: n.icon, tone: n.tone, size: n.size, loading: n.loading, expand: n.expand,
-        onPressed: n.enabled ? () => _triggerAction(n.command, n.intent) : null,
-      )),
-      IconButtonUiNode n => !n.visible ? const SizedBox.shrink() : IcIconButton(
-        semanticsId: n.key, icon: n.icon, tooltip: n.tooltip, tone: n.tone,
-        size: switch (n.size) { IcControlSize.sm => t.densityTokens.controlHeightSm, IcControlSize.md => t.densityTokens.controlHeightMd, IcControlSize.lg => t.densityTokens.controlHeightLg, null => null },
-        onPressed: n.enabled ? () => _triggerAction(n.command, n.intent) : null,
-      ),
-      ToggleUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcToggle(
-        semanticsId: n.key, label: n.label, value: n.isOn, help: n.help, enabled: n.enabled,
-        onChanged: n.onToggle != null ? (_) => onDispatch(n.onToggle!) : null,
-      )),
-      CheckBoxUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcCheckBox(
-        semanticsId: n.key, label: n.label, value: n.isOn, indeterminate: n.indeterminate, enabled: n.enabled,
-        onChanged: n.onToggle != null ? (_) => onDispatch(n.onToggle!) : null,
-      )),
-      SelectUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcSelect(
-        semanticsId: n.key, label: n.label, selectedId: n.selectedId, options: n.options, enabled: n.enabled,
-        searchable: n.searchable, showLabel: n.showLabel,
-        onChanged: n.onSelect != null ? (id) => onDispatch(n.onSelect!.withValue(id)) : null,
-      )),
-      SliderUiNode n => !n.visible ? const SizedBox.shrink() : _withTooltip(n.tooltip, IcSlider(
-        semanticsId: n.key, label: n.label, value: n.value, min: n.min, max: n.max, step: n.step, enabled: n.enabled,
-        onChanged: n.onChange != null ? (v) => onDispatch(n.onChange!.withValue(v.toString())) : null,
-      )),
+      TextBoxUiNode n =>
+        !n.visible
+            ? const SizedBox.shrink()
+            : _withTooltip(
+                n.tooltip,
+                IcTextBox(
+                  semanticsId: n.key,
+                  label: n.label,
+                  kind: n.kind,
+                  value: n.value,
+                  placeholder: n.placeholder,
+                  helper: n.helper,
+                  error: n.error,
+                  enabled: n.enabled,
+                  maxLength: n.maxLength,
+                  shortcutHint: n.shortcutHint,
+                  sealed: n.sealed,
+                  autofocus: n.autofocus,
+                  onChanged: n.onChange != null
+                      ? (v) => onDispatch(n.onChange!.withValue(v))
+                      : (n.liveChange && n.onSubmit != null
+                            ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                            : null),
+                  onSubmitted: n.onSubmit != null
+                      ? (v) => onDispatch(n.onSubmit!.withValue(v))
+                      : null,
+                ),
+              ),
+      ButtonUiNode n =>
+        !n.visible
+            ? const SizedBox.shrink()
+            : _withTooltip(
+                n.tooltip,
+                IcButton(
+                  semanticsId: n.key,
+                  label: n.label,
+                  icon: n.icon,
+                  tone: n.tone,
+                  size: n.size,
+                  loading: n.loading,
+                  expand: n.expand,
+                  onPressed: n.enabled
+                      ? () => _triggerAction(n.command, n.intent)
+                      : null,
+                ),
+              ),
+      IconButtonUiNode n =>
+        !n.visible
+            ? const SizedBox.shrink()
+            : IcIconButton(
+                semanticsId: n.key,
+                icon: n.icon,
+                tooltip: n.tooltip,
+                tone: n.tone,
+                size: switch (n.size) {
+                  IcControlSize.sm => t.densityTokens.controlHeightSm,
+                  IcControlSize.md => t.densityTokens.controlHeightMd,
+                  IcControlSize.lg => t.densityTokens.controlHeightLg,
+                  null => null,
+                },
+                onPressed: n.enabled
+                    ? () => _triggerAction(n.command, n.intent)
+                    : null,
+              ),
+      ToggleUiNode n =>
+        !n.visible
+            ? const SizedBox.shrink()
+            : _withTooltip(
+                n.tooltip,
+                IcToggle(
+                  semanticsId: n.key,
+                  label: n.label,
+                  value: n.isOn,
+                  help: n.help,
+                  enabled: n.enabled,
+                  onChanged: n.onToggle != null
+                      ? (_) => onDispatch(n.onToggle!)
+                      : null,
+                ),
+              ),
+      CheckBoxUiNode n =>
+        !n.visible
+            ? const SizedBox.shrink()
+            : _withTooltip(
+                n.tooltip,
+                IcCheckBox(
+                  semanticsId: n.key,
+                  label: n.label,
+                  value: n.isOn,
+                  indeterminate: n.indeterminate,
+                  enabled: n.enabled,
+                  onChanged: n.onToggle != null
+                      ? (_) => onDispatch(n.onToggle!)
+                      : null,
+                ),
+              ),
+      SelectUiNode n =>
+        !n.visible
+            ? const SizedBox.shrink()
+            : _withTooltip(
+                n.tooltip,
+                IcSelect(
+                  semanticsId: n.key,
+                  label: n.label,
+                  selectedId: n.selectedId,
+                  options: n.options,
+                  enabled: n.enabled,
+                  searchable: n.searchable,
+                  showLabel: n.showLabel,
+                  onChanged: n.onSelect != null
+                      ? (id) => onDispatch(n.onSelect!.withValue(id))
+                      : null,
+                ),
+              ),
+      SliderUiNode n =>
+        !n.visible
+            ? const SizedBox.shrink()
+            : _withTooltip(
+                n.tooltip,
+                IcSlider(
+                  semanticsId: n.key,
+                  label: n.label,
+                  value: n.value,
+                  min: n.min,
+                  max: n.max,
+                  step: n.step,
+                  enabled: n.enabled,
+                  onChanged: n.onChange != null
+                      ? (v) => onDispatch(n.onChange!.withValue(v.toString()))
+                      : null,
+                ),
+              ),
       TabsUiNode n => IcTabs(
         semanticsId: n.key,
         items: n.items,
@@ -303,11 +405,26 @@ final class IcViewHost extends StatelessWidget {
       ),
       DataTableUiNode n => IcDataTable(
         key: n.key.isNotEmpty ? ValueKey(n.key) : null,
-        title: n.title, columns: n.columns, rows: n.rows,
-        sortColumn: n.sortColumn == null ? null : (int.tryParse(n.sortColumn!) ?? (n.columns.contains(n.sortColumn!) ? n.columns.indexOf(n.sortColumn!) : null)),
+        title: n.title,
+        columns: n.columns,
+        rows: n.rows,
+        sortColumn: n.sortColumn == null
+            ? null
+            : (int.tryParse(n.sortColumn!) ??
+                  (n.columns.contains(n.sortColumn!)
+                      ? n.columns.indexOf(n.sortColumn!)
+                      : null)),
         sortAscending: n.sortAscending,
-        onSortColumn: n.onSortColumn != null ? (idx) => onDispatch(n.onSortColumn!.withValue(idx < n.columns.length ? n.columns[idx] : '$idx')) : null,
-        onSelectRow: n.select != null ? (idx) => onDispatch(n.select!.withValue('$idx')) : null,
+        onSortColumn: n.onSortColumn != null
+            ? (idx) => onDispatch(
+                n.onSortColumn!.withValue(
+                  idx < n.columns.length ? n.columns[idx] : '$idx',
+                ),
+              )
+            : null,
+        onSelectRow: n.select != null
+            ? (idx) => onDispatch(n.select!.withValue('$idx'))
+            : null,
       ),
       BadgeUiNode n => IcBadge(label: n.label, tone: n.tone, icon: n.icon),
       StatusPillUiNode n => IcStatusPill(
@@ -334,10 +451,20 @@ final class IcViewHost extends StatelessWidget {
       ),
       TextUiNode n => Text(
         n.value,
-        style: (n.role != null ? t.type.forRole(n.role) : n.mono ? t.type.codeBlock : n.tone == 'muted' ? t.type.bodyMuted : t.type.body).copyWith(
-          fontSize: n.size,
-          fontFeatures: n.tabular ? const [FontFeature.tabularFigures()] : null,
-        ),
+        style:
+            (n.role != null
+                    ? t.type.forRole(n.role)
+                    : n.mono
+                    ? t.type.codeBlock
+                    : n.tone == 'muted'
+                    ? t.type.bodyMuted
+                    : t.type.body)
+                .copyWith(
+                  fontSize: n.size,
+                  fontFeatures: n.tabular
+                      ? const [FontFeature.tabularFigures()]
+                      : null,
+                ),
       ),
       MarkdownUiNode n => IcMarkdown(text: n.value, editorial: n.editorial),
       CodeBlockUiNode n => IcCodeBlock(
@@ -350,7 +477,10 @@ final class IcViewHost extends StatelessWidget {
         isDiff: n.isDiff,
       ),
       ApprovalCardUiNode n => IcApprovalCard(
-        title: n.title, summary: n.summary, rows: n.rows, status: n.status,
+        title: n.title,
+        summary: n.summary,
+        rows: n.rows,
+        status: n.status,
         icon: n.icon,
         scopeLabel: n.capabilityLabel,
         approveLabel: n.approveLabel ?? 'Approve',
@@ -359,10 +489,18 @@ final class IcViewHost extends StatelessWidget {
         onReject: n.onReject != null ? () => onDispatch(n.onReject!) : null,
       ),
       EmptyStateUiNode n => IcEmptyState(
-        title: n.title, body: n.body, icon: n.icon, framed: n.framed,
+        title: n.title,
+        body: n.body,
+        icon: n.icon,
+        framed: n.framed,
         actions: [for (final s in n.suggestions) _child(s)],
         leading: n.lottieSource != null && n.lottieSource!.isNotEmpty
-            ? IcLottie(asset: n.lottieSource!, width: 72, height: 72, fallbackIcon: 'sparkles')
+            ? IcLottie(
+                asset: n.lottieSource!,
+                width: 72,
+                height: 72,
+                fallbackIcon: 'sparkles',
+              )
             : null,
       ),
       NeuronRefUiNode n => IcChildNeuronHost(
@@ -411,23 +549,49 @@ final class IcViewHost extends StatelessWidget {
         showDivider: n.showDivider,
         control: _buildSettingControl(n.control),
       ),
-      InlineSaveUiNode n => !n.visible ? const SizedBox.shrink() : IcInlineSave(
-        semanticsId: n.key, label: n.label, value: n.value, placeholder: n.placeholder, enabled: n.enabled,
-        onSave: n.onSave != null ? (v) => onDispatch(n.onSave!.withValue(v)) : null,
-      ),
+      InlineSaveUiNode n =>
+        !n.visible
+            ? const SizedBox.shrink()
+            : IcInlineSave(
+                semanticsId: n.key,
+                label: n.label,
+                value: n.value,
+                placeholder: n.placeholder,
+                enabled: n.enabled,
+                onSave: n.onSave != null
+                    ? (v) => onDispatch(n.onSave!.withValue(v))
+                    : null,
+              ),
       BannerUiNode n => IcBanner(
-        title: n.title, message: n.message, tone: n.tone, icon: n.icon,
+        title: n.title,
+        message: n.message,
+        tone: n.tone,
+        icon: n.icon,
         action: n.action != null ? _child(n.action!) : null,
         onDismiss: n.onDismiss != null ? () => onDispatch(n.onDismiss!) : null,
       ),
       LottieUiNode n => IcLottie(
-        asset: n.source, width: n.width, height: n.height, loop: n.loop, autoplay: n.autoplay,
-        speed: n.speed, markerName: n.stateMarker, fallbackIcon: n.fallbackIcon ?? 'sparkles', semanticsLabel: n.semanticsLabel,
+        asset: n.source,
+        width: n.width,
+        height: n.height,
+        loop: n.loop,
+        autoplay: n.autoplay,
+        speed: n.speed,
+        markerName: n.stateMarker,
+        loopMarkerName: n.loopMarker,
+        adaptThemeColors: n.adaptThemeColors,
+        colorPalette: IcLottie.parseColorPalette(n.colorPalette),
+        fallbackIcon: n.fallbackIcon ?? 'sparkles',
+        semanticsLabel: n.semanticsLabel,
       ),
       ViewportUiNode n => IcWebViewport(
-        key: n.key.isNotEmpty ? ValueKey(n.key) : null, title: n.studioId,
+        key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+        title: n.studioId,
         url: n.embedUrl.isNotEmpty ? n.embedUrl : n.documentPath,
-        onPopOut: n.allowPopOut ? () => onIntent?.call(UiIntent(kind: 'openWindow', arg: n.studioId)) : null,
+        onPopOut: n.allowPopOut
+            ? () =>
+                  onIntent?.call(UiIntent(kind: 'openWindow', arg: n.studioId))
+            : null,
       ),
     };
   }

@@ -368,7 +368,7 @@ function Stop-RunningIntoChat {
     }
 
     $normalizedBin = [System.IO.Path]::GetFullPath($BinDirectory).TrimEnd('\') + '\'
-    foreach ($procName in @('IntoChat.Kernel', 'intochat_os_flutter')) {
+    foreach ($procName in @('IntoChat.OS', 'IntoChat.Kernel', 'intochat_os_flutter')) {
         $procs = @(Get-Process -Name $procName -ErrorAction SilentlyContinue)
         foreach ($proc in $procs) {
             $procPath = $null
@@ -564,18 +564,13 @@ try {
         if (Test-IsWindowsHost) {
             Unblock-File -LiteralPath $archivePath -ErrorAction SilentlyContinue
         }
-        Write-Step "Running IntoChat Setup installer ($archivePath)"
-        $innoArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$binDir`"")
-        $mergedTasks = @()
-        if ($DesktopShortcut) { $mergedTasks += 'desktopicon' }
-        if ($skipPathUpdate) { $mergedTasks += '!addtopath' }
-        if ($mergedTasks.Count -gt 0) {
-            $innoArgs += "/MERGETASKS=$($mergedTasks -join ',')"
-        }
-        $setupProc = Start-Process -FilePath $archivePath -ArgumentList $innoArgs -Wait -PassThru
+        Write-Step "Running IntoChat Velopack Setup installer ($archivePath)"
+        $setupProc = Start-Process -FilePath $archivePath -ArgumentList @('--silent') -Wait -PassThru
         if ($setupProc.ExitCode -ne 0) {
             throw "IntoChat Setup installer exited with code $($setupProc.ExitCode)."
         }
+        Write-Step "IntoChat OS installed via Velopack Setup."
+        exit 0
     } else {
         $extractDir = Join-Path $stagingRoot 'extracted'
         Expand-Archive -LiteralPath $archivePath -DestinationPath $extractDir -Force
@@ -599,9 +594,10 @@ try {
         Get-ChildItem -LiteralPath $binDir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
     }
 
+    $osExe = Join-Path $binDir 'IntoChat.OS.exe'
     $flutterExe = Join-Path $binDir 'intochat_os_flutter.exe'
     $kernelExe = Join-Path $binDir 'IntoChat.Kernel.exe'
-    $desktopExe = if (Test-Path -LiteralPath $flutterExe -PathType Leaf) { $flutterExe } else { $kernelExe }
+    $desktopExe = if (Test-Path -LiteralPath $osExe -PathType Leaf) { $osExe } elseif (Test-Path -LiteralPath $flutterExe -PathType Leaf) { $flutterExe } else { $kernelExe }
     $launchTargetName = [System.IO.Path]::GetFileName($desktopExe)
 
     # Create thin CLI shim `intochat.cmd` if not bundled in the archive.

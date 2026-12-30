@@ -53,15 +53,74 @@ internal sealed class OsKernel(
     public IAsyncEnumerable<BrainInstance> Instances(string? type, CancellationToken cancellationToken = default)
         => InstancesIn(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), type, cancellationToken);
 
+    internal const int MaxDirectoryReadConcurrency = 12;
+
     public async IAsyncEnumerable<BrainInstance> InstancesIn(string brain, string? type, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brain);
         RequireCallerBrainIfPresent(brain);
-        var types = type is null ? await grains.GetGrain<IInstanceTypes>(brain).List().WaitAsync(cancellationToken) : [type];
-        foreach (var each in types)
+        if (type is not null)
         {
-            foreach (var instance in await grains.GetGrain<IInstanceDirectory>($"{brain}/{each}").List().WaitAsync(cancellationToken))
-            { yield return instance; }
+            foreach (var instance in await grains.GetGrain<IInstanceDirectory>($"{brain}/{type}").List().WaitAsync(cancellationToken))
+            {
+                yield return instance;
+            }
+
+            yield break;
+        }
+
+        var types = await grains.GetGrain<IInstanceTypes>(brain).List().WaitAsync(cancellationToken);
+        if (types.Length == 0)
+        {
+            yield break;
+        }
+
+        if (types.Length == 1)
+        {
+            foreach (var instance in await grains.GetGrain<IInstanceDirectory>($"{brain}/{types[0]}").List().WaitAsync(cancellationToken))
+            {
+                yield return instance;
+            }
+
+            yield break;
+        }
+
+        var batches = new BrainInstance[types.Length][];
+        using var gate = new SemaphoreSlim(MaxDirectoryReadConcurrency, MaxDirectoryReadConcurrency);
+        var tasks = new Task[types.Length];
+        for (var i = 0; i < types.Length; i++)
+        {
+            var index = i;
+            var eachType = types[index];
+            tasks[index] = FetchDirectoryBatchAsync(gate, brain, eachType, batches, index, cancellationToken);
+        }
+
+        await Task.WhenAll(tasks);
+        foreach (var batch in batches)
+        {
+            foreach (var instance in batch)
+            {
+                yield return instance;
+            }
+        }
+    }
+
+    private async Task FetchDirectoryBatchAsync(
+        SemaphoreSlim gate,
+        string brain,
+        string eachType,
+        BrainInstance[][] batches,
+        int index,
+        CancellationToken ct)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            batches[index] = await grains.GetGrain<IInstanceDirectory>($"{brain}/{eachType}").List().WaitAsync(ct);
+        }
+        finally
+        {
+            gate.Release();
         }
     }
 

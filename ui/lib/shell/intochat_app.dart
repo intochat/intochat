@@ -10,6 +10,7 @@ import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
+import 'package:intochat_os_flutter_shell/shell/companion_stage_bridge.dart';
 import 'package:intochat_os_flutter_shell/shell/floating_companion_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
 import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
@@ -54,8 +55,16 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   DockedSurface? _sheetSurface;
   bool _consoleOpen = false;
   bool _orbVisible = false;
+  bool _onboardingActive = false;
   String _activeMascot = 'ino';
   StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
+  final ValueNotifier<bool> _orbDockedLocally = ValueNotifier<bool>(true);
+  Timer? _dockFallbackTimer;
+  Offset? _lastStageAnchor;
+  double? _lastStageHaloSize;
+  bool _lastStageReducedMotion = false;
+  bool? _lastStageDockedExternal;
+  String? _lastStageMascot;
 
   bool get _isOrb =>
       widget.isCompanionOrbOverride ?? IntoChatOSHostEnv.isCompanionOrbWindow;
@@ -81,6 +90,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _callMedia = CallMediaController(client: _client);
 
     _windows.listenHostCommands(_handleHostCommand);
+    _windows.listenCompanionDocked(_handleCompanionOrbDocked);
     if (!_isOrb) {
       unawaited(_bootstrapSession());
       if (_windowApp?.trim().toLowerCase() == 'calls') {
@@ -98,18 +108,155 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (mounted && projection.tiles.isNotEmpty) {
       setState(() => _desktopTiles = projection.tiles);
     }
+    _activeMascot = projection.companionMascotId;
     if (mounted && _windowApp == null && !_isOrb && !_isConsole && !_isTray) {
       _workspaceEventsSub ??= _client.watchWorkspaceEvents().listen(
         _handleWorkspaceEvent,
         onError: (_) {},
       );
+      if (projection.onboardingRequired) {
+        setState(() => _onboardingActive = true);
+        unawaited(_windows.prewarmCompanionOrb(mascot: _activeMascot));
+      } else {
+        _orbVisible = projection.companionOrbEnabled;
+        if (_orbVisible) {
+          unawaited(_windows.setMascot(_activeMascot));
+          unawaited(_windows.setCompanionOrbVisible(true));
+        }
+      }
     }
+  }
+
+  Future<void> _completeOnboarding() async {
+    if (mounted && _onboardingActive) {
+      setState(() => _onboardingActive = false);
+    }
+    _lastStageAnchor = null;
+    _lastStageDockedExternal = null;
+    final projection = await _client.fetchDesktopProjection();
+    if (mounted && projection.tiles.isNotEmpty) {
+      setState(() => _desktopTiles = projection.tiles);
+    }
+    _activeMascot = projection.companionMascotId;
+    _orbVisible = projection.companionOrbEnabled;
+    unawaited(_windows.setMascot(_activeMascot));
+    unawaited(_windows.setCompanionOrbVisible(_orbVisible));
+  }
+
+  void _handleCompanionOrbDocked() {
+    _dockFallbackTimer?.cancel();
+    _dockFallbackTimer = null;
+    if (!_orbDockedLocally.value) {
+      _orbDockedLocally.value = true;
+    }
+  }
+
+  void _syncStageAnchor({
+    required String mascotId,
+    required bool dockedExternally,
+    required Offset haloCenterLogical,
+    required double haloSize,
+    required bool reducedMotion,
+    String? statusLabel,
+  }) {
+    _lastStageAnchor = haloCenterLogical;
+    _lastStageHaloSize = haloSize;
+    _lastStageReducedMotion = reducedMotion;
+
+    final mascotChanged = _lastStageMascot != mascotId;
+    final dockChanged = _lastStageDockedExternal != dockedExternally;
+    if (!mascotChanged && !dockChanged) {
+      return;
+    }
+    _lastStageMascot = mascotId;
+    _lastStageDockedExternal = dockedExternally;
+    _activeMascot = mascotId;
+
+    if (!dockChanged && mascotChanged) {
+      unawaited(_windows.setMascot(mascotId));
+      return;
+    }
+
+    _orbVisible = dockedExternally;
+    if (dockedExternally) {
+      _dockFallbackTimer?.cancel();
+      _orbDockedLocally.value = false;
+      unawaited(
+        _windows.transitionCompanionOrb(
+          dockedExternal: true,
+          mascot: mascotId,
+          anchorLogicalX: haloCenterLogical.dx,
+          anchorLogicalY: haloCenterLogical.dy,
+          anchorSize: haloSize,
+          reducedMotion: reducedMotion,
+          statusLabel: statusLabel,
+        ),
+      );
+    } else {
+      _dockFallbackTimer?.cancel();
+      if (reducedMotion) {
+        _orbDockedLocally.value = true;
+      } else {
+        _dockFallbackTimer = Timer(
+          const Duration(milliseconds: 380),
+          _handleCompanionOrbDocked,
+        );
+      }
+      unawaited(
+        _windows.transitionCompanionOrb(
+          dockedExternal: false,
+          mascot: mascotId,
+          anchorLogicalX: haloCenterLogical.dx,
+          anchorLogicalY: haloCenterLogical.dy,
+          anchorSize: haloSize,
+          reducedMotion: reducedMotion,
+        ),
+      );
+    }
+  }
+
+  void _unregisterStageAnchor() {
+    _lastStageAnchor = null;
+    _lastStageHaloSize = null;
+    _lastStageDockedExternal = null;
   }
 
   void _handleWorkspaceEvent(Map<String, dynamic> ev) {
     if (!mounted) return;
+    final eventType = ev['event']?.toString().trim() ?? '';
+    if (eventType == 'companion-changed') {
+      final cfg = ev['config'];
+      if (cfg is Map) {
+        final rawMascot = cfg['mascotId']?.toString().trim().toLowerCase();
+        final nextMascot = (rawMascot != null && rawMascot.isNotEmpty)
+            ? rawMascot
+            : _activeMascot;
+        final nextEnabled = cfg['enabled'] is bool
+            ? cfg['enabled'] as bool
+            : _orbVisible;
+        _activeMascot = nextMascot;
+        _orbVisible = nextEnabled;
+        if (_onboardingActive && _lastStageAnchor != null) {
+          _syncStageAnchor(
+            mascotId: nextMascot,
+            dockedExternally: nextEnabled,
+            haloCenterLogical: _lastStageAnchor!,
+            haloSize: _lastStageHaloSize ?? 104,
+            reducedMotion: _lastStageReducedMotion,
+          );
+        } else {
+          unawaited(_windows.setMascot(nextMascot));
+          unawaited(_windows.setCompanionOrbVisible(nextEnabled));
+        }
+      }
+      return;
+    }
     final appId = ev['appId']?.toString().trim() ?? '';
     if (appId.isEmpty) return;
+    if (appId == 'onboarding:complete') {
+      unawaited(_completeOnboarding());
+      return;
+    }
     final docPath = ev['documentPath']?.toString().trim() ?? '';
     final popOut = ev['popOut'] is bool ? ev['popOut'] as bool : true;
     final target = docPath.isNotEmpty
@@ -180,6 +327,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   @override
   void dispose() {
+    _dockFallbackTimer?.cancel();
+    _orbDockedLocally.dispose();
     unawaited(_workspaceEventsSub?.cancel());
     if (widget.kernelClient == null) unawaited(_client.dispose());
     if (widget.themeController == null) _themeController.dispose();
@@ -216,6 +365,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       appId = appId.substring(0, docSep).trim();
     }
     final norm = ScreenWindowCatalog.normalizeAppId(appId);
+    if (norm == 'onboarding') {
+      if (mounted) {
+        setState(() => _onboardingActive = true);
+      }
+      return;
+    }
     final isSecureVault = norm == 'vault-prompt';
     final isStudio = ArtCraftViewportScreen.isStudioApp(norm);
     final spec = _windowCatalog.resolve(
@@ -310,7 +465,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (k == 'openwindow' || k == 'navigate') {
       if (arg.isEmpty) return;
       if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
-      if (arg == 'console') {
+      if (arg == 'onboarding:complete') {
+        unawaited(_completeOnboarding());
+      } else if (arg == 'console:close') {
+        if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
+        if (_isConsole) unawaited(_windows.hideConsoleWindow());
+      } else if (arg == 'console') {
         if (mounted) setState(() => _consoleOpen = true);
       } else if (arg == 'toggle-theme') {
         _toggleTheme();
@@ -340,6 +500,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         studioId: appId,
         documentPath: documentPath ?? IntoChatOSHostEnv.cliWindowUri,
         kernelClient: _client,
+        screenRepository: _screenRepo,
         windowService: _windows,
         onClose: onClose,
       );
@@ -389,6 +550,23 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       );
     } else if (_windowApp != null && _windowApp!.isNotEmpty) {
       home = _buildAppSurface(_windowApp!);
+    } else if (_onboardingActive) {
+      home = NeuronWindowScreen(
+        appId: 'onboarding',
+        repository: _screenRepo,
+        onIntent: _handleScreenIntent,
+        onCommandDispatched: (app, cmd) {
+          if (cmd.signal == 'onboarding.finish' ||
+              cmd.signal == 'onboarding.skip') {
+            unawaited(
+              Future<void>.delayed(
+                const Duration(milliseconds: 250),
+                _completeOnboarding,
+              ),
+            );
+          }
+        },
+      );
     } else {
       home = SurfaceHost(
         primary: NeuronWindowScreen(
@@ -424,7 +602,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       title: IntoChatOSHostEnv.cliWindowTitle ?? 'IntoChat',
       themeController: _themeController,
       transparentCanvas: _isOrb || _isConsole || _isTray,
-      home: home,
+      home: CompanionStageBridge(
+        onSyncStageAnchor: _syncStageAnchor,
+        onUnregisterStageAnchor: _unregisterStageAnchor,
+        orbDockedLocally: _orbDockedLocally,
+        child: home,
+      ),
     );
   }
 }

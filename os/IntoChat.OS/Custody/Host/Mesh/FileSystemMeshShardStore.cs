@@ -76,6 +76,10 @@ public sealed class FileSystemMeshShardStore(string rootDirectory) : IMeshShardS
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerScopeId);
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentException.ThrowIfNullOrWhiteSpace(manifest.BrainId);
+        if (!ZeroKnowledgeShardSealer.VerifyManifest(manifest))
+        {
+            throw new CryptographicException("Mesh manifest signature verification failed.");
+        }
 
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -86,9 +90,16 @@ public sealed class FileSystemMeshShardStore(string rootDirectory) : IMeshShardS
             {
                 var existingBytes = await File.ReadAllBytesAsync(manifestPath, ct).ConfigureAwait(false);
                 var existing = JsonSerializer.Deserialize(existingBytes, MeshJsonContext.Default.EncryptedBrainManifest);
-                if (existing is not null && manifest.Sequence <= existing.Sequence)
+                if (existing is not null)
                 {
-                    throw new MeshManifestSequenceConflictException(existing.Sequence, manifest.Sequence);
+                    if (!CryptographicOperations.FixedTimeEquals(existing.OwnerPublicKeySpki, manifest.OwnerPublicKeySpki))
+                    {
+                        throw new CryptographicException("Mesh manifest owner public key mismatch.");
+                    }
+                    if (manifest.Sequence <= existing.Sequence)
+                    {
+                        throw new MeshManifestSequenceConflictException(existing.Sequence, manifest.Sequence);
+                    }
                 }
             }
 

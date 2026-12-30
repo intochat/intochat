@@ -13,18 +13,23 @@ inputs:
     description: Glob pattern for MTP test modules
     required: true
   extra-args:
-    description: Optional extra arguments passed after --
+    description: Optional whitespace-delimited extra arguments passed after -- (single-token arguments only; arguments containing spaces are not supported)
     required: false
     default: ''
   azurite:
     description: Start Azurite emulator before running tests
     required: false
     default: 'false'
+  free-disk:
+    description: Reclaim runner disk space before downloading artifacts
+    required: false
+    default: 'false'
 
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/free-disk
+    - if: inputs.free-disk == 'true'
+      uses: ./.github/actions/free-disk
     - if: inputs.azurite == 'true'
       uses: ./.github/actions/start-azurite
     - uses: ./.github/actions/setup-toolchain
@@ -36,6 +41,15 @@ runs:
         path: ${{ inputs.download-path }}
     - name: Run MTP tests
       shell: bash
+      env:
+        TEST_MODULES: ${{ inputs.modules }}
+        EXTRA_ARGS: ${{ inputs.extra-args }}
       run: |
         chmod -R +x artifacts/bin
-        dotnet test --test-modules "${{ inputs.modules }}" --max-parallel-test-modules 8 ${{ inputs.extra-args }}
+        extra_args=()
+        if [ -n "$EXTRA_ARGS" ]; then
+          set -f
+          read -r -a extra_args <<< "$EXTRA_ARGS"
+          set +f
+        fi
+        dotnet test --test-modules "$TEST_MODULES" --max-parallel-test-modules 8 "${extra_args[@]}"

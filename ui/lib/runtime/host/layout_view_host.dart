@@ -11,6 +11,7 @@ abstract final class IcV5ViewHost {
     required UiV5LayoutNode node,
     required UiNodeBuilder child,
     required void Function(UiCommand command) onDispatch,
+    void Function(UiIntent intent)? onIntent,
   }) => switch (node) {
     NavigationViewUiNode n => IcNavigationView(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
@@ -108,6 +109,87 @@ abstract final class IcV5ViewHost {
       trailing: [for (final r in n.trailing) child(r)],
       framed: n.framed,
     ),
+    StepFlowUiNode n => IcStepFlow(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      currentStep: n.currentStep,
+      totalSteps: n.totalSteps,
+      brandLabel: n.brandLabel,
+      brandMonogram: n.brandMonogram,
+      stepLabel: n.stepLabel,
+      footerNote: n.footerNote,
+      maxContentWidth: n.maxContentWidth,
+      topAction: n.topAction != null ? child(n.topAction!) : null,
+      backAction: n.backAction != null ? child(n.backAction!) : null,
+      nextAction: n.nextAction != null ? child(n.nextAction!) : null,
+      content: child(n.content),
+    ),
+    MascotStageUiNode n => IcMascotStage(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      activeMascotId: n.activeMascotId,
+      lottieAsset: n.lottieAsset,
+      stateMarker: n.stateMarker,
+      caption: n.caption,
+      haloSize: n.haloSize,
+      totalItems: n.totalItems,
+      activeIndex: n.activeIndex,
+      prevLottieAsset: n.prevLottieAsset,
+      nextLottieAsset: n.nextLottieAsset,
+      onPrev: n.onPrev != null ? () => onDispatch(n.onPrev!) : null,
+      onNext: n.onNext != null ? () => onDispatch(n.onNext!) : null,
+      orbitalNodes: n.orbitalNodes,
+      onSelectOrbitalNode: n.orbitalCommands.isNotEmpty
+          ? (k) {
+              final cmd = n.orbitalCommands[k];
+              if (cmd != null) onDispatch(cmd);
+            }
+          : null,
+      dockedExternally: n.dockedExternally,
+      dockedCaption: n.dockedCaption,
+      adaptThemeColors: n.adaptThemeColors,
+      colorPalette: n.colorPalette,
+    ),
+    CommandPaletteUiNode n => IcCommandPalette(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      title: n.title,
+      query: n.query,
+      entries: [
+        for (final item in n.items)
+          if (item is ListItemUiNode)
+            IcCommandPaletteEntry.item(
+              semanticsId: item.key,
+              title: item.title,
+              subtitle: item.subtitle,
+              icon: item.icon,
+              brandAsset: item.brandAsset,
+              trailingBadge: item.trailingBadge,
+              trailingTone: item.trailingTone,
+              compact: item.compact,
+              caretIndicator: item.caretIndicator,
+              onExecute: () {
+                if (item.onSelect != null) {
+                  onDispatch(item.onSelect!);
+                } else if (item.intent != null) {
+                  onIntent?.call(item.intent!);
+                }
+              },
+            )
+          else
+            IcCommandPaletteEntry.custom(child(item)),
+      ],
+      placeholder: n.placeholder,
+      shortcutHint: n.shortcutHint,
+      brandAsset: n.brandAsset,
+      onQueryChanged: n.onQueryChanged != null
+          ? (v) => onDispatch(n.onQueryChanged!.withValue(v))
+          : null,
+      onExecuteQuery: n.onExecute != null
+          ? (v) => onDispatch(n.onExecute!.withValue(v))
+          : null,
+      onDismiss: () => onIntent?.call(
+        const UiIntent(kind: 'openWindow', arg: 'console:close'),
+      ),
+      autoFocus: n.autoFocus,
+    ),
   };
 
   static Widget buildApp({
@@ -163,8 +245,12 @@ abstract final class IcV5ViewHost {
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       tabs: n.tabs,
       onSelect: (id) => onDispatch(n.onSelect.withValue(id)),
-      onRename: n.onRename != null ? (v) => onDispatch(n.onRename!.withValue(v)) : null,
-      onClose: n.onClose != null ? (id) => onDispatch(n.onClose!.withValue(id)) : null,
+      onRename: n.onRename != null
+          ? (v) => onDispatch(n.onRename!.withValue(v))
+          : null,
+      onClose: n.onClose != null
+          ? (id) => onDispatch(n.onClose!.withValue(id))
+          : null,
       onAdd: n.onAdd != null ? () => onDispatch(n.onAdd!) : null,
     ),
     MediaGridUiNode n => IcMediaGrid(
@@ -215,6 +301,35 @@ abstract final class IcV5ViewHost {
       delta: n.delta,
       deltaTone: n.deltaTone,
       icon: n.icon,
+    ),
+    FileEntryRowUiNode n => IcFileEntryRow(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      name: n.name,
+      isFolder: n.isFolder,
+      iconAsset: n.iconAsset,
+      isAppTile: n.isAppTile,
+      sourceBadge: n.sourceBadge,
+      sizeLabel: n.sizeLabel,
+      modifiedLabel: n.modifiedLabel,
+      actionLabel: n.actionLabel,
+      selected: n.selected,
+      onSelect: n.onSelect != null ? () => onDispatch(n.onSelect!) : null,
+      onAction: (n.onAction != null || n.actionIntent != null)
+          ? () => onTrigger(n.onAction, n.actionIntent)
+          : null,
+      onMenu: n.onMenu != null ? () => onDispatch(n.onMenu!) : null,
+    ),
+    FileGridCardUiNode n => IcFileGridCard(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      name: n.name,
+      isFolder: n.isFolder,
+      iconAsset: n.iconAsset,
+      isAppTile: n.isAppTile,
+      sourceBadge: n.sourceBadge,
+      metaLabel: n.metaLabel,
+      selected: n.selected,
+      onSelect: n.onSelect != null ? () => onDispatch(n.onSelect!) : null,
+      onMenu: n.onMenu != null ? () => onDispatch(n.onMenu!) : null,
     ),
   };
 }

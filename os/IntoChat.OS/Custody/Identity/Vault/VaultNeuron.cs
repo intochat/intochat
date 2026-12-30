@@ -1,26 +1,44 @@
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Host;
+using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Neurons;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Vault;
 
+[JsonSerializable(typeof(VaultState))]
+internal sealed partial class VaultStateJsonContext : JsonSerializerContext;
+
 [Neuron(IVault.Type)]
-public sealed class VaultNeuron(
-    NeuronId id,
-    IServiceProvider services,
-    IMasterKeyCustody custody,
-    SecretEnvelope? envelope = null,
-    CachingSecretValueSource? redactionCache = null,
-    TimeProvider? clock = null) : OsStateServiceBase<VaultState>(id, services, "mydata.state"), IVault
+public sealed class VaultNeuron : OsStateServiceBase<VaultState>, IVault
 {
     private const int SecretFieldKind = 1;
-    private readonly SecretEnvelope _envelope = envelope ?? new SecretEnvelope(custody);
-    private readonly CachingSecretValueSource? _redactionCache = redactionCache;
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly SecretEnvelope _envelope;
+    private readonly CachingSecretValueSource? _redactionCache;
+    private readonly TimeProvider _clock;
+    private readonly string? _storePath;
+
+    public VaultNeuron(
+        NeuronId id,
+        IServiceProvider services,
+        IMasterKeyCustody custody,
+        SecretEnvelope? envelope = null,
+        CachingSecretValueSource? redactionCache = null,
+        TimeProvider? clock = null) : base(id, services, "mydata.state")
+    {
+        _envelope = envelope ?? new SecretEnvelope(custody);
+        _redactionCache = redactionCache;
+        _clock = clock ?? TimeProvider.System;
+        _storePath = ResolveStorePath(services, Principal());
+        TryLoadFromDisk();
+    }
 
     public async Task<SecretRef> Set(string name, string label, string value)
     {
@@ -110,6 +128,72 @@ public sealed class VaultNeuron(
         Fields = new Dictionary<string, SecretRecord>(State.Fields, StringComparer.Ordinal),
         Version = State.Version + 1,
     };
+
+    protected override async Task Save(VaultState next, IReadOnlyList<Signal> signals)
+    {
+        PersistToDisk(next);
+        await base.Save(next, signals).ConfigureAwait(true);
+    }
+
+    private void TryLoadFromDisk()
+    {
+        if (string.IsNullOrEmpty(_storePath) || !File.Exists(_storePath)) { return; }
+        try
+        {
+            var json = File.ReadAllText(_storePath, Encoding.UTF8);
+            if (JsonSerializer.Deserialize(json, VaultStateJsonContext.Default.VaultState) is { } loaded)
+            {
+                _ = Store(loaded);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // Corrupted or unreadable vault file: fall back to empty state rather than crashing activation.
+        }
+    }
+
+    private void PersistToDisk(VaultState next)
+    {
+        if (string.IsNullOrEmpty(_storePath)) { return; }
+        var dir = Path.GetDirectoryName(_storePath);
+        if (!string.IsNullOrEmpty(dir)) { System.IO.Directory.CreateDirectory(dir); }
+        var tmp = _storePath + ".tmp";
+        var json = JsonSerializer.Serialize(next, VaultStateJsonContext.Default.VaultState);
+        File.WriteAllText(tmp, json, Encoding.UTF8);
+        File.Move(tmp, _storePath, overwrite: true);
+    }
+
+    private static string? ResolveStorePath(IServiceProvider services, string principal)
+    {
+        var home = services.GetService<SovereignHome>();
+        if (home is null && services.GetService<IConfiguration>() is { } config)
+        {
+            var rawHome = config[IntoChatOSNames.HomeKey]?.Trim();
+            if (!string.IsNullOrWhiteSpace(rawHome) && !SovereignHome.IsAmnesicToken(rawHome))
+            {
+                home = SovereignHome.Resolve(config);
+            }
+        }
+
+        if (home is null || home.IsInMemory || string.IsNullOrWhiteSpace(home.RootPath))
+        {
+            return null;
+        }
+
+        var safe = SanitizeFileName(principal);
+        return Path.Combine(home.RootPath, "state", $"vault-{safe}.json");
+    }
+
+    private static string SanitizeFileName(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            sb.Append(char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_');
+        }
+
+        return sb.Length == 0 ? "default" : sb.ToString();
+    }
 
     private static string? Tail(string value)
     {
