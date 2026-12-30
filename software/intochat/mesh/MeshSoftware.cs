@@ -73,12 +73,12 @@ public sealed partial class MeshSoftware : ISoftware
         services.TryAddSingleton(sp => new DynamicMeshTrustStore(
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
             sp.GetService<IPayloadEnvelopeSealer>(),
-            coldHydrator: brainId =>
+            asyncHydrator: async (brainId, ct) =>
             {
                 if (string.IsNullOrWhiteSpace(brainId)) { return null; }
                 var grains = sp.GetService<Orleans.IGrainFactory>();
                 if (grains is null) { return null; }
-                return grains.GetGrain<IMesh>($"{brainId}/{IMesh.DefaultKey}").Status().GetAwaiter().GetResult();
+                return await grains.GetGrain<IMesh>($"{brainId}/{IMesh.DefaultKey}").Status().WaitAsync(ct).ConfigureAwait(false);
             }));
 
         services.TryAddSingleton(sp => new PinnedPeerCertificateValidator(
@@ -114,6 +114,7 @@ public sealed partial class MeshSoftware : ISoftware
         services.TryAddSingleton<IMlsGroupService, MlsGroupService>();
         services.TryAddSingleton<ZeroKnowledgeMailboxClient>();
         services.TryAddSingleton<MeshSyncQueue>();
+        services.AddHostedService<MeshTrustStoreWarmupService>();
         services.AddHostedService<MeshSyncWorker>();
         services.TryAddSingleton<IPeerModelBlobSource, IrohBlobPeerModelSource>();
         services.TryAddSingleton<IntoChat.Sdk.Cloud.Mesh.IMeshSettingsPort, IntoChat.Software.Mesh.Runtime.Mesh.MeshSettingsPort>();

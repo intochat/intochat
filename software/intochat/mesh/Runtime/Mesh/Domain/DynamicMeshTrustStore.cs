@@ -17,22 +17,48 @@ using IntoChat.Sdk.Sandbox.Catalog;
 
 namespace IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 
-internal sealed class DynamicMeshTrustStore(
-    TimeProvider? clock = null,
-    IPayloadEnvelopeSealer? custody = null,
-    Func<string?, MeshStatusSnapshot?>? coldHydrator = null) : ICapabilityGrantTrustPolicy, IDisposable
+internal sealed class DynamicMeshTrustStore : IAsyncCapabilityGrantTrustPolicy, IDisposable
 {
+    public const int DefaultMaxNegativeCacheEntries = 1024;
+    public static readonly TimeSpan DefaultNegativeCacheTtl = TimeSpan.FromSeconds(30);
+
     private const string LocalTlsCertAccount = "__mesh_tls__";
     private const string LocalTlsCertContext = "intochat.mesh.mtls-p256-pkcs8.v1";
 
     private readonly Lock _gate = new();
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly IPayloadEnvelopeSealer? _custody = custody;
+    private readonly TimeProvider _clock;
+    private readonly IPayloadEnvelopeSealer? _custody;
+    private readonly Func<string, CancellationToken, Task<MeshStatusSnapshot?>>? _asyncHydrator;
+    private readonly TimeSpan _negativeCacheTtl;
+    private readonly int _maxNegativeCacheEntries;
     private readonly Dictionary<string, BrainMeshTrustEntry> _brains = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, MeshPeerTarget> _outboundPeersById = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task> _inFlightHydrations = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LinkedListNode<(string BrainId, DateTimeOffset ExpiresAtUtc)>> _negativeCache = new(StringComparer.Ordinal);
+    private readonly LinkedList<(string BrainId, DateTimeOffset ExpiresAtUtc)> _negativeCacheOrder = new();
+    private readonly CancellationTokenSource _disposeCts = new();
+    private bool _disposed;
     private ECDsa? _localTlsKey;
     private X509Certificate2? _localTlsCert;
     private byte[] _localTlsSpki = [];
+
+    public DynamicMeshTrustStore(
+        TimeProvider? clock = null,
+        IPayloadEnvelopeSealer? custody = null,
+        Func<string, CancellationToken, Task<MeshStatusSnapshot?>>? asyncHydrator = null,
+        TimeSpan? negativeCacheTtl = null,
+        int maxNegativeCacheEntries = DefaultMaxNegativeCacheEntries)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxNegativeCacheEntries);
+        var resolvedTtl = negativeCacheTtl ?? DefaultNegativeCacheTtl;
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(resolvedTtl, TimeSpan.Zero);
+
+        _clock = clock ?? TimeProvider.System;
+        _custody = custody;
+        _asyncHydrator = asyncHydrator;
+        _negativeCacheTtl = resolvedTtl;
+        _maxNegativeCacheEntries = maxNegativeCacheEntries;
+    }
 
     public byte[] LocalNodeTlsSpki { get { _ = EnsureLocalCertificate(); return _localTlsSpki; } }
 
@@ -140,6 +166,7 @@ internal sealed class DynamicMeshTrustStore(
             }
 
             _brains[brainId.Value] = new BrainMeshTrustEntry(ownerSpkiCopy, mesh.RevocationEpoch, [.. peerSpkis], friendIssuers, mesh.Peers ?? []);
+            EvictNegativeCacheLocked(brainId.Value);
         }
     }
 
@@ -153,51 +180,214 @@ internal sealed class DynamicMeshTrustStore(
         }
     }
 
-    private void EnsureHydrated(string? brainId = null)
+    public Task EnsureHydratedAsync(string? brainId = null, CancellationToken ct = default)
     {
-        if (coldHydrator is null) { return; }
-        bool needsHydration;
-        lock (_gate)
+        if (_asyncHydrator is null)
         {
-            needsHydration = string.IsNullOrWhiteSpace(brainId)
-                ? _brains.Count == 0
-                : !_brains.ContainsKey(brainId);
+            return Task.CompletedTask;
         }
 
-        if (!needsHydration) { return; }
+        if (ct.IsCancellationRequested)
+        {
+            return Task.FromCanceled(ct);
+        }
+
+        var targetId = string.IsNullOrWhiteSpace(brainId) ? LocalBrainId.Value : brainId;
+        var inflight = StartOrJoinHydration(targetId, requireAnyBrain: string.IsNullOrWhiteSpace(brainId), offloadToThreadPool: false);
+        if (inflight is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return ct.CanBeCanceled ? inflight.WaitAsync(ct) : inflight;
+    }
+
+    internal int NegativeCacheCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _negativeCache.Count;
+            }
+        }
+    }
+
+    private Task? StartOrJoinHydration(string targetId, bool requireAnyBrain, bool offloadToThreadPool)
+    {
+        TaskCompletionSource? ownerTcs = null;
+        Task inflight;
+        CancellationToken hydrationCt;
+
+        lock (_gate)
+        {
+            if (_disposed || _asyncHydrator is null)
+            {
+                return null;
+            }
+
+            var isHydrated = requireAnyBrain ? _brains.Count > 0 : _brains.ContainsKey(targetId);
+            if (isHydrated || IsNegativelyCachedLocked(targetId, _clock.GetUtcNow()))
+            {
+                return null;
+            }
+
+            if (_inFlightHydrations.TryGetValue(targetId, out var existing))
+            {
+                inflight = existing;
+                hydrationCt = CancellationToken.None;
+            }
+            else
+            {
+                ownerTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                inflight = ownerTcs.Task;
+                _inFlightHydrations[targetId] = inflight;
+                hydrationCt = _disposeCts.Token;
+            }
+        }
+
+        if (ownerTcs is not null)
+        {
+            if (offloadToThreadPool)
+            {
+                ThreadPool.UnsafeQueueUserWorkItem(
+                    static state => _ = state.Store.RunHydrationAsync(state.TargetId, state.Tcs, state.Ct),
+                    (Store: this, TargetId: targetId, Tcs: ownerTcs, Ct: hydrationCt),
+                    preferLocal: false);
+            }
+            else
+            {
+                _ = RunHydrationAsync(targetId, ownerTcs, hydrationCt);
+            }
+        }
+
+        return inflight;
+    }
+
+    private async Task RunHydrationAsync(string targetId, TaskCompletionSource tcs, CancellationToken ct)
+    {
         try
         {
-            var targetId = string.IsNullOrWhiteSpace(brainId) ? LocalBrainId.Value : brainId;
-            if (coldHydrator(targetId) is { } snapshot)
+            var snapshot = await _asyncHydrator!(targetId, ct).ConfigureAwait(false);
+            if (snapshot is not null && !IsEmptySnapshot(snapshot))
             {
                 UpdateMeshStateOnly(new BrainId(targetId), snapshot);
             }
+            else
+            {
+                RecordNegativeCacheIfAbsent(targetId);
+            }
         }
-        catch (InvalidOperationException)
+        catch (OperationCanceledException)
         {
-            // Silo may not be active during detached unit-test execution.
+            // Store disposal cancelled the in-flight hydration.
         }
-        catch (TimeoutException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Silo may not be reachable during cold-start probes.
+            _ = ex;
+            RecordNegativeCacheIfAbsent(targetId);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (_inFlightHydrations.TryGetValue(targetId, out var current) && ReferenceEquals(current, tcs.Task))
+                {
+                    _inFlightHydrations.Remove(targetId);
+                }
+            }
+
+            _ = tcs.TrySetResult();
+        }
+    }
+
+    private void RecordNegativeCacheIfAbsent(string targetId)
+    {
+        lock (_gate)
+        {
+            if (!_disposed && !_brains.ContainsKey(targetId))
+            {
+                RecordNegativeCacheLocked(targetId, _clock.GetUtcNow());
+            }
+        }
+    }
+
+    private static bool IsEmptySnapshot(MeshStatusSnapshot snapshot)
+        => snapshot.RevocationEpoch == 0 && (snapshot.Peers is null || snapshot.Peers.Length == 0);
+
+    private bool IsNegativelyCachedLocked(string brainId, DateTimeOffset now)
+    {
+        if (!_negativeCache.TryGetValue(brainId, out var node))
+        {
+            return false;
+        }
+
+        if (now < node.Value.ExpiresAtUtc)
+        {
+            return true;
+        }
+
+        _negativeCacheOrder.Remove(node);
+        _negativeCache.Remove(brainId);
+        return false;
+    }
+
+    private void RecordNegativeCacheLocked(string brainId, DateTimeOffset now)
+    {
+        if (_negativeCache.TryGetValue(brainId, out var existing))
+        {
+            _negativeCacheOrder.Remove(existing);
+            _negativeCache.Remove(brainId);
+        }
+
+        while (_negativeCacheOrder.First is { } head && now >= head.Value.ExpiresAtUtc)
+        {
+            _negativeCacheOrder.RemoveFirst();
+            _negativeCache.Remove(head.Value.BrainId);
+        }
+
+        while (_negativeCache.Count >= _maxNegativeCacheEntries && _negativeCacheOrder.First is { } oldest)
+        {
+            _negativeCacheOrder.RemoveFirst();
+            _negativeCache.Remove(oldest.Value.BrainId);
+        }
+
+        var node = _negativeCacheOrder.AddLast((brainId, now + _negativeCacheTtl));
+        _negativeCache[brainId] = node;
+    }
+
+    private void EvictNegativeCacheLocked(string brainId)
+    {
+        if (_negativeCache.Remove(brainId, out var node))
+        {
+            _negativeCacheOrder.Remove(node);
         }
     }
 
     public bool IsTrustedPeerSpki(ReadOnlyMemory<byte> candidateSpki)
     {
         if (candidateSpki.IsEmpty) { return false; }
-        EnsureHydrated();
+
+        bool trusted;
+        bool shouldWarmup;
         lock (_gate)
         {
-            return (_localTlsSpki.Length > 0 && CryptographicOperations.FixedTimeEquals(candidateSpki.Span, _localTlsSpki))
+            trusted = (_localTlsSpki.Length > 0 && CryptographicOperations.FixedTimeEquals(candidateSpki.Span, _localTlsSpki))
                 || DynamicMeshTrustLookup.MatchesAnyPeerSpki(_brains.Values, candidateSpki.Span);
+            shouldWarmup = _asyncHydrator is not null && _brains.Count == 0 && !_disposed;
         }
+
+        if (shouldWarmup)
+        {
+            _ = StartOrJoinHydration(LocalBrainId.Value, requireAnyBrain: true, offloadToThreadPool: true);
+        }
+
+        return trusted;
     }
 
     public bool IsTrustedGrantIssuer(string issuerBrainId, ReadOnlyMemory<byte> issuerSpki)
     {
         if (string.IsNullOrWhiteSpace(issuerBrainId) || issuerSpki.IsEmpty) { return false; }
-        EnsureHydrated(issuerBrainId);
         lock (_gate)
         {
             if (_brains.TryGetValue(issuerBrainId, out var localBrain)
@@ -213,7 +403,6 @@ internal sealed class DynamicMeshTrustStore(
 
     public long GetMinimumRevocationEpoch(string issuerBrainId)
     {
-        EnsureHydrated(issuerBrainId);
         lock (_gate)
         {
             if (!string.IsNullOrWhiteSpace(issuerBrainId) && _brains.TryGetValue(issuerBrainId, out var direct)) { return direct.RevocationEpoch; }
@@ -246,10 +435,15 @@ internal sealed class DynamicMeshTrustStore(
     {
         lock (_gate)
         {
+            if (_disposed) { return; }
+            _disposed = true;
             _localTlsCert?.Dispose();
             _localTlsKey?.Dispose();
             _localTlsCert = null;
             _localTlsKey = null;
         }
+
+        _disposeCts.Cancel();
+        _disposeCts.Dispose();
     }
 }

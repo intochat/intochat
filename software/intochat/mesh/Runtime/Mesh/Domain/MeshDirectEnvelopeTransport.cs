@@ -30,6 +30,8 @@ internal sealed class MeshDirectEnvelopeTransport(
             return null;
         }
 
+        await _trustStore.EnsureHydratedAsync(envelope.From.Value, ct).ConfigureAwait(false);
+
         var now = _clock.GetUtcNow();
         using var localSigningKey = _trustStore.ExportLocalSigningKeyCopy();
         var grant = CapabilityGrantVerifier.MintGrant(

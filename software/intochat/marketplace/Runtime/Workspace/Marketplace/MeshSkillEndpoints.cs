@@ -29,7 +29,8 @@ internal static class MeshSkillEndpoints
         string sha256, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
     {
         if (!ShardCid.TryParse(sha256, out var skillCid)) { return Results.BadRequest("Invalid skill SHA-256."); }
-        if (!TryAuthorize(http, verifier, MeshScopes.ShardRead, 0, time, out var grant, out var denial)) { return denial!; }
+        var (grant, denial) = await TryAuthorizeAsync(http, verifier, MeshScopes.ShardRead, 0, time, ct).ConfigureAwait(false);
+        if (denial is not null) { return denial; }
         return await store.HasShardAsync(grant!.IssuerBrainId, skillCid, ct).ConfigureAwait(false) ? Results.Ok() : Results.NotFound();
     }
 
@@ -37,7 +38,8 @@ internal static class MeshSkillEndpoints
         string sha256, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
     {
         if (!ShardCid.TryParse(sha256, out var skillCid)) { return Results.BadRequest("Invalid skill SHA-256."); }
-        if (!TryAuthorize(http, verifier, MeshScopes.ShardRead, 0, time, out var grant, out var denial)) { return denial!; }
+        var (grant, denial) = await TryAuthorizeAsync(http, verifier, MeshScopes.ShardRead, 0, time, ct).ConfigureAwait(false);
+        if (denial is not null) { return denial; }
         var bytes = await store.GetShardAsync(grant!.IssuerBrainId, skillCid, ct).ConfigureAwait(false);
         return bytes is null ? Results.NotFound() : Results.Bytes(bytes, "application/json");
     }
@@ -48,7 +50,8 @@ internal static class MeshSkillEndpoints
     {
         if (!ShardCid.TryParse(sha256, out var skillCid)) { return Results.BadRequest("Invalid skill SHA-256."); }
         if (http.Request.ContentLength > maxSkillBytes) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
-        if (!TryAuthorize(http, verifier, MeshScopes.ShardReadWrite, 0, time, out var grant, out var denial)) { return denial!; }
+        var (grant, denial) = await TryAuthorizeAsync(http, verifier, MeshScopes.ShardReadWrite, 0, time, ct).ConfigureAwait(false);
+        if (denial is not null) { return denial; }
         var readLimit = Math.Min(maxSkillBytes, grant!.MaxStorageBytes);
         var payload = await SkillBundleHttpValidator.ReadBoundedBodyAsync(http.Request.Body, readLimit, ct).ConfigureAwait(false);
         if (payload is null) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
@@ -75,17 +78,16 @@ internal static class MeshSkillEndpoints
         catch (MeshQuotaExceededException) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
     }
 
-    private static bool TryAuthorize(
+    private static async ValueTask<(PeerCapabilityGrant? Grant, IResult? Denial)> TryAuthorizeAsync(
         HttpContext http, CapabilityGrantVerifier verifier, string requiredScope, long projectedBytes,
-        TimeProvider clock, out PeerCapabilityGrant? grant, out IResult? denial)
+        TimeProvider clock, CancellationToken ct)
     {
         var peerSpki = PinnedPeerCertificateTools.ExtractVerifiedP256Spki(http.Connection.ClientCertificate, clock.GetUtcNow());
-        if (peerSpki.Length == 0) { grant = null; denial = Results.StatusCode(StatusCodes.Status401Unauthorized); return false; }
-        grant = MeshGrantHeaders.DecodeGrantHeader(http.Request.Headers[MeshGrantHeaders.GrantHeaderName].FirstOrDefault());
-        var decision = verifier.Verify(grant, peerSpki, requiredScope, projectedBytes);
-        if (decision.Allowed) { denial = null; return true; }
-        denial = MapFailureResult(decision.Failure);
-        return false;
+        if (peerSpki.Length == 0) { return (null, Results.StatusCode(StatusCodes.Status401Unauthorized)); }
+        var grant = MeshGrantHeaders.DecodeGrantHeader(http.Request.Headers[MeshGrantHeaders.GrantHeaderName].FirstOrDefault());
+        var decision = await verifier.VerifyAsync(grant, peerSpki, requiredScope, projectedBytes, ct: ct).ConfigureAwait(false);
+        if (decision.Allowed) { return (grant, null); }
+        return (null, MapFailureResult(decision.Failure));
     }
 
     private static IResult MapFailureResult(CapabilityGrantFailure failure) => failure switch

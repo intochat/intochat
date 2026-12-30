@@ -69,14 +69,16 @@ public static class MeshHttpEndpoints
     private static async Task<IResult> HeadShardAsync(string cid, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
     {
         if (!ShardCid.TryParse(cid, out var shardCid)) { return Results.BadRequest("Invalid ShardCid."); }
-        if (!MeshEndpointFilters.TryAuthorize(http, verifier, MeshScopes.ShardRead, 0, time, out var grant, out var denial)) { return denial!; }
+        var (grant, denial) = await MeshEndpointFilters.TryAuthorizeAsync(http, verifier, MeshScopes.ShardRead, 0, time, ct).ConfigureAwait(false);
+        if (denial is not null) { return denial; }
         return await store.HasShardAsync(grant!.IssuerBrainId, shardCid, ct).ConfigureAwait(false) ? Results.Ok() : Results.NotFound();
     }
 
     private static async Task<IResult> GetShardAsync(string cid, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
     {
         if (!ShardCid.TryParse(cid, out var shardCid)) { return Results.BadRequest("Invalid ShardCid."); }
-        if (!MeshEndpointFilters.TryAuthorize(http, verifier, MeshScopes.ShardRead, 0, time, out var grant, out var denial)) { return denial!; }
+        var (grant, denial) = await MeshEndpointFilters.TryAuthorizeAsync(http, verifier, MeshScopes.ShardRead, 0, time, ct).ConfigureAwait(false);
+        if (denial is not null) { return denial; }
         var bytes = await store.GetShardAsync(grant!.IssuerBrainId, shardCid, ct).ConfigureAwait(false);
         return bytes is null ? Results.NotFound() : Results.Bytes(bytes, "application/octet-stream");
     }
@@ -85,7 +87,8 @@ public static class MeshHttpEndpoints
     {
         if (!ShardCid.TryParse(cid, out var shardCid)) { return Results.BadRequest("Invalid ShardCid."); }
         if (http.Request.ContentLength is { } contentLen && contentLen > maxShardBytes) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
-        if (!MeshEndpointFilters.TryAuthorize(http, verifier, MeshScopes.ShardReadWrite, 0, time, out var grant, out var denial)) { return denial!; }
+        var (grant, denial) = await MeshEndpointFilters.TryAuthorizeAsync(http, verifier, MeshScopes.ShardReadWrite, 0, time, ct).ConfigureAwait(false);
+        if (denial is not null) { return denial; }
         var (ciphertext, tooLarge) = await ReadShardBodyAsync(http.Request.Body, Math.Min(maxShardBytes, grant!.MaxStorageBytes), ct).ConfigureAwait(false);
         if (tooLarge) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
         if (ShardCid.Compute(ciphertext) != shardCid) { return Results.BadRequest("Shard payload SHA-256 does not match URL ShardCid."); }
@@ -120,7 +123,8 @@ public static class MeshHttpEndpoints
     private static async Task<IResult> PutManifestAsync(string brainId, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
     {
         if (!BrainId.IsValid(brainId)) { return Results.BadRequest("Invalid BrainId."); }
-        if (!MeshEndpointFilters.TryAuthorize(http, verifier, MeshScopes.ShardReadWrite, 0, time, out var grant, out var denial)) { return denial!; }
+        var (grant, denial) = await MeshEndpointFilters.TryAuthorizeAsync(http, verifier, MeshScopes.ShardReadWrite, 0, time, ct).ConfigureAwait(false);
+        if (denial is not null) { return denial; }
         if (!string.Equals(grant!.IssuerBrainId, brainId, StringComparison.Ordinal)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
         var (manifest, err) = await MeshEndpointFilters.ReadJsonAsync(http.Request, MeshJsonContext.Default.EncryptedBrainManifest, "Malformed EncryptedBrainManifest JSON.", ct).ConfigureAwait(false);
         if (err is not null) { return err; }
@@ -140,7 +144,8 @@ public static class MeshHttpEndpoints
     private static async Task<IResult> GetManifestAsync(string brainId, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
     {
         if (!BrainId.IsValid(brainId)) { return Results.BadRequest("Invalid BrainId."); }
-        if (!MeshEndpointFilters.TryAuthorize(http, verifier, MeshScopes.ShardRead, 0, time, out var grant, out var denial)) { return denial!; }
+        var (grant, denial) = await MeshEndpointFilters.TryAuthorizeAsync(http, verifier, MeshScopes.ShardRead, 0, time, ct).ConfigureAwait(false);
+        if (denial is not null) { return denial; }
         if (!string.Equals(grant!.IssuerBrainId, brainId, StringComparison.Ordinal)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
         var manifest = await store.GetManifestAsync(grant.IssuerBrainId, brainId, ct).ConfigureAwait(false);
         return manifest is null ? Results.NotFound() : Results.Json(manifest, MeshJsonContext.Default.EncryptedBrainManifest);
@@ -148,7 +153,8 @@ public static class MeshHttpEndpoints
 
     private static async Task<IResult> PostEnvelopeAsync(HttpContext http, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
     {
-        if (!MeshEndpointFilters.TryAuthorize(http, verifier, MeshScopes.EnvelopeRelay, 0, time, out _, out var denial)) { return denial!; }
+        var (_, denial) = await MeshEndpointFilters.TryAuthorizeAsync(http, verifier, MeshScopes.EnvelopeRelay, 0, time, ct).ConfigureAwait(false);
+        if (denial is not null) { return denial; }
         if (http.RequestServices.GetService<IBrainEnvelopeReceiver>() is not { } receiver) { return Results.StatusCode(StatusCodes.Status501NotImplemented); }
         var (envelope, err) = await MeshEndpointFilters.ReadJsonAsync(http.Request, BrainRelayJsonContext.Default.BrainEnvelope, "Malformed BrainEnvelope.", ct).ConfigureAwait(false);
         if (err is not null) { return err; }

@@ -32,24 +32,24 @@ internal static class MeshEndpointFilters
         }
     }
 
-    public static bool TryAuthorize(
-        HttpContext http, CapabilityGrantVerifier verifier, string requiredScope, long projectedBytes, TimeProvider clock, out PeerCapabilityGrant? grant, out IResult? denial)
+    public static async ValueTask<(PeerCapabilityGrant? Grant, IResult? Denial)> TryAuthorizeAsync(
+        HttpContext http, CapabilityGrantVerifier verifier, string requiredScope, long projectedBytes, TimeProvider clock, CancellationToken ct)
     {
         var peerSpki = PinnedPeerCertificateTools.ExtractVerifiedP256Spki(http.Connection.ClientCertificate, clock.GetUtcNow());
-        if (peerSpki.Length == 0) { grant = null; denial = Results.StatusCode(StatusCodes.Status401Unauthorized); return false; }
+        if (peerSpki.Length == 0) { return (null, Results.StatusCode(StatusCodes.Status401Unauthorized)); }
 
-        grant = DecodeGrantHeader(http.Request.Headers[GrantHeaderName].FirstOrDefault());
-        var decision = verifier.Verify(grant, peerSpki, requiredScope, projectedBytes);
-        if (decision.Allowed) { denial = null; return true; }
+        var grant = DecodeGrantHeader(http.Request.Headers[GrantHeaderName].FirstOrDefault());
+        var decision = await verifier.VerifyAsync(grant, peerSpki, requiredScope, projectedBytes, ct: ct).ConfigureAwait(false);
+        if (decision.Allowed) { return (grant, null); }
 
-        denial = decision.Failure switch
+        var denial = decision.Failure switch
         {
             CapabilityGrantFailure.RateLimited => Results.StatusCode(StatusCodes.Status429TooManyRequests),
             CapabilityGrantFailure.StorageQuotaExceeded => Results.StatusCode(StatusCodes.Status413PayloadTooLarge),
             CapabilityGrantFailure.MalformedGrant => Results.StatusCode(StatusCodes.Status401Unauthorized),
             _ => Results.StatusCode(StatusCodes.Status403Forbidden),
         };
-        return false;
+        return (null, denial);
     }
 
     public static async ValueTask<(T? Value, IResult? Error)> ReadJsonAsync<T>(HttpRequest request, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo, string errorMessage, CancellationToken ct)
