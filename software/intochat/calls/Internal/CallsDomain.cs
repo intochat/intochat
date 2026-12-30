@@ -18,6 +18,7 @@ namespace IntoChat.Software.Calls.Domain
         Configure,
         MarkAgentDispatched,
         Summon,
+        Signal,
     }
 
     internal enum CallActor
@@ -47,7 +48,7 @@ namespace IntoChat.Software.Calls.Domain
             var pastAttendee = !self && MatchesRoster(room?.Attendees, caller.Brain.Value, account);
 
             if (act is CallAct.MarkAgentDispatched) { throw Deny(room, host, act); }
-            if (act is CallAct.Summon) { return self ? CallActor.Participant : throw Deny(room, host, act); }
+            if (act is CallAct.Summon or CallAct.Signal) { return self ? CallActor.Participant : throw Deny(room, host, act); }
             if (act is CallAct.Leave) { return self || pastAttendee ? CallActor.Participant : throw Deny(room, host, act); }
             if (self && act is CallAct.Read or CallAct.Configure or CallAct.Invite or CallAct.Join) { return CallActor.Participant; }
             if (pastAttendee && act is CallAct.Read) { return CallActor.Participant; }
