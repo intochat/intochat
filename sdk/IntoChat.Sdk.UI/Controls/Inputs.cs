@@ -824,7 +824,9 @@ public sealed record ChatComposer : InputControl
         Node? PopoverContent = null,
         bool PopoverOpen = false,
         Command? OnDismissPopover = null,
-        double? MaxWidth = 760)
+        double? MaxWidth = 760,
+        int DraftRevision = 0,
+        Command? OnEditLast = null)
         : base(Key)
     {
         this.Mode = Mode;
@@ -845,6 +847,8 @@ public sealed record ChatComposer : InputControl
         this.PopoverOpen = PopoverOpen;
         this.OnDismissPopover = OnDismissPopover;
         this.MaxWidth = MaxWidth;
+        this.DraftRevision = DraftRevision;
+        this.OnEditLast = OnEditLast;
     }
 
     public string Mode { get; init; }
@@ -893,11 +897,18 @@ public sealed record ChatComposer : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? MaxWidth { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int DraftRevision { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnEditLast { get; init; }
+
     public bool Equals(ChatComposer? other) =>
         other is not null
         && base.Equals(other)
         && Mode == other.Mode
         && Value == other.Value
+        && DraftRevision == other.DraftRevision
         && Placeholder == other.Placeholder
         && ModelLabel == other.ModelLabel
         && VoiceStatus == other.VoiceStatus
@@ -905,6 +916,7 @@ public sealed record ChatComposer : InputControl
         && Equals(OnStop, other.OnStop)
         && Equals(OnAttach, other.OnAttach)
         && Equals(OnSelectModel, other.OnSelectModel)
+        && Equals(OnEditLast, other.OnEditLast)
         && SequenceHash.Equal(Attachments, other.Attachments);
 
     public override int GetHashCode()
@@ -913,6 +925,7 @@ public sealed record ChatComposer : InputControl
         hash.Add(base.GetHashCode());
         hash.Add(Mode);
         hash.Add(Value);
+        hash.Add(DraftRevision);
         hash.Add(Placeholder);
         hash.Add(ModelLabel);
         hash.Add(VoiceStatus);

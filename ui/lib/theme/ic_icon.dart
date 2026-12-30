@@ -87,7 +87,11 @@ final class IcIcon extends StatelessWidget {
       'layout-grid' || 'apps' => 'squares-four',
       'plug' || 'connections' => 'plugs-connected',
       'trash-2' => 'trash',
-      'alert' || 'alert-triangle' || 'triangle-alert' || 'danger' => 'warning',
+      'alert' ||
+      'alert-circle' ||
+      'alert-triangle' ||
+      'triangle-alert' ||
+      'danger' => 'warning',
       'eye-off' => 'eye-slash',
       'key-round' => 'key',
       'mic' || 'voice' => 'microphone',
@@ -219,6 +223,7 @@ final class IcIcon extends StatelessWidget {
     'more-horizontal' || 'dots-three' => LucideIcons.ellipsis,
     'paperclip' => LucideIcons.paperclip,
     'pause' => LucideIcons.pause,
+    'pencil' || 'edit' || 'edit-2' || 'edit-3' => LucideIcons.pencil,
     'pen-tool' || 'markdraw' => LucideIcons.penTool,
     'play' => LucideIcons.play,
     'power' => LucideIcons.power,

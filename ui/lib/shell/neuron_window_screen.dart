@@ -254,6 +254,16 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
                 title: 'Action failed',
                 message: actionError.toString(),
                 tone: IcStatusTone.fault,
+                action: _vm.failedCommand != null
+                    ? IcButton(
+                        key: const ValueKey('friendly-error-retry'),
+                        label: 'Try again',
+                        icon: 'refresh-cw',
+                        tone: IcButtonTone.secondary,
+                        size: IcControlSize.sm,
+                        onPressed: () => unawaited(_vm.retryFailedAction()),
+                      )
+                    : null,
                 onDismiss: _vm.clearActionError,
               ),
             ),

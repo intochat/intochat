@@ -251,12 +251,7 @@ internal sealed partial class Conversation(
             return existing;
         }
 
-        // Non-negotiable trust invariant: CrossBrainShared rooms NEVER grant OwnerTrusted memory or host tool authority!
-        var turnAuthority = State.Meta.TrustPosture == ThreadTrustPosture.CrossBrainShared
-            ? AgentTurnAuthority.SharedRoomOnly(State.Meta.Title)
-            : AgentTurnAuthority.OwnerTrusted(State.Meta.Kind == ThreadKind.SpecialistAssistant
-                ? $"agent:{State.Meta.LeadAgentHandle}"
-                : "owner");
+        var turnAuthority = BuildTurnAuthority();
 
         var msg = new ChatMessageDto(
             EntryId: $"m-{Guid.NewGuid():N}",
@@ -329,6 +324,7 @@ internal sealed partial class Conversation(
         if (turnDispatcher is not null && dispatchedTurns.Count > 0)
         {
             var history = updatedMessages
+                .Where(static m => !m.Deleted)
                 .Select(static m => new ChatTurnMessage(m.Role, m.AuthorName, m.Text))
                 .ToArray();
             foreach (var req in dispatchedTurns)
@@ -339,6 +335,14 @@ internal sealed partial class Conversation(
 
         return msg;
     }
+
+    private AgentTurnAuthority BuildTurnAuthority() =>
+        // Non-negotiable trust invariant: CrossBrainShared rooms NEVER grant OwnerTrusted memory or host tool authority!
+        State.Meta.TrustPosture == ThreadTrustPosture.CrossBrainShared
+            ? AgentTurnAuthority.SharedRoomOnly(State.Meta.Title)
+            : AgentTurnAuthority.OwnerTrusted(State.Meta.Kind == ThreadKind.SpecialistAssistant
+                ? $"agent:{State.Meta.LeadAgentHandle}"
+                : "owner");
 
     public async Task<string> BeginReplyAsync(string agentHandle, string? inReplyToEntryId = null, CancellationToken ct = default)
     {
@@ -506,7 +510,7 @@ internal sealed partial class Conversation(
             IntoChatTelemetry.ChatCardsRendered.Add(mappedCards.Length);
         }
 
-        var hyperlinks = ExtractHyperlinks(mappedCards, State.Messages.LastOrDefault(m => m.Role == "user")?.AttachmentPaths);
+        var hyperlinks = ExtractHyperlinks(mappedCards, State.Messages.LastOrDefault(m => m.Role == "user" && !m.Deleted)?.AttachmentPaths);
         var visibleCards = mappedCards?.Where(static c => !string.Equals(c.Kind, "hyperlink", StringComparison.OrdinalIgnoreCase)).ToArray();
         if (visibleCards is { Length: 0 })
         {
@@ -551,7 +555,7 @@ internal sealed partial class Conversation(
 
         if (State.Meta.TrustPosture == ThreadTrustPosture.OwnerTrusted)
         {
-            var lastUserPrompt = State.Messages.LastOrDefault(m => m.Role == "user")?.Text ?? string.Empty;
+            var lastUserPrompt = State.Messages.LastOrDefault(m => m.Role == "user" && !m.Deleted)?.Text ?? string.Empty;
             var transcriptBytes = Encoding.UTF8.GetBytes($"User: {lastUserPrompt}\nAssistant: {replyText}");
             StorageRef[] groundingRefs = [];
             if (cas is not null)

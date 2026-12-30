@@ -19,6 +19,22 @@ abstract final class UiShellNodeParser {
           modelLabel: _strOrNull(json['modelLabel']),
           copyText: _strOrNull(json['copyText']),
           content: _nodes(json['content']),
+          failed: json['failed'] == true,
+          sending: json['sending'] == true,
+          errorText: _strOrNull(json['errorText']),
+          attachments: [
+            if (json['attachments'] is List)
+              for (final a in json['attachments'] as List) '$a',
+          ],
+          actions: _nodes(json['actions']),
+          edited: json['edited'] == true,
+          deleted: json['deleted'] == true,
+          isEditing: json['isEditing'] == true,
+          editSaveLabel: _strOrNull(json['editSaveLabel']),
+          onEdit: UiCommand.fromJson(json['onEdit']),
+          onSaveEdit: UiCommand.fromJson(json['onSaveEdit']),
+          onCancelEdit: UiCommand.fromJson(json['onCancelEdit']),
+          onDelete: UiCommand.fromJson(json['onDelete']),
         ),
         'activityCenter' => ActivityCenterUiNode(
           key: _str(json['key']),
