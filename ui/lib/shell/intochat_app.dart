@@ -293,25 +293,22 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       } else if (app.isNotEmpty) {
         unawaited(_openApp(app));
       }
-    } else if (cmd.startsWith('ask:')) {
-      final prompt = cmd.substring('ask:'.length).trim();
-      if (prompt.isNotEmpty) {
-        unawaited(
-          _screenRepo.dispatch(
-            'ino',
-            UiCommand(target: '.', signal: 'chat.screen.send', value: prompt),
-          ),
-        );
-      }
+    } else if (cmd.startsWith('ask:') || cmd.startsWith('chat:')) {
+      final isChat = cmd.startsWith('chat:');
+      final value = cmd.substring(isChat ? 5 : 4).trim();
+      final sig = isChat ? 'chat.screen.select-thread' : 'chat.screen.send';
+      if (value.isNotEmpty) _dispatchIno(sig, value);
     } else if (cmd == 'newChat') {
-      unawaited(
-        _screenRepo.dispatch(
-          'ino',
-          const UiCommand(target: '.', signal: 'chat.screen.new'),
-        ),
-      );
+      _dispatchIno('chat.screen.new');
     }
   }
+
+  void _dispatchIno(String signal, [String? value]) => unawaited(
+    _screenRepo.dispatch(
+      'ino',
+      UiCommand(target: '.', signal: signal, value: value),
+    ),
+  );
 
   void _toggleTheme() {
     final current =
@@ -479,7 +476,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         unawaited(_windows.setCompanionOrbVisible(_orbVisible));
       } else if (arg == 'new-chat') {
         _handleHostCommand('newChat');
-      } else if (arg.startsWith('ask:')) {
+      } else if (arg.startsWith('ask:') || arg.startsWith('chat:')) {
+        if (arg.startsWith('chat:') && mounted && _dockedSurface != null) {
+          setState(() => _dockedSurface = null);
+        }
         _handleHostCommand(arg);
       } else if (_windowApp != null && !kIsWeb) {
         unawaited(_windows.sendHostCommand('openApp:$arg'));

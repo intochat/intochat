@@ -10,10 +10,10 @@ using Orleans.Concurrency;
 namespace IntoChat.Software.Chat.Contracts;
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
-public interface IChatHistory : INeuron
+public interface IChatHistory : INeuron, IChatSearch
 {
-    const string TypeName = ChatDefaults.HistoryNeuronType;
-    const string DefaultKey = ChatDefaults.HistoryDefaultKey;
+    new const string TypeName = ChatDefaults.HistoryNeuronType;
+    new const string DefaultKey = ChatDefaults.HistoryDefaultKey;
 
     [ReadOnly]
     Task<ChatHistorySnapshotDto> ReadHistoryAsync(bool includeArchived = false, CancellationToken ct = default);

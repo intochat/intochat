@@ -25,8 +25,25 @@ internal sealed record ChatHistoryState(
 [GrainType(IChatHistory.TypeName)]
 internal sealed class ChatHistory(
     [PersistentState("chat-history", "brain-state")] IPersistentState<ChatHistoryState> state,
-    IOptions<ChatOptions> options) : Neuron<ChatHistoryState>(state), IChatHistory
+    IOptions<ChatOptions> options,
+    IChatSearchIndex? searchIndex = null) : Neuron<ChatHistoryState>(state), IChatHistory
 {
+    public async Task<ChatSearchResultDto> SearchAsync(
+        string query,
+        ChatSearchScope scope = ChatSearchScope.Active,
+        int limit = 20,
+        CancellationToken ct = default)
+    {
+        var trimmed = (query ?? string.Empty).Trim();
+        if (trimmed.Length == 0 || searchIndex is null)
+        {
+            return new ChatSearchResultDto(trimmed, scope, [], 0);
+        }
+
+        await EnsureBackfilledAsync(ct);
+        return await searchIndex.SearchAsync(Id.Brain.Value, trimmed, scope, limit, ct);
+    }
+
     public Task<ChatHistorySnapshotDto> ReadHistoryAsync(bool includeArchived = false, CancellationToken ct = default)
     {
         var items = State.Threads.Values
@@ -163,15 +180,26 @@ internal sealed class ChatHistory(
             current = CreateImplicitSummary(threadId, "New chat", updatedAt);
         }
 
-        State.Threads[threadId] = current with { LastPreview = trimmedPreview ?? current.LastPreview, UpdatedAt = updatedAt };
+        var updated = current with { LastPreview = trimmedPreview ?? current.LastPreview, UpdatedAt = updatedAt };
+        State.Threads[threadId] = updated;
         var next = State with { Revision = State.Revision + 1 };
         await Save(next, new ChatHistoryChanged(next.Revision));
+
+        if (searchIndex is not null)
+        {
+            await searchIndex.UpsertThreadAsync(Id.Brain.Value, threadId, updated.Title, updated.Archived, updated.UpdatedAt, ct);
+        }
     }
 
-    public Task RenameThreadAsync(string threadId, string title, CancellationToken ct = default)
+    public async Task RenameThreadAsync(string threadId, string title, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        return UpsertThreadAsync(threadId, title.Trim(), t => t with { Title = title.Trim() });
+        var clean = title.Trim();
+        await UpsertThreadAsync(threadId, clean, t => t with { Title = clean });
+        if (searchIndex is not null)
+        {
+            await searchIndex.RenameThreadAsync(Id.Brain.Value, threadId, clean, ct);
+        }
     }
 
     public Task SetPinnedAsync(string threadId, bool pinned, CancellationToken ct = default)
@@ -186,8 +214,14 @@ internal sealed class ChatHistory(
         return UpdateThreadAsync(threadId, t => t with { Folder = normalized });
     }
 
-    public Task ArchiveAsync(string threadId, bool archived = true, CancellationToken ct = default)
-        => UpdateThreadAsync(threadId, t => t with { Archived = archived });
+    public async Task ArchiveAsync(string threadId, bool archived = true, CancellationToken ct = default)
+    {
+        await UpdateThreadAsync(threadId, t => t with { Archived = archived });
+        if (searchIndex is not null)
+        {
+            await searchIndex.SetArchivedAsync(Id.Brain.Value, threadId, archived, ct);
+        }
+    }
 
     public async Task DeleteThreadAsync(string threadId, CancellationToken ct = default)
     {
@@ -199,6 +233,10 @@ internal sealed class ChatHistory(
 
         var next = State with { Revision = State.Revision + 1 };
         await Save(next, new ChatHistoryChanged(next.Revision));
+        if (searchIndex is not null)
+        {
+            await searchIndex.DeleteThreadAsync(Id.Brain.Value, threadId, ct);
+        }
     }
 
     private async Task<ChatThreadSummaryDto> CreateThreadCoreAsync(
@@ -247,7 +285,58 @@ internal sealed class ChatHistory(
         State.Threads[threadId] = summary;
         var next = State with { Revision = State.Revision + 1 };
         await Save(next, new ChatHistoryChanged(next.Revision));
+        if (searchIndex is not null)
+        {
+            await searchIndex.UpsertThreadAsync(Id.Brain.Value, summary.Id, summary.Title, summary.Archived, summary.UpdatedAt, ct);
+        }
+
         return summary;
+    }
+
+    private async Task EnsureBackfilledAsync(CancellationToken ct)
+    {
+        if (searchIndex is null || State.Threads.Count == 0)
+        {
+            return;
+        }
+
+        var brainId = Id.Brain.Value;
+        var backfilled = await searchIndex.HasCompletedBackfillAsync(brainId, ct);
+        var indexedThreads = await searchIndex.GetIndexedThreadIdsAsync(brainId, ct);
+
+        var threadsToBackfill = backfilled
+            ? State.Threads.Values.Where(t => !indexedThreads.Contains(t.Id)).ToArray()
+            : State.Threads.Values.ToArray();
+
+        if (threadsToBackfill.Length == 0 && backfilled)
+        {
+            return;
+        }
+
+        var seeds = new List<ChatSearchThreadSeed>(threadsToBackfill.Length);
+        foreach (var thread in threadsToBackfill)
+        {
+            ChatMessageDto[] messages = [];
+            try
+            {
+                var conv = Get<IConversation>(this.PeerId<IConversation>(thread.Id));
+                var page = await conv.ReadPageAsync(ct: ct);
+                messages = page.Messages;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+
+            seeds.Add(new ChatSearchThreadSeed(
+                ThreadId: thread.Id,
+                Title: thread.Title,
+                Archived: thread.Archived,
+                UpdatedAt: thread.UpdatedAt,
+                Messages: messages));
+        }
+
+        await searchIndex.BackfillThreadsAsync(brainId, seeds, ct);
     }
 
     private async Task UpsertThreadAsync(string threadId, string fallbackTitle, Func<ChatThreadSummaryDto, ChatThreadSummaryDto> update)

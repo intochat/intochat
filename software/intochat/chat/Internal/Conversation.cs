@@ -103,7 +103,8 @@ internal sealed partial class Conversation(
     IOptions<ChatOptions> options,
     IFastCdcInformationStore? cas = null,
     IGrainSignalSink? signalSink = null,
-    IAgentTurnDispatcher? turnDispatcher = null) : Neuron<ConversationState>(state), IConversation
+    IAgentTurnDispatcher? turnDispatcher = null,
+    IChatSearchIndex? searchIndex = null) : Neuron<ConversationState>(state), IConversation
 {
     private static readonly TimeSpan TurnTimeout = TimeSpan.FromMinutes(3);
 
@@ -323,6 +324,11 @@ internal sealed partial class Conversation(
         }
 
         await historyGrain.TouchThreadAsync(Id.Key, msg.Text, msg.At, ct);
+
+        if (searchIndex is not null)
+        {
+            await searchIndex.UpsertMessageAsync(Id.Brain.Value, Id.Key, next.Meta.Title, msg.EntryId, msg.Role, msg.Text, msg.At, ct);
+        }
 
         if (turnDispatcher is not null && dispatchedTurns.Count > 0)
         {
@@ -591,6 +597,11 @@ internal sealed partial class Conversation(
 
         await Get<IChatHistory>(this.PeerId<IChatHistory>(ChatDefaults.HistoryDefaultKey))
             .TouchThreadAsync(Id.Key, replyText, assistantMsg.At, ct);
+
+        if (searchIndex is not null && !string.IsNullOrWhiteSpace(replyText))
+        {
+            await searchIndex.UpsertMessageAsync(Id.Brain.Value, Id.Key, settled.Meta.Title, assistantMsg.EntryId, assistantMsg.Role, replyText, assistantMsg.At, ct);
+        }
 
         if (settled.Messages.Count <= 2
             && State.Meta.TrustPosture == ThreadTrustPosture.OwnerTrusted

@@ -67,6 +67,9 @@ public sealed record ChatScreenDeleteThread(string Value = "") : Signal;
 [Signal("chat.screen.search")]
 public sealed record ChatScreenSearchThreads(string Value = "") : Signal;
 
+[Signal("chat.screen.search-scope")]
+public sealed record ChatScreenSetSearchScope(string Value = "") : Signal;
+
 [Signal("chat.screen.toggle-router")]
 public sealed record ChatScreenToggleRouter : Signal;
 
@@ -125,6 +128,13 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     private ILogger? _logger;
     private ILogger Logger => _logger ??= (IsAttached ? Services.GetService<ILoggerFactory>()?.CreateLogger<ChatScreen>() : null) ?? (ILogger)NullLogger.Instance;
     private string _searchQuery = string.Empty;
+    private ChatSearchScope _searchScope = ChatSearchScope.Active;
+    private ChatSearchHitDto[] _searchHits = [];
+    private bool _searchPending;
+    private long _searchGeneration;
+    private IGrainTimer? _searchDebounceTimer;
+    private CancellationTokenSource? _detachedSearchCts;
+    private string? _focusedEntryId;
     private bool _routerPopoverOpen;
     private bool _activityOpen;
     private readonly List<string> _attachments = [];
@@ -168,6 +178,8 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
 
     internal Func<string, PostMessageCommand, Task<ChatMessageDto>>? PostMessageOverride { get; set; }
     internal Func<string, Task<ChatThreadPageDto>>? ReadPageOverride { get; set; }
+    internal Func<string, ChatSearchScope, CancellationToken, Task<ChatSearchResultDto>>? SearchOverride { get; set; }
+    internal TimeSpan SearchDebounceDelay { get; set; } = TimeSpan.FromMilliseconds(150);
 
     [ActivatorUtilitiesConstructor]
     public ChatScreen(
@@ -207,6 +219,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
 
     public override async Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
     {
+        CancelPendingSearch();
         _flushTimer?.Dispose();
         _flushTimer = null;
         _subscriptionRenewTimer?.Dispose();
@@ -343,6 +356,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
 
         var threadId = ActiveThreadIdOrDefault();
         _editingEntryId = null;
+        _focusedEntryId = null;
         _attachments.Clear();
         _composerDraft = null;
         ClearSendErrorIfPresent(threadId);
@@ -539,6 +553,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         }
 
         _editingEntryId = null;
+        _focusedEntryId = null;
         ClearStreamBuffers();
         await RefreshFromDomainAsync(State with { ActiveThreadId = nextId, Status = "Ready" }, persistState: true);
         await EnsureConversationSubscriptionAsync(nextId);
@@ -547,8 +562,14 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     [On]
     public async Task On(ChatScreenSelectThread msg)
     {
-        var id = (msg.Value ?? string.Empty).Trim();
+        var raw = (msg.Value ?? string.Empty).Trim();
+        if (raw.Length == 0) { return; }
+
+        var parts = raw.Split('|', 2, StringSplitOptions.TrimEntries);
+        var id = parts[0];
         if (id.Length == 0) { return; }
+
+        _focusedEntryId = parts.Length > 1 && parts[1].Length > 0 ? parts[1] : null;
         _editingEntryId = null;
         ClearStreamBuffers();
         await RefreshFromDomainAsync(State with { ActiveThreadId = id }, persistState: true);
@@ -575,11 +596,161 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     }
 
     [On]
-    public Task On(ChatScreenSearchThreads msg)
+    public async Task On(ChatScreenSearchThreads msg)
     {
         _searchQuery = msg.Value ?? string.Empty;
-        return ShowEphemeral(State);
+        var trimmed = _searchQuery.Trim();
+        var generation = ++_searchGeneration;
+        CancelPendingSearch();
+
+        if (trimmed.Length == 0)
+        {
+            _searchHits = [];
+            _searchPending = false;
+            await ShowEphemeral(State);
+            return;
+        }
+
+        _searchPending = true;
+        await ShowEphemeral(State);
+        await ScheduleDebouncedSearchAsync(trimmed, _searchScope, generation);
     }
+
+    [On]
+    public async Task On(ChatScreenSetSearchScope msg)
+    {
+        _searchScope = ParseSearchScope(msg.Value);
+        var trimmed = _searchQuery.Trim();
+        var generation = ++_searchGeneration;
+        CancelPendingSearch();
+
+        if (trimmed.Length > 0)
+        {
+            _searchPending = true;
+            await ShowEphemeral(State);
+            await ExecuteSearchAsync(trimmed, _searchScope, generation);
+            return;
+        }
+
+        _searchHits = [];
+        _searchPending = false;
+        await RefreshFromDomainAsync(State, persistState: false, conversationOnly: true);
+    }
+
+    private static ChatSearchScope ParseSearchScope(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "archived" => ChatSearchScope.Archived,
+        "all" => ChatSearchScope.All,
+        _ => ChatSearchScope.Active,
+    };
+
+    private void CancelPendingSearch()
+    {
+        _searchDebounceTimer?.Dispose();
+        _searchDebounceTimer = null;
+        _detachedSearchCts?.Cancel();
+        _detachedSearchCts?.Dispose();
+        _detachedSearchCts = null;
+    }
+
+    private Task ScheduleDebouncedSearchAsync(string query, ChatSearchScope scope, long generation)
+    {
+        if (SearchDebounceDelay <= TimeSpan.Zero)
+        {
+            return ExecuteSearchAsync(query, scope, generation);
+        }
+
+        if (IsAttached && GrainContext is not null)
+        {
+            _searchDebounceTimer = this.RegisterGrainTimer(
+                static async (state, _) =>
+                {
+                    var (self, q, sc, gen) = state;
+                    self._searchDebounceTimer?.Dispose();
+                    self._searchDebounceTimer = null;
+                    await self.ExecuteSearchAsync(q, sc, gen);
+                },
+                (this, query, scope, generation),
+                new GrainTimerCreationOptions
+                {
+                    DueTime = SearchDebounceDelay,
+                    Period = Timeout.InfiniteTimeSpan,
+                });
+            return Task.CompletedTask;
+        }
+
+        var cts = new CancellationTokenSource();
+        _detachedSearchCts = cts;
+        _ = RunDetachedDebouncedSearchAsync(query, scope, generation, cts.Token);
+        return Task.CompletedTask;
+    }
+
+    private async Task RunDetachedDebouncedSearchAsync(string query, ChatSearchScope scope, long generation, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(SearchDebounceDelay, ct);
+            if (!ct.IsCancellationRequested)
+            {
+                await ExecuteSearchAsync(query, scope, generation);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task ExecuteSearchAsync(string query, ChatSearchScope scope, long generation)
+    {
+        if (generation != _searchGeneration)
+        {
+            return;
+        }
+
+        ChatSearchHitDto[] hits = [];
+        try
+        {
+            if (SearchOverride is not null)
+            {
+                var res = await SearchOverride(query, scope, CancellationToken.None);
+                hits = res.Hits;
+            }
+            else if (IsAttached)
+            {
+                var search = ResolveContract<IChatSearch>(ChatDefaults.HistoryId(Id.Brain));
+                var res = await search.SearchAsync(query, scope, limit: 30);
+                hits = res.Hits;
+            }
+            else
+            {
+                hits = FilterThreadsByScope(_threads, scope)
+                    .Where(t => t.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        || (t.LastPreview?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
+                    .Select(t => new ChatSearchHitDto(t.Id, t.Title, null, null, t.LastPreview ?? t.Title, t.UpdatedAt, t.Archived, 1.0))
+                    .ToArray();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogDomainReadFailed(Logger, "search", ex);
+        }
+
+        if (generation != _searchGeneration)
+        {
+            return;
+        }
+
+        _searchHits = hits;
+        _searchPending = false;
+        await ShowEphemeral(State);
+    }
+
+    private static ChatThreadSummaryDto[] FilterThreadsByScope(ChatThreadSummaryDto[] threads, ChatSearchScope scope) => scope switch
+    {
+        ChatSearchScope.Archived => threads.Where(static t => t.Archived).ToArray(),
+        ChatSearchScope.All => threads,
+        _ => threads.Where(static t => !t.Archived).ToArray(),
+    };
 
     [On]
     public async Task On(ChatScreenToggleRouter _)
@@ -833,7 +1004,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         {
             async Task<ChatHistorySnapshotDto?> ReadHistoryAsync()
             {
-                try { return await ResolveContract<IChatHistory>(new NeuronId(Id.Brain, IChatHistory.TypeName, ChatDefaults.HistoryDefaultKey)).ReadHistoryAsync(); }
+                try { return await ResolveContract<IChatHistory>(new NeuronId(Id.Brain, IChatHistory.TypeName, ChatDefaults.HistoryDefaultKey)).ReadHistoryAsync(includeArchived: _searchScope != ChatSearchScope.Active); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { LogDomainReadFailed(Logger, "history", ex); return null; }
             }
 
@@ -1090,10 +1261,6 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     private Node RenderCleanSidebar(ChatScreenState s)
     {
         var query = _searchQuery.Trim();
-        var filtered = query.Length == 0
-            ? _threads
-            : _threads.Where(t => t.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-
         var top = new Column(
             [
                 Layout.HStack(
@@ -1102,27 +1269,66 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                     new Heading("IntoChat", 3)),
                 new Button("btn:new-chat", "New chat", Variant: ButtonVariant.Secondary, Icon: "plus").WithSize(ControlSize.Sm).Sends(new ChatScreenNewThread()),
                 new SearchBox("textbox:search-chats", Value: _searchQuery, Placeholder: "Search chats…", LiveChange: true, OnChange: Sends(new ChatScreenSearchThreads())),
-                new Text("HISTORY") { Role = TextRole.Overline, Tone = "muted" },
+                new FilterChipBar(
+                    "chips:chat-search-scope",
+                    [
+                        new FilterChipItem("active", "Active", Selected: _searchScope == ChatSearchScope.Active),
+                        new FilterChipItem("archived", "Archived", Selected: _searchScope == ChatSearchScope.Archived),
+                        new FilterChipItem("all", "All", Selected: _searchScope == ChatSearchScope.All),
+                    ],
+                    Sends(new ChatScreenSetSearchScope())),
+                new Text(query.Length > 0 ? "SEARCH RESULTS" : "HISTORY") { Role = TextRole.Overline, Tone = "muted" },
             ])
         {
             Gap = Space.Sm,
             Padding = 12,
         };
 
-        var threadNodes = new List<Node>(filtered.Length);
-        foreach (var th in filtered)
+        var threadNodes = new List<Node>();
+        if (query.Length > 0)
         {
-            threadNodes.Add(new ListItem(
-                Key: $"thread:{th.Id}",
-                Title: th.Title,
-                Icon: "messages-square",
-                Selected: string.Equals(th.Id, s.ActiveThreadId, StringComparison.Ordinal),
-                OnSelect: ScreenCommands.Sends(new ChatScreenSelectThread(th.Id)),
-                Compact: true,
-                CaretIndicator: true,
-                OnTrailingAction: ScreenCommands.Sends(new ChatScreenDeleteThread(th.Id)),
-                TrailingActionIcon: "trash-2",
-                TrailingActionTooltip: "Delete chat"));
+            foreach (var hit in _searchHits)
+            {
+                var selectTarget = string.IsNullOrWhiteSpace(hit.EntryId)
+                    ? hit.ThreadId
+                    : $"{hit.ThreadId}|{hit.EntryId}";
+                threadNodes.Add(new ListItem(
+                    Key: $"search-hit:{hit.ThreadId}:{hit.EntryId ?? "title"}",
+                    Title: hit.ThreadTitle,
+                    Subtitle: hit.Snippet,
+                    Icon: "messages-square",
+                    TrailingBadge: hit.Archived ? "Archived" : null,
+                    TrailingTone: hit.Archived ? "warning" : "neutral",
+                    Selected: string.Equals(hit.ThreadId, s.ActiveThreadId, StringComparison.Ordinal),
+                    OnSelect: ScreenCommands.Sends(new ChatScreenSelectThread(selectTarget)),
+                    Compact: true,
+                    CaretIndicator: true));
+            }
+
+            if (threadNodes.Count == 0)
+            {
+                threadNodes.Add(new Text(_searchPending ? "Searching…" : "No matching chats") { Tone = "muted" });
+            }
+        }
+        else
+        {
+            var filtered = FilterThreadsByScope(_threads, _searchScope);
+            foreach (var th in filtered)
+            {
+                threadNodes.Add(new ListItem(
+                    Key: $"thread:{th.Id}",
+                    Title: th.Title,
+                    Icon: "messages-square",
+                    TrailingBadge: th.Archived ? "Archived" : null,
+                    TrailingTone: th.Archived ? "warning" : "neutral",
+                    Selected: string.Equals(th.Id, s.ActiveThreadId, StringComparison.Ordinal),
+                    OnSelect: ScreenCommands.Sends(new ChatScreenSelectThread(th.Id)),
+                    Compact: true,
+                    CaretIndicator: true,
+                    OnTrailingAction: ScreenCommands.Sends(new ChatScreenDeleteThread(th.Id)),
+                    TrailingActionIcon: "trash-2",
+                    TrailingActionTooltip: "Delete chat"));
+            }
         }
 
         var footer = new Column(
@@ -1240,7 +1446,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                     && _messages.Skip(i + 1).Any(
                         static m => string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
 
-                nodes.Add(new ChatBubble(
+                Node userBubble = new ChatBubble(
                     Key: $"msg:user:{msg.EntryId}",
                     Role: "user",
                     Text: msg.Text,
@@ -1252,7 +1458,8 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                     OnEdit: canMutate ? ScreenCommands.Sends(new ChatScreenStartEditMessage(msg.EntryId)) : null,
                     OnSaveEdit: isEditing ? ScreenCommands.Sends(new ChatScreenSaveEditMessage()) : null,
                     OnCancelEdit: isEditing ? ScreenCommands.Sends(new ChatScreenCancelEditMessage()) : null,
-                    OnDelete: canMutate ? ScreenCommands.Sends(new ChatScreenDeleteMessage(msg.EntryId)) : null));
+                    OnDelete: canMutate ? ScreenCommands.Sends(new ChatScreenDeleteMessage(msg.EntryId)) : null);
+                nodes.Add(WrapIfFocused(msg.EntryId, userBubble));
                 continue;
             }
 
@@ -1295,7 +1502,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                 ? msg.ModelId
                 : null;
 
-            nodes.Add(new ChatBubble(
+            Node assistantBubble = new ChatBubble(
                 Key: $"msg:asst:{msg.EntryId}",
                 Role: "assistant",
                 Text: msg.Text,
@@ -1303,7 +1510,8 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                 BrandAsset: "assets/icons/svg/intochat.svg",
                 ModelLabel: modelLabel,
                 CopyText: msg.Text,
-                Content: content.Count > 0 ? content : null));
+                Content: content.Count > 0 ? content : null);
+            nodes.Add(WrapIfFocused(msg.EntryId, assistantBubble));
         }
 
         if (_activeRunId is not null)
@@ -1376,6 +1584,12 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
 
         return Layout.VStack(Space.Lg, [.. nodes]);
     }
+
+    private Node WrapIfFocused(string entryId, Node bubble)
+        => !string.IsNullOrWhiteSpace(_focusedEntryId)
+            && string.Equals(_focusedEntryId, entryId, StringComparison.Ordinal)
+            ? new Panel($"focused-msg:{entryId}", [bubble], Title: "Matched message", Surface: "subtle", Padding: 8)
+            : bubble;
 
     private static Intent? BuildHyperlinkIntent(ChatHyperlinkDto link)
     {

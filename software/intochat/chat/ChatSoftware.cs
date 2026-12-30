@@ -46,6 +46,7 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.TryAddSingleton<IChatSearchIndex, ChatSearchIndex>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, ChatSettingsContributor>());
         ScreenPackageRegistry.Register(typeof(ChatScreen), static () => ChatScreen.Bundle);
     }
