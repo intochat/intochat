@@ -222,6 +222,7 @@ void main() {
           home: CompanionStageBridge(
             onSyncStageAnchor:
                 ({
+                  required stageKey,
                   required mascotId,
                   required dockedExternally,
                   required haloCenterLogical,
@@ -257,6 +258,42 @@ void main() {
         FloatingCompanionScreen.resolveAssetPath('sizzy'),
         'assets/lottie/mascots/sizzy/sizzy.lottie',
       );
+    },
+  );
+
+  testWidgets(
+    'FloatingCompanionScreen hides status pill during takeoff/land flight and shows it when idle',
+    (tester) async {
+      await tester.pumpWidget(
+        IcRootApp(
+          themeController: IcThemeController(),
+          home: const FloatingCompanionScreen(
+            initialMascot: 'ino',
+            initialMood: 'takeoff',
+          ),
+        ),
+      );
+      await tester.pump();
+      final takeoffOpacity = tester.widget<AnimatedOpacity>(
+        find.byType(AnimatedOpacity),
+      );
+      expect(takeoffOpacity.opacity, 0.0);
+
+      await tester.pumpWidget(
+        IcRootApp(
+          themeController: IcThemeController(),
+          home: const FloatingCompanionScreen(
+            key: ValueKey('floating:idle'),
+            initialMascot: 'ino',
+            initialMood: 'idle',
+          ),
+        ),
+      );
+      await tester.pump();
+      final idleOpacity = tester.widget<AnimatedOpacity>(
+        find.byType(AnimatedOpacity),
+      );
+      expect(idleOpacity.opacity, 1.0);
     },
   );
 }

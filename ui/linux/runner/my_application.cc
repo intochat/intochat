@@ -569,13 +569,13 @@ static gboolean orb_anim_tick_cb(gpointer user_data) {
   double t = static_cast<double>(elapsed_ms) / dur;
   if (t < 0.0) t = 0.0;
   if (t > 1.0) t = 1.0;
-  const double raw = 1.0 - exp(-8.0 * t) * cos(5.2 * t);
-  const double end_val = 1.0 - exp(-8.0) * cos(5.2);
-  const double eased = end_val > 1e-6 ? (raw / end_val) : t;
+  const double inv = 1.0 - t;
+  const double eased = 1.0 - (inv * inv * inv * inv * inv);
+  const double arc_y = -sin(M_PI * t) * 16.0;
   const gint cur_x = static_cast<gint>(lround(
       self->orb_anim_start_x + (self->orb_anim_end_x - self->orb_anim_start_x) * eased));
   const gint cur_y = static_cast<gint>(lround(
-      self->orb_anim_start_y + (self->orb_anim_end_y - self->orb_anim_start_y) * eased));
+      self->orb_anim_start_y + (self->orb_anim_end_y - self->orb_anim_start_y) * eased + arc_y));
   gtk_window_move(self->main_window, cur_x, cur_y);
 
   if (t >= 1.0) {
@@ -649,6 +649,12 @@ static void on_dbus_orb_transition(GDBusConnection* connection,
     return;
   }
 
+  if (g_strcmp0(mode, "flyBack") == 0 &&
+      !gtk_widget_get_visible(GTK_WIDGET(self->main_window))) {
+    forward_host_command_dbus("companionOrbDocked");
+    return;
+  }
+
   g_clear_pointer(&self->orb_anim_mascot, g_free);
   g_clear_pointer(&self->orb_anim_label, g_free);
   self->orb_anim_mascot = g_strdup(mascot ? mascot : "ino");
@@ -686,7 +692,7 @@ static void on_dbus_orb_transition(GDBusConnection* connection,
   }
 
   self->orb_anim_start_us = g_get_monotonic_time();
-  self->orb_anim_timer_id = g_timeout_add(16, orb_anim_tick_cb, self);
+  self->orb_anim_timer_id = g_timeout_add(10, orb_anim_tick_cb, self);
 }
 
 static gboolean ensure_orb_process_spawned(MyApplication* self,
@@ -990,7 +996,7 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
       }
     }
     const gint start_x = wx + static_cast<gint>(lround(anchor_x)) - kOrbW / 2;
-    const gint start_y = wy + static_cast<gint>(lround(anchor_y)) - kOrbH / 2;
+    const gint start_y = wy + static_cast<gint>(lround(anchor_y)) - 67;
     gint dock_x = wx + ww + kGap;
     gint dock_y = CLAMP(start_y, work.y + kMargin, work.y + work.height - kOrbH - kMargin);
     if (dock_x + kOrbW > work.x + work.width - kMargin) {
@@ -1007,7 +1013,7 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
         start_x, start_y,
         docked_external ? dock_x : start_x,
         docked_external ? dock_y : start_y,
-        reduced_motion ? 0 : (docked_external ? 320 : 280),
+        reduced_motion ? 0 : (docked_external ? 480 : 420),
         mascot, status_label);
     response = FL_METHOD_RESPONSE(
         fl_method_success_response_new(fl_value_new_bool(TRUE)));

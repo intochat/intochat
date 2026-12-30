@@ -62,7 +62,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   bool _onboardingActive = false;
   String _activeMascot = 'ino';
   StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
-  late final CompanionStageController _stageController;
+  late final CompanionStageController _companionStage;
 
   bool get _isOrb =>
       widget.isCompanionOrbOverride ?? IntoChatOSHostEnv.isCompanionOrbWindow;
@@ -83,13 +83,13 @@ final class _IntoChatAppState extends State<IntoChatApp> {
           presenceToken: IntoChatOSHostEnv.resolvePresenceToken(),
         );
     _windows = widget.windowService ?? DesktopWindowService();
-    _stageController = CompanionStageController(_windows);
     _themeController = widget.themeController ?? IcThemeController();
     _screenRepo = KernelScreenRepository(_client);
     _callMedia = CallMediaController(client: _client);
+    _companionStage = CompanionStageController(_windows);
 
     _windows.listenHostCommands(_handleHostCommand);
-    _windows.listenCompanionDocked(_stageController.handleCompanionOrbDocked);
+    _windows.listenCompanionDocked(_companionStage.handleOrbDocked);
     if (!_isOrb) {
       unawaited(_bootstrapSession());
       if (_windowApp?.trim().toLowerCase() == 'calls') {
@@ -130,18 +130,21 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (mounted && _onboardingActive) {
       setState(() => _onboardingActive = false);
     }
-    _stageController.unregisterStageAnchor();
+    _companionStage.resetStage();
     final projection = await _client.fetchDesktopProjection();
     if (mounted && projection.tiles.isNotEmpty) {
       setState(() => _desktopTiles = projection.tiles);
     }
     _activeMascot = projection.companionMascotId;
     _orbVisible = projection.companionOrbEnabled;
-    unawaited(_windows.setMascot(_activeMascot));
-    unawaited(_windows.setCompanionOrbVisible(_orbVisible));
+    _companionStage.syncExternalState(
+      mascotId: _activeMascot,
+      enabled: _orbVisible,
+    );
   }
 
   void _syncStageAnchor({
+    required String stageKey,
     required String mascotId,
     required bool dockedExternally,
     required Offset haloCenterLogical,
@@ -149,19 +152,20 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     required bool reducedMotion,
     String? statusLabel,
   }) {
-    final update = _stageController.syncStageAnchor(
+    _activeMascot = mascotId;
+    _companionStage.syncStageAnchor(
+      stageKey: stageKey,
       mascotId: mascotId,
       dockedExternally: dockedExternally,
       haloCenterLogical: haloCenterLogical,
       haloSize: haloSize,
       reducedMotion: reducedMotion,
       statusLabel: statusLabel,
+      onStateChanged: (mascot, visible) {
+        _activeMascot = mascot;
+        _orbVisible = visible;
+      },
     );
-    if (update == null) return;
-    _activeMascot = update.mascotId;
-    if (update.orbVisible != null) {
-      _orbVisible = update.orbVisible!;
-    }
   }
 
   void _handleWorkspaceEvent(Map<String, dynamic> ev) {
@@ -179,17 +183,11 @@ final class _IntoChatAppState extends State<IntoChatApp> {
             : _orbVisible;
         _activeMascot = nextMascot;
         _orbVisible = nextEnabled;
-        if (_onboardingActive && _stageController.lastAnchor != null) {
-          _syncStageAnchor(
+        if (!_onboardingActive) {
+          _companionStage.syncExternalState(
             mascotId: nextMascot,
-            dockedExternally: nextEnabled,
-            haloCenterLogical: _stageController.lastAnchor!,
-            haloSize: _stageController.lastHaloSize ?? 104,
-            reducedMotion: _stageController.lastReducedMotion,
+            enabled: nextEnabled,
           );
-        } else {
-          unawaited(_windows.setMascot(nextMascot));
-          unawaited(_windows.setCompanionOrbVisible(nextEnabled));
         }
       }
       return;
@@ -270,7 +268,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   @override
   void dispose() {
-    _stageController.dispose();
+    _companionStage.dispose();
     unawaited(_workspaceEventsSub?.cancel());
     if (widget.kernelClient == null) unawaited(_client.dispose());
     if (widget.themeController == null) _themeController.dispose();
@@ -576,8 +574,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       transparentCanvas: _isOrb || _isConsole || _isTray,
       home: CompanionStageBridge(
         onSyncStageAnchor: _syncStageAnchor,
-        onUnregisterStageAnchor: _stageController.unregisterStageAnchor,
-        orbDockedLocally: _stageController.orbDockedLocally,
+        onUnregisterStageAnchor: _companionStage.unregisterStageAnchor,
+        orbDockedLocally: _companionStage.orbDockedLocally,
         child: home,
       ),
     );

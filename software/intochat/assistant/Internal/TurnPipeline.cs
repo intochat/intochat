@@ -50,9 +50,17 @@ internal sealed partial class TurnPipeline(
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
     private readonly ConcurrentDictionary<string, string> _detachedSessions = new(StringComparer.Ordinal);
     private OrleansChatHistoryProvider? _historyProvider;
+    private LiveBrainContextProvider? _liveBrainProvider;
+    private MemoryContextProvider? _memoryProvider;
 
     private OrleansChatHistoryProvider HistoryProvider
         => _historyProvider ??= new OrleansChatHistoryProvider(MaxSessionMessages, SaveSessionJsonAsync, _logger);
+
+    private LiveBrainContextProvider LiveBrainProvider
+        => _liveBrainProvider ??= new LiveBrainContextProvider(neuronProxies);
+
+    private MemoryContextProvider MemoryProvider
+        => _memoryProvider ??= new MemoryContextProvider(options.Value.MaxWokenZettels, neuronProxies);
 
     public async Task<AiAskResult> ExecuteTurnAsync(
         BrainId brain,
@@ -137,13 +145,13 @@ internal sealed partial class TurnPipeline(
 
             var (rawClient, modelId) = await clientFactory.CreateAsync(brain, req.Role, requestedModel, routerSnapshot, ct);
             IntoChatTelemetry.AiRouterSelectedProvider.Add(1, new KeyValuePair<string, object?>("model", modelId));
-            var liveBrainProvider = new LiveBrainContextProvider(neuronProxies, brain, req.AgentHandle, routerSnapshot);
-            _ = await liveBrainProvider.ResolveDefinitionAsync(ct);
+            var resolvedDef = await LiveBrainProvider.ResolveDefinitionAsync(brain, req.AgentHandle, ct);
+            var resolvedAssistantName = LiveBrainContextProvider.NormalizeAssistantName(resolvedDef);
 
             var contextProviders = new List<AIContextProvider>
             {
-                liveBrainProvider,
-                new MemoryContextProvider(getMemory, req, options.Value.MaxWokenZettels, neuronProxies, brain),
+                LiveBrainProvider,
+                MemoryProvider,
                 new CapabilityRoutingContextProvider(
                     embedder,
                     brain,
@@ -164,7 +172,7 @@ internal sealed partial class TurnPipeline(
 
             var baseAgent = new ChatClientAgent(rawClient, new ChatClientAgentOptions
             {
-                Name = liveBrainProvider.ResolvedAssistantName,
+                Name = resolvedAssistantName,
                 PersistPartialMessagesOnCancellation = true,
                 RequirePerServiceCallChatHistoryPersistence = true,
                 ClearOnChatHistoryProviderConflict = true,
@@ -183,6 +191,8 @@ internal sealed partial class TurnPipeline(
 
             var incomingHistoryFingerprint = ComputeHistoryFingerprint(history, req.Prompt);
             var session = await LoadOrCreateSessionAsync(agent, brain, sessionKey, incomingHistoryFingerprint, ct);
+            LiveBrainContextProvider.BindTurnContext(session, brain, req.AgentHandle, routerSnapshot?.ActiveRouteSummary);
+            MemoryContextProvider.BindTurnContext(session, brain, req);
             if (sessionKey is not null)
             {
                 OrleansChatHistoryProvider.BindSessionTarget(session, brain, sessionKey, incomingHistoryFingerprint);
@@ -228,6 +238,7 @@ internal sealed partial class TurnPipeline(
             var cards = new List<UiCardPayload>();
             var callNames = new Dictionary<string, string>(StringComparer.Ordinal);
 
+            using var memoryScope = MemoryContextProvider.EnterMemoryResolverScope(getMemory);
             await foreach (var update in agent.RunStreamingAsync(messages, session, cancellationToken: ct))
             {
                 if (onResponseUpdate is not null && update.Contents.Count > 0)
