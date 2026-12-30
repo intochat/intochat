@@ -34,6 +34,7 @@ jobs:
     runs-on: ${{ fromJSON((vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true) && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
+      rust: ${{ steps.filter.outputs.rust }}
       dotnet: ${{ steps.filter.outputs.dotnet }}
       flutter: ${{ steps.filter.outputs.flutter }}
       architecture: ${{ steps.filter.outputs.architecture }}
@@ -45,15 +46,18 @@ jobs:
         id: filter
         with:
           filters: |
+            rust:
+              - 'native/intochat_net/**'
+              - '.github/workflows/{ci,_ci-rust}.yaml'
             flutter:
               - 'ui/**'
               - '!ui/drm/**'
               - '!ui/halium/**'
+              - 'native/intochat_net/**'
               - 'sdk/IntoChat.Sdk.UI/Node.cs'
               - 'sdk/IntoChat.Sdk.UI/Theme/**'
               - 'os/IntoChat.OS/Bus/Edge/neurons.proto'
-              - '.github/workflows/ci.yaml'
-              - '.github/workflows/_ci-flutter.yaml'
+              - '.github/workflows/{ci,_ci-flutter,_ci-rust}.yaml'
             architecture:
               - 'ui/lib/**'
             sovereign_os:
@@ -79,9 +83,17 @@ jobs:
               - '!.vscode/**'
               - '!LICENSE*'
 
+  rust:
+    name: rust
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.dotnet == 'true' || needs.changes.outputs.flutter == 'true'
+    uses: ./.github/workflows/_ci-rust.yaml
+    with:
+      self-hosted: ${{ vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true }}
+
   dotnet:
     name: dotnet
-    needs: [changes]
+    needs: [changes, rust]
     if: needs.changes.outputs.dotnet == 'true'
     uses: ./.github/workflows/_ci-dotnet.yaml
     with:
@@ -90,7 +102,7 @@ jobs:
 
   flutter:
     name: flutter
-    needs: [changes]
+    needs: [changes, rust]
     if: needs.changes.outputs.flutter == 'true'
     uses: ./.github/workflows/_ci-flutter.yaml
     with:
@@ -125,7 +137,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [changes, lint-workflows, dotnet, flutter, sovereign-os]
+    needs: [changes, lint-workflows, rust, dotnet, flutter, sovereign-os]
     if: always()
     runs-on: ${{ fromJSON((vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true) && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5

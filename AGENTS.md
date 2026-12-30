@@ -69,4 +69,7 @@ dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj -c Release -p:IntoChatO
 
 # 5. Flutter wire & design token parity (when touching ui/, design/, or sdk/IntoChat.Sdk.UI/)
 cd ui && dart run tool/generate_wire.dart --verify && flutter analyze && flutter test
+
+# 6. Native Rust networking core (when touching native/intochat_net/)
+cd native/intochat_net && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo deny check
 ```

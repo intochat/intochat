@@ -444,11 +444,23 @@ mod tests {
         let mut sec_a = [0u8; 32];
         let mut sec_b = [0u8; 32];
         assert_eq!(
-            ic_mls_group_export_secret(alice, group_id.as_ptr(), label.as_ptr(), 32, sec_a.as_mut_ptr()),
+            ic_mls_group_export_secret(
+                alice,
+                group_id.as_ptr(),
+                label.as_ptr(),
+                32,
+                sec_a.as_mut_ptr()
+            ),
             32
         );
         assert_eq!(
-            ic_mls_group_export_secret(bob, group_id.as_ptr(), label.as_ptr(), 32, sec_b.as_mut_ptr()),
+            ic_mls_group_export_secret(
+                bob,
+                group_id.as_ptr(),
+                label.as_ptr(),
+                32,
+                sec_b.as_mut_ptr()
+            ),
             32
         );
         assert_eq!(sec_a, sec_b);
@@ -479,11 +491,30 @@ mod tests {
         let mut c1 = vec![0u8; 8192];
         let (mut w1_len, mut c1_len) = (0, 0);
         assert_eq!(
-            ic_mls_group_add_member(alice, group_id.as_ptr(), bob_kp.as_ptr(), bob_kp_len, w1.as_mut_ptr(), w1.len() as i32, c1.as_mut_ptr(), c1.len() as i32, &mut w1_len, &mut c1_len),
+            ic_mls_group_add_member(
+                alice,
+                group_id.as_ptr(),
+                bob_kp.as_ptr(),
+                bob_kp_len,
+                w1.as_mut_ptr(),
+                w1.len() as i32,
+                c1.as_mut_ptr(),
+                c1.len() as i32,
+                &mut w1_len,
+                &mut c1_len
+            ),
             0
         );
         let mut gid_buf = [0u8; 128];
-        assert!(ic_mls_group_join_from_welcome(bob, w1.as_ptr(), w1_len, gid_buf.as_mut_ptr(), gid_buf.len() as i32) > 0);
+        assert!(
+            ic_mls_group_join_from_welcome(
+                bob,
+                w1.as_ptr(),
+                w1_len,
+                gid_buf.as_mut_ptr(),
+                gid_buf.len() as i32
+            ) > 0
+        );
 
         // Add Room-Safe AI (epoch 2)
         let mut ai_kp = vec![0u8; 4096];
@@ -492,40 +523,126 @@ mod tests {
         let mut c2 = vec![0u8; 8192];
         let (mut w2_len, mut c2_len) = (0, 0);
         assert_eq!(
-            ic_mls_group_add_member(alice, group_id.as_ptr(), ai_kp.as_ptr(), ai_kp_len, w2.as_mut_ptr(), w2.len() as i32, c2.as_mut_ptr(), c2.len() as i32, &mut w2_len, &mut c2_len),
+            ic_mls_group_add_member(
+                alice,
+                group_id.as_ptr(),
+                ai_kp.as_ptr(),
+                ai_kp_len,
+                w2.as_mut_ptr(),
+                w2.len() as i32,
+                c2.as_mut_ptr(),
+                c2.len() as i32,
+                &mut w2_len,
+                &mut c2_len
+            ),
             0
         );
-        assert!(ic_mls_group_join_from_welcome(ai, w2.as_ptr(), w2_len, gid_buf.as_mut_ptr(), gid_buf.len() as i32) > 0);
+        assert!(
+            ic_mls_group_join_from_welcome(
+                ai,
+                w2.as_ptr(),
+                w2_len,
+                gid_buf.as_mut_ptr(),
+                gid_buf.len() as i32
+            ) > 0
+        );
         let mut dummy = vec![0u8; 128];
-        assert_eq!(ic_mls_group_decrypt(bob, group_id.as_ptr(), c2.as_ptr(), c2_len, dummy.as_mut_ptr(), dummy.len() as i32), 0);
+        assert_eq!(
+            ic_mls_group_decrypt(
+                bob,
+                group_id.as_ptr(),
+                c2.as_ptr(),
+                c2_len,
+                dummy.as_mut_ptr(),
+                dummy.len() as i32
+            ),
+            0
+        );
         assert_eq!(ic_mls_group_epoch(alice, group_id.as_ptr()), 2);
         assert_eq!(ic_mls_group_epoch(bob, group_id.as_ptr()), 2);
 
         // Revoke Room-Safe AI (epoch 3)
         let mut rem_commit = vec![0u8; 8192];
-        let rem_len = ic_mls_group_remove_member(alice, group_id.as_ptr(), ai_id.as_ptr(), rem_commit.as_mut_ptr(), rem_commit.len() as i32);
+        let rem_len = ic_mls_group_remove_member(
+            alice,
+            group_id.as_ptr(),
+            ai_id.as_ptr(),
+            rem_commit.as_mut_ptr(),
+            rem_commit.len() as i32,
+        );
         assert!(rem_len > 0);
-        assert_eq!(ic_mls_group_decrypt(bob, group_id.as_ptr(), rem_commit.as_ptr(), rem_len, dummy.as_mut_ptr(), dummy.len() as i32), 0);
+        assert_eq!(
+            ic_mls_group_decrypt(
+                bob,
+                group_id.as_ptr(),
+                rem_commit.as_ptr(),
+                rem_len,
+                dummy.as_mut_ptr(),
+                dummy.len() as i32
+            ),
+            0
+        );
         assert_eq!(ic_mls_group_epoch(alice, group_id.as_ptr()), 3);
         assert_eq!(ic_mls_group_epoch(bob, group_id.as_ptr()), 3);
 
         // Post-revocation message: Bob decrypts, evicted AI cannot decrypt
         let secret_msg = b"post-revocation-private-message";
         let mut ct = vec![0u8; 4096];
-        let ct_len = ic_mls_group_encrypt(alice, group_id.as_ptr(), secret_msg.as_ptr(), secret_msg.len() as i32, ct.as_mut_ptr(), ct.len() as i32);
+        let ct_len = ic_mls_group_encrypt(
+            alice,
+            group_id.as_ptr(),
+            secret_msg.as_ptr(),
+            secret_msg.len() as i32,
+            ct.as_mut_ptr(),
+            ct.len() as i32,
+        );
         assert!(ct_len > 0);
 
         let mut pt_bob = vec![0u8; 4096];
-        let pt_bob_len = ic_mls_group_decrypt(bob, group_id.as_ptr(), ct.as_ptr(), ct_len, pt_bob.as_mut_ptr(), pt_bob.len() as i32);
+        let pt_bob_len = ic_mls_group_decrypt(
+            bob,
+            group_id.as_ptr(),
+            ct.as_ptr(),
+            ct_len,
+            pt_bob.as_mut_ptr(),
+            pt_bob.len() as i32,
+        );
         assert_eq!(&pt_bob[..pt_bob_len as usize], secret_msg);
 
         let mut pt_ai = vec![0u8; 4096];
-        assert!(ic_mls_group_decrypt(ai, group_id.as_ptr(), ct.as_ptr(), ct_len, pt_ai.as_mut_ptr(), pt_ai.len() as i32) < 0);
+        assert!(
+            ic_mls_group_decrypt(
+                ai,
+                group_id.as_ptr(),
+                ct.as_ptr(),
+                ct_len,
+                pt_ai.as_mut_ptr(),
+                pt_ai.len() as i32
+            ) < 0
+        );
 
         // Epoch 3 exported SFrame secret matches for Alice and Bob
         let (mut s_a, mut s_b) = ([0u8; 32], [0u8; 32]);
-        assert_eq!(ic_mls_group_export_secret(alice, group_id.as_ptr(), label.as_ptr(), 32, s_a.as_mut_ptr()), 32);
-        assert_eq!(ic_mls_group_export_secret(bob, group_id.as_ptr(), label.as_ptr(), 32, s_b.as_mut_ptr()), 32);
+        assert_eq!(
+            ic_mls_group_export_secret(
+                alice,
+                group_id.as_ptr(),
+                label.as_ptr(),
+                32,
+                s_a.as_mut_ptr()
+            ),
+            32
+        );
+        assert_eq!(
+            ic_mls_group_export_secret(
+                bob,
+                group_id.as_ptr(),
+                label.as_ptr(),
+                32,
+                s_b.as_mut_ptr()
+            ),
+            32
+        );
         assert_eq!(s_a, s_b);
 
         ic_mls_client_free(alice);
