@@ -43,7 +43,7 @@ internal static class RuntimeHostStorageConfiguration
     {
         if (string.Equals(builder.Configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
         {
-            _ = silo.UseLocalhostClustering();
+            _ = silo.UseDynamicLocalhostClustering(builder.Configuration);
         }
 
         var isDevelopment = builder.Environment.IsDevelopment();

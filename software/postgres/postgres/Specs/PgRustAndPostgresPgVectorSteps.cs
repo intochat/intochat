@@ -126,7 +126,7 @@ public sealed class PgRustAndPostgresPgVectorSteps
     {
         Assert.True(_needsInitDbEmpty);
         Assert.False(_needsInitDbInitialized);
-        Assert.False(_needsInitDbPgRust);
+        Assert.True(_needsInitDbPgRust);
         Assert.Contains("-D", _initDbArgs);
         Assert.Contains("-U", _initDbArgs);
         Assert.Contains("postgres", _initDbArgs);

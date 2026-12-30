@@ -3,6 +3,7 @@
   <PropertyGroup>
     <OutputType Condition="'$(IntoChatOSWinGui)' == 'true'">WinExe</OutputType>
     <OutputType Condition="'$(IntoChatOSWinGui)' != 'true'">Exe</OutputType>
+    <ApplicationIcon>..\..\ui\windows\runner\resources\app_icon.ico</ApplicationIcon>
     <AssemblyName>IntoChat.OS</AssemblyName>
     <RootNamespace>IntoChat.OS.Supervisor</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

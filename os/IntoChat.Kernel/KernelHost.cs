@@ -1,5 +1,7 @@
 using System.Reflection;
 using IntoChat.Host.Configuration;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 #if !INTOCHAT_OS_AOT
 using IntoChat.Kernel.Hosting;
 #endif
@@ -66,8 +68,40 @@ public static class KernelHost
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(args);
         _ = rootAssembly;
-        await app.RunAsync(cancellationToken);
-        return Environment.ExitCode;
+
+        var endpointFile = Environment.GetEnvironmentVariable("INTOCHAT_ENDPOINT_FILE");
+        await app.StartAsync(cancellationToken);
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(endpointFile))
+            {
+                var boundAddress = app.Services.GetRequiredService<IServer>()
+                    .Features.Get<IServerAddressesFeature>()?
+                    .Addresses.FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(boundAddress))
+                {
+                    var dir = Path.GetDirectoryName(endpointFile);
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+
+                    var tmp = $"{endpointFile}.tmp";
+                    await File.WriteAllTextAsync(tmp, boundAddress.TrimEnd('/'), cancellationToken);
+                    File.Move(tmp, endpointFile, overwrite: true);
+                }
+            }
+
+            await app.WaitForShutdownAsync(cancellationToken);
+            return Environment.ExitCode;
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(endpointFile))
+            {
+                try { File.Delete(endpointFile); } catch { }
+            }
+        }
     }
 
     public static async Task<int> RunAsync(
@@ -80,6 +114,11 @@ public static class KernelHost
     {
         ArgumentNullException.ThrowIfNull(args);
         var builder = WebApplication.CreateSlimBuilder(args);
+        if (!HasExplicitUrls(args, builder.Configuration))
+        {
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+        }
+
         builder.WebHost.UseKestrelHttpsConfiguration();
 #if !INTOCHAT_OS_AOT
         if (builder.Environment.IsDevelopment())
@@ -100,6 +139,21 @@ public static class KernelHost
 #else
         return false;
 #endif
+    }
+
+    private static bool HasExplicitUrls(string[] args, IConfiguration configuration)
+    {
+        foreach (var arg in args)
+        {
+            if (arg.Equals("--urls", StringComparison.OrdinalIgnoreCase)
+                || arg.StartsWith("--urls=", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return !string.IsNullOrWhiteSpace(configuration["urls"])
+            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"));
     }
 
     private static SoftwareDescriptor[] DiscoverCatalog(string? topology)

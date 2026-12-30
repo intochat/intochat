@@ -24,11 +24,12 @@ public sealed class KernelFullSystemDurabilityFacts
         var extraConfig = new Dictionary<string, string?>
         {
             ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
-            ["IntoChatOS:Storage:Provider"] = "sqlite",
+            ["IntoChatOS:Storage:Provider"] = "postgres",
             ["IntoChatOS:Software:artcraft:suite:Enabled"] = "true",
-            ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
+            ["IntoChatOS:Software:postgres:postgres:Enabled"] = "true",
+            ["IntoChatOS:Software:postgres:postgres:ConnectionString"] = Environment.GetEnvironmentVariable("INTOCHATOS_POSTGRES_TEST_CONNECTION")
+                ?? "Host=127.0.0.1;Port=5432;Database=intochat;Username=postgres;Password=intochat-test-password",
         };
-        var dbPath = Path.Combine(durableHome.Path, "state", "orleans.db");
 
         await using (var kernel1 = await KernelProcessHarness.StartAsync(
             new KernelProcessOptions
@@ -81,7 +82,6 @@ public sealed class KernelFullSystemDurabilityFacts
             using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "mesh", ["key"] = "textbox:pair-device-name", ["value"] = "Edge Node" }, ct)) { }
             using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "mesh", ["key"] = "btn:confirm-pair-device" }, ct)) { }
 
-            Assert.True(File.Exists(dbPath), $"Expected SQLite WAL database at {dbPath}");
             await kernel1.KillAsync(ct);
         }
 
