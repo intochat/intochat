@@ -85,7 +85,8 @@ internal static class UserSettingsPatchApplier
         next.ArtCraftDefaultMode,
         next.AssistantName,
         previous is not null && !string.Equals(previous.AssistantName, next.AssistantName, StringComparison.Ordinal) ? previous.AssistantName : null,
-        previous is not null && !string.Equals(previous.DisplayName, next.DisplayName, StringComparison.Ordinal) ? previous.DisplayName : null);
+        previous is not null && !string.Equals(previous.DisplayName, next.DisplayName, StringComparison.Ordinal) ? previous.DisplayName : null,
+        string.Equals(AppearanceSettingsMapping.From(next).Motion, "reduced", StringComparison.OrdinalIgnoreCase));
 
     private static UserVariableEntry[] MergeVariables(UserVariableEntry[]? currentVariables, PreferencesPatch patch)
     {

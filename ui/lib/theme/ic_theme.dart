@@ -147,7 +147,10 @@ final class IcThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  IcThemeData resolve(Brightness platformBrightness) {
+  IcThemeData resolve(
+    Brightness platformBrightness, {
+    bool osReducedMotion = false,
+  }) {
     final brightness = switch (_mode) {
       IcThemeMode.light => Brightness.light,
       IcThemeMode.dark => Brightness.dark,
@@ -160,7 +163,9 @@ final class IcThemeController extends ChangeNotifier {
       type: IcTypography.forPalette(palette, density: _density),
       space: IcSpacing.forDensity(_density),
       radii: IcRadii.standard,
-      motion: _reducedMotion ? IcMotion.reduced : IcMotion.standard,
+      motion: (_reducedMotion || osReducedMotion)
+          ? IcMotion.reduced
+          : IcMotion.standard,
       density: _density,
       densityTokens: IcDensityTokens.forMode(_density),
       elevation: IcElevation.forBrightness(brightness),

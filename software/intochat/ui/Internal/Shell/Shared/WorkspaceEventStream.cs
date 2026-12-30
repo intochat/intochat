@@ -8,6 +8,7 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Storage.Signals;
 using IntoChat.Sdk.UI.Signals;
 using Microsoft.AspNetCore.Builder;
@@ -151,6 +152,20 @@ internal static class WorkspaceEventStream
                         ct).ConfigureAwait(false);
                 }
             }),
+            PumpAsync(async () =>
+            {
+                await foreach (var signal in openBrain.On<UserSettingsChanged>(NeuronTarget.All, ct))
+                {
+                    var id = Interlocked.Increment(ref seq);
+                    var payload = new PreferencesUpdatedEvent(signal.ReducedMotion);
+                    await channel.Writer.WriteAsync(
+                        new SseItem<string>(JsonSerializer.Serialize(payload, UiShellJsonContext.Default.PreferencesUpdatedEvent), eventType: "preferences-updated")
+                        {
+                            EventId = id.ToString(CultureInfo.InvariantCulture),
+                        },
+                        ct).ConfigureAwait(false);
+                }
+            }),
         };
 
         _ = Task.WhenAll(tasks).ContinueWith(static (_, state) => ((ChannelWriter<SseItem<string>>)state!).TryComplete(), channel.Writer, TaskScheduler.Default);
@@ -161,3 +176,5 @@ internal static class WorkspaceEventStream
         }
     }
 }
+
+internal sealed record PreferencesUpdatedEvent(bool ReducedMotion);

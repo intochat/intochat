@@ -392,6 +392,7 @@ final class KernelClient {
       bool onboardingRequired,
       String companionMascotId,
       bool companionOrbEnabled,
+      bool reducedMotion,
     })
   >
   fetchDesktopProjection() async {
@@ -401,6 +402,7 @@ final class KernelClient {
       onboardingRequired: false,
       companionMascotId: 'ino',
       companionOrbEnabled: true,
+      reducedMotion: false,
     );
     try {
       await ensureAuthenticated();
@@ -425,6 +427,7 @@ final class KernelClient {
       final companionOrbEnabled = decoded['companionOrbEnabled'] is bool
           ? decoded['companionOrbEnabled'] as bool
           : true;
+      final reducedMotion = decoded['reducedMotion'] == true;
       final rawTiles = decoded['tiles'];
       if (rawTiles is! List) {
         return (
@@ -433,6 +436,7 @@ final class KernelClient {
           onboardingRequired: onboardingRequired,
           companionMascotId: companionMascotId,
           companionOrbEnabled: companionOrbEnabled,
+          reducedMotion: reducedMotion,
         );
       }
       final map = <String, WindowSpec>{};
@@ -462,6 +466,7 @@ final class KernelClient {
         onboardingRequired: onboardingRequired,
         companionMascotId: companionMascotId,
         companionOrbEnabled: companionOrbEnabled,
+        reducedMotion: reducedMotion,
       );
     } catch (_) {
       return empty;

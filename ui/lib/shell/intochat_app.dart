@@ -91,29 +91,32 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
     _windows.listenHostCommands(_handleHostCommand);
     _windows.listenCompanionDocked(_handleCompanionOrbDocked);
-    if (!_isOrb) {
-      unawaited(_bootstrapSession());
-      if (_windowApp?.trim().toLowerCase() == 'calls') {
-        unawaited(_callMedia.syncDevicesToCallsScreen());
-      }
+    unawaited(_bootstrapSession());
+    if (!_isOrb && _windowApp?.trim().toLowerCase() == 'calls') {
+      unawaited(_callMedia.syncDevicesToCallsScreen());
     }
   }
 
   Future<void> _bootstrapSession() async {
     await _client.authenticateLocalPresence();
     final projection = await _client.fetchDesktopProjection();
+    if (!mounted) return;
+    _themeController.setReducedMotion(projection.reducedMotion);
+    final isMainWindow =
+        _windowApp == null && !_isOrb && !_isConsole && !_isTray;
+    _workspaceEventsSub ??= _client.watchWorkspaceEvents().listen(
+      isMainWindow ? _handleWorkspaceEvent : _handlePreferenceEvent,
+      onError: (_) {},
+    );
+    if (_isOrb) return;
     if (projection.windowSpecs.isNotEmpty) {
       _windowCatalog.updateAll(projection.windowSpecs);
     }
-    if (mounted && projection.tiles.isNotEmpty) {
+    if (projection.tiles.isNotEmpty) {
       setState(() => _desktopTiles = projection.tiles);
     }
     _activeMascot = projection.companionMascotId;
-    if (mounted && _windowApp == null && !_isOrb && !_isConsole && !_isTray) {
-      _workspaceEventsSub ??= _client.watchWorkspaceEvents().listen(
-        _handleWorkspaceEvent,
-        onError: (_) {},
-      );
+    if (isMainWindow) {
       if (projection.onboardingRequired) {
         setState(() => _onboardingActive = true);
         unawaited(_windows.prewarmCompanionOrb(mascot: _activeMascot));
@@ -128,13 +131,13 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   }
 
   Future<void> _completeOnboarding() async {
-    if (mounted && _onboardingActive) {
-      setState(() => _onboardingActive = false);
-    }
+    if (mounted && _onboardingActive) setState(() => _onboardingActive = false);
     _lastStageAnchor = null;
     _lastStageDockedExternal = null;
     final projection = await _client.fetchDesktopProjection();
-    if (mounted && projection.tiles.isNotEmpty) {
+    if (!mounted) return;
+    _themeController.setReducedMotion(projection.reducedMotion);
+    if (projection.tiles.isNotEmpty) {
       setState(() => _desktopTiles = projection.tiles);
     }
     _activeMascot = projection.companionMascotId;
@@ -146,9 +149,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   void _handleCompanionOrbDocked() {
     _dockFallbackTimer?.cancel();
     _dockFallbackTimer = null;
-    if (!_orbDockedLocally.value) {
-      _orbDockedLocally.value = true;
-    }
+    if (!_orbDockedLocally.value) _orbDockedLocally.value = true;
   }
 
   void _syncStageAnchor({
@@ -165,9 +166,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
     final mascotChanged = _lastStageMascot != mascotId;
     final dockChanged = _lastStageDockedExternal != dockedExternally;
-    if (!mascotChanged && !dockChanged) {
-      return;
-    }
+    if (!mascotChanged && !dockChanged) return;
     _lastStageMascot = mascotId;
     _lastStageDockedExternal = dockedExternally;
     _activeMascot = mascotId;
@@ -221,8 +220,18 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _lastStageDockedExternal = null;
   }
 
+  bool _handlePreferenceEvent(Map<String, dynamic> ev) {
+    if (!mounted) return true;
+    final eventType = ev['event']?.toString().trim() ?? '';
+    if (eventType != 'preferences-updated') return false;
+    if (ev['reducedMotion'] case final bool reduced) {
+      _themeController.setReducedMotion(reduced);
+    }
+    return true;
+  }
+
   void _handleWorkspaceEvent(Map<String, dynamic> ev) {
-    if (!mounted) return;
+    if (_handlePreferenceEvent(ev)) return;
     final eventType = ev['event']?.toString().trim() ?? '';
     if (eventType == 'companion-changed') {
       final cfg = ev['config'];
@@ -366,9 +375,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     }
     final norm = ScreenWindowCatalog.normalizeAppId(appId);
     if (norm == 'onboarding') {
-      if (mounted) {
-        setState(() => _onboardingActive = true);
-      }
+      if (mounted) setState(() => _onboardingActive = true);
       return;
     }
     final isSecureVault = norm == 'vault-prompt';
@@ -433,13 +440,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   }
 
   void _closeSheet() {
-    final wasSecure = _sheetSurface?.appId == 'vault-prompt';
-    if (wasSecure && !kIsWeb) {
+    if (_sheetSurface?.appId == 'vault-prompt' && !kIsWeb) {
       unawaited(_windows.setWindowSecure(false));
     }
-    if (mounted) {
-      setState(() => _sheetSurface = null);
-    }
+    if (mounted) setState(() => _sheetSurface = null);
   }
 
   Future<void> _popOutDocked(DockedSurface surface) async {
@@ -449,9 +453,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       uri: surface.uri,
       spec: surface.spec,
     );
-    if (opened && mounted) {
-      setState(() => _dockedSurface = null);
-    }
+    if (opened && mounted) setState(() => _dockedSurface = null);
   }
 
   void _handleScreenIntent(UiIntent intent) {
