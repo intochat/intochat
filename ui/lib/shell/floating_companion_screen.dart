@@ -157,6 +157,7 @@ final class _FloatingCompanionScreenState
     Widget mascotBody = IcLottie(
       asset: assetPath,
       markerName: _mood,
+      adaptThemeColors: true,
       width: 92,
       height: 92,
       loop: _mood != 'happy' && _mood != 'takeoff' && _mood != 'land',

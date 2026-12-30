@@ -98,7 +98,7 @@ final class IcLottie extends StatefulWidget {
         'SlotWarn': t.colors.thinking,
         'SlotFault': t.colors.fault,
       },
-      if (colorPalette != null) ...colorPalette,
+      ...?colorPalette,
     };
     if (slots.isEmpty) return null;
     final delegates = <ValueDelegate<dynamic>>[];

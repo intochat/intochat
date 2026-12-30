@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+// ignore: depend_on_referenced_packages
 import 'package:archive/archive.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -23,9 +24,7 @@ Future<LottieComposition> _loadDotLottie(String path) async {
     (f) => f.isFile && f.name.endsWith('.json') && f.name.startsWith('animations/'),
   );
   final bytes = IcLottie.normalizeLottieBytes(
-    animFile.content is List<int>
-        ? (animFile.content as List<int>).toUint8List()
-        : throw StateError('Unexpected archive content'),
+    (animFile.content as List<int>).toUint8List(),
   );
   return LottieComposition.fromBytes(bytes);
 }

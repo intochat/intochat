@@ -52,15 +52,33 @@ Copy-Item "C:\Users\vhorb\.intochat-aspire\brains\owner\workspace\ui\assets\lott
 
 ---
 
-## 4. EffectCraft MCP Authoring Sequence
+## 4. Dynamic Runtime Color-Slot Contract (`IcLottie` / LottieFiles-Style Palettes)
+
+Every IntoChat `.lottie` animation that adapts to the 12 V8 semantic modes (`IcSemantic`) or custom user palettes names its themeable layers/groups using these canonical slot names (resolved at runtime via `IcLottie.buildThemeDelegates` / `ValueDelegate.color` + `ValueDelegate.strokeColor`):
+
+| Slot Name | Default Theme Binding (`IcThemeData`) | Typical Usage |
+| :--- | :--- | :--- |
+| `SlotInk` | `t.colors.ink` | Hero typography (`Welcome to IntoChat`), high-contrast ink |
+| `SlotAccent` | `t.colors.accent` | Typing cursor `\|`, Ino's floating 3D crest, active highlights |
+| `SlotAccentSoft` | `Color.lerp(t.colors.accent, t.colors.surface, 0.62)` | Soft companion shell / secondary halo tint |
+| `SlotAccentDeep` | `Color.lerp(t.colors.accent, Black, 0.30)` | 3D underside bevels & deep accent shadows |
+| `SlotSurface` | `t.colors.surface` | Speech bubbles & surface fills |
+| `SlotDone` | `t.colors.done` | Emerald celebration / `excited` eyes |
+| `SlotWarn` | `t.colors.thinking` | Golden sleeping `Z z` / thinking pulse |
+| `SlotFault` | `t.colors.fault` | Coral/red `error` inverted crest & alert ring |
+
+---
+
+## 5. Mandatory Closed-Loop Visual QA Protocol (EffectCraft -> Flutter -> FigCraft -> Codebase)
+
+Never ship a `.lottie` asset or update FigCraft screenshots without verifying the **actual Flutter `LottieDrawable` render**:
 
 ```text
-1. open_project { new: true }
-2. execute_command "comp.new" { name: "WelcomeIntoChat", width: 240, height: 240, frameRate: 60, duration: 4.4 }
-3. execute_command "edit.pasteSvg" / "layer.newShape" + add_keyframe (V8 colors & 60fps easing)
-4. execute_command "comp.addMarker" { time: 0.0, comment: "intro" } (repeat for morph, idle, ready)
-5. render_frame at each state timestamp and visually inspect PNGs
-6. save_project { path: "/workspaces/brains/owner/workspace/design/assets/motion/<name>.ecproj" }
-7. execute_command "file.exportLottie" { path: "/workspaces/brains/owner/workspace/ui/assets/lottie/<name>.lottie" }
-8. Sync both files to E:\intochat\intochat\, verify <= 50 KB, and run `flutter test test/ic_lottie_state_test.dart`
+1. Author/refactor `.ecproj` in EffectCraft (explicit `dr > 0` markers, true feature pivots — never scale eyes around canvas center `(350,350)` or parent `[0,0]` under `[350,350]`).
+2. Save `.ecproj` to `design/assets/motion/<name>.ecproj` and export `.lottie` (`<= 51,200 bytes`) to `ui/assets/lottie/...`.
+3. Run the git-ignored Flutter ground-truth render harness:
+     cd ui && flutter test test/tools/lottie_visual_qa_test.dart --dart-define=EXPORT_LOTTIE_QA=true
+4. Visually inspect every contact sheet in `ui/test/.lottie_qa/` (`welcome_intochat_sheet.png`, `mascot_<id>_sheet.png`, `ino_themes_sheet.png`, `onboarding_step1_{light,dark}.png`) across both WarmPaper Light and WarmInk Dark.
+5. Only after visual QA passes 6/6: promote verified `hero_<id>.png` into `ui/assets/icons/mascots/` and sync `design/IntoChat.figcraft` via FigCraft MCP.
+6. Run `flutter test test/ic_lottie_state_test.dart` (enforces size, explicit `dr > 0`, zero `PARENT_OFFSET_BUG` / `ROOT_OFFSET_BUG` / `BLINK_ANCHOR_CENTER`, and `LottieComposition` decode).
 ```

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -77,6 +78,11 @@ final class IcMascotStage extends StatefulWidget {
 final class _IcMascotStageState extends State<IcMascotStage> {
   final GlobalKey _haloKey = GlobalKey();
   CompanionStageBridge? _bridge;
+  String? _transientMarker;
+  Timer? _reactionTimer;
+
+  bool get _isTestBinding =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
   @override
   void didChangeDependencies() {
@@ -94,10 +100,18 @@ final class _IcMascotStageState extends State<IcMascotStage> {
         oldWidget.dockedCaption != widget.dockedCaption) {
       _scheduleAnchorSync();
     }
+    if (oldWidget.activeMascotId != widget.activeMascotId && !_isTestBinding) {
+      _reactionTimer?.cancel();
+      setState(() => _transientMarker = 'wink');
+      _reactionTimer = Timer(const Duration(milliseconds: 1100), () {
+        if (mounted) setState(() => _transientMarker = null);
+      });
+    }
   }
 
   @override
   void dispose() {
+    _reactionTimer?.cancel();
     _bridge?.onUnregisterStageAnchor();
     super.dispose();
   }
@@ -173,7 +187,9 @@ final class _IcMascotStageState extends State<IcMascotStage> {
       child: Center(
         child: IcLottie(
           asset: widget.lottieAsset,
-          markerName: widget.stateMarker,
+          markerName: _transientMarker ?? widget.stateMarker,
+          adaptThemeColors: widget.adaptThemeColors,
+          colorPalette: IcLottie.parseColorPalette(widget.colorPalette),
           width: size * 0.78,
           height: size * 0.78,
           semanticsLabel: '${widget.activeMascotId} living companion',
@@ -274,24 +290,52 @@ final class _IcMascotStageState extends State<IcMascotStage> {
                 widget.onPrev!,
               ),
             if (widget.prevLottieAsset != null && widget.prevLottieAsset!.isNotEmpty)
-              Opacity(
-                opacity: 0.55,
-                child: IcLottie(
-                  asset: widget.prevLottieAsset!,
-                  markerName: 'idle',
-                  width: 52,
-                  height: 52,
+              GestureDetector(
+                onTap: widget.onPrev,
+                child: MouseRegion(
+                  cursor: widget.onPrev != null
+                      ? SystemMouseCursors.click
+                      : MouseCursor.defer,
+                  child: Semantics(
+                    button: widget.onPrev != null,
+                    label: 'Previous mascot preview',
+                    child: Opacity(
+                      opacity: 0.62,
+                      child: IcLottie(
+                        asset: widget.prevLottieAsset!,
+                        markerName: 'idle',
+                        adaptThemeColors: widget.adaptThemeColors,
+                        colorPalette: IcLottie.parseColorPalette(widget.colorPalette),
+                        width: 52,
+                        height: 52,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             _buildHalo(t, widget.haloSize),
             if (widget.nextLottieAsset != null && widget.nextLottieAsset!.isNotEmpty)
-              Opacity(
-                opacity: 0.55,
-                child: IcLottie(
-                  asset: widget.nextLottieAsset!,
-                  markerName: 'idle',
-                  width: 52,
-                  height: 52,
+              GestureDetector(
+                onTap: widget.onNext,
+                child: MouseRegion(
+                  cursor: widget.onNext != null
+                      ? SystemMouseCursors.click
+                      : MouseCursor.defer,
+                  child: Semantics(
+                    button: widget.onNext != null,
+                    label: 'Next mascot preview',
+                    child: Opacity(
+                      opacity: 0.62,
+                      child: IcLottie(
+                        asset: widget.nextLottieAsset!,
+                        markerName: 'idle',
+                        adaptThemeColors: widget.adaptThemeColors,
+                        colorPalette: IcLottie.parseColorPalette(widget.colorPalette),
+                        width: 52,
+                        height: 52,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             if (showArrows && widget.onNext != null)

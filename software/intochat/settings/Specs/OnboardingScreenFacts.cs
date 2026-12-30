@@ -23,6 +23,8 @@ public sealed class OnboardingScreenFacts
 
         Assert.Contains("Welcome to IntoChat", json, StringComparison.Ordinal);
         Assert.Contains("assets/lottie/welcome_intochat.lottie", json, StringComparison.Ordinal);
+        Assert.Contains("\"loopMarker\":\"cursor_blink\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"adaptThemeColors\":true", json, StringComparison.Ordinal);
         Assert.Contains("assets/lottie/mascots/ino/ino.lottie", json, StringComparison.Ordinal);
         Assert.Contains("textbox:companion-name", json, StringComparison.Ordinal);
         Assert.Contains("textbox:owner-name", json, StringComparison.Ordinal);
