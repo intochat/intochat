@@ -129,6 +129,7 @@ final class _IcMascotStageState extends State<IcMascotStage> {
       final t = IcTheme.of(context);
       final reduced = t.motion.micro == Duration.zero;
       bridge.onSyncStageAnchor(
+        stageKey: widget.key?.toString() ?? widget.activeMascotId,
         mascotId: widget.activeMascotId,
         dockedExternally: widget.dockedExternally,
         haloCenterLogical: center,
@@ -156,7 +157,7 @@ final class _IcMascotStageState extends State<IcMascotStage> {
     return ValueListenableBuilder<bool>(
       valueListenable: bridge.orbDockedLocally,
       builder: (_, orbDockedLocally, _) {
-        final showPortal = widget.dockedExternally || !orbDockedLocally;
+        final showPortal = !orbDockedLocally;
         return _buildHaloFrame(t, size, showPortal: showPortal);
       },
     );

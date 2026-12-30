@@ -60,10 +60,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
   final ValueNotifier<bool> _orbDockedLocally = ValueNotifier<bool>(true);
   Timer? _dockFallbackTimer;
+  Timer? _stepOutDelayTimer;
   Offset? _lastStageAnchor;
   double? _lastStageHaloSize;
   bool _lastStageReducedMotion = false;
-  bool? _lastStageDockedExternal;
+  bool _orbActuallyFloating = false;
+  String? _lastStageKey;
   String? _lastStageMascot;
 
   bool get _isOrb =>
@@ -131,14 +133,17 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (mounted && _onboardingActive) {
       setState(() => _onboardingActive = false);
     }
+    _stepOutDelayTimer?.cancel();
+    _stepOutDelayTimer = null;
     _lastStageAnchor = null;
-    _lastStageDockedExternal = null;
+    _lastStageKey = null;
     final projection = await _client.fetchDesktopProjection();
     if (mounted && projection.tiles.isNotEmpty) {
       setState(() => _desktopTiles = projection.tiles);
     }
     _activeMascot = projection.companionMascotId;
     _orbVisible = projection.companionOrbEnabled;
+    _orbActuallyFloating = _orbVisible;
     unawaited(_windows.setMascot(_activeMascot));
     unawaited(_windows.setCompanionOrbVisible(_orbVisible));
   }
@@ -152,6 +157,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   }
 
   void _syncStageAnchor({
+    required String stageKey,
     required String mascotId,
     required bool dockedExternally,
     required Offset haloCenterLogical,
@@ -162,63 +168,104 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _lastStageAnchor = haloCenterLogical;
     _lastStageHaloSize = haloSize;
     _lastStageReducedMotion = reducedMotion;
-
-    final mascotChanged = _lastStageMascot != mascotId;
-    final dockChanged = _lastStageDockedExternal != dockedExternally;
-    if (!mascotChanged && !dockChanged) {
-      return;
-    }
-    _lastStageMascot = mascotId;
-    _lastStageDockedExternal = dockedExternally;
     _activeMascot = mascotId;
 
-    if (!dockChanged && mascotChanged) {
-      unawaited(_windows.setMascot(mascotId));
+    final isPageSwitch = _lastStageKey != stageKey;
+    _lastStageKey = stageKey;
+
+    if (dockedExternally == _orbActuallyFloating) {
+      _stepOutDelayTimer?.cancel();
+      _stepOutDelayTimer = null;
+      if (_lastStageMascot != mascotId) {
+        _lastStageMascot = mascotId;
+        if (_orbActuallyFloating) {
+          unawaited(_windows.setMascot(mascotId));
+        }
+      }
       return;
     }
 
-    _orbVisible = dockedExternally;
+    _lastStageMascot = mascotId;
+    _stepOutDelayTimer?.cancel();
+    _stepOutDelayTimer = null;
+    _dockFallbackTimer?.cancel();
+    _dockFallbackTimer = null;
+
     if (dockedExternally) {
-      _dockFallbackTimer?.cancel();
-      _orbDockedLocally.value = false;
-      unawaited(
-        _windows.transitionCompanionOrb(
-          dockedExternal: true,
-          mascot: mascotId,
-          anchorLogicalX: haloCenterLogical.dx,
-          anchorLogicalY: haloCenterLogical.dy,
-          anchorSize: haloSize,
-          reducedMotion: reducedMotion,
-          statusLabel: statusLabel,
-        ),
-      );
+      final delay = reducedMotion
+          ? Duration.zero
+          : (isPageSwitch ? const Duration(milliseconds: 320) : Duration.zero);
+
+      void fireStepOut() {
+        if (!mounted) return;
+        _orbActuallyFloating = true;
+        _orbVisible = true;
+        _orbDockedLocally.value = false;
+        final anchor = _lastStageAnchor ?? haloCenterLogical;
+        unawaited(
+          _windows.transitionCompanionOrb(
+            dockedExternal: true,
+            mascot: mascotId,
+            anchorLogicalX: anchor.dx,
+            anchorLogicalY: anchor.dy,
+            anchorSize: _lastStageHaloSize ?? haloSize,
+            reducedMotion: _lastStageReducedMotion,
+            statusLabel: statusLabel,
+          ),
+        );
+      }
+
+      if (delay == Duration.zero) {
+        fireStepOut();
+      } else {
+        // Hold live mascot visible inside the Step 5 halo during the 320 ms anticipation beat.
+        _orbDockedLocally.value = true;
+        _stepOutDelayTimer = Timer(delay, fireStepOut);
+      }
     } else {
-      _dockFallbackTimer?.cancel();
+      // Only reached when transitioning from actually-floating -> docked (Step 5 -> Step 4 or toggle OFF).
+      _orbActuallyFloating = false;
+      _orbVisible = false;
+      final delay = reducedMotion
+          ? Duration.zero
+          : (isPageSwitch ? const Duration(milliseconds: 220) : Duration.zero);
+
       if (reducedMotion) {
         _orbDockedLocally.value = true;
       } else {
+        _orbDockedLocally.value = false;
         _dockFallbackTimer = Timer(
-          const Duration(milliseconds: 380),
+          Duration(milliseconds: delay.inMilliseconds + 720),
           _handleCompanionOrbDocked,
         );
       }
-      unawaited(
-        _windows.transitionCompanionOrb(
-          dockedExternal: false,
-          mascot: mascotId,
-          anchorLogicalX: haloCenterLogical.dx,
-          anchorLogicalY: haloCenterLogical.dy,
-          anchorSize: haloSize,
-          reducedMotion: reducedMotion,
-        ),
-      );
+
+      void fireFlyBack() {
+        if (!mounted) return;
+        final anchor = _lastStageAnchor ?? haloCenterLogical;
+        unawaited(
+          _windows.transitionCompanionOrb(
+            dockedExternal: false,
+            mascot: mascotId,
+            anchorLogicalX: anchor.dx,
+            anchorLogicalY: anchor.dy,
+            anchorSize: _lastStageHaloSize ?? haloSize,
+            reducedMotion: _lastStageReducedMotion,
+          ),
+        );
+      }
+
+      if (delay == Duration.zero) {
+        fireFlyBack();
+      } else {
+        _stepOutDelayTimer = Timer(delay, fireFlyBack);
+      }
     }
   }
 
   void _unregisterStageAnchor() {
     _lastStageAnchor = null;
     _lastStageHaloSize = null;
-    _lastStageDockedExternal = null;
   }
 
   void _handleWorkspaceEvent(Map<String, dynamic> ev) {
@@ -236,15 +283,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
             : _orbVisible;
         _activeMascot = nextMascot;
         _orbVisible = nextEnabled;
-        if (_onboardingActive && _lastStageAnchor != null) {
-          _syncStageAnchor(
-            mascotId: nextMascot,
-            dockedExternally: nextEnabled,
-            haloCenterLogical: _lastStageAnchor!,
-            haloSize: _lastStageHaloSize ?? 104,
-            reducedMotion: _lastStageReducedMotion,
-          );
-        } else {
+        if (!_onboardingActive) {
+          _orbActuallyFloating = nextEnabled;
           unawaited(_windows.setMascot(nextMascot));
           unawaited(_windows.setCompanionOrbVisible(nextEnabled));
         }
@@ -327,6 +367,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   @override
   void dispose() {
+    _stepOutDelayTimer?.cancel();
     _dockFallbackTimer?.cancel();
     _orbDockedLocally.dispose();
     unawaited(_workspaceEventsSub?.cancel());

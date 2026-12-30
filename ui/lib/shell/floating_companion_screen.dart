@@ -208,7 +208,11 @@ final class _FloatingCompanionScreenState
                     child: mascotBody,
                   ),
                 ),
-                _buildStatusPill(t, effectiveState),
+                AnimatedOpacity(
+                  opacity: (_mood == 'takeoff' || _mood == 'land') ? 0.0 : 1.0,
+                  duration: t.motion.micro,
+                  child: _buildStatusPill(t, effectiveState),
+                ),
               ],
             ),
           ),
