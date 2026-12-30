@@ -112,6 +112,8 @@ final class SurfaceHost extends StatelessWidget {
                 maxH: maxH,
                 preferredW: sheet!.spec.width.toDouble(),
                 preferredH: sheet!.spec.height.toDouble(),
+                title: sheet!.title,
+                appId: sheet!.appId,
                 onDismiss: onCloseSheet,
                 child: buildSurface(sheet!, onClose: onCloseSheet),
               ),
@@ -213,6 +215,8 @@ final class _ModalSurfaceLayer extends StatelessWidget {
     required this.preferredW,
     required this.preferredH,
     required this.child,
+    this.title,
+    this.appId,
     this.onDismiss,
   });
 
@@ -221,37 +225,92 @@ final class _ModalSurfaceLayer extends StatelessWidget {
   final double preferredW;
   final double preferredH;
   final Widget child;
+  final String? title;
+  final String? appId;
   final VoidCallback? onDismiss;
+
+  Widget _buildSheetHeader(IcThemeData t) => Container(
+    height: 46,
+    padding: EdgeInsets.symmetric(horizontal: t.space.p16),
+    decoration: BoxDecoration(
+      color: t.colors.vellumSidebar,
+      border: Border(bottom: BorderSide(color: t.colors.borderSpecular)),
+    ),
+    child: Row(
+      spacing: t.space.p8,
+      children: [
+        if (appId != null && appId!.isNotEmpty)
+          IcIcon(
+            name: ScreenWindowCatalog.normalizeAppId(appId!),
+            size: 16,
+            color: t.colors.accent,
+          ),
+        Expanded(
+          child: Text(
+            title!,
+            style: t.type.bodyStrong,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (onDismiss != null)
+          IcIconButton(
+            key: const ValueKey('modal-surface:close'),
+            icon: 'x',
+            tooltip: 'Close',
+            size: 28,
+            onPressed: onDismiss,
+          ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     final w = math.min(preferredW, math.max(300.0, maxW - 32));
     final h = math.min(preferredH, math.max(280.0, maxH - 32));
+    final hasHeader = title != null && title!.isNotEmpty;
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.escape): ?onDismiss,
       },
       child: Focus(
         autofocus: true,
-        child: ColoredBox(
-          color: t.colors.scrim,
-          child: Center(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(t.radii.card),
-              child: Container(
-                width: w,
-                height: h,
-                decoration: BoxDecoration(
-                  color: t.colors.canvas,
-                  borderRadius: BorderRadius.circular(t.radii.card),
-                  border: Border.all(color: t.colors.border),
-                  boxShadow: t.elevation.xl,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              key: const ValueKey('modal-surface:backdrop'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onDismiss,
+              child: ColoredBox(color: t.colors.scrim),
+            ),
+            Center(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(t.radii.card),
+                child: Container(
+                  width: w,
+                  height: h,
+                  decoration: BoxDecoration(
+                    color: t.colors.canvas,
+                    borderRadius: BorderRadius.circular(t.radii.card),
+                    border: Border.all(color: t.colors.border),
+                    boxShadow: t.elevation.xl,
+                  ),
+                  child: hasHeader
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildSheetHeader(t),
+                            Expanded(child: child),
+                          ],
+                        )
+                      : child,
                 ),
-                child: child,
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
