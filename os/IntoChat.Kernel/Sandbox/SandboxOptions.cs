@@ -15,6 +15,8 @@ public sealed class SandboxOptions
     public string? UnitHostAssemblyPath { get; set; }
     public bool AllowLoopbackKernelCallback { get; set; }
     public bool EnableLocalSandbox { get; set; } = true;
+    public bool RequireOsIsolation { get; set; } = true;
+    public string? LinuxSandboxWrapperPath { get; set; }
 
     [Range(1, 1440)]
     public int TokenTtlMinutes { get; set; } = 30;

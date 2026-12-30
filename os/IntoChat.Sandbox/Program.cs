@@ -8,9 +8,34 @@ using IntoChat.Sdk.Sandbox.Wire;
 
 RuntimeProtocol.Register(new DefaultJsonTypeInfoResolver());
 
-var builder = WebApplication.CreateBuilder(args);
+string? stdinEnrollKey = null;
+var filteredArgs = new List<string>(args.Length);
+var expectStdinEnrollKey = false;
+foreach (var arg in args)
+{
+    if (string.Equals(arg, "--enroll-key-stdin", StringComparison.Ordinal))
+    {
+        expectStdinEnrollKey = true;
+    }
+    else
+    {
+        filteredArgs.Add(arg);
+    }
+}
+
+if (expectStdinEnrollKey)
+{
+    stdinEnrollKey = Console.In.ReadLine()?.Trim();
+    if (string.IsNullOrEmpty(stdinEnrollKey))
+    {
+        throw new InvalidOperationException("--enroll-key-stdin was specified, but no enrollment key was provided on standard input.");
+    }
+}
+
+var builder = WebApplication.CreateBuilder([.. filteredArgs]);
 
 builder.Services.AddHttpClient(SandboxRemoteBrain.CallbackClientName);
+builder.Services.AddSingleton(new SandboxEnrollKey(stdinEnrollKey));
 builder.Services.AddSingleton<KernelUrlPolicy>();
 builder.Services.AddSingleton<SandboxAppHost>();
 builder.Services.AddSingleton<SandboxScriptCompiler>();
