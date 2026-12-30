@@ -235,20 +235,18 @@ internal sealed class CapabilityRoutingContextProvider(
 
         if (mcpToolProvider is not null)
         {
-            foreach (var software in mcpToolProvider.ListMcpSoftware())
+            var discovered = await McpToolDiscovery.ListToolsBoundedAsync(mcpToolProvider, ct: ct);
+            foreach (var (softwareId, mcpTools, _) in discovered)
             {
-                try
+                if (mcpTools is null)
                 {
-                    var mcpTools = await mcpToolProvider.ListToolsAsync(software.Id, ct: ct);
-                    foreach (var toolInfo in mcpTools)
-                    {
-                        var fn = new RedactingTelemetryAIFunction(new McpSoftwareAIFunction(mcpToolProvider, software.Id, toolInfo), brain);
-                        TryAdd(fn);
-                    }
+                    continue;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+
+                foreach (var toolInfo in mcpTools)
                 {
-                    _ = ex;
+                    var fn = new RedactingTelemetryAIFunction(new McpSoftwareAIFunction(mcpToolProvider, softwareId, toolInfo), brain);
+                    TryAdd(fn);
                 }
             }
         }

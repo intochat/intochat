@@ -105,10 +105,19 @@ internal static class FilesCatalogBuilder
 
         if (normMount == "all" && string.IsNullOrEmpty(normFolder))
         {
-            foreach (var mount in mountList)
+            var mountTasks = mountList
+                .Select(m => CollectOverviewEntriesAsync(m, ResolveMountId(m), ct))
+                .ToArray();
+            var mountResults = await Task.WhenAll(mountTasks);
+            foreach (var batch in mountResults)
             {
-                var mountId = ResolveMountId(mount);
-                await CollectOverviewEntriesAsync(entries, seenIds, mount, mountId, ct);
+                foreach (var entry in batch)
+                {
+                    if (seenIds.Add(entry.Id))
+                    {
+                        entries.Add(entry);
+                    }
+                }
             }
 
             return new FilesBrowseResult(
@@ -181,13 +190,13 @@ internal static class FilesCatalogBuilder
             resolvedFolder);
     }
 
-    private static async Task CollectOverviewEntriesAsync(
-        List<FilesEntryRecord> entries,
-        HashSet<string> seenIds,
+    private static async Task<List<FilesEntryRecord>> CollectOverviewEntriesAsync(
         StorageMount mount,
         string mountId,
         CancellationToken ct)
     {
+        var entries = new List<FilesEntryRecord>();
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             var roots = await mount.Storage.Roots(ct);
@@ -198,7 +207,7 @@ internal static class FilesCatalogBuilder
                     TryAddEntry(entries, seenIds, mountId, string.Empty, root);
                 }
 
-                return;
+                return entries;
             }
 
             foreach (var root in roots)
@@ -231,6 +240,8 @@ internal static class FilesCatalogBuilder
         {
             _ = ex;
         }
+
+        return entries;
     }
 
     private static IEnumerable<FilesEntryRecord> OrderEntries(IEnumerable<FilesEntryRecord> entries)

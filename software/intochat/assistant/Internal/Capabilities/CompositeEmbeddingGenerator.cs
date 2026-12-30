@@ -46,6 +46,57 @@ internal sealed class CompositeEmbeddingGenerator(
         return vec;
     }
 
+    public async ValueTask<float[]?[]> GetOrEmbedBatchCachedAsync(
+        IReadOnlyList<string> cacheKeys,
+        IReadOnlyList<string> texts,
+        CancellationToken ct = default)
+    {
+        var results = new float[]?[cacheKeys.Count];
+        if (primaryOnnx is null || cacheKeys.Count == 0)
+        {
+            return results;
+        }
+
+        var missingIndices = new List<int>();
+        var missingTexts = new List<string>();
+        for (var i = 0; i < cacheKeys.Count; i++)
+        {
+            if (_cache.TryGetValue(cacheKeys[i], out var cached))
+            {
+                results[i] = cached;
+            }
+            else if (!string.IsNullOrWhiteSpace(texts[i]))
+            {
+                missingIndices.Add(i);
+                missingTexts.Add(texts[i]);
+            }
+        }
+
+        if (missingTexts.Count == 0)
+        {
+            return results;
+        }
+
+        var generated = await GenerateAsync(missingTexts, cancellationToken: ct);
+        for (var i = 0; i < missingIndices.Count && i < generated.Count; i++)
+        {
+            var idx = missingIndices[i];
+            var vec = generated[i].Vector.ToArray();
+            results[idx] = vec;
+            if (!IsZeroVector(vec))
+            {
+                if (_cache.Count >= MaxCacheEntries)
+                {
+                    _cache.Clear();
+                }
+
+                _cache[cacheKeys[idx]] = vec;
+            }
+        }
+
+        return results;
+    }
+
     public async ValueTask<float[]> EmbedAsync(string text, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -81,14 +132,59 @@ internal sealed class CompositeEmbeddingGenerator(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var list = new List<Embedding<float>>();
-        foreach (var value in values)
+        var inputs = values as IReadOnlyList<string> ?? [.. values];
+        var results = new Embedding<float>[inputs.Count];
+        if (inputs.Count == 0)
         {
-            var vec = await EmbedAsync(value, cancellationToken).ConfigureAwait(false);
-            list.Add(new Embedding<float>(vec));
+            return [];
         }
 
-        return [.. list];
+        var nonEmptyIndices = new List<int>(inputs.Count);
+        var nonEmptyTexts = new List<string>(inputs.Count);
+        for (var i = 0; i < inputs.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(inputs[i]))
+            {
+                results[i] = new Embedding<float>(new float[Dimensions]);
+            }
+            else
+            {
+                nonEmptyIndices.Add(i);
+                nonEmptyTexts.Add(inputs[i]);
+            }
+        }
+
+        if (primaryOnnx is not null && nonEmptyTexts.Count > 0)
+        {
+            try
+            {
+                var generated = await primaryOnnx.GenerateAsync(
+                    nonEmptyTexts,
+                    options ?? new EmbeddingGenerationOptions { Dimensions = Dimensions },
+                    cancellationToken);
+                for (var i = 0; i < nonEmptyIndices.Count; i++)
+                {
+                    var slot = nonEmptyIndices[i];
+                    var vec = i < generated.Count && !generated[i].Vector.IsEmpty && !IsZeroVector(generated[i].Vector.Span)
+                        ? NormalizeToDimensions(generated[i].Vector.Span)
+                        : new float[Dimensions];
+                    results[slot] = new Embedding<float>(vec);
+                }
+
+                return [.. results];
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                _ = ex;
+            }
+        }
+
+        for (var i = 0; i < nonEmptyIndices.Count; i++)
+        {
+            results[nonEmptyIndices[i]] = new Embedding<float>(new float[Dimensions]);
+        }
+
+        return [.. results];
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null)

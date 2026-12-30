@@ -68,31 +68,36 @@ internal sealed partial class CapabilityIndex(
 
         if (mcpToolProvider is not null)
         {
-            foreach (var software in mcpToolProvider.ListMcpSoftware())
+            var discovered = await McpToolDiscovery.ListToolsBoundedAsync(mcpToolProvider, ct: ct);
+            foreach (var (softwareId, tools, error) in discovered)
             {
-                try
-                {
-                    var tools = await mcpToolProvider.ListToolsAsync(software.Id, ct: ct);
-                    foreach (var tool in tools)
-                    {
-                        if (seen.Add(tool.Name))
-                        {
-                            list.Add(new CapabilityDescriptor(
-                                Id: tool.Name,
-                                Kind: CapabilityKind.Mcp,
-                                DisplayName: HumanizeName(tool.Name),
-                                Description: tool.Description,
-                                Capabilities: ExtractKeywords(tool.Name),
-                                RoutingExamples: [],
-                                SoftwareId: software.Id.ToString()));
-                        }
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                if (error is not null)
                 {
                     if (logger is not null)
                     {
-                        LogMcpToolDiscoveryFailed(logger, software.Id.ToString(), ex);
+                        LogMcpToolDiscoveryFailed(logger, softwareId.ToString(), error);
+                    }
+
+                    continue;
+                }
+
+                if (tools is null)
+                {
+                    continue;
+                }
+
+                foreach (var tool in tools)
+                {
+                    if (seen.Add(tool.Name))
+                    {
+                        list.Add(new CapabilityDescriptor(
+                            Id: tool.Name,
+                            Kind: CapabilityKind.Mcp,
+                            DisplayName: HumanizeName(tool.Name),
+                            Description: tool.Description,
+                            Capabilities: ExtractKeywords(tool.Name),
+                            RoutingExamples: [],
+                            SoftwareId: softwareId.ToString()));
                     }
                 }
             }
@@ -182,15 +187,25 @@ internal sealed partial class CapabilityIndex(
         var qVec = queryEmbedding ?? (embedder.HasModel ? await embedder.EmbedAsync(query, ct) : null);
         var hasRealEmbedding = qVec is { Length: > 0 } && !CompositeEmbeddingGenerator.IsZeroVector(qVec);
 
-        var hits = new List<CapabilityHit>(capabilities.Count);
-        foreach (var cap in capabilities)
+        float[]?[]? capVectors = null;
+        if (hasRealEmbedding)
         {
-            float[]? capVec = null;
-            if (hasRealEmbedding)
+            var keys = new string[capabilities.Count];
+            var texts = new string[capabilities.Count];
+            for (var i = 0; i < capabilities.Count; i++)
             {
-                capVec = await embedder.GetOrEmbedCachedAsync(CacheKey(cap), EmbeddingText(cap), ct);
+                keys[i] = CacheKey(capabilities[i]);
+                texts[i] = EmbeddingText(capabilities[i]);
             }
 
+            capVectors = await embedder.GetOrEmbedBatchCachedAsync(keys, texts, ct);
+        }
+
+        var hits = new List<CapabilityHit>(capabilities.Count);
+        for (var i = 0; i < capabilities.Count; i++)
+        {
+            var cap = capabilities[i];
+            var capVec = capVectors?[i];
             var combined = ComputeCombinedScore(cap, queryTerms, hasRealEmbedding ? qVec : null, capVec);
             if (combined >= minScore)
             {
