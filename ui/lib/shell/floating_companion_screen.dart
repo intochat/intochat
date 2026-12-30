@@ -45,12 +45,8 @@ final class FloatingCompanionScreen extends StatefulWidget {
     'vex',
   ];
 
-  static const Set<String> _jsonPerMoodMascots = {'ino', 'sizzy', 'yasya'};
-
-  static String resolveAssetPath(String mascot, String mood) =>
-      _jsonPerMoodMascots.contains(mascot)
-      ? 'assets/lottie/mascots/$mascot/${mascot}_$mood.json'
-      : 'assets/lottie/mascots/$mascot/$mascot.lottie';
+  static String resolveAssetPath(String mascot, [String? _]) =>
+      'assets/lottie/mascots/$mascot/$mascot.lottie';
 
   final DesktopWindowService? windowService;
   final String initialMascot;
@@ -75,6 +71,8 @@ final class _FloatingCompanionScreenState
     'speaking',
     'acting',
     'happy',
+    'takeoff',
+    'land',
     'sleeping',
     'error',
   };
@@ -133,6 +131,8 @@ final class _FloatingCompanionScreenState
     'listening' => 'Listening',
     'acting' => 'Working',
     'happy' => 'Done',
+    'takeoff' => 'On your desktop',
+    'land' => 'Returning…',
     'sleeping' => 'Sleeping',
     'error' => 'Needs you',
     _ => 'Ready',
@@ -149,16 +149,17 @@ final class _FloatingCompanionScreenState
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
-    final assetPath = FloatingCompanionScreen.resolveAssetPath(_mascot, _mood);
+    final assetPath = FloatingCompanionScreen.resolveAssetPath(_mascot);
     final effectiveState = _hovered
         ? CompanionDesktopState.hoverQuickBar
         : _desktopState;
 
     Widget mascotBody = IcLottie(
       asset: assetPath,
+      markerName: _mood,
       width: 92,
       height: 92,
-      loop: _mood != 'happy',
+      loop: _mood != 'happy' && _mood != 'takeoff' && _mood != 'land',
       semanticsLabel: '$_displayName — $_moodLabel',
     );
 

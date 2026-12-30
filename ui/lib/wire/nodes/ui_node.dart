@@ -482,6 +482,9 @@ final class LottieUiNode extends UiCoreNode {
     required this.key,
     required this.source,
     this.stateMarker,
+    this.loopMarker,
+    this.adaptThemeColors = false,
+    this.colorPalette,
     required this.width,
     required this.height,
     required this.loop,
@@ -491,7 +494,9 @@ final class LottieUiNode extends UiCoreNode {
     this.semanticsLabel,
   });
   final String key, source;
-  final String? stateMarker, fallbackIcon, semanticsLabel;
+  final String? stateMarker, loopMarker, fallbackIcon, semanticsLabel;
+  final bool adaptThemeColors;
+  final Map<String, String>? colorPalette;
   final double width, height, speed;
   final bool loop, autoplay;
 }

@@ -138,6 +138,19 @@ internal static class WorkspaceEventStream
                         ct).ConfigureAwait(false);
                 }
             }),
+            PumpAsync(async () =>
+            {
+                await foreach (var signal in openBrain.On<CompanionChanged>(NeuronTarget.All, ct))
+                {
+                    var id = Interlocked.Increment(ref seq);
+                    await channel.Writer.WriteAsync(
+                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.CompanionChanged), eventType: "companion-changed")
+                        {
+                            EventId = id.ToString(CultureInfo.InvariantCulture),
+                        },
+                        ct).ConfigureAwait(false);
+                }
+            }),
         };
 
         _ = Task.WhenAll(tasks).ContinueWith(static (_, state) => ((ChannelWriter<SseItem<string>>)state!).TryComplete(), channel.Writer, TaskScheduler.Default);

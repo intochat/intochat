@@ -27,8 +27,12 @@ internal static class DevUiHosting
         _ = builder.AddAIAgent(DefaultAgentId, (services, name) =>
             new ChatClientAgent(
                 services.GetRequiredKeyedService<IChatClient>(AssistantChatClientKey),
-                name: name,
-                description: "IntoChat OS Assistant with live OS tools and Aspire dev MCP."));
+                new ChatClientAgentOptions
+                {
+                    Name = name,
+                    Description = "IntoChat OS Assistant with live OS tools and Aspire dev MCP.",
+                    ClearOnChatHistoryProviderConflict = true,
+                }));
         _ = builder.Services.AddAGUIServer();
 
         if (!IsEnabled(builder.Environment, builder.Configuration))

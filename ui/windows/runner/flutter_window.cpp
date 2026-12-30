@@ -35,8 +35,40 @@ constexpr UINT_PTR kTrayCmdSwitchMascot = 2007;
 constexpr UINT_PTR kTrayCmdUpdateReady = 2008;
 
 constexpr int kHotkeyConsoleId = 3001;
+constexpr UINT_PTR kOrbAnimTimerId = 4001;
+constexpr UINT_PTR kOrbPendingTimerId = 4002;
+constexpr UINT_PTR kOrbSettleTimerId = 4003;
 constexpr ULONG_PTR kCopyDataCompanionState = 0x49434F52;  // 'ICOR'
 constexpr ULONG_PTR kCopyDataHostCommand = 0x49434843;     // 'ICHC'
+constexpr ULONG_PTR kCopyDataOrbTransition = 0x49434F54;   // 'ICOT'
+
+double EvaluateSpringEase(double t) {
+  if (t <= 0.0) return 0.0;
+  if (t >= 1.0) return 1.0;
+  constexpr double kDecay = 8.0;
+  constexpr double kFreq = 5.2;
+  const double raw = 1.0 - std::exp(-kDecay * t) * std::cos(kFreq * t);
+  const double end_val = 1.0 - std::exp(-kDecay) * std::cos(kFreq);
+  return end_val > 1e-6 ? (raw / end_val) : t;
+}
+
+std::optional<double> GetDoubleArg(
+    const flutter::EncodableMap& map, const char* key) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    return std::nullopt;
+  }
+  if (const auto* val = std::get_if<double>(&it->second)) {
+    return *val;
+  }
+  if (const auto* val = std::get_if<int32_t>(&it->second)) {
+    return static_cast<double>(*val);
+  }
+  if (const auto* val = std::get_if<int64_t>(&it->second)) {
+    return static_cast<double>(*val);
+  }
+  return std::nullopt;
+}
 
 #ifndef WDA_NONE
 #define WDA_NONE 0x00000000
@@ -574,6 +606,107 @@ void FlutterWindow::HandleHostShellCall(
       SendHostCommand(*cmd);
       result->Success(flutter::EncodableValue(true));
     }
+    return;
+  }
+
+  if (method == "prewarmCompanionOrb") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    const auto mascot = args ? GetStringArg(*args, "mascot").value_or(active_mascot_) : active_mascot_;
+    result->Success(flutter::EncodableValue(PrewarmCompanionOrb(mascot)));
+    return;
+  }
+
+  if (method == "transitionCompanionOrb") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("INVALID_ARGS", "Expected map arguments.");
+      return;
+    }
+    const bool docked_external = GetBoolArg(*args, "dockedExternal").value_or(true);
+    const auto mascot = GetStringArg(*args, "mascot").value_or(active_mascot_);
+    const bool reduced_motion = GetBoolArg(*args, "reducedMotion").value_or(false);
+    const auto status_label = GetStringArg(*args, "statusLabel").value_or("");
+    const auto anchor_x = GetDoubleArg(*args, "anchorLogicalX");
+    const auto anchor_y = GetDoubleArg(*args, "anchorLogicalY");
+
+    active_mascot_ = mascot;
+    orb_visible_ = docked_external;
+
+    HWND main_hwnd = GetHandle();
+    const double scale = main_hwnd ? (static_cast<double>(GetDpiForWindow(main_hwnd)) / 96.0) : 1.0;
+    const int orb_phys_w = static_cast<int>(std::lround(148.0 * scale));
+    const int orb_phys_h = static_cast<int>(std::lround(164.0 * scale));
+    const int gap = static_cast<int>(std::lround(16.0 * scale));
+    const int edge_margin = static_cast<int>(std::lround(12.0 * scale));
+
+    RECT win_rect{};
+    if (main_hwnd) {
+      GetWindowRect(main_hwnd, &win_rect);
+    }
+    RECT work_area{0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+    if (main_hwnd) {
+      HMONITOR monitor = MonitorFromWindow(main_hwnd, MONITOR_DEFAULTTONEAREST);
+      MONITORINFO mi{};
+      mi.cbSize = sizeof(mi);
+      if (GetMonitorInfoW(monitor, &mi)) {
+        work_area = mi.rcWork;
+      }
+    }
+
+    POINT anchor_pt{(win_rect.left + win_rect.right) / 2,
+                    win_rect.top + static_cast<int>(std::lround(160.0 * scale))};
+    if (main_hwnd && anchor_x.has_value() && anchor_y.has_value()) {
+      POINT client_pt{static_cast<LONG>(std::lround(*anchor_x * scale)),
+                      static_cast<LONG>(std::lround(*anchor_y * scale))};
+      if (ClientToScreen(main_hwnd, &client_pt)) {
+        anchor_pt = client_pt;
+      }
+    }
+
+    const int start_x = anchor_pt.x - orb_phys_w / 2;
+    const int start_y = anchor_pt.y - orb_phys_h / 2;
+
+    // Option A: right outside the IntoChat window's right edge, clamped to work area.
+    int dock_x = win_rect.right + gap;
+    int dock_y = std::clamp(
+        start_y,
+        static_cast<int>(work_area.top + edge_margin),
+        std::max(static_cast<int>(work_area.top + edge_margin),
+                 static_cast<int>(work_area.bottom - orb_phys_h - edge_margin)));
+    if (dock_x + orb_phys_w > work_area.right - edge_margin) {
+      const int left_x = win_rect.left - orb_phys_w - gap;
+      if (left_x >= work_area.left + edge_margin) {
+        dock_x = left_x;
+      } else {
+        dock_x = std::max(static_cast<int>(work_area.left + edge_margin),
+                          static_cast<int>(work_area.right - orb_phys_w - static_cast<int>(std::lround(24.0 * scale))));
+        dock_y = std::max(static_cast<int>(work_area.top + edge_margin),
+                          static_cast<int>(work_area.bottom - orb_phys_h - static_cast<int>(std::lround(24.0 * scale))));
+      }
+    }
+
+    OrbTransitionPacket packet{};
+    packet.mode = docked_external ? 1 : 2;
+    packet.start_x = start_x;
+    packet.start_y = start_y;
+    packet.end_x = docked_external ? dock_x : start_x;
+    packet.end_y = docked_external ? dock_y : start_y;
+    packet.duration_ms = reduced_motion ? 0 : (docked_external ? 320 : 280);
+    strncpy_s(packet.mascot, mascot.c_str(), _TRUNCATE);
+    strncpy_s(packet.status_label, status_label.c_str(), _TRUNCATE);
+
+    if (docked_external) {
+      PrewarmCompanionOrb(mascot);
+    }
+    const bool sent = SendOrbTransition(packet);
+    if (!sent && docked_external && main_hwnd) {
+      pending_orb_transition_ = packet;
+      pending_orb_retries_ = 0;
+      SetTimer(main_hwnd, kOrbPendingTimerId, 30, nullptr);
+    } else if (!sent && !docked_external) {
+      SendHostCommand("companionOrbDocked");
+    }
+    result->Success(flutter::EncodableValue(true));
     return;
   }
 
@@ -1326,43 +1459,204 @@ void FlutterWindow::PersistWindowGeometry() {
   window_geometry::SaveWindowGeometry(app_key, GetHandle());
 }
 
+bool FlutterWindow::PrewarmCompanionOrb(const std::string& mascot) {
+  if (!mascot.empty()) {
+    active_mascot_ = mascot;
+  }
+  if (IsProcessAlive(orb_process_)) {
+    return true;
+  }
+  CloseProcessHandles(orb_process_);
+
+  const std::wstring exe_path = GetCurrentExecutablePath();
+  if (exe_path.empty()) {
+    return false;
+  }
+
+  std::wstring cmd = QuoteArg(exe_path) +
+                     L" --into-window-kind=orb --background" +
+                     BuildForwardedLaunchArgs();
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  PROCESS_INFORMATION pi{};
+  std::vector<wchar_t> mutable_cmd(cmd.begin(), cmd.end());
+  mutable_cmd.push_back(L'\0');
+
+  if (!CreateProcessW(exe_path.c_str(), mutable_cmd.data(), nullptr, nullptr,
+                      FALSE, 0, nullptr, nullptr, &si, &pi)) {
+    return false;
+  }
+
+  orb_process_ = pi;
+  return true;
+}
+
+bool FlutterWindow::SendOrbTransition(const OrbTransitionPacket& packet) {
+  if (!IsProcessAlive(orb_process_)) {
+    return false;
+  }
+  EnumWindowMatch match{orb_process_.dwProcessId, nullptr};
+  EnumWindows(EnumTopLevelForPid, reinterpret_cast<LPARAM>(&match));
+  if (!match.hwnd) {
+    return false;
+  }
+  COPYDATASTRUCT cds{};
+  cds.dwData = kCopyDataOrbTransition;
+  cds.cbData = static_cast<DWORD>(sizeof(OrbTransitionPacket));
+  cds.lpData = const_cast<OrbTransitionPacket*>(&packet);
+  SendMessageW(match.hwnd, WM_COPYDATA, reinterpret_cast<WPARAM>(GetHandle()),
+               reinterpret_cast<LPARAM>(&cds));
+  return true;
+}
+
+void FlutterWindow::PushOrbStateToDart(const std::string& persona,
+                                       const std::string& state,
+                                       const std::string& tool_label) {
+  if (!host_shell_channel_) {
+    return;
+  }
+  flutter::EncodableMap payload;
+  payload[flutter::EncodableValue("persona")] = flutter::EncodableValue(persona);
+  payload[flutter::EncodableValue("state")] = flutter::EncodableValue(state);
+  payload[flutter::EncodableValue("activeToolLabel")] =
+      flutter::EncodableValue(tool_label);
+  host_shell_channel_->InvokeMethod(
+      "onCompanionState",
+      std::make_unique<flutter::EncodableValue>(std::move(payload)));
+}
+
+void FlutterWindow::StartOrbAnimation(const OrbTransitionPacket& packet) {
+  HWND hwnd = GetHandle();
+  if (!hwnd || !config_.is_orb) {
+    return;
+  }
+  KillTimer(hwnd, kOrbAnimTimerId);
+  KillTimer(hwnd, kOrbSettleTimerId);
+  orb_anim_active_ = false;
+
+  const std::string mascot =
+      packet.mascot[0] != '\0' ? std::string(packet.mascot) : active_mascot_;
+  const std::string label(packet.status_label);
+
+  if (packet.mode == 3) {
+    ShowWindow(hwnd, SW_HIDE);
+    return;
+  }
+
+  if (packet.mode == 0) {
+    PushOrbStateToDart(mascot, "idle", label);
+    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    return;
+  }
+
+  orb_anim_packet_ = packet;
+  if (packet.mode == 2) {
+    RECT cur{};
+    if (GetWindowRect(hwnd, &cur)) {
+      orb_anim_packet_.start_x = cur.left;
+      orb_anim_packet_.start_y = cur.top;
+    }
+    PushOrbStateToDart(mascot, "land", "");
+  } else {
+    PushOrbStateToDart(mascot, "takeoff", label);
+    SetWindowPos(hwnd, HWND_TOPMOST, orb_anim_packet_.start_x,
+                 orb_anim_packet_.start_y, 0, 0,
+                 SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  }
+
+  if (orb_anim_packet_.duration_ms <= 0) {
+    if (orb_anim_packet_.mode == 1) {
+      SetWindowPos(hwnd, HWND_TOPMOST, orb_anim_packet_.end_x,
+                   orb_anim_packet_.end_y, 0, 0,
+                   SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+      SaveOrbPosition(orb_anim_packet_.end_x, orb_anim_packet_.end_y);
+      PushOrbStateToDart(mascot, "idle", label);
+    } else {
+      ShowWindow(hwnd, SW_HIDE);
+      ForwardCommandToMainWindow("companionOrbDocked");
+    }
+    return;
+  }
+
+  orb_anim_active_ = true;
+  orb_anim_start_tick_ = GetTickCount64();
+  orb_settle_mascot_ = mascot;
+  orb_settle_label_ = label;
+  SetTimer(hwnd, kOrbAnimTimerId, 16, nullptr);
+}
+
+void FlutterWindow::StepOrbAnimation() {
+  HWND hwnd = GetHandle();
+  if (!hwnd || !orb_anim_active_) {
+    return;
+  }
+  const ULONGLONG elapsed = GetTickCount64() - orb_anim_start_tick_;
+  const double duration = static_cast<double>(std::max(1, orb_anim_packet_.duration_ms));
+  const double t = std::clamp(static_cast<double>(elapsed) / duration, 0.0, 1.0);
+  const double eased = EvaluateSpringEase(t);
+
+  const int cur_x = static_cast<int>(std::lround(
+      orb_anim_packet_.start_x +
+      (orb_anim_packet_.end_x - orb_anim_packet_.start_x) * eased));
+  const int cur_y = static_cast<int>(std::lround(
+      orb_anim_packet_.start_y +
+      (orb_anim_packet_.end_y - orb_anim_packet_.start_y) * eased));
+
+  SetWindowPos(hwnd, HWND_TOPMOST, cur_x, cur_y, 0, 0,
+               SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+
+  if (t >= 1.0) {
+    KillTimer(hwnd, kOrbAnimTimerId);
+    orb_anim_active_ = false;
+    if (orb_anim_packet_.mode == 1) {
+      SaveOrbPosition(orb_anim_packet_.end_x, orb_anim_packet_.end_y);
+      PushOrbStateToDart(orb_settle_mascot_, "happy", orb_settle_label_);
+      SetTimer(hwnd, kOrbSettleTimerId, 900, nullptr);
+    } else {
+      ShowWindow(hwnd, SW_HIDE);
+      ForwardCommandToMainWindow("companionOrbDocked");
+    }
+  }
+}
+
 bool FlutterWindow::SetCompanionOrbVisible(bool visible) {
   if (visible) {
+    orb_visible_ = true;
+    OrbTransitionPacket packet{};
+    packet.mode = 0;
+    strncpy_s(packet.mascot, active_mascot_.c_str(), _TRUNCATE);
     if (IsProcessAlive(orb_process_)) {
+      if (SendOrbTransition(packet)) {
+        return true;
+      }
       FocusProcessWindow(orb_process_.dwProcessId);
-      orb_visible_ = true;
       return true;
     }
-    CloseProcessHandles(orb_process_);
-
-    const std::wstring exe_path = GetCurrentExecutablePath();
-    if (exe_path.empty()) {
+    if (!PrewarmCompanionOrb(active_mascot_)) {
       return false;
     }
-
-    std::wstring cmd =
-        QuoteArg(exe_path) + L" --into-window-kind=orb" + BuildForwardedLaunchArgs();
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    std::vector<wchar_t> mutable_cmd(cmd.begin(), cmd.end());
-    mutable_cmd.push_back(L'\0');
-
-    if (!CreateProcessW(exe_path.c_str(), mutable_cmd.data(), nullptr, nullptr,
-                        FALSE, 0, nullptr, nullptr, &si, &pi)) {
-      return false;
+    if (HWND main_hwnd = GetHandle()) {
+      pending_orb_transition_ = packet;
+      pending_orb_retries_ = 0;
+      SetTimer(main_hwnd, kOrbPendingTimerId, 30, nullptr);
     }
-
-    orb_process_ = pi;
-    orb_visible_ = true;
     return true;
   }
 
-  if (IsProcessAlive(orb_process_)) {
-    TerminateProcess(orb_process_.hProcess, 0);
-  }
-  CloseProcessHandles(orb_process_);
   orb_visible_ = false;
+  pending_orb_transition_.reset();
+  if (HWND main_hwnd = GetHandle()) {
+    KillTimer(main_hwnd, kOrbPendingTimerId);
+  }
+  OrbTransitionPacket hide_pkt{};
+  hide_pkt.mode = 3;
+  if (!SendOrbTransition(hide_pkt) && IsProcessAlive(orb_process_)) {
+    EnumWindowMatch match{orb_process_.dwProcessId, nullptr};
+    EnumWindows(EnumTopLevelForPid, reinterpret_cast<LPARAM>(&match));
+    if (match.hwnd) {
+      ShowWindow(match.hwnd, SW_HIDE);
+    }
+  }
   return true;
 }
 
@@ -1463,9 +1757,37 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
 
+    case WM_TIMER:
+      if (wparam == kOrbAnimTimerId && config_.is_orb) {
+        StepOrbAnimation();
+        return 0;
+      }
+      if (wparam == kOrbSettleTimerId && config_.is_orb) {
+        KillTimer(hwnd, kOrbSettleTimerId);
+        PushOrbStateToDart(orb_settle_mascot_, "idle", "");
+        return 0;
+      }
+      if (wparam == kOrbPendingTimerId && pending_orb_transition_.has_value()) {
+        if (SendOrbTransition(*pending_orb_transition_) ||
+            ++pending_orb_retries_ >= 50) {
+          KillTimer(hwnd, kOrbPendingTimerId);
+          pending_orb_transition_.reset();
+        }
+        return 0;
+      }
+      break;
+
     case WM_COPYDATA:
       if (lparam != 0 && host_shell_channel_) {
         const auto* cds = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+        if (config_.is_orb && cds->dwData == kCopyDataOrbTransition &&
+            cds->lpData != nullptr &&
+            cds->cbData == sizeof(OrbTransitionPacket)) {
+          OrbTransitionPacket packet{};
+          std::memcpy(&packet, cds->lpData, sizeof(OrbTransitionPacket));
+          StartOrbAnimation(packet);
+          return TRUE;
+        }
         if (config_.is_orb && cds->dwData == kCopyDataCompanionState &&
             cds->lpData != nullptr && cds->cbData > 0) {
           std::string raw(static_cast<const char*>(cds->lpData), cds->cbData);

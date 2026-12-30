@@ -390,6 +390,8 @@ final class KernelClient {
       Map<String, WindowSpec> windowSpecs,
       List<DesktopAppTile> tiles,
       bool onboardingRequired,
+      String companionMascotId,
+      bool companionOrbEnabled,
     })
   >
   fetchDesktopProjection() async {
@@ -397,6 +399,8 @@ final class KernelClient {
       windowSpecs: <String, WindowSpec>{},
       tiles: <DesktopAppTile>[],
       onboardingRequired: false,
+      companionMascotId: 'ino',
+      companionOrbEnabled: true,
     );
     try {
       await ensureAuthenticated();
@@ -414,12 +418,20 @@ final class KernelClient {
       final decoded = jsonDecode(res.body);
       if (decoded is! Map) return empty;
       final onboardingRequired = decoded['onboardingRequired'] == true;
+      final rawMascot = decoded['companionMascotId']?.toString().trim();
+      final companionMascotId =
+          (rawMascot != null && rawMascot.isNotEmpty) ? rawMascot.toLowerCase() : 'ino';
+      final companionOrbEnabled = decoded['companionOrbEnabled'] is bool
+          ? decoded['companionOrbEnabled'] as bool
+          : true;
       final rawTiles = decoded['tiles'];
       if (rawTiles is! List) {
         return (
           windowSpecs: const <String, WindowSpec>{},
           tiles: const <DesktopAppTile>[],
           onboardingRequired: onboardingRequired,
+          companionMascotId: companionMascotId,
+          companionOrbEnabled: companionOrbEnabled,
         );
       }
       final map = <String, WindowSpec>{};
@@ -447,6 +459,8 @@ final class KernelClient {
         windowSpecs: map,
         tiles: tiles,
         onboardingRequired: onboardingRequired,
+        companionMascotId: companionMascotId,
+        companionOrbEnabled: companionOrbEnabled,
       );
     } catch (_) {
       return empty;

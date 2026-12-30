@@ -212,15 +212,22 @@ final class MascotStageUiNode extends UiV5LayoutNode {
     this.onNext,
     this.orbitalNodes = const [],
     this.orbitalCommands = const {},
+    this.dockedExternally = false,
+    this.dockedCaption,
+    this.adaptThemeColors = false,
+    this.colorPalette,
   });
 
   final String key, activeMascotId, lottieAsset;
-  final String? stateMarker, caption, prevLottieAsset, nextLottieAsset;
+  final String? stateMarker, caption, prevLottieAsset, nextLottieAsset, dockedCaption;
   final double haloSize;
   final int totalItems, activeIndex;
   final UiCommand? onPrev, onNext;
   final List<MascotOrbitalNodeModel> orbitalNodes;
   final Map<String, UiCommand> orbitalCommands;
+  final bool dockedExternally;
+  final bool adaptThemeColors;
+  final Map<String, String>? colorPalette;
 }
 
 final class CommandPaletteUiNode extends UiV5LayoutNode {

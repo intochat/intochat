@@ -42,9 +42,9 @@ void main() {
   });
 
   test('resolveMarkerRange handles duration markers and point-marker fallback', () async {
-    final bytes = File('assets/lottie/mascots/ino/ino_idle.json').readAsBytesSync();
+    final bytes = File('assets/lottie/loading_orbit.json').readAsBytesSync();
     final comp = await LottieComposition.fromBytes(bytes);
-    // No markers in ino_idle.json -> falls back cleanly to full [0, 1]
+    // No markers in loading_orbit.json -> falls back cleanly to full [0, 1]
     expect(IcLottie.resolveMarkerRange(comp, null), (0.0, 1.0));
     expect(IcLottie.resolveMarkerRange(comp, 'missing'), (0.0, 1.0));
   });

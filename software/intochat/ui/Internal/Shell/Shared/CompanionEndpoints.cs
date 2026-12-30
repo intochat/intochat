@@ -31,8 +31,6 @@ internal static partial class CompanionEndpoints
         var brainId = new BrainId(scope);
         var next = await brain.Get<ICompanion>(new NeuronId(brainId, "os.companion", ICompanion.DefaultKey))
             .SelectMascot(input.MascotId).WaitAsync(ct);
-        await brain.Get<IUserSettings>(new NeuronId(brainId, "os.settings", IUserSettings.DefaultKey))
-            .SetVariable("companion.persona", next.MascotId).WaitAsync(ct);
         IntoChat.Telemetry.IntoChatTelemetry.UiCompanionStateChanges.Add(1, new KeyValuePair<string, object?>("mascot", next.MascotId));
         return UiEndpointResponses.OkJson(next, UiShellJsonContext.Default.CompanionConfig);
     }
@@ -47,8 +45,6 @@ internal static partial class CompanionEndpoints
         var brainId = new BrainId(scope);
         var next = await brain.Get<ICompanion>(new NeuronId(brainId, "os.companion", ICompanion.DefaultKey))
             .SetEnabled(input.Enabled).WaitAsync(ct);
-        await brain.Get<IUserSettings>(new NeuronId(brainId, "os.settings", IUserSettings.DefaultKey))
-            .SetVariable("companion.floating-orb", next.Enabled ? "true" : "false").WaitAsync(ct);
         IntoChat.Telemetry.IntoChatTelemetry.UiCompanionStateChanges.Add(1, new KeyValuePair<string, object?>("mascot", next.MascotId));
         return UiEndpointResponses.OkJson(next, UiShellJsonContext.Default.CompanionConfig);
     }

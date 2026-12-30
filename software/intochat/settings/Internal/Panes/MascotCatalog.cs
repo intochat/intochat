@@ -9,7 +9,7 @@ internal static class MascotCatalog
 {
     public static readonly MascotEntry[] All =
     [
-        new("ino", "Ino", "Orbital guide · calm & focused"),
+        new("ino", "Ino", "Orbital guide · expressive & focused"),
         new("sizzy", "Sizzy", "Playful spark · energetic"),
         new("yasya", "Yasya", "Warm studio companion"),
         new("ember", "Ember", "Solar kinetic · driven"),

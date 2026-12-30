@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
+import 'package:intochat_os_flutter_shell/shell/companion_stage_bridge.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
@@ -26,9 +27,10 @@ final class MascotOrbitalNodeModel {
 }
 
 /// Living Companion stage with Carousel mode (luminous halo + neighbor previews
-/// + pagination dots) and Orbital mode (dashed orbit ring + capability cards).
+/// + pagination dots), Orbital mode (dashed orbit ring + capability cards),
+/// and Docked-on-Desktop Portal Ring mode (Stage 5 Step-Out choreography).
 /// Matches FigCraft Page 21 (`Root21_Day0Onboarding`) 1:1.
-final class IcMascotStage extends StatelessWidget {
+final class IcMascotStage extends StatefulWidget {
   const IcMascotStage({
     super.key,
     required this.activeMascotId,
@@ -44,6 +46,10 @@ final class IcMascotStage extends StatelessWidget {
     this.onNext,
     this.orbitalNodes = const [],
     this.onSelectOrbitalNode,
+    this.dockedExternally = false,
+    this.dockedCaption,
+    this.adaptThemeColors = true,
+    this.colorPalette,
   });
 
   final String activeMascotId;
@@ -59,44 +65,163 @@ final class IcMascotStage extends StatelessWidget {
   final VoidCallback? onNext;
   final List<MascotOrbitalNodeModel> orbitalNodes;
   final ValueChanged<String>? onSelectOrbitalNode;
+  final bool dockedExternally;
+  final String? dockedCaption;
+  final bool adaptThemeColors;
+  final Map<String, String>? colorPalette;
+
+  @override
+  State<IcMascotStage> createState() => _IcMascotStageState();
+}
+
+final class _IcMascotStageState extends State<IcMascotStage> {
+  final GlobalKey _haloKey = GlobalKey();
+  CompanionStageBridge? _bridge;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bridge = CompanionStageBridge.maybeOf(context);
+    _scheduleAnchorSync();
+  }
+
+  @override
+  void didUpdateWidget(covariant IcMascotStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dockedExternally != widget.dockedExternally ||
+        oldWidget.activeMascotId != widget.activeMascotId ||
+        oldWidget.haloSize != widget.haloSize ||
+        oldWidget.dockedCaption != widget.dockedCaption) {
+      _scheduleAnchorSync();
+    }
+  }
+
+  @override
+  void dispose() {
+    _bridge?.onUnregisterStageAnchor();
+    super.dispose();
+  }
+
+  void _scheduleAnchorSync() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final bridge = _bridge ?? CompanionStageBridge.maybeOf(context);
+      if (bridge == null) return;
+      final renderObj = _haloKey.currentContext?.findRenderObject();
+      if (renderObj is! RenderBox || !renderObj.hasSize) return;
+      final center = renderObj.localToGlobal(renderObj.size.center(Offset.zero));
+      final t = IcTheme.of(context);
+      final reduced = t.motion.micro == Duration.zero;
+      bridge.onSyncStageAnchor(
+        mascotId: widget.activeMascotId,
+        dockedExternally: widget.dockedExternally,
+        haloCenterLogical: center,
+        haloSize: widget.haloSize,
+        reducedMotion: reduced,
+        statusLabel: widget.dockedCaption,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
-    if (orbitalNodes.isNotEmpty) {
+    if (widget.orbitalNodes.isNotEmpty) {
       return _buildOrbitalStage(t);
     }
     return _buildCarouselStage(t);
   }
 
-  Widget _buildHalo(IcThemeData t, double size) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: t.colors.accent.withValues(alpha: 0.08),
-      border: Border.all(
-        color: t.colors.accent.withValues(alpha: 0.72),
-        width: 1.5,
-      ),
-      boxShadow: [
-        BoxShadow(
-          color: t.colors.accent.withValues(alpha: 0.14),
-          blurRadius: 28,
-          spreadRadius: 2,
+  Widget _buildHalo(IcThemeData t, double size) {
+    final bridge = CompanionStageBridge.maybeOf(context);
+    if (bridge == null) {
+      return _buildHaloFrame(t, size, showPortal: widget.dockedExternally);
+    }
+    return ValueListenableBuilder<bool>(
+      valueListenable: bridge.orbDockedLocally,
+      builder: (_, orbDockedLocally, _) {
+        final showPortal = widget.dockedExternally || !orbDockedLocally;
+        return _buildHaloFrame(t, size, showPortal: showPortal);
+      },
+    );
+  }
+
+  Widget _buildHaloFrame(IcThemeData t, double size, {required bool showPortal}) {
+    final effectiveDuration = t.motion.micro == Duration.zero
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+
+    final liveMascot = Container(
+      key: const ValueKey('mascot-halo:live'),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: t.colors.accent.withValues(alpha: 0.08),
+        border: Border.all(
+          color: t.colors.accent.withValues(alpha: 0.72),
+          width: 1.5,
         ),
-      ],
-    ),
-    child: Center(
-      child: IcLottie(
-        asset: lottieAsset,
-        markerName: stateMarker,
-        width: size * 0.78,
-        height: size * 0.78,
-        semanticsLabel: '$activeMascotId living companion',
+        boxShadow: [
+          BoxShadow(
+            color: t.colors.accent.withValues(alpha: 0.14),
+            blurRadius: 28,
+            spreadRadius: 2,
+          ),
+        ],
       ),
-    ),
-  );
+      child: Center(
+        child: IcLottie(
+          asset: widget.lottieAsset,
+          markerName: widget.stateMarker,
+          width: size * 0.78,
+          height: size * 0.78,
+          semanticsLabel: '${widget.activeMascotId} living companion',
+        ),
+      ),
+    );
+
+    final portalRing = Semantics(
+      label: widget.dockedCaption ?? '${widget.activeMascotId} is floating on your desktop',
+      child: SizedBox(
+        key: const ValueKey('mascot-halo:portal'),
+        width: size,
+        height: size,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: t.colors.accent.withValues(alpha: 0.04),
+              ),
+            ),
+            CustomPaint(
+              size: Size(size, size),
+              painter: _DashedOrbitPainter(color: t.colors.accent),
+            ),
+            IcIcon(
+              name: 'sparkles',
+              size: size * 0.24,
+              color: t.colors.accent.withValues(alpha: 0.72),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return KeyedSubtree(
+      key: _haloKey,
+      child: AnimatedSwitcher(
+        duration: effectiveDuration,
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: showPortal ? portalRing : liveMascot,
+      ),
+    );
+  }
 
   Widget _buildNavCircleButton(
     IcThemeData t,
@@ -127,7 +252,10 @@ final class IcMascotStage extends StatelessWidget {
   );
 
   Widget _buildCarouselStage(IcThemeData t) {
-    final showArrows = onPrev != null || onNext != null;
+    final showArrows = widget.onPrev != null || widget.onNext != null;
+    final activeCaption = widget.dockedExternally
+        ? (widget.dockedCaption ?? widget.caption)
+        : widget.caption;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -138,55 +266,55 @@ final class IcMascotStage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           spacing: 18,
           children: [
-            if (showArrows && onPrev != null)
+            if (showArrows && widget.onPrev != null)
               _buildNavCircleButton(
                 t,
                 'chevron-left',
                 'Previous mascot',
-                onPrev!,
+                widget.onPrev!,
               ),
-            if (prevLottieAsset != null && prevLottieAsset!.isNotEmpty)
+            if (widget.prevLottieAsset != null && widget.prevLottieAsset!.isNotEmpty)
               Opacity(
                 opacity: 0.55,
                 child: IcLottie(
-                  asset: prevLottieAsset!,
+                  asset: widget.prevLottieAsset!,
                   markerName: 'idle',
                   width: 52,
                   height: 52,
                 ),
               ),
-            _buildHalo(t, haloSize),
-            if (nextLottieAsset != null && nextLottieAsset!.isNotEmpty)
+            _buildHalo(t, widget.haloSize),
+            if (widget.nextLottieAsset != null && widget.nextLottieAsset!.isNotEmpty)
               Opacity(
                 opacity: 0.55,
                 child: IcLottie(
-                  asset: nextLottieAsset!,
+                  asset: widget.nextLottieAsset!,
                   markerName: 'idle',
                   width: 52,
                   height: 52,
                 ),
               ),
-            if (showArrows && onNext != null)
+            if (showArrows && widget.onNext != null)
               _buildNavCircleButton(
                 t,
                 'chevron-right',
                 'Next mascot',
-                onNext!,
+                widget.onNext!,
               ),
           ],
         ),
-        if (totalItems > 1)
+        if (widget.totalItems > 1)
           Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 5,
             children: [
-              for (var i = 0; i < totalItems; i++)
+              for (var i = 0; i < widget.totalItems; i++)
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
-                  width: i == activeIndex ? 20 : 5,
+                  width: i == widget.activeIndex ? 20 : 5,
                   height: 5,
                   decoration: BoxDecoration(
-                    color: i == activeIndex
+                    color: i == widget.activeIndex
                         ? t.colors.accent
                         : t.colors.borderStrong,
                     borderRadius: BorderRadius.circular(999),
@@ -194,8 +322,8 @@ final class IcMascotStage extends StatelessWidget {
                 ),
             ],
           ),
-        if (caption != null && caption!.isNotEmpty)
-          Text(caption!, style: t.type.caption, textAlign: TextAlign.center),
+        if (activeCaption != null && activeCaption.isNotEmpty)
+          Text(activeCaption, style: t.type.caption, textAlign: TextAlign.center),
       ],
     );
   }
@@ -245,9 +373,9 @@ final class IcMascotStage extends StatelessWidget {
         ],
       ),
     );
-    if (onSelectOrbitalNode == null) return card;
+    if (widget.onSelectOrbitalNode == null) return card;
     return GestureDetector(
-      onTap: () => onSelectOrbitalNode!(node.key),
+      onTap: () => widget.onSelectOrbitalNode!(node.key),
       child: MouseRegion(cursor: SystemMouseCursors.click, child: card),
     );
   }
@@ -258,19 +386,19 @@ final class IcMascotStage extends StatelessWidget {
         final maxW = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 720.0;
-        if (maxW < 620 || orbitalNodes.length < 5) {
+        if (maxW < 620 || widget.orbitalNodes.length < 5) {
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             spacing: 14,
             children: [
-              _buildHalo(t, haloSize),
+              _buildHalo(t, widget.haloSize),
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
                 alignment: WrapAlignment.center,
                 children: [
-                  for (final node in orbitalNodes)
+                  for (final node in widget.orbitalNodes)
                     SizedBox(width: 240, child: _buildOrbitalCard(t, node)),
                 ],
               ),
@@ -290,12 +418,12 @@ final class IcMascotStage extends StatelessWidget {
                 size: const Size(290, 290),
                 painter: _DashedOrbitPainter(color: t.colors.borderStrong),
               ),
-              _buildHalo(t, haloSize),
+              _buildHalo(t, widget.haloSize),
               Positioned(
                 top: 0,
                 child: SizedBox(
                   width: 260,
-                  child: _buildOrbitalCard(t, orbitalNodes[0]),
+                  child: _buildOrbitalCard(t, widget.orbitalNodes[0]),
                 ),
               ),
               Positioned(
@@ -303,7 +431,7 @@ final class IcMascotStage extends StatelessWidget {
                 top: 108,
                 child: SizedBox(
                   width: 210,
-                  child: _buildOrbitalCard(t, orbitalNodes[1]),
+                  child: _buildOrbitalCard(t, widget.orbitalNodes[1]),
                 ),
               ),
               Positioned(
@@ -311,7 +439,7 @@ final class IcMascotStage extends StatelessWidget {
                 top: 108,
                 child: SizedBox(
                   width: 210,
-                  child: _buildOrbitalCard(t, orbitalNodes[2]),
+                  child: _buildOrbitalCard(t, widget.orbitalNodes[2]),
                 ),
               ),
               Positioned(
@@ -319,7 +447,7 @@ final class IcMascotStage extends StatelessWidget {
                 bottom: 0,
                 child: SizedBox(
                   width: 210,
-                  child: _buildOrbitalCard(t, orbitalNodes[3]),
+                  child: _buildOrbitalCard(t, widget.orbitalNodes[3]),
                 ),
               ),
               Positioned(
@@ -327,7 +455,7 @@ final class IcMascotStage extends StatelessWidget {
                 bottom: 0,
                 child: SizedBox(
                   width: 210,
-                  child: _buildOrbitalCard(t, orbitalNodes[4]),
+                  child: _buildOrbitalCard(t, widget.orbitalNodes[4]),
                 ),
               ),
             ],

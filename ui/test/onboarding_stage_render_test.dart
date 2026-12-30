@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/ic_view_host.dart';
+import 'package:intochat_os_flutter_shell/shell/companion_stage_bridge.dart';
+import 'package:intochat_os_flutter_shell/shell/floating_companion_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
@@ -185,6 +187,75 @@ void main() {
       expect(find.text('SPEECH-TO-TEXT'), findsOneWidget);
       expect(find.text('TEXT-TO-SPEECH'), findsOneWidget);
       expect(find.text('EMBEDDINGS'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'IcMascotStage Stage 5 DockedExternally renders Portal Ring and reports anchor via CompanionStageBridge',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 820);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      String? syncedMascot;
+      bool? syncedDocked;
+      Offset? syncedCenter;
+      final dockedLocally = ValueNotifier<bool>(false);
+      addTearDown(dockedLocally.dispose);
+
+      final node = UiNode.parse({
+        'kind': 'mascotStage',
+        'key': 'mascot-ready:ino',
+        'activeMascotId': 'ino',
+        'lottieAsset': 'assets/lottie/mascots/ino/ino.lottie',
+        'stateMarker': 'happy',
+        'haloSize': 104,
+        'totalItems': 0,
+        'dockedExternally': true,
+        'dockedCaption': 'Ino is floating on your desktop',
+      });
+
+      await tester.pumpWidget(
+        IcRootApp(
+          themeController: IcThemeController(),
+          home: CompanionStageBridge(
+            onSyncStageAnchor: ({
+              required mascotId,
+              required dockedExternally,
+              required haloCenterLogical,
+              required haloSize,
+              required reducedMotion,
+              statusLabel,
+            }) {
+              syncedMascot = mascotId;
+              syncedDocked = dockedExternally;
+              syncedCenter = haloCenterLogical;
+            },
+            onUnregisterStageAnchor: () {},
+            orbDockedLocally: dockedLocally,
+            child: Center(
+              child: IcViewHost(node: node, onDispatch: (_) {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('mascot-halo:portal')), findsOneWidget);
+      expect(find.text('Ino is floating on your desktop'), findsOneWidget);
+      expect(syncedMascot, 'ino');
+      expect(syncedDocked, isTrue);
+      expect(syncedCenter, isNotNull);
+      expect(
+        FloatingCompanionScreen.resolveAssetPath('ino'),
+        'assets/lottie/mascots/ino/ino.lottie',
+      );
+      expect(
+        FloatingCompanionScreen.resolveAssetPath('sizzy'),
+        'assets/lottie/mascots/sizzy/sizzy.lottie',
+      );
     },
   );
 }

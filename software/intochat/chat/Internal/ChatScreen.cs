@@ -768,7 +768,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             ? new EmptyState(
                 Title: "What do you need?",
                 Body: "Ask anything, attach files, or start a voice call.",
-                LottieSource: "assets/lottie/mascots/ino/ino_idle.json",
+                LottieSource: "assets/lottie/mascots/ino/ino.lottie",
                 Framed: false)
             : new ScrollViewer("sv:timeline", RenderTimeline(), MaxContentWidth: 760, Padding: 24);
         var composer = RenderComposerWithRouter(s);
@@ -900,7 +900,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             nodes.Add(new EmptyState(
                 Title: "What do you need?",
                 Body: "Ask anything, attach files, or start a voice call.",
-                LottieSource: "assets/lottie/mascots/ino/ino_idle.json",
+                LottieSource: "assets/lottie/mascots/ino/ino.lottie",
                 Framed: false));
             return Layout.VStack(Space.Md, [.. nodes]);
         }

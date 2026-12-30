@@ -12,6 +12,8 @@ using IntoChat.Sdk.UI.Theme;
 using IntoChat.Software.Settings.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 using Orleans.Runtime;
 
@@ -91,16 +93,20 @@ public sealed record OnboardingSkip() : Signal;
 
 [GrainType("app.onboarding")]
 [Screen("app.onboarding", Title = "Welcome to IntoChat", Icon = "sparkles", Category = "System", Role = WindowRole.Workspace, Width = 1040, Height = 720)]
-internal sealed class OnboardingScreen(
+internal sealed partial class OnboardingScreen(
     [PersistentState("onboarding", "brain-state")] IPersistentState<OnboardingState> state,
     IGrainSignalSink? signalSink = null,
-    ILocalFolderLeaseBroker? leaseBroker = null)
+    ILocalFolderLeaseBroker? leaseBroker = null,
+    ILogger<OnboardingScreen>? logger = null)
     : Screen<OnboardingState>(state), IOnboardingScreen
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
+    private bool _dirtyEphemeral;
+
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<OnboardingScreen>(
         "onboarding",
         "2.0.0",
-        description: "Full-stage 4-step macOS-style Day-0 Setup Assistant with living mascots, orbital intelligence defaults, sovereign custody, and pre-installed software showcase.",
+        description: "Full-stage 5-step macOS-style Day-0 Setup Assistant with living mascots, orbital intelligence defaults, local file access, sovereign custody, and pre-installed software showcase with live desktop companion step-out.",
         operations:
         [
             new("start-local", "Download and activate the selected private local AI model."),
@@ -115,15 +121,40 @@ internal sealed class OnboardingScreen(
         await HydrateFromRuntimeAsync(cancellationToken);
     }
 
+    public override async Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
+    {
+        if (_dirtyEphemeral && IsAttached)
+        {
+            _dirtyEphemeral = false;
+            try { await PersistentState.WriteStateAsync(cancellationToken); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { LogOnboardingWarning(_logger, "flush ephemeral state on deactivate", ex); }
+        }
+
+        await base.OnDeactivateAsync(reason, cancellationToken);
+    }
+
     protected override View Render(OnboardingState s)
         => OnboardingViewBuilder.Build(s);
 
     [On]
-    public Task On(OnboardingGoStep msg)
-        => Show(State with { CurrentStep = Math.Clamp(msg.Step, 1, 5) });
+    public async Task On(OnboardingGoStep msg)
+    {
+        var nextStep = Math.Clamp(msg.Step, 1, 5);
+        if (nextStep == 5 && State.CurrentStep != 5)
+        {
+            await SyncCompanionPreviewAsync(State.MascotId, State.ShowFloatingCompanion);
+        }
+        else if (State.CurrentStep == 5 && nextStep < 5)
+        {
+            await SyncCompanionPreviewAsync(State.MascotId, enabled: false);
+        }
+
+        _dirtyEphemeral = false;
+        await Show(State with { CurrentStep = nextStep });
+    }
 
     [On]
-    public Task On(OnboardingStepMascot msg)
+    public async Task On(OnboardingStepMascot msg)
     {
         var currentMascot = MascotCatalog.Find(State.MascotId);
         var nextMascot = MascotCatalog.Step(State.MascotId, msg.Delta == 0 ? 1 : msg.Delta);
@@ -131,11 +162,17 @@ internal sealed class OnboardingScreen(
             || string.Equals(State.CompanionName.Trim(), currentMascot.DefaultName, StringComparison.OrdinalIgnoreCase)
             ? nextMascot.DefaultName
             : State.CompanionName;
-        return Show(State with { MascotId = nextMascot.Id, CompanionName = nextName });
+        if (State.CurrentStep == 5 && State.ShowFloatingCompanion)
+        {
+            await SyncCompanionPreviewAsync(nextMascot.Id, enabled: true);
+        }
+
+        _dirtyEphemeral = false;
+        await Show(State with { MascotId = nextMascot.Id, CompanionName = nextName });
     }
 
     [On]
-    public Task On(OnboardingSelectMascot msg)
+    public async Task On(OnboardingSelectMascot msg)
     {
         var currentMascot = MascotCatalog.Find(State.MascotId);
         var nextMascot = MascotCatalog.Find(msg.MascotId);
@@ -143,16 +180,28 @@ internal sealed class OnboardingScreen(
             || string.Equals(State.CompanionName.Trim(), currentMascot.DefaultName, StringComparison.OrdinalIgnoreCase)
             ? nextMascot.DefaultName
             : State.CompanionName;
-        return Show(State with { MascotId = nextMascot.Id, CompanionName = nextName });
+        if (State.CurrentStep == 5 && State.ShowFloatingCompanion)
+        {
+            await SyncCompanionPreviewAsync(nextMascot.Id, enabled: true);
+        }
+
+        _dirtyEphemeral = false;
+        await Show(State with { MascotId = nextMascot.Id, CompanionName = nextName });
     }
 
     [On]
     public Task On(OnboardingSetCompanionName msg)
-        => Show(State with { CompanionName = msg.Value ?? string.Empty });
+    {
+        _dirtyEphemeral = true;
+        return ShowEphemeral(State with { CompanionName = msg.Value ?? string.Empty });
+    }
 
     [On]
     public Task On(OnboardingSetOwnerName msg)
-        => Show(State with { OwnerName = msg.Value ?? string.Empty });
+    {
+        _dirtyEphemeral = true;
+        return ShowEphemeral(State with { OwnerName = msg.Value ?? string.Empty });
+    }
 
     [On]
     public Task On(OnboardingSelectMode msg)
@@ -163,12 +212,21 @@ internal sealed class OnboardingScreen(
         => Show(State with { CustomizeModelsExpanded = !State.CustomizeModelsExpanded });
 
     [On]
-    public Task On(OnboardingToggleFloatingCompanion _)
-        => Show(State with { ShowFloatingCompanion = !State.ShowFloatingCompanion });
+    public async Task On(OnboardingToggleFloatingCompanion _)
+    {
+        var nextEnabled = !State.ShowFloatingCompanion;
+        await SyncCompanionPreviewAsync(State.MascotId, nextEnabled);
+        _dirtyEphemeral = false;
+        await Show(State with { ShowFloatingCompanion = nextEnabled });
+    }
 
     [On]
-    public Task On(OnboardingRejectAgreements _)
-        => Show(State with { AgreementsRejected = true, CurrentStep = 5 });
+    public async Task On(OnboardingRejectAgreements _)
+    {
+        await SyncCompanionPreviewAsync(State.MascotId, State.ShowFloatingCompanion);
+        _dirtyEphemeral = false;
+        await Show(State with { AgreementsRejected = true, CurrentStep = 5 });
+    }
 
     [On]
     public async Task On(OnboardingSetFileAccessScope msg)
@@ -180,7 +238,7 @@ internal sealed class OnboardingScreen(
         if (IsAttached && leaseBroker is not null)
         {
             try { await leaseBroker.SetScopeAsync(Id.Brain, scope); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { LogOnboardingWarning(_logger, "set local file access scope", ex); }
         }
 
         await Show(State with { FileAccessScope = normalized });
@@ -218,7 +276,7 @@ internal sealed class OnboardingScreen(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _ = ex;
+                LogOnboardingWarning(_logger, "start local model provisioning", ex);
             }
         }
 
@@ -254,7 +312,7 @@ internal sealed class OnboardingScreen(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _ = ex;
+                LogOnboardingWarning(_logger, "start local model provisioning", ex);
             }
         }
 
@@ -287,7 +345,7 @@ internal sealed class OnboardingScreen(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _ = ex;
+                LogOnboardingWarning(_logger, "start local model provisioning", ex);
             }
         }
 
@@ -330,6 +388,25 @@ internal sealed class OnboardingScreen(
         await Show(State with { Completed = true, StatusMessage = "Onboarding skipped." });
     }
 
+    private async Task SyncCompanionPreviewAsync(string mascotId, bool enabled)
+    {
+        if (!IsAttached)
+        {
+            return;
+        }
+
+        try
+        {
+            var companion = ResolveContract<ICompanion>(new NeuronId(Id.Brain, "os.companion", ICompanion.DefaultKey));
+            await companion.SelectMascot(mascotId);
+            await companion.SetEnabled(enabled);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogOnboardingWarning(_logger, "sync companion preview state", ex);
+        }
+    }
+
     private async Task PersistIdentityAndCompanionAsync(string mascotId, string companionName, string ownerName, bool orbEnabled)
     {
         if (!IsAttached) { return; }
@@ -340,20 +417,14 @@ internal sealed class OnboardingScreen(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _ = ex;
+            LogOnboardingWarning(_logger, "persist owner and companion names", ex);
         }
 
-        try
-        {
-            var companion = ResolveContract<ICompanion>(new NeuronId(Id.Brain, "os.companion", ICompanion.DefaultKey));
-            await companion.SelectMascot(mascotId);
-            await companion.SetEnabled(orbEnabled);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _ = ex;
-        }
+        await SyncCompanionPreviewAsync(mascotId, orbEnabled);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "OnboardingScreen failed to {Operation}.")]
+    private static partial void LogOnboardingWarning(ILogger logger, string operation, Exception ex);
 
     private async Task PublishOnboardingCompleteAsync()
     {

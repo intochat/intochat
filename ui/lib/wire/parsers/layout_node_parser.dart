@@ -134,6 +134,15 @@ abstract final class UiV5NodeParser {
           onNext: UiCommand.fromJson(json['onNext']),
           orbitalNodes: _parseOrbitalNodes(json['orbitalNodes']),
           orbitalCommands: _parseOrbitalCommands(json['orbitalNodes']),
+          dockedExternally: json['dockedExternally'] == true,
+          dockedCaption: _strOrNull(json['dockedCaption']),
+          adaptThemeColors: json['adaptThemeColors'] == true,
+          colorPalette: json['colorPalette'] is Map
+              ? {
+                  for (final e in (json['colorPalette'] as Map).entries)
+                    '${e.key}': '${e.value}',
+                }
+              : null,
         ),
         'brandIcon' => BrandIconUiNode(
           key: _str(json['key']),

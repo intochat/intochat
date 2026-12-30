@@ -17,6 +17,7 @@ final class DesktopWindowService {
   final MethodChannel _channel;
   void Function(String command)? _onHostCommand;
   CompanionStateHandler? _onCompanionState;
+  VoidCallback? _onCompanionDocked;
   bool _handlerBound = false;
 
   void _ensureHandlerBound() {
@@ -27,7 +28,13 @@ final class DesktopWindowService {
       if (call.method == 'onHostCommand' &&
           args is Map &&
           args['command'] is String) {
-        _onHostCommand?.call(args['command'] as String);
+        final cmd = args['command'] as String;
+        if (cmd == 'companionOrbDocked') {
+          _onCompanionDocked?.call();
+        }
+        _onHostCommand?.call(cmd);
+      } else if (call.method == 'onCompanionDocked') {
+        _onCompanionDocked?.call();
       } else if (call.method == 'onCompanionState' && args is Map) {
         _onCompanionState?.call(
           args['persona']?.toString() ?? 'ino',
@@ -46,6 +53,11 @@ final class DesktopWindowService {
 
   void listenCompanionState(CompanionStateHandler handler) {
     _onCompanionState = handler;
+    _ensureHandlerBound();
+  }
+
+  void listenCompanionDocked(VoidCallback handler) {
+    _onCompanionDocked = handler;
     _ensureHandlerBound();
   }
 
@@ -80,6 +92,49 @@ final class DesktopWindowService {
       return false;
     } on PlatformException {
       return false;
+    }
+  }
+
+  Future<bool> prewarmCompanionOrb({required String mascot}) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('prewarmCompanionOrb', {
+            'mascot': mascot,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> transitionCompanionOrb({
+    required bool dockedExternal,
+    required String mascot,
+    double? anchorLogicalX,
+    double? anchorLogicalY,
+    double? anchorSize,
+    bool reducedMotion = false,
+    String? statusLabel,
+  }) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('transitionCompanionOrb', {
+            'dockedExternal': dockedExternal,
+            'mascot': mascot,
+            'anchorLogicalX': ?anchorLogicalX,
+            'anchorLogicalY': ?anchorLogicalY,
+            'anchorSize': ?anchorSize,
+            'reducedMotion': reducedMotion,
+            if (statusLabel != null && statusLabel.isNotEmpty)
+              'statusLabel': statusLabel,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return setCompanionOrbVisible(dockedExternal);
+    } on PlatformException {
+      return setCompanionOrbVisible(dockedExternal);
     }
   }
 

@@ -328,6 +328,14 @@ abstract final class UiNodeParser {
         key: _str(json['key']),
         source: _str(json['source']),
         stateMarker: _strOrNull(json['stateMarker']),
+        loopMarker: _strOrNull(json['loopMarker']),
+        adaptThemeColors: json['adaptThemeColors'] == true,
+        colorPalette: json['colorPalette'] is Map
+            ? {
+                for (final e in (json['colorPalette'] as Map).entries)
+                  '${e.key}': '${e.value}',
+              }
+            : null,
         width: _num(json['width'], 48),
         height: _num(json['height'], 48),
         loop: json['loop'] != false,

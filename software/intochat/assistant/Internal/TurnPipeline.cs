@@ -545,7 +545,7 @@ internal sealed partial class TurnPipeline(
                 new(ChatRole.System, "Generate a concise 3-to-5 word title for this conversation. Return ONLY the title, no quotes or trailing punctuation."),
                 new(ChatRole.User, $"User: {userPrompt}\nAssistant: {snippet}"),
             };
-            var response = await client.GetResponseAsync(msgs, new ChatOptions { MaxOutputTokens = 24 }, timeoutCts.Token);
+            var response = await client.GetResponseAsync(msgs, new ChatOptions { MaxOutputTokens = 24, Temperature = 0.2f }, timeoutCts.Token);
             var raw = (response.Text ?? string.Empty).Trim().Trim('"', '\'', '.', '!', '?');
             if (string.IsNullOrWhiteSpace(raw))
             {

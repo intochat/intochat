@@ -131,7 +131,7 @@ final class _IcTextBoxState extends State<IcTextBox> {
         ? t.colors.border
         : t.colors.borderStrong;
     final borderWidth = _focused
-        ? 2.0
+        ? 1.5
         : hasError
         ? 1.5
         : 1.0;
@@ -243,7 +243,15 @@ final class _IcTextBoxState extends State<IcTextBox> {
                 color: fillColor,
                 borderRadius: BorderRadius.circular(t.radii.input),
                 border: Border.all(color: borderColor, width: borderWidth),
-                boxShadow: _focused ? t.focusRing : const [],
+                boxShadow: _focused
+                    ? [
+                        BoxShadow(
+                          color: t.colors.accent.withValues(alpha: 0.20),
+                          blurRadius: 0,
+                          spreadRadius: 2.0,
+                        ),
+                      ]
+                    : const [],
               ),
               child: isMultiline
                   ? Column(

@@ -19,7 +19,13 @@ internal sealed class MemoryContextProvider(
     INeuronProxies? neuronProxies = null,
     BrainId? brain = null) : AIContextProvider
 {
+    public const string StateKey = "intochat.context.memory";
+
+    private static readonly string[] s_stateKeys = [StateKey];
+
     private AIContext? _cached;
+
+    public override IReadOnlyList<string> StateKeys => s_stateKeys;
 
     protected override async ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,

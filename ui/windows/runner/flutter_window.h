@@ -8,6 +8,7 @@
 #include <shellapi.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -35,6 +36,17 @@ class FlutterWindow : public Win32Window {
     std::string app_id;
     std::string title = "IntoChat";
     std::string uri;
+  };
+
+  struct OrbTransitionPacket {
+    int mode = 0;  // 0=ShowDirect, 1=StepOut, 2=FlyBack, 3=HideDirect
+    int start_x = 0;
+    int start_y = 0;
+    int end_x = 0;
+    int end_y = 0;
+    int duration_ms = 320;
+    char mascot[64] = {};
+    char status_label[128] = {};
   };
 
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
@@ -91,7 +103,14 @@ class FlutterWindow : public Win32Window {
   bool FocusNativeWindow(const std::string& app_id);
   bool CloseNativeWindow(const std::string& app_id);
   void PersistWindowGeometry();
+  bool PrewarmCompanionOrb(const std::string& mascot);
   bool SetCompanionOrbVisible(bool visible);
+  bool SendOrbTransition(const OrbTransitionPacket& packet);
+  void StartOrbAnimation(const OrbTransitionPacket& packet);
+  void StepOrbAnimation();
+  void PushOrbStateToDart(const std::string& persona,
+                          const std::string& state,
+                          const std::string& tool_label);
   bool FocusProcessWindow(DWORD pid);
   void TerminateChildProcesses();
 
@@ -125,6 +144,17 @@ class FlutterWindow : public Win32Window {
   PROCESS_INFORMATION orb_process_{};
   PROCESS_INFORMATION console_process_{};
   MicCapture mic_capture_;
+
+  // Queued transition when orb process is still warming up (main window).
+  std::optional<OrbTransitionPacket> pending_orb_transition_;
+  int pending_orb_retries_ = 0;
+
+  // Active 60 Hz spring glide state (orb window).
+  bool orb_anim_active_ = false;
+  OrbTransitionPacket orb_anim_packet_{};
+  ULONGLONG orb_anim_start_tick_ = 0;
+  std::string orb_settle_mascot_ = "ino";
+  std::string orb_settle_label_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

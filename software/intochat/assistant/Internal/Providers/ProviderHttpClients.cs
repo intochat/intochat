@@ -5,6 +5,7 @@ using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
 using Anthropic;
 using Anthropic.Core;
+using Anthropic.Exceptions;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Secrets;
@@ -12,6 +13,7 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 using OpenAI;
@@ -92,9 +94,11 @@ internal sealed class SmartRoutingChatClientFactory(
     ILocalInferenceDiscovery? discovery = null,
     TimeProvider? clock = null,
     OpenAiCompatibleHttpClient? openAiCompatible = null,
-    IEnumerable<IRuntimeClientFactory>? runtimeFactories = null) : IProviderChatClientFactory
+    IEnumerable<IRuntimeClientFactory>? runtimeFactories = null,
+    ILoggerFactory? loggerFactory = null) : IProviderChatClientFactory
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ILoggerFactory? _loggerFactory = loggerFactory;
     private readonly ConcurrentDictionary<string, ResiliencePipeline> _pipelinesByProvider = new(StringComparer.OrdinalIgnoreCase);
     private readonly IReadOnlyList<IRuntimeClientFactory> _runtimeFactories = runtimeFactories is not null ? [.. runtimeFactories] : [];
 
@@ -103,18 +107,25 @@ internal sealed class SmartRoutingChatClientFactory(
             string.IsNullOrWhiteSpace(providerId) ? "default" : providerId.Trim(),
             _ => CreateDefaultResiliencePipeline(_clock));
 
-    internal static ResiliencePipeline CreateDefaultResiliencePipeline(TimeProvider timeProvider) =>
-        new ResiliencePipelineBuilder { TimeProvider = timeProvider }
+    internal static bool IsTransientAnthropicException(AnthropicApiException ex)
+        => (int)ex.StatusCode is 429 or 500 or 502 or 503 or 504 or 529;
+
+    internal static ResiliencePipeline CreateDefaultResiliencePipeline(TimeProvider timeProvider)
+    {
+        var transientPredicate = new PredicateBuilder()
+            .Handle<HttpRequestException>()
+            .Handle<TimeoutRejectedException>()
+            .Handle<ClientResultException>(static ex => ex.Status is 429 or 502 or 503 or 504)
+            .Handle<AnthropicApiException>(IsTransientAnthropicException);
+
+        return new ResiliencePipelineBuilder { TimeProvider = timeProvider }
             .AddRetry(new RetryStrategyOptions
             {
                 MaxRetryAttempts = 2,
                 Delay = TimeSpan.FromMilliseconds(200),
                 BackoffType = DelayBackoffType.Exponential,
                 UseJitter = true,
-                ShouldHandle = new PredicateBuilder()
-                    .Handle<HttpRequestException>()
-                    .Handle<TimeoutRejectedException>()
-                    .Handle<ClientResultException>(static ex => ex.Status is 429 or 502 or 503 or 504),
+                ShouldHandle = transientPredicate,
             })
             .AddCircuitBreaker(new CircuitBreakerStrategyOptions
             {
@@ -122,24 +133,29 @@ internal sealed class SmartRoutingChatClientFactory(
                 MinimumThroughput = 5,
                 SamplingDuration = TimeSpan.FromSeconds(30),
                 BreakDuration = TimeSpan.FromSeconds(15),
-                ShouldHandle = new PredicateBuilder()
-                    .Handle<HttpRequestException>()
-                    .Handle<TimeoutRejectedException>(),
+                ShouldHandle = transientPredicate,
             })
             .AddTimeout(TimeSpan.FromSeconds(120))
             .Build();
+    }
 
     internal static IChatClient BuildGuardedChatClient(
         IChatClient rawClient,
         ResiliencePipeline? resiliencePipeline,
         bool applyOllamaContextFloor,
         int minContextTokens = 16_384,
-        int maxContextTokens = 131_072)
+        int maxContextTokens = 131_072,
+        ILoggerFactory? loggerFactory = null)
     {
         var builder = rawClient.AsBuilder()
             .UseOpenTelemetry(
                 sourceName: IntoChatTelemetry.ServiceName,
                 configure: static o => o.EnableSensitiveData = false);
+
+        if (loggerFactory is not null)
+        {
+            builder = builder.UseLogging(loggerFactory);
+        }
 
         if (resiliencePipeline is not null)
         {
@@ -331,7 +347,7 @@ internal sealed class SmartRoutingChatClientFactory(
         if (modelId.StartsWith("antigravity/", StringComparison.OrdinalIgnoreCase))
         {
             var trimmed = modelId["antigravity/".Length..];
-            return (BuildGuardedChatClient(new AntigravityCliChatClient(trimmed), GetPipeline("google"), applyOllamaContextFloor: false), modelId);
+            return (BuildGuardedChatClient(new AntigravityCliChatClient(trimmed), GetPipeline("google"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory), modelId);
         }
 
         if (modelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase))
@@ -402,7 +418,7 @@ internal sealed class SmartRoutingChatClientFactory(
             RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-        return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), GetPipeline("intochat"), applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), GetPipeline("intochat"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
     }
 
     private IChatClient CreateAnthropicClient(string modelId)
@@ -413,7 +429,7 @@ internal sealed class SmartRoutingChatClientFactory(
             ApiKey = "egress-bound",
             MaxRetries = 0,
         });
-        return BuildGuardedChatClient(sdkClient.AsIChatClient(modelId), GetPipeline("anthropic"), applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(sdkClient.AsIChatClient(modelId), GetPipeline("anthropic"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
     }
 
     private IChatClient CreateOpenAiClient(string modelId)
@@ -430,7 +446,7 @@ internal sealed class SmartRoutingChatClientFactory(
                 RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
             };
             var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-            return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), GetPipeline("openai-compatible"), applyOllamaContextFloor: false);
+            return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), GetPipeline("openai-compatible"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
         }
 
         return CreateOpenAiCompatible(openAi.Http, modelId, "openai");
@@ -448,7 +464,7 @@ internal sealed class SmartRoutingChatClientFactory(
             && Uri.Compare(existing, endpoint, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
             ? new OllamaApiClient(ollama.Http, tag)
             : new OllamaApiClient(endpoint, tag);
-        return BuildGuardedChatClient(ollamaClient, GetPipeline("ollama"), applyOllamaContextFloor: true);
+        return BuildGuardedChatClient(ollamaClient, GetPipeline("ollama"), applyOllamaContextFloor: true, loggerFactory: _loggerFactory);
     }
 
     private IChatClient CreateLlamaCppClient(string alias, bool preferSmallest)
@@ -462,7 +478,7 @@ internal sealed class SmartRoutingChatClientFactory(
             }
         }
 
-        return BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama!, localLlamaHttp!.Http, alias, preferSmallest), GetPipeline("llamacpp"), applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama!, localLlamaHttp!.Http, alias, preferSmallest), GetPipeline("llamacpp"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
     }
 
     private async Task<bool> HasSecretAsync(BrainId brain, string key, CancellationToken ct)
@@ -491,7 +507,7 @@ internal sealed class SmartRoutingChatClientFactory(
             RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-        return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), GetPipeline(providerId), applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), GetPipeline(providerId), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
     }
 }
 

@@ -31287,6 +31287,24 @@
             "protected": false
           },
           {
+            "time": 2032128000000,
+            "duration": 0,
+            "comment": "takeoff",
+            "label": "Red",
+            "chapter": "",
+            "url": "",
+            "protected": false
+          },
+          {
+            "time": 2159136000000,
+            "duration": 0,
+            "comment": "land",
+            "label": "Red",
+            "chapter": "",
+            "url": "",
+            "protected": false
+          },
+          {
             "time": 2286144000000,
             "duration": 0,
             "comment": "error",

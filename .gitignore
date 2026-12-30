@@ -73,3 +73,6 @@ native/**/target/
 # FigCraft design plugin build outputs and transient PNG previews
 design/plugins/target/
 design/exports/previews/
+
+# Transient Flutter Lottie visual QA contact sheets
+ui/test/.lottie_qa/

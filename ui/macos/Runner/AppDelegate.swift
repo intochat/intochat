@@ -6,6 +6,7 @@ class AppDelegate: FlutterAppDelegate {
   private static let deepLinkChannelName = "intochat.os/deep_links"
   private static let hostShellChannelName = "intochat.os/host_shell"
   private static let companionStateNotification = Notification.Name("io.intochat.os.companionState")
+  private static let orbTransitionNotification = Notification.Name("io.intochat.os.orbTransition")
   private static let consoleSummonNotification = Notification.Name("io.intochat.os.summonConsole")
   private static let hostCommandNotification = Notification.Name("io.intochat.os.hostCommand")
 
@@ -95,6 +96,15 @@ class AppDelegate: FlutterAppDelegate {
         name: Self.companionStateNotification,
         object: nil
       )
+      DistributedNotificationCenter.default().addObserver(
+        self,
+        selector: #selector(handleOrbTransitionNotification(_:)),
+        name: Self.orbTransitionNotification,
+        object: nil
+      )
+      if CommandLine.arguments.contains("--background") {
+        mainFlutterWindow?.orderOut(nil)
+      }
     }
 
     if isConsoleWindow {
@@ -259,6 +269,26 @@ class AppDelegate: FlutterAppDelegate {
         sendHostCommand(command)
       }
       result(true)
+
+    case "prewarmCompanionOrb":
+      let mascot = (args?["mascot"] as? String) ?? "ino"
+      result(prewarmCompanionOrb(mascot: mascot))
+
+    case "transitionCompanionOrb":
+      let dockedExternal = (args?["dockedExternal"] as? Bool) ?? true
+      let mascot = (args?["mascot"] as? String) ?? "ino"
+      let reducedMotion = (args?["reducedMotion"] as? Bool) ?? false
+      let statusLabel = (args?["statusLabel"] as? String) ?? ""
+      let anchorX = (args?["anchorLogicalX"] as? NSNumber)?.doubleValue
+      let anchorY = (args?["anchorLogicalY"] as? NSNumber)?.doubleValue
+      result(transitionCompanionOrb(
+        dockedExternal: dockedExternal,
+        mascot: mascot,
+        anchorX: anchorX,
+        anchorY: anchorY,
+        reducedMotion: reducedMotion,
+        statusLabel: statusLabel
+      ))
 
     case "setCompanionOrbVisible":
       guard let visible = args?["visible"] as? Bool else {
@@ -456,32 +486,197 @@ class AppDelegate: FlutterAppDelegate {
     }
   }
 
-  private func setCompanionOrbVisible(_ visible: Bool) -> Bool {
-    if visible {
-      if let existing = orbProcess, existing.isRunning {
-        NSRunningApplication(processIdentifier: existing.processIdentifier)?
-          .activate(options: .activateIgnoringOtherApps)
-        return true
+  @objc private func handleOrbTransitionNotification(_ notification: Notification) {
+    guard CommandLine.arguments.contains("--into-window-kind=orb"),
+          let raw = notification.object as? String,
+          let data = raw.data(using: .utf8),
+          let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let window = mainFlutterWindow else { return }
+
+    let mode = (dict["mode"] as? String) ?? "showDirect"
+    let mascot = (dict["mascot"] as? String) ?? "ino"
+    let statusLabel = (dict["statusLabel"] as? String) ?? ""
+    let durationSec = ((dict["durationMs"] as? NSNumber)?.doubleValue ?? 320.0) / 1000.0
+    let startX = (dict["startX"] as? NSNumber)?.doubleValue ?? Double(window.frame.origin.x)
+    let startY = (dict["startY"] as? NSNumber)?.doubleValue ?? Double(window.frame.origin.y)
+    let endX = (dict["endX"] as? NSNumber)?.doubleValue ?? startX
+    let endY = (dict["endY"] as? NSNumber)?.doubleValue ?? startY
+
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      if mode == "hideDirect" {
+        window.orderOut(nil)
+        return
       }
-      guard let executablePath = Bundle.main.executablePath else { return false }
-      let proc = Process()
-      proc.executableURL = URL(fileURLWithPath: executablePath)
-      proc.arguments = ["--into-window-kind=orb"]
-      proc.environment = ProcessInfo.processInfo.environment
-      do {
-        try proc.run()
-        self.orbProcess = proc
-        return true
-      } catch {
-        NSLog("[IntoChatOS] Failed to spawn companion orb: %@", String(describing: error))
-        return false
+      if mode == "showDirect" {
+        self.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
+          "persona": mascot, "state": "idle", "activeToolLabel": statusLabel
+        ])
+        window.orderFrontRegardless()
+        return
+      }
+
+      if mode == "stepOut" {
+        self.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
+          "persona": mascot, "state": "takeoff", "activeToolLabel": statusLabel
+        ])
+        window.setFrameOrigin(NSPoint(x: startX, y: startY))
+        window.orderFrontRegardless()
+        let target = NSPoint(x: endX, y: endY)
+        if durationSec <= 0 {
+          window.setFrameOrigin(target)
+          self.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
+            "persona": mascot, "state": "idle", "activeToolLabel": statusLabel
+          ])
+        } else {
+          NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = durationSec
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            window.animator().setFrameOrigin(target)
+          }, completionHandler: { [weak self] in
+            self?.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
+              "persona": mascot, "state": "happy", "activeToolLabel": statusLabel
+            ])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+              self?.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
+                "persona": mascot, "state": "idle", "activeToolLabel": ""
+              ])
+            }
+          })
+        }
+      } else if mode == "flyBack" {
+        self.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
+          "persona": mascot, "state": "land", "activeToolLabel": ""
+        ])
+        let target = NSPoint(x: endX, y: endY)
+        let finishDock = {
+          window.orderOut(nil)
+          DistributedNotificationCenter.default().postNotificationName(
+            Self.hostCommandNotification,
+            object: "companionOrbDocked",
+            userInfo: nil,
+            deliverImmediately: true
+          )
+        }
+        if durationSec <= 0 {
+          finishDock()
+        } else {
+          NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = durationSec
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            window.animator().setFrameOrigin(target)
+          }, completionHandler: finishDock)
+        }
+      }
+    }
+  }
+
+  private func prewarmCompanionOrb(mascot: String) -> Bool {
+    if let existing = orbProcess, existing.isRunning {
+      return true
+    }
+    guard let executablePath = Bundle.main.executablePath else { return false }
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: executablePath)
+    proc.arguments = ["--into-window-kind=orb", "--background"]
+    proc.environment = ProcessInfo.processInfo.environment
+    do {
+      try proc.run()
+      self.orbProcess = proc
+      return true
+    } catch {
+      NSLog("[IntoChatOS] Failed to prewarm companion orb: %@", String(describing: error))
+      return false
+    }
+  }
+
+  private func transitionCompanionOrb(
+    dockedExternal: Bool,
+    mascot: String,
+    anchorX: Double?,
+    anchorY: Double?,
+    reducedMotion: Bool,
+    statusLabel: String
+  ) -> Bool {
+    if dockedExternal {
+      _ = prewarmCompanionOrb(mascot: mascot)
+    }
+    guard let mainWin = mainFlutterWindow else {
+      return setCompanionOrbVisible(dockedExternal)
+    }
+    let orbW: CGFloat = 148
+    let orbH: CGFloat = 164
+    let gap: CGFloat = 16
+    let margin: CGFloat = 12
+    let contentH = mainWin.contentView?.bounds.height ?? mainWin.frame.height
+    let localPt = NSPoint(
+      x: CGFloat(anchorX ?? Double(mainWin.frame.width / 2)),
+      y: contentH - CGFloat(anchorY ?? 160.0)
+    )
+    let screenPt = mainWin.convertPoint(toScreen: localPt)
+    let startX = screenPt.x - orbW / 2
+    let startY = screenPt.y - orbH / 2
+    let visible = (mainWin.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+    var dockX = mainWin.frame.maxX + gap
+    var dockY = min(max(startY, visible.minY + margin), visible.maxY - orbH - margin)
+    if dockX + orbW > visible.maxX - margin {
+      let leftX = mainWin.frame.minX - orbW - gap
+      if leftX >= visible.minX + margin {
+        dockX = leftX
+      } else {
+        dockX = visible.maxX - orbW - 24
+        dockY = visible.minY + 24
       }
     }
 
-    if let existing = orbProcess, existing.isRunning {
-      existing.terminate()
+    let payload: [String: Any] = [
+      "mode": dockedExternal ? "stepOut" : "flyBack",
+      "mascot": mascot,
+      "statusLabel": statusLabel,
+      "durationMs": reducedMotion ? 0 : (dockedExternal ? 320 : 280),
+      "startX": Double(startX),
+      "startY": Double(startY),
+      "endX": Double(dockedExternal ? dockX : startX),
+      "endY": Double(dockedExternal ? dockY : startY)
+    ]
+    if let data = try? JSONSerialization.data(withJSONObject: payload),
+       let jsonStr = String(data: data, encoding: .utf8) {
+      DistributedNotificationCenter.default().postNotificationName(
+        Self.orbTransitionNotification,
+        object: jsonStr,
+        userInfo: nil,
+        deliverImmediately: true
+      )
     }
-    orbProcess = nil
+    menuBarController?.setCompanionOrbChecked(dockedExternal)
+    return true
+  }
+
+  private func setCompanionOrbVisible(_ visible: Bool) -> Bool {
+    if visible {
+      _ = prewarmCompanionOrb(mascot: "ino")
+      if let data = try? JSONSerialization.data(withJSONObject: ["mode": "showDirect", "mascot": "ino"]),
+         let jsonStr = String(data: data, encoding: .utf8) {
+        DistributedNotificationCenter.default().postNotificationName(
+          Self.orbTransitionNotification,
+          object: jsonStr,
+          userInfo: nil,
+          deliverImmediately: true
+        )
+      }
+      return true
+    }
+
+    if let data = try? JSONSerialization.data(withJSONObject: ["mode": "hideDirect"]),
+       let jsonStr = String(data: data, encoding: .utf8) {
+      DistributedNotificationCenter.default().postNotificationName(
+        Self.orbTransitionNotification,
+        object: jsonStr,
+        userInfo: nil,
+        deliverImmediately: true
+      )
+    }
     return true
   }
 

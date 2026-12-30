@@ -98,6 +98,20 @@ public sealed class OnboardingScreenFacts
         Assert.NotNull(step5);
         var json5 = step5.View.GetRawText();
         Assert.Contains("Ino is ready", json5, StringComparison.Ordinal);
+        Assert.Contains("\"dockedExternally\":true", json5, StringComparison.Ordinal);
+        Assert.Contains("Ino is floating on your desktop", json5, StringComparison.Ordinal);
+
+        // Toggle floating companion OFF -> MascotStage docks back in-window
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingToggleFloatingCompanion()));
+        var step5Docked = await screen.Open();
+        Assert.NotNull(step5Docked);
+        Assert.Contains("\"dockedExternally\":false", step5Docked.View.GetRawText(), StringComparison.Ordinal);
+
+        // Toggle floating companion ON -> MascotStage steps back out
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingToggleFloatingCompanion()));
+        var step5Reopened = await screen.Open();
+        Assert.NotNull(step5Reopened);
+        Assert.Contains("\"dockedExternally\":true", step5Reopened.View.GetRawText(), StringComparison.Ordinal);
         Assert.Contains("ArtCraft Studios", json5, StringComparison.Ordinal);
         Assert.Contains("IntoChat Files", json5, StringComparison.Ordinal);
         Assert.Contains("Start Chatting with Ino", json5, StringComparison.Ordinal);

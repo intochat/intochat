@@ -91,7 +91,16 @@ internal static class OnboardingViewBuilder
         ]) { MaxWidth = 520 };
 
         return new Column([
-            new Lottie("lottie:welcome-hero", "assets/lottie/welcome_intochat.lottie", StateMarker: "intro", Width: 420, Height: 64, Loop: false, SemanticsLabel: "Welcome to IntoChat"),
+            new Lottie(
+                "lottie:welcome-hero",
+                "assets/lottie/welcome_intochat.lottie",
+                StateMarker: "intro",
+                LoopMarker: "cursor_blink",
+                AdaptThemeColors: true,
+                Width: 420,
+                Height: 64,
+                Loop: false,
+                SemanticsLabel: "Welcome to IntoChat"),
             new Text("Choose your living companion and give them a name.") { Tone = "muted" },
             new Row([
                 new Badge("Private Local Memory", Tone: "neutral"),
@@ -110,7 +119,8 @@ internal static class OnboardingViewBuilder
                 PrevLottieAsset: prevMascot.LottieAsset,
                 NextLottieAsset: nextMascot.LottieAsset,
                 OnPrev: ScreenCommands.Sends(new OnboardingStepMascot(-1)),
-                OnNext: ScreenCommands.Sends(new OnboardingStepMascot(+1))),
+                OnNext: ScreenCommands.Sends(new OnboardingStepMascot(+1)),
+                AdaptThemeColors: true),
             nameFields,
         ]) { Align = "center", Gap = 18 };
     }
@@ -332,7 +342,9 @@ internal static class OnboardingViewBuilder
                 LottieAsset: mascot.LottieAsset,
                 StateMarker: "happy",
                 HaloSize: 104,
-                TotalItems: 0),
+                TotalItems: 0,
+                DockedExternally: s.ShowFloatingCompanion,
+                DockedCaption: s.ShowFloatingCompanion ? $"{companionName} is floating on your desktop" : null),
             new Heading($"{companionName} is ready", 1, "Stored privately in ~/.intochat · Local SQLite + Ring-0 Secret Vault · Zero telemetry"),
             suiteGrid,
             new Column([

@@ -38,10 +38,15 @@ internal sealed class CapabilityRoutingContextProvider(
     public const int MaxSelectedTools = 12;
     public const float MinSimilarityThreshold = 0.25f;
     public const int EstimatedTokensPerToolSchema = 165;
+    public const string StateKey = "intochat.context.capability-routing";
     public const string DiscoveredToolsStateKey = "intochat.capability.discovered-tools";
+
+    private static readonly string[] s_stateKeys = [DiscoveredToolsStateKey, StateKey];
 
     private readonly AsyncLocal<AgentSession?> _activeSession = new();
     private Dictionary<string, AITool>? _toolCatalog;
+
+    public override IReadOnlyList<string> StateKeys => s_stateKeys;
 
     protected override async ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,

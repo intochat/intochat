@@ -153,7 +153,44 @@ public sealed record Lottie(
     bool Autoplay = true,
     double Speed = 1.0,
     string? FallbackIcon = null,
-    string? SemanticsLabel = null) : Node;
+    string? SemanticsLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LoopMarker = null,
+    bool AdaptThemeColors = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? ColorPalette = null) : Node
+{
+    public bool Equals(Lottie? other) =>
+        other is not null
+        && Key == other.Key
+        && Source == other.Source
+        && StateMarker == other.StateMarker
+        && Width.Equals(other.Width)
+        && Height.Equals(other.Height)
+        && Loop == other.Loop
+        && Autoplay == other.Autoplay
+        && Speed.Equals(other.Speed)
+        && FallbackIcon == other.FallbackIcon
+        && SemanticsLabel == other.SemanticsLabel
+        && LoopMarker == other.LoopMarker
+        && AdaptThemeColors == other.AdaptThemeColors
+        && DictionaryEqual(ColorPalette, other.ColorPalette);
+
+    public override int GetHashCode() =>
+        HashCode.Combine(Key, Source, StateMarker, LoopMarker, AdaptThemeColors, ColorPalette?.Count ?? 0);
+
+    internal static bool DictionaryEqual(IReadOnlyDictionary<string, string>? left, IReadOnlyDictionary<string, string>? right)
+    {
+        if (ReferenceEquals(left, right)) { return true; }
+        if (left is null || right is null || left.Count != right.Count) { return false; }
+        foreach (var kv in left)
+        {
+            if (!right.TryGetValue(kv.Key, out var value) || !string.Equals(kv.Value, value, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+}
 
 public sealed record Viewport(
     string Key,
@@ -195,7 +232,11 @@ public sealed record MascotStage(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextLottieAsset = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnPrev = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnNext = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MascotOrbitalNode>? OrbitalNodes = null) : Node
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MascotOrbitalNode>? OrbitalNodes = null,
+    bool DockedExternally = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DockedCaption = null,
+    bool AdaptThemeColors = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? ColorPalette = null) : Node
 {
     public bool Equals(MascotStage? other) =>
         other is not null
@@ -211,10 +252,14 @@ public sealed record MascotStage(
         && NextLottieAsset == other.NextLottieAsset
         && Equals(OnPrev, other.OnPrev)
         && Equals(OnNext, other.OnNext)
-        && SequenceHash.Equal(OrbitalNodes, other.OrbitalNodes);
+        && SequenceHash.Equal(OrbitalNodes, other.OrbitalNodes)
+        && DockedExternally == other.DockedExternally
+        && DockedCaption == other.DockedCaption
+        && AdaptThemeColors == other.AdaptThemeColors
+        && Lottie.DictionaryEqual(ColorPalette, other.ColorPalette);
 
     public override int GetHashCode() =>
-        HashCode.Combine(Key, ActiveMascotId, LottieAsset, StateMarker, TotalItems, ActiveIndex, OrbitalNodes is null ? 0 : SequenceHash.Of(OrbitalNodes));
+        HashCode.Combine(Key, ActiveMascotId, LottieAsset, StateMarker, TotalItems, ActiveIndex, DockedExternally, AdaptThemeColors);
 }
 
 public sealed record FileEntryRow(

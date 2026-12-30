@@ -143,6 +143,10 @@ abstract final class IcV5ViewHost {
               if (cmd != null) onDispatch(cmd);
             }
           : null,
+      dockedExternally: n.dockedExternally,
+      dockedCaption: n.dockedCaption,
+      adaptThemeColors: n.adaptThemeColors,
+      colorPalette: n.colorPalette,
     ),
     CommandPaletteUiNode n => IcCommandPalette(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
