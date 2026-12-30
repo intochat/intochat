@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 typedef StageAnchorSyncCallback = void Function({
+  required String stageKey,
   required String mascotId,
   required bool dockedExternally,
   required Offset haloCenterLogical,

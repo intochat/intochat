@@ -114,6 +114,14 @@ public sealed class OnboardingScreenFacts
         var step5Reopened = await screen.Open();
         Assert.NotNull(step5Reopened);
         Assert.Contains("\"dockedExternally\":true", step5Reopened.View.GetRawText(), StringComparison.Ordinal);
+
+        // Step 5 -> Step 4 recalls companion (OnboardingScreen calls ICompanion.Configure atomically)
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(4)));
+        var backToStep4 = await screen.Open();
+        Assert.NotNull(backToStep4);
+        Assert.Contains("No Terms. No Tracking. Just Yours.", backToStep4.View.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("\"dockedExternally\":false", backToStep4.View.GetRawText(), StringComparison.Ordinal);
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(5)));
         Assert.Contains("ArtCraft Studios", json5, StringComparison.Ordinal);
         Assert.Contains("IntoChat Files", json5, StringComparison.Ordinal);
         Assert.Contains("Start Chatting with Ino", json5, StringComparison.Ordinal);
