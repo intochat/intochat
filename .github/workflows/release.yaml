@@ -86,6 +86,7 @@ jobs:
   deploy-cloud:
     name: trigger-cloud-release
     needs: [gate, containers, packages]
+    if: needs.gate.outputs.tag != ''
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     permissions: {}

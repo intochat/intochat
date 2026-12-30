@@ -14,6 +14,10 @@ inputs:
     description: Install pinned Flutter SDK and run pub get
     required: false
     default: 'false'
+  flutter-cache:
+    description: Cache Flutter SDK ('auto' skips 50k-file zip on Windows runners)
+    required: false
+    default: 'auto'
   flutter-version:
     description: Flutter SDK version (matches ui/pubspec.lock)
     required: false
@@ -81,7 +85,7 @@ runs:
       with:
         channel: stable
         flutter-version: ${{ inputs.flutter-version }}
-        cache: true
+        cache: ${{ inputs.flutter-cache == 'true' || (inputs.flutter-cache == 'auto' && runner.os != 'Windows') }}
 
     - name: Resolve Flutter dependencies
       if: inputs.flutter == 'true'

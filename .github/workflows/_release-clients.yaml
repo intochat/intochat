@@ -25,7 +25,7 @@ env:
 jobs:
   package-desktop:
     name: package-${{ matrix.platform }}
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && vars.INTOCHAT_SELF_HOSTED_CI == 'true' && fromJSON('["self-hosted", "Linux", "X64", "big"]') || matrix.os }}
+    runs-on: ${{ startsWith(matrix.os, 'ubuntu-') && vars.INTOCHAT_SELF_HOSTED_CI == 'true' && fromJSON('["self-hosted", "Linux", "X64", "big"]') || matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -169,8 +169,8 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          mapfile -t assets < release-assets.list
-          gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          xargs -a release-assets.list -P 4 -I{} \
+            gh release upload "$RELEASE_TAG" "{}" --repo "$GITHUB_REPOSITORY" --clobber
 
   package-mobile:
     name: package-${{ matrix.platform }}

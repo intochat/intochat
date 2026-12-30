@@ -25,25 +25,8 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 
 jobs:
-  changes:
-    name: changes
-    if: github.event_name == 'pull_request'
-    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
-    timeout-minutes: 5
-    outputs:
-      browser: ${{ steps.filter.outputs.browser }}
-    steps:
-      - uses: dorny/paths-filter@v4
-        id: filter
-        with:
-          filters: |
-            browser:
-              - 'tests/IntoChat.Tests.E2E/Browser/**'
-
   item-350-browser-e2e:
     name: 'Item #350 Playwright E2E Journeys'
-    needs: [changes]
-    if: ${{ always() && (github.event_name != 'pull_request' || needs.changes.outputs.browser == 'true') }}
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-latest"') }}
     timeout-minutes: 25
     steps:
@@ -63,10 +46,3 @@ jobs:
 
       - name: Run Playwright Browser E2E Suites (MTP)
         run: dotnet test --no-build -c Release --project tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj -- --filter-namespace IntoChat.Tests.Browser*
-
-  sovereign-os-nightly:
-    name: Sovereign OS Headless KVM & Two-VM NAT Mesh E2E
-    if: github.event_name != 'pull_request'
-    uses: ./.github/workflows/_ci-sovereign-os.yaml
-    with:
-      run-mesh-vms: true

@@ -3,10 +3,6 @@ name: _ci-sovereign-os
 on:
   workflow_call:
     inputs:
-      run-mesh-vms:
-        required: false
-        type: boolean
-        default: true
       self-hosted:
         required: false
         type: boolean

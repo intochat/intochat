@@ -34,7 +34,10 @@ jobs:
       - name: Cache native intochat_net Rust build
         uses: actions/cache@v6
         with:
-          path: native/intochat_net/target
+          path: |
+            native/intochat_net/target
+            ~/.cargo/registry
+            ~/.cargo/git
           key: intochat-net-linux-x64-${{ hashFiles('native/intochat_net/Cargo.toml', 'native/intochat_net/Cargo.lock', 'native/intochat_net/src/**') }}
           restore-keys: intochat-net-linux-x64-
       - name: Build native intochat_net shared library

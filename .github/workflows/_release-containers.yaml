@@ -115,11 +115,11 @@ jobs:
         run: |
           acr_name="${AZURE_ACR_NAME}"
           server="${AZURE_CONTAINER_REGISTRY}"
-          if [ -z "${server}" ] && [ -z "${acr_name}" ]; then
-            acr_name="acrintochattest"
-          fi
           if [ -z "${server}" ] && [ -n "${acr_name}" ]; then
             server="${acr_name}.azurecr.io"
+          fi
+          if [ -z "${server}" ]; then
+            server="ghcr.io/${GITHUB_REPOSITORY_OWNER}"
           fi
           echo "server=${server}" >> "$GITHUB_OUTPUT"
           echo "acr_name=${acr_name}" >> "$GITHUB_OUTPUT"
