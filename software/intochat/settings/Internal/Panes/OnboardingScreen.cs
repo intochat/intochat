@@ -551,8 +551,7 @@ internal sealed partial class OnboardingScreen(
         try
         {
             var companion = ResolveContract<ICompanion>(new NeuronId(Id.Brain, "os.companion", ICompanion.DefaultKey));
-            await companion.SelectMascot(mascotId);
-            await companion.SetEnabled(enabled);
+            await companion.Configure(mascotId, enabled);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -124,6 +124,13 @@ public sealed class OnboardingScreenFacts
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingToggleFloatingCompanion()));
         var step5Reopened = ViewQuery.From(await screen.Open());
         step5Reopened.Find("mascot-ready:ino").AssertBool("dockedExternally", true);
+
+        // Step 5 -> Step 4 recalls companion (OnboardingScreen calls ICompanion.Configure atomically)
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(4)));
+        var backToStep4 = ViewQuery.From(await screen.Open());
+        backToStep4.AssertContainsText("No Terms. No Tracking. Just Yours.");
+        backToStep4.Find("mascot-custody:ino").AssertBool("dockedExternally", false);
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(5)));
         step5.AssertContainsText("ArtCraft Studios");
         step5.AssertContainsText("IntoChat Files");
         step5.AssertContainsText("Start Chatting with Ino");
