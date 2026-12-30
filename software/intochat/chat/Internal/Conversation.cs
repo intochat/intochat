@@ -173,7 +173,13 @@ internal sealed partial class Conversation(
             static async (state, ct) =>
             {
                 var (self, id) = state;
-                await self.FailReplyAsync(id, "Turn timed out.", ct);
+                await self.FailReplyAsync(
+                    id,
+                    new AgentTurnFailure(
+                        Code: AgentTurnErrorCodes.TurnTimedOut,
+                        UserMessage: "The response timed out before finishing. Check whether it completed, retry, or switch models.",
+                        TechnicalDetail: "Turn timed out."),
+                    ct);
             },
             (this, replyId),
             new GrainTimerCreationOptions
@@ -680,39 +686,107 @@ internal sealed partial class Conversation(
         return firstLine;
     }
 
-    public async Task FailReplyAsync(string replyId, string error, CancellationToken ct = default)
+    public Task FailReplyAsync(string replyId, string error, CancellationToken ct = default)
     {
+        AgentTurnFailure failure;
+        if (ComputeQuotaParser.TryParseErrorText(error, out var quotaNotice) && quotaNotice is not null)
+        {
+            _activeQuota = quotaNotice;
+            failure = new AgentTurnFailure(
+                Code: AgentTurnErrorCodes.ProviderBillingLimit,
+                UserMessage: ComputeQuotaParser.FormatUserMessage(quotaNotice),
+                TechnicalDetail: error);
+        }
+        else if (!string.IsNullOrWhiteSpace(error)
+            && error.Contains(AgentTurnErrorCodes.NoProviderConfigured, StringComparison.OrdinalIgnoreCase))
+        {
+            failure = new AgentTurnFailure(
+                Code: AgentTurnErrorCodes.NoProviderConfigured,
+                UserMessage: "No AI model provider is configured yet. Open Settings to connect an API key or select a local model.",
+                TechnicalDetail: error);
+        }
+        else if (!string.IsNullOrWhiteSpace(error)
+            && error.Contains("timed out", StringComparison.OrdinalIgnoreCase))
+        {
+            failure = new AgentTurnFailure(
+                Code: AgentTurnErrorCodes.TurnTimedOut,
+                UserMessage: "The response timed out before finishing. Check whether it completed, retry, or switch models.",
+                TechnicalDetail: error);
+        }
+        else
+        {
+            var detail = string.IsNullOrWhiteSpace(error) ? "Unknown error." : error;
+            failure = new AgentTurnFailure(
+                Code: AgentTurnErrorCodes.UnknownError,
+                UserMessage: $"Couldn't complete reply: {detail}",
+                TechnicalDetail: detail);
+        }
+
+        return FailReplyAsync(replyId, failure, ct);
+    }
+
+    public async Task FailReplyAsync(string replyId, AgentTurnFailure failure, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
         if (!string.Equals(State.ActiveRunId, replyId, StringComparison.Ordinal))
         {
             return;
         }
 
         DisarmWatchdog();
+
+        var thinkingText = _activeThinking.Length > 0 ? _activeThinking.ToString() : null;
+        int? thinkingDurationMs = _thinkingStartedAt is { } started
+            ? Math.Max(100, (int)Math.Round(((_thinkingEndedAt ?? Clock.GetUtcNow()) - started).TotalMilliseconds))
+            : null;
+        var finalProgress = _activeProgress;
+        var userMessage = string.IsNullOrWhiteSpace(failure.UserMessage)
+            ? "Couldn't complete the reply. Please try again."
+            : failure.UserMessage;
+        var errorCode = string.IsNullOrWhiteSpace(failure.Code)
+            ? AgentTurnErrorCodes.UnknownError
+            : failure.Code;
+        var errorDetail = string.IsNullOrWhiteSpace(failure.TechnicalDetail)
+            ? userMessage
+            : failure.TechnicalDetail;
+
+        ChatToolCallDto[]? toolCalls = _activeTools.Count > 0
+            ? _activeTools
+                .Select(tc => string.Equals(tc.Status, "running", StringComparison.OrdinalIgnoreCase)
+                    ? tc with
+                    {
+                        Status = "failed",
+                        OutputPreview = string.IsNullOrWhiteSpace(tc.OutputPreview) ? userMessage : tc.OutputPreview,
+                    }
+                    : tc)
+                .ToArray()
+            : null;
+
         ClearActiveBuffers();
 
-        var agentHandle = State.ActiveAgentHandle ?? State.Meta.LeadAgentHandle;
-        string friendlyText;
-        if (ComputeQuotaParser.TryParseErrorText(error, out var quotaNotice) && quotaNotice is not null)
+        if (ComputeQuotaParser.TryParseErrorText(errorDetail, out var parsedQuota) && parsedQuota is not null)
         {
-            _activeQuota = quotaNotice;
-            friendlyText = ComputeQuotaParser.FormatUserMessage(quotaNotice);
-        }
-        else
-        {
-            friendlyText = !string.IsNullOrWhiteSpace(error)
-                && error.Contains("no_provider_configured", StringComparison.OrdinalIgnoreCase)
-                ? "No AI model provider is configured yet. Open Settings -> AI & Routing to save an API key, or place a local GGUF model under ~/.intochat/models/llama-cpp."
-                : $"Couldn't complete reply: {(string.IsNullOrWhiteSpace(error) ? "Unknown error." : error)}";
+            _activeQuota = parsedQuota;
         }
 
+        var agentHandle = State.ActiveAgentHandle ?? State.Meta.LeadAgentHandle;
         var errorMsg = new ChatMessageDto(
             EntryId: replyId,
             Role: "assistant",
             AuthorId: agentHandle,
             AuthorName: agentHandle,
-            Text: friendlyText,
+            Text: userMessage,
             At: Clock.GetUtcNow(),
-            ModelId: "system/diagnostic");
+            ModelId: "system/diagnostic",
+            ThinkingText: thinkingText,
+            ToolCalls: toolCalls,
+            Progress: finalProgress)
+        {
+            ThinkingDurationMs = thinkingDurationMs,
+            ErrorCode = errorCode,
+            ErrorDetail = errorDetail,
+            IsError = true,
+        };
 
         var updatedMessages = new List<ChatMessageDto>(State.Messages) { errorMsg };
         var max = Math.Max(1, options.Value.MaxRecentMessages);
@@ -731,6 +805,84 @@ internal sealed partial class Conversation(
             Revision = State.Revision + 1,
         };
         await SaveAndPublishAsync(next, [new ConversationChanged(Id.Key, next.Revision)], ct);
+    }
+
+    public async Task RetryTurnAsync(string? failedEntryId = null, CancellationToken ct = default)
+    {
+        RequireAuthorizedCaller(null, null);
+        if (State.ActiveRunId is not null)
+        {
+            return;
+        }
+
+        var searchEnd = State.Messages.Count - 1;
+        if (!string.IsNullOrWhiteSpace(failedEntryId))
+        {
+            var failedIdx = State.Messages.FindIndex(m => string.Equals(m.EntryId, failedEntryId, StringComparison.Ordinal));
+            if (failedIdx >= 0)
+            {
+                searchEnd = failedIdx - 1;
+            }
+        }
+
+        ChatMessageDto? targetUser = null;
+        for (var i = searchEnd; i >= 0; i--)
+        {
+            var candidate = State.Messages[i];
+            if (string.Equals(candidate.Role, "user", StringComparison.OrdinalIgnoreCase) && !candidate.Deleted)
+            {
+                targetUser = candidate;
+                break;
+            }
+        }
+
+        if (targetUser is null)
+        {
+            return;
+        }
+
+        var routedAgents = State.Meta.RoutedAgentsFor(ExtractMentions(targetUser.Text));
+        if (routedAgents.Length == 0)
+        {
+            return;
+        }
+
+        var turnAuthority = BuildTurnAuthority();
+        var dispatchedTurns = new List<AgentTurnRequested>(routedAgents.Length);
+        foreach (var agentHandle in routedAgents)
+        {
+            dispatchedTurns.Add(new AgentTurnRequested(
+                ConversationId: Id.Key,
+                UserEntryId: targetUser.EntryId,
+                AgentHandle: agentHandle,
+                Prompt: targetUser.Text,
+                Authority: turnAuthority,
+                ReplySink: Id,
+                ExplicitModel: State.Meta.ExplicitModel,
+                AttachmentPaths: targetUser.AttachmentPaths));
+        }
+
+        var next = State with { Revision = State.Revision + 1 };
+        var signals = new List<Signal>(1 + dispatchedTurns.Count)
+        {
+            new ConversationChanged(Id.Key, next.Revision),
+        };
+        signals.AddRange(dispatchedTurns);
+        await SaveAndPublishAsync(next, signals, ct);
+
+        if (turnDispatcher is not null)
+        {
+            var history = State.Messages
+                .Where(static m => !m.Deleted
+                    && !m.IsError
+                    && !string.Equals(m.ModelId, "system/diagnostic", StringComparison.OrdinalIgnoreCase))
+                .Select(static m => new ChatTurnMessage(m.Role, m.AuthorName, m.Text))
+                .ToArray();
+            foreach (var req in dispatchedTurns)
+            {
+                await turnDispatcher.DispatchAsync(Id.Brain, req, history, ct);
+            }
+        }
     }
 
     public async Task StopActiveTurnAsync(CancellationToken ct = default)

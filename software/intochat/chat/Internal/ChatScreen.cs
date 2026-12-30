@@ -40,6 +40,9 @@ public sealed record ChatScreenSendPrompt(string Value = "") : Signal;
 [Signal("chat.screen.retry-message")]
 public sealed record ChatScreenRetryMessage(string Value = "") : Signal;
 
+[Signal("chat.screen.retry-turn")]
+public sealed record ChatScreenRetryTurn(string Value = "") : Signal;
+
 [Signal("chat.screen.edit-failed-message")]
 public sealed record ChatScreenEditFailedMessage(string Value = "") : Signal;
 
@@ -166,8 +169,12 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     private bool _flushPending;
     private ComputeQuotaNotice? _activeQuota;
 
+    private static readonly System.Text.Json.JsonElement OpenAiSettingsPayload =
+        System.Text.Json.JsonDocument.Parse("""{"section":"ai"}""").RootElement.Clone();
+
     internal Func<string, PostMessageCommand, Task<ChatMessageDto>>? PostMessageOverride { get; set; }
     internal Func<string, Task<ChatThreadPageDto>>? ReadPageOverride { get; set; }
+    internal Func<string, string?, Task>? RetryTurnOverride { get; set; }
 
     [ActivatorUtilitiesConstructor]
     public ChatScreen(
@@ -381,6 +388,37 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         await ShowEphemeral(State with { ActiveThreadId = threadId, Status = "Retrying…" });
 
         await SendPendingEntryAsync(threadId, current.ClientMessageId);
+    }
+
+    [On]
+    public async Task On(ChatScreenRetryTurn msg)
+    {
+        if (_activeRunId is not null)
+        {
+            return;
+        }
+
+        var threadId = ActiveThreadIdOrDefault();
+        var failedEntryId = string.IsNullOrWhiteSpace(msg.Value) ? null : msg.Value.Trim();
+        _errorByThread.Remove(threadId);
+        try
+        {
+            if (RetryTurnOverride is not null)
+            {
+                await RetryTurnOverride(threadId, failedEntryId);
+            }
+            else if (IsAttached)
+            {
+                var conv = ResolveContract<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, threadId));
+                await conv.RetryTurnAsync(failedEntryId);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _errorByThread[threadId] = new ThreadErrorState(FormatFriendlyError(ex, isSend: false), FailedClientMessageId: null, CanRetry: true);
+        }
+
+        await RefreshFromDomainAsync(State with { ActiveThreadId = threadId, Status = "Retrying…" }, persistState: false, conversationOnly: true);
     }
 
     [On]
@@ -1290,6 +1328,36 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                 }
             }
 
+            var isFailedTurn = msg.IsError
+                || !string.IsNullOrWhiteSpace(msg.ErrorCode)
+                || string.Equals(msg.ModelId, "system/diagnostic", StringComparison.OrdinalIgnoreCase);
+
+            if (isFailedTurn)
+            {
+                var (errorTitle, primaryAction, secondaryActions) = BuildTurnErrorRecovery(msg);
+                content.Add(new Banner(
+                    Key: $"banner:turn-error:{msg.EntryId}",
+                    Message: msg.Text,
+                    Tone: "error",
+                    Title: errorTitle,
+                    Action: primaryAction,
+                    Icon: "warning"));
+
+                var rawDetail = !string.IsNullOrWhiteSpace(msg.ErrorDetail) ? msg.ErrorDetail : msg.Text;
+                nodes.Add(new ChatBubble(
+                    Key: $"msg:asst:{msg.EntryId}",
+                    Role: "assistant",
+                    Text: string.Empty,
+                    AuthorName: _assistantName,
+                    BrandAsset: "assets/icons/svg/intochat.svg",
+                    CopyText: rawDetail,
+                    Content: content,
+                    Failed: true,
+                    ErrorText: rawDetail,
+                    Actions: secondaryActions));
+                continue;
+            }
+
             var modelLabel = !string.IsNullOrWhiteSpace(msg.ModelId)
                 && !string.Equals(msg.ModelId, "system/diagnostic", StringComparison.OrdinalIgnoreCase)
                 ? msg.ModelId
@@ -1375,6 +1443,78 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         }
 
         return Layout.VStack(Space.Lg, [.. nodes]);
+    }
+
+    private (string Title, Button PrimaryAction, IReadOnlyList<Node> SecondaryActions) BuildTurnErrorRecovery(ChatMessageDto msg)
+    {
+        var code = msg.ErrorCode ?? string.Empty;
+        var retryDisabled = _activeRunId is not null;
+
+        var retryButton = new Button(
+            $"btn:retry-turn:{msg.EntryId}",
+            "Retry",
+            Variant: ButtonVariant.Primary,
+            Icon: "refresh-cw",
+            Enabled: !retryDisabled)
+            .WithSize(ControlSize.Sm)
+            .Sends(new ChatScreenRetryTurn(msg.EntryId));
+
+        var secondaryRetryButton = new Button(
+            $"btn:retry-turn:{msg.EntryId}",
+            "Retry",
+            Variant: ButtonVariant.Secondary,
+            Icon: "refresh-cw",
+            Enabled: !retryDisabled)
+            .WithSize(ControlSize.Sm)
+            .Sends(new ChatScreenRetryTurn(msg.EntryId));
+
+        var switchModelButton = new Button(
+            $"btn:switch-model:{msg.EntryId}",
+            "Switch Model",
+            Variant: ButtonVariant.Secondary,
+            Icon: "sliders")
+            .WithSize(ControlSize.Sm)
+            .Sends(new ChatScreenToggleRouter());
+
+        var openSettingsButton = new Button(
+            $"btn:open-settings:{msg.EntryId}",
+            "Open Settings",
+            Command: new Command("app.settings", "settings.open", OpenAiSettingsPayload),
+            Variant: ButtonVariant.Primary,
+            Icon: "settings")
+            .WithSize(ControlSize.Sm);
+
+        return code switch
+        {
+            AgentTurnErrorCodes.NoProviderConfigured => (
+                "No AI provider configured",
+                openSettingsButton,
+                [switchModelButton, secondaryRetryButton]),
+            AgentTurnErrorCodes.ProviderAuthFailed => (
+                "Provider authentication failed",
+                openSettingsButton,
+                [switchModelButton, secondaryRetryButton]),
+            AgentTurnErrorCodes.ProviderBillingLimit => (
+                "Provider billing or usage limit reached",
+                openSettingsButton,
+                [switchModelButton, secondaryRetryButton]),
+            AgentTurnErrorCodes.ProviderRateLimited => (
+                "Provider rate limit reached",
+                retryButton,
+                [switchModelButton]),
+            AgentTurnErrorCodes.ProviderUnavailable => (
+                "Provider temporarily unavailable",
+                retryButton,
+                [switchModelButton]),
+            AgentTurnErrorCodes.TurnTimedOut => (
+                "Response timed out",
+                retryButton,
+                [switchModelButton]),
+            _ => (
+                "Reply failed",
+                retryButton,
+                [switchModelButton]),
+        };
     }
 
     private static Intent? BuildHyperlinkIntent(ChatHyperlinkDto link)

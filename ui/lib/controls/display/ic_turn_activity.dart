@@ -42,7 +42,10 @@ final class _IcTurnActivityState extends State<IcTurnActivity> {
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
-    final summary = _buildSummary();
+    final failedCount = _failedStepCount();
+    final hasFailures = failedCount > 0;
+    final summary = _buildSummary(failedCount);
+    final summaryColor = hasFailures ? t.colors.fault : t.colors.inkMuted;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -61,11 +64,13 @@ final class _IcTurnActivityState extends State<IcTurnActivity> {
                     ? 'chevron-down'
                     : 'chevron-right',
                 size: 13,
-                color: t.colors.inkMuted,
+                color: summaryColor,
               ),
+              if (hasFailures)
+                IcIcon(name: 'warning', size: 13, color: t.colors.fault),
               Text(
                 summary,
-                style: t.type.caption.copyWith(color: t.colors.inkMuted),
+                style: t.type.caption.copyWith(color: summaryColor),
               ),
             ],
           ),
@@ -190,10 +195,14 @@ final class _IcTurnActivityState extends State<IcTurnActivity> {
     return parts.isEmpty ? raw : parts.join(' ');
   }
 
-  String _buildSummary() {
+  int _failedStepCount() =>
+      widget.steps.where((s) => s.status == 'failed').length;
+
+  String _buildSummary(int failedCount) {
     if (widget.isStreaming) {
       if (widget.steps.isNotEmpty) {
-        return '${_friendlyToolLabel(widget.steps.last.label)}…';
+        final base = '${_friendlyToolLabel(widget.steps.last.label)}…';
+        return failedCount > 0 ? '$base · $failedCount failed' : base;
       }
       return 'Thinking…';
     }
@@ -208,6 +217,9 @@ final class _IcTurnActivityState extends State<IcTurnActivity> {
     if (widget.steps.isNotEmpty) {
       final n = widget.steps.length;
       parts.add('Used $n ${n == 1 ? 'tool' : 'tools'}');
+      if (failedCount > 0) {
+        parts.add('$failedCount failed');
+      }
     }
     return parts.isEmpty ? 'Activity' : parts.join(' · ');
   }

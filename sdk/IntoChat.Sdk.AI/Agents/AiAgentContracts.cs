@@ -97,6 +97,23 @@ namespace IntoChat.Sdk.AI.Agents
         Task CancelTurnAsync(string runId, CancellationToken ct = default);
     }
 
+    public static class AgentTurnErrorCodes
+    {
+        public const string NoProviderConfigured = "no_provider_configured";
+        public const string ProviderAuthFailed = "provider_auth_failed";
+        public const string ProviderBillingLimit = "provider_billing_limit";
+        public const string ProviderRateLimited = "provider_rate_limited";
+        public const string ProviderUnavailable = "provider_unavailable";
+        public const string TurnTimedOut = "turn_timed_out";
+        public const string UnknownError = "unknown_error";
+    }
+
+    [GenerateSerializer, Immutable, Alias("os.ai.turn-failure")]
+    public sealed record AgentTurnFailure(
+        [property: Id(0)] string Code,
+        [property: Id(1)] string UserMessage,
+        [property: Id(2)] string? TechnicalDetail = null);
+
     [NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
     public interface IAgentTurnSink : INeuron
     {
@@ -116,6 +133,9 @@ namespace IntoChat.Sdk.AI.Agents
 
         [AlwaysInterleave]
         Task FailReplyAsync(string replyId, string error, CancellationToken ct = default);
+
+        [AlwaysInterleave]
+        Task FailReplyAsync(string replyId, AgentTurnFailure failure, CancellationToken ct = default);
     }
 
     [GenerateSerializer, Immutable, Alias("os.ai.turn-authority")]

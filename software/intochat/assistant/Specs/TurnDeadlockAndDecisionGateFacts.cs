@@ -26,11 +26,17 @@ public sealed class TurnDeadlockAndDecisionGateFacts
 
         foreach (var name in methods)
         {
-            var method = typeof(IAgentTurnSink).GetMethod(name);
-            Assert.NotNull(method);
-            Assert.True(
-                method!.IsDefined(typeof(AlwaysInterleaveAttribute), inherit: false),
-                $"IAgentTurnSink.{name} must be [AlwaysInterleave] to prevent Conversation <-> Assistant grain deadlock.");
+            var overloads = typeof(IAgentTurnSink)
+                .GetMethods()
+                .Where(m => string.Equals(m.Name, name, StringComparison.Ordinal))
+                .ToArray();
+            Assert.NotEmpty(overloads);
+            foreach (var method in overloads)
+            {
+                Assert.True(
+                    method.IsDefined(typeof(AlwaysInterleaveAttribute), inherit: false),
+                    $"IAgentTurnSink.{name} must be [AlwaysInterleave] to prevent Conversation <-> Assistant grain deadlock.");
+            }
         }
     }
 
