@@ -39,12 +39,21 @@ public sealed class ConnectionStorageCallerFacts
     public async Task APersonCallsTheProviderAsThemselves()
     {
         await using var os = RingZeroTestHarness.Create();
-        var storage = new ConnectionStorage(new InMemoryStorage(), Key, edge: os.Edge);
+        Caller? observed = null;
+        var backing = new InMemoryStorage();
+        var spy = new CallerCapturingStorage(backing, () => observed = os.Callers.Current);
+        var storage = new ConnectionStorage(spy, Key, edge: os.Edge);
 
         using (os.Edge.Enter(os.Edge.Person("alice", "alice", new BrainId("alice"))))
         {
-            Assert.NotNull(await storage.Roots(TestContext.Current.CancellationToken));
+            _ = await storage.Roots(TestContext.Current.CancellationToken);
         }
+
+        Assert.NotNull(observed);
+        var person = Assert.IsType<Actor.Person>(observed.Actor);
+        Assert.Equal("alice", person.Principal);
+        Assert.Equal("alice", person.Account);
+        Assert.Equal(new BrainId("alice"), observed.Brain);
     }
 
     [Fact]

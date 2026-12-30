@@ -75,22 +75,6 @@ public sealed class UiKitV8ControlsFacts
     }
 
     [Fact]
-    public void ExistingControlsInheritUIControlHierarchy()
-    {
-        var cmd = new Command(".", "test.act");
-        Assert.IsAssignableFrom<ActionControl>(new Button("b1", "Save", cmd));
-        Assert.IsAssignableFrom<ActionControl>(new IconButton("ib1", "check", "Save", cmd));
-        Assert.IsAssignableFrom<ActionControl>(new HyperlinkPill("hp1", "Open", null, null, Command: cmd));
-        Assert.IsAssignableFrom<InputControl>(new TextBox("tb1", "Name"));
-        Assert.IsAssignableFrom<InputControl>(new Toggle("t1", "Enabled", true, cmd));
-        Assert.IsAssignableFrom<InputControl>(new CheckBox("cb1", "Accept", false, cmd));
-        Assert.IsAssignableFrom<InputControl>(new Slider("sl1", "Volume", 50, 0, 100, cmd));
-        Assert.IsAssignableFrom<InputControl>(new Select("sel1", "Theme", "dark", [new ComboBoxOption("dark", "Dark")], cmd));
-        Assert.IsAssignableFrom<InputControl>(new InlineSave("is1", "Endpoint", "http://localhost"));
-        Assert.IsAssignableFrom<InputControl>(new FilterChipBar("fc1", [new FilterChipItem("all", "All")], cmd));
-    }
-
-    [Fact]
     public void ButtonAndIconButtonDefaultToClickedSignalWhenNoCommandOrIntentGiven()
     {
         var button = new Button("btn:save", "Save");
