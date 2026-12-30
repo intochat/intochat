@@ -30,6 +30,7 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
 
         public long Started { get; set; }
         public int LineCount => _transcript.Count;
+        public CallTranscriptLine[] SnapshotLines() => _transcript.Snapshot();
 
         public void Heard(string text) => HeardFrom("You", text);
 
@@ -525,8 +526,9 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
         {
             _ = postId;
             if (TryProxy() is not { } proxy) { return; }
+            var markdown = CallSummaryFormatter.FormatMarkdown(summary);
             var replyId = await proxy.BeginReplyAsync("calls", ct: ct).ConfigureAwait(false);
-            await proxy.StreamDeltaAsync(replyId, $"Call ended ({summary.DurationSeconds}s).", ct).ConfigureAwait(false);
+            await proxy.StreamDeltaAsync(replyId, markdown, ct).ConfigureAwait(false);
             await proxy.CompleteReplyAsync(replyId, ct: ct).ConfigureAwait(false);
         }
 
@@ -3090,13 +3092,21 @@ namespace IntoChat.Software.Calls.Presentation
                 return Results.Empty;
             }
 
+            var neuronProxies = http.RequestServices?.GetService<INeuronProxies>();
+            var recordRecorder = http.RequestServices?.GetService<CallRecordRecorder>();
+            var summaryChatClient = http.RequestServices?.GetKeyedService<IChatClient>("intochat.assistant");
+
             if (talk.Client is { } realtimeClient)
             {
-                await RunRealtimeDuplexAsync(socket, caller, conversation, talk, realtimeClient, clock, logger, ct).ConfigureAwait(false);
+                await RunRealtimeDuplexAsync(
+                    socket, caller, conversation, talk, realtimeClient, clock, logger, ct,
+                    neuronProxies, recordRecorder, summaryChatClient).ConfigureAwait(false);
             }
             else if (talk.Cascaded is { } cascaded)
             {
-                await RunCascadedDuplexAsync(socket, caller, conversation, cascaded, clock, logger, ct).ConfigureAwait(false);
+                await RunCascadedDuplexAsync(
+                    socket, caller, conversation, cascaded, clock, logger, ct,
+                    neuronProxies, recordRecorder, summaryChatClient).ConfigureAwait(false);
             }
 
             return Results.Empty;
@@ -3133,9 +3143,16 @@ namespace IntoChat.Software.Calls.Presentation
             IRealtimeClient realtimeClient,
             TimeProvider clock,
             ILogger logger,
-            CancellationToken ct)
+            CancellationToken ct,
+            INeuronProxies? neuronProxies = null,
+            CallRecordRecorder? recordRecorder = null,
+            IChatClient? summaryChatClient = null)
         {
             var sendGate = new SemaphoreSlim(1, 1);
+            var callRecord = new CallRecord(clock) { Started = clock.GetTimestamp() };
+            var startedAt = clock.GetUtcNow();
+            var replyBuffer = new StringBuilder();
+            var replyGate = new Lock();
             try
             {
                 var options = new RealtimeSessionOptions
@@ -3164,7 +3181,9 @@ namespace IntoChat.Software.Calls.Presentation
                             && message.Type == RealtimeServerMessageType.InputAudioTranscriptionCompleted
                             && !string.IsNullOrWhiteSpace(input.Transcription))
                         {
-                            await SendEventSafeAsync(socket, sendGate, new TalkHeard(input.Transcription.Trim()), sessionCts.Token).ConfigureAwait(false);
+                            var heard = input.Transcription.Trim();
+                            callRecord.HeardFrom("You", heard, caller.Brain.Value, clock.GetUtcNow());
+                            await SendEventSafeAsync(socket, sendGate, new TalkHeard(heard), sessionCts.Token).ConfigureAwait(false);
                             await SendEventSafeAsync(socket, sendGate, new TalkState("thinking"), sessionCts.Token).ConfigureAwait(false);
                         }
                         else if (message is OutputTextAudioRealtimeServerMessage output)
@@ -3181,11 +3200,22 @@ namespace IntoChat.Software.Calls.Presentation
                             else if ((message.Type == RealtimeServerMessageType.OutputTextDelta || message.Type == RealtimeServerMessageType.OutputAudioTranscriptionDelta)
                                 && !string.IsNullOrEmpty(output.Text))
                             {
+                                lock (replyGate) { replyBuffer.Append(output.Text); }
                                 await SendEventSafeAsync(socket, sendGate, new TalkReply(output.Text), sessionCts.Token).ConfigureAwait(false);
                             }
                         }
                         else if (message.Type == RealtimeServerMessageType.ResponseDone)
                         {
+                            string flushed;
+                            lock (replyGate)
+                            {
+                                flushed = replyBuffer.ToString().Trim();
+                                replyBuffer.Clear();
+                            }
+                            if (!string.IsNullOrWhiteSpace(flushed))
+                            {
+                                callRecord.Replied(flushed, clock.GetUtcNow());
+                            }
                             await SendEventSafeAsync(socket, sendGate, new TalkState("listening"), sessionCts.Token).ConfigureAwait(false);
                         }
                     }
@@ -3200,7 +3230,11 @@ namespace IntoChat.Software.Calls.Presentation
                         var resampled = talk.InputRate == 16_000 ? pcm16 : Pcm16.Resample(pcm16, 16_000, talk.InputRate);
                         await session.SendAsync(new InputAudioBufferAppendRealtimeClientMessage(new DataContent(resampled, "audio/pcm")), token).ConfigureAwait(false);
                     },
-                    onTextTurn: (text, token) => VoiceRealtimeSessionCommands.SendUserPromptAndCreateResponseSafeAsync(session, text, logger, token),
+                    onTextTurn: (text, token) =>
+                    {
+                        callRecord.HeardFrom("You", text, caller.Brain.Value, clock.GetUtcNow());
+                        return VoiceRealtimeSessionCommands.SendUserPromptAndCreateResponseSafeAsync(session, text, logger, token);
+                    },
                     onBargeIn: async token =>
                     {
                         await VoiceRealtimeSessionCommands.SendCancelAndTruncateSafeAsync(session, null, 0, logger, token).ConfigureAwait(false);
@@ -3220,7 +3254,25 @@ namespace IntoChat.Software.Calls.Presentation
             }
             finally
             {
-                _ = clock;
+                string trailingReply;
+                lock (replyGate)
+                {
+                    trailingReply = replyBuffer.ToString().Trim();
+                    replyBuffer.Clear();
+                }
+                if (!string.IsNullOrWhiteSpace(trailingReply))
+                {
+                    callRecord.Replied(trailingReply, clock.GetUtcNow());
+                }
+
+                if (callRecord.LineCount > 0 && (neuronProxies is not null || recordRecorder is not null))
+                {
+                    var thread = ChatThreadHandle.For(neuronProxies, caller.Brain, conversation);
+                    await CallSummaryRecorder.PostVoiceSessionSummaryAsync(
+                        thread, callRecord, callRecord.SnapshotLines(), caller.Brain.Value, conversation.Value,
+                        startedAt, clock, recordRecorder, logger, summaryChatClient).ConfigureAwait(false);
+                }
+
                 realtimeClient.Dispose();
                 sendGate.Dispose();
             }
@@ -3233,9 +3285,14 @@ namespace IntoChat.Software.Calls.Presentation
             CascadedVoicePipeline cascaded,
             TimeProvider clock,
             ILogger logger,
-            CancellationToken ct)
+            CancellationToken ct,
+            INeuronProxies? neuronProxies = null,
+            CallRecordRecorder? recordRecorder = null,
+            IChatClient? summaryChatClient = null)
         {
             var sendGate = new SemaphoreSlim(1, 1);
+            var callRecord = new CallRecord(clock) { Started = clock.GetTimestamp() };
+            var startedAt = clock.GetUtcNow();
             using var vadSession = cascaded.Vad.Open(16_000);
             var sttChannel = Channel.CreateBounded<ReadOnlyMemory<byte>>(new BoundedChannelOptions(8)
             {
@@ -3245,8 +3302,8 @@ namespace IntoChat.Software.Calls.Presentation
             });
 
             var audioOut = new WsCallAudioOutput(socket, sendGate);
-            var eventSink = new WsCallEventSink(socket, sendGate);
-            var transcriptWriter = new WsCallTranscriptWriter(socket, sendGate);
+            var eventSink = new WsCallEventSink(socket, sendGate, callRecord);
+            var transcriptWriter = new WsCallTranscriptWriter(socket, sendGate, callRecord, clock);
             await using var responder = new CascadedBrainResponder(
                 "assistant",
                 "Assistant",
@@ -3269,6 +3326,7 @@ namespace IntoChat.Software.Calls.Presentation
                         var speech = await cascaded.Hear.GetTextAsync(wav, new SpeechToTextOptions(), sessionCts.Token).ConfigureAwait(false);
                         var heard = speech.Text?.Trim();
                         if (string.IsNullOrWhiteSpace(heard)) { continue; }
+                        callRecord.HeardFrom("You", heard, caller.Brain.Value, clock.GetUtcNow());
                         await SendEventSafeAsync(socket, sendGate, new TalkHeard(heard), sessionCts.Token).ConfigureAwait(false);
                         responder.EnqueuePrompt(heard, sessionCts.Token);
                     }
@@ -3306,6 +3364,7 @@ namespace IntoChat.Software.Calls.Presentation
                     },
                     onTextTurn: async (text, token) =>
                     {
+                        callRecord.HeardFrom("You", text, caller.Brain.Value, clock.GetUtcNow());
                         await SendEventSafeAsync(socket, sendGate, new TalkHeard(text), token).ConfigureAwait(false);
                         responder.EnqueuePrompt(text, sessionCts.Token);
                     },
@@ -3323,6 +3382,13 @@ namespace IntoChat.Software.Calls.Presentation
                 await sessionCts.CancelAsync().ConfigureAwait(false);
                 try { await sttWorker.ConfigureAwait(false); }
                 catch (OperationCanceledException) { }
+                if (callRecord.LineCount > 0 && (neuronProxies is not null || recordRecorder is not null))
+                {
+                    var thread = ChatThreadHandle.For(neuronProxies, caller.Brain, conversation);
+                    await CallSummaryRecorder.PostVoiceSessionSummaryAsync(
+                        thread, callRecord, callRecord.SnapshotLines(), caller.Brain.Value, conversation.Value,
+                        startedAt, clock, recordRecorder, logger, summaryChatClient).ConfigureAwait(false);
+                }
                 cascaded.Dispose();
                 sendGate.Dispose();
             }
@@ -3535,15 +3601,23 @@ namespace IntoChat.Software.Calls.Presentation
             public void ClearQueue() { }
         }
 
-        private sealed class WsCallEventSink(WebSocket socket, SemaphoreSlim gate) : ICallEventSink
+        private sealed class WsCallEventSink(WebSocket socket, SemaphoreSlim gate, CallRecord? callRecord = null) : ICallEventSink
         {
             public Task PublishStateAsync(string state, CancellationToken ct) => SendEventSafeAsync(socket, gate, new TalkState(state), ct);
-            public Task PublishToolAsync(string callId, string name, string status, string? label, CancellationToken ct) => SendEventSafeAsync(socket, gate, new TalkTool(callId, name, status, label), ct);
+            public Task PublishToolAsync(string callId, string name, string status, string? label, CancellationToken ct)
+            {
+                if (!string.IsNullOrWhiteSpace(name)) { callRecord?.UsedTools([name]); }
+                return SendEventSafeAsync(socket, gate, new TalkTool(callId, name, status, label), ct);
+            }
             public Task PublishErrorAsync(string message, CancellationToken ct) => SendEventSafeAsync(socket, gate, new TalkError(message), ct);
             public Task PublishCapabilitiesAsync(bool answer, bool captions, string? answerReason, CancellationToken ct) => Task.CompletedTask;
         }
 
-        private sealed class WsCallTranscriptWriter(WebSocket socket, SemaphoreSlim gate) : ICallTranscriptWriter
+        private sealed class WsCallTranscriptWriter(
+            WebSocket socket,
+            SemaphoreSlim gate,
+            CallRecord? callRecord = null,
+            TimeProvider? clock = null) : ICallTranscriptWriter
         {
             private readonly Dictionary<string, int> _emittedByTurn = new(StringComparer.Ordinal);
             private readonly Lock _lock = new();
@@ -3557,6 +3631,11 @@ namespace IntoChat.Software.Calls.Presentation
                     _emittedByTurn.TryGetValue(segment.SegmentId, out prev);
                     if (segment.Text.Length > prev) { _emittedByTurn[segment.SegmentId] = segment.Text.Length; }
                     if (segment.IsFinal) { _emittedByTurn.Remove(segment.SegmentId); }
+                }
+
+                if (segment.IsFinal && !string.IsNullOrWhiteSpace(segment.Text))
+                {
+                    callRecord?.Replied(segment.Text.Trim(), (clock ?? TimeProvider.System).GetUtcNow());
                 }
 
                 if (segment.Text.Length > prev)

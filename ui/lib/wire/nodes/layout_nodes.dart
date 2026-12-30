@@ -108,12 +108,14 @@ final class ScrollViewerUiNode extends UiV5LayoutNode {
     required this.child,
     this.maxContentWidth,
     this.padding = 0,
+    this.stickToBottom = false,
   });
 
   final String key;
   final UiNode child;
   final double? maxContentWidth;
   final double padding;
+  final bool stickToBottom;
 }
 
 final class ExpanderUiNode extends UiV5LayoutNode {

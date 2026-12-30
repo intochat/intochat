@@ -81,6 +81,7 @@ public sealed class CallsSoftware : ISoftware
         services.TryAddSingleton<IInoCallAgentHost, InoLiveKitSessionHost>();
         services.TryAddSingleton<CallMemoryIndexer>();
         services.TryAddSingleton<CallArchiveGateway>();
+        services.TryAddSingleton<CallRecordRecorder>();
         services.TryAddSingleton<CallArchiveSync>();
         services.TryAddSingleton<StartCallHandler>();
         services.TryAddSingleton<JoinCallHandler>();

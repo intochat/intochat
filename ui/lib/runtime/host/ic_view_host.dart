@@ -56,6 +56,34 @@ final class IcViewHost extends StatelessWidget {
     refreshEpoch: refreshEpoch,
   );
 
+  static Widget _buildTextNode(TextUiNode n, IcThemeData t) {
+    final style =
+        (n.role != null
+                ? t.type.forRole(n.role)
+                : n.mono
+                ? t.type.codeBlock
+                : n.tone == 'muted'
+                ? t.type.bodyMuted
+                : t.type.body)
+            .copyWith(
+              fontSize: n.size,
+              fontFeatures: n.tabular
+                  ? const [FontFeature.tabularFigures()]
+                  : null,
+            );
+    final textWidget = Text(n.value, style: style);
+    if (!n.selectable) {
+      return textWidget;
+    }
+    return DefaultSelectionStyle(
+      selectionColor: t.colors.accent.withValues(alpha: 0.28),
+      child: SelectableRegion(
+        selectionControls: emptyTextSelectionControls,
+        child: textWidget,
+      ),
+    );
+  }
+
   static bool _isFullViewportNode(UiNode n) =>
       n is DockPanelUiNode ||
       n is StepFlowUiNode ||
@@ -449,23 +477,7 @@ final class IcViewHost extends StatelessWidget {
             Text(n.subtitle!, style: t.type.bodyMuted),
         ],
       ),
-      TextUiNode n => Text(
-        n.value,
-        style:
-            (n.role != null
-                    ? t.type.forRole(n.role)
-                    : n.mono
-                    ? t.type.codeBlock
-                    : n.tone == 'muted'
-                    ? t.type.bodyMuted
-                    : t.type.body)
-                .copyWith(
-                  fontSize: n.size,
-                  fontFeatures: n.tabular
-                      ? const [FontFeature.tabularFigures()]
-                      : null,
-                ),
-      ),
+      TextUiNode n => _buildTextNode(n, t),
       MarkdownUiNode n => IcMarkdown(text: n.value, editorial: n.editorial),
       CodeBlockUiNode n => IcCodeBlock(
         code: n.code,

@@ -70,6 +70,7 @@ abstract final class UiV5NodeParser {
               ? (json['maxContentWidth'] as num).toDouble()
               : null,
           padding: _num(json['padding'], 0),
+          stickToBottom: json['stickToBottom'] == true,
         ),
         'expander' => ExpanderUiNode(
           key: _str(json['key']),

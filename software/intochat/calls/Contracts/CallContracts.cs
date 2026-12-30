@@ -119,7 +119,11 @@ namespace IntoChat.Software.Calls.Contracts
         [property: Id(5)] string Media,
         [property: Id(6)] CallRecordParticipantDto[] Participants,
         [property: Id(7)] CallTranscriptLine[] Transcript,
-        [property: Id(8)] string? Summary);
+        [property: Id(8)] string? Summary,
+        [property: Id(9)] string? SummaryProse = null,
+        [property: Id(10)] string[]? KeyDecisions = null,
+        [property: Id(11)] string[]? ActionItems = null,
+        [property: Id(12)] string[]? ToolsUsed = null);
 
     [GenerateSerializer]
     public sealed record CallShareDto(

@@ -175,7 +175,21 @@ namespace IntoChat.Software.Calls.Application
                 var memory = brains.Get<IBrainMemory>(
                     new NeuronId(brain, IBrainMemory.NeuronType, IBrainMemory.DefaultKey));
                 var title = string.IsNullOrWhiteSpace(record.Summary) ? $"Call · {record.ConversationId}" : record.Summary!;
-                var body = string.Join("\n", record.Transcript.Select(static l => $"{l.Speaker}: {l.Text}"));
+                var sections = new List<string>();
+                if (!string.IsNullOrWhiteSpace(record.SummaryProse))
+                {
+                    sections.Add($"Summary: {record.SummaryProse}");
+                }
+                if (record.KeyDecisions is { Length: > 0 })
+                {
+                    sections.Add("Key Decisions:\n" + string.Join("\n", record.KeyDecisions.Select(static d => $"- {d}")));
+                }
+                if (record.ActionItems is { Length: > 0 })
+                {
+                    sections.Add("Action Items:\n" + string.Join("\n", record.ActionItems.Select(static a => $"- [ ] {a}")));
+                }
+                sections.Add("Transcript:\n" + string.Join("\n", record.Transcript.Select(static l => $"{l.Speaker}: {l.Text}")));
+                var body = string.Join("\n\n", sections);
                 await memory.RememberFactOrRule(title, body, kind: "episode", scope: "owner", importance: 6, ct: ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -358,12 +372,14 @@ namespace IntoChat.Software.Calls.Application
     {
         public async Task<CallRecordDto?> RecordAsync(
             BrainId host, string callId, string conversationId, string media, DateTimeOffset startedAt, DateTimeOffset endedAt,
-            CallRecordParticipantDto[] participants, CallTranscriptLine[] transcript, string? summary, string hostAccount, CancellationToken ct)
+            CallRecordParticipantDto[] participants, CallTranscriptLine[] transcript, string? summary, string hostAccount, CancellationToken ct,
+            string? summaryProse = null, string[]? keyDecisions = null, string[]? actionItems = null, string[]? toolsUsed = null)
         {
             if (transcript.Length == 0) { return null; }
 
             var record = new CallRecordDto(
-                callId, host.Value, conversationId, startedAt, endedAt, media, participants, transcript, summary);
+                callId, host.Value, conversationId, startedAt, endedAt, media, participants, transcript, summary,
+                summaryProse, keyDecisions, actionItems, toolsUsed);
             try
             {
                 var shares = CallShares.For(record, clock);

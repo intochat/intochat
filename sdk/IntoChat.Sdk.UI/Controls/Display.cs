@@ -12,6 +12,9 @@ public sealed record Text(string Value) : Node
     public bool Tabular { get; init; }
     public bool Mono { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Selectable { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? Size { get; init; }
 
