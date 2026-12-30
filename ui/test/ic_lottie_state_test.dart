@@ -75,6 +75,17 @@ void main() {
       'happy',
       'sleeping',
       'error',
+      'curious',
+      'wink',
+      'sad',
+      'excited',
+    ];
+    const requiredSlots = [
+      'SlotAccent',
+      'SlotAccentSoft',
+      'SlotDone',
+      'SlotWarn',
+      'SlotFault',
     ];
 
     for (final id in mascots) {
@@ -110,6 +121,56 @@ void main() {
 
       // Permanent ratchet against PARENT_OFFSET_BUG, ROOT_OFFSET_BUG, and BLINK_ANCHOR_CENTER
       final layers = (json['layers'] as List).cast<Map<String, dynamic>>();
+      final layerNames = layers.map((l) => '${l['nm']}').toSet();
+      for (final slot in requiredSlots) {
+        expect(
+          layerNames,
+          contains(slot),
+          reason: '$id.lottie missing dynamic color slot $slot',
+        );
+      }
+
+      // Permanent ratchet: every mascot must have separate left/right eye layers
+      // and active facial animation across the extended emotion range (>= 960f).
+      expect(
+        layerNames.any((n) => n.startsWith('Eye_L')),
+        isTrue,
+        reason:
+            '$id.lottie missing independent Eye_L* layer for winking/asymmetric expressions',
+      );
+      expect(
+        layerNames.any((n) => n.startsWith('Eye_R')),
+        isTrue,
+        reason:
+            '$id.lottie missing independent Eye_R* layer for winking/asymmetric expressions',
+      );
+      final hasExtendedFacialMotion = layers.any((l) {
+        final nm = '${l['nm']}';
+        if (!RegExp(
+          r'Eye|Brow|Mouth|Blush|Tear|Sweat|Sparkle|Zzz|Pupil',
+          caseSensitive: false,
+        ).hasMatch(nm)) {
+          return false;
+        }
+        final ks = l['ks'] as Map<String, dynamic>;
+        for (final key in ['p', 's', 'r', 'o']) {
+          final prop = ks[key];
+          if (prop is Map && prop['a'] == 1 && prop['k'] is List) {
+            for (final kf in prop['k'] as List) {
+              if (kf is Map && kf['t'] is num && (kf['t'] as num) >= 960) {
+                return true;
+              }
+            }
+          }
+        }
+        return false;
+      });
+      expect(
+        hasExtendedFacialMotion,
+        isTrue,
+        reason:
+            '$id.lottie has no animated facial expression keyframes in frames >= 960 (curious/wink/sad/excited)',
+      );
       final byInd = {for (final l in layers) l['ind']: l};
       for (final l in layers) {
         final ks = l['ks'] as Map<String, dynamic>;
@@ -177,7 +238,23 @@ void main() {
         Uint8List.fromList(utf8.encode(jsonEncode(json))),
       );
       final comp = await LottieComposition.fromBytes(norm);
-      expect(comp.markers.length, greaterThanOrEqualTo(8));
+      expect(comp.markers.length, greaterThanOrEqualTo(12));
+    }
+
+    // Permanent ratchet: all 11 EffectCraft .ecproj source files must be real multi-layer projects (> 8 KB)
+    for (final name in ['welcome_intochat', ...mascots]) {
+      final ecproj = File('../design/assets/motion/$name.ecproj');
+      expect(
+        ecproj.existsSync(),
+        isTrue,
+        reason: 'Missing design/assets/motion/$name.ecproj',
+      );
+      expect(
+        ecproj.lengthSync(),
+        greaterThan(8192),
+        reason:
+            'design/assets/motion/$name.ecproj looks like an empty 0-layer stub (${ecproj.lengthSync()} B)',
+      );
     }
   });
 
@@ -240,4 +317,31 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('IcLottie transitions smoothly across mascot emotion markers', (
+    tester,
+  ) async {
+    Widget wrapMascot(String marker) => IcTheme(
+      data: IcThemeData.obsidianInk(),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: IcLottie(
+          asset: 'assets/lottie/mascots/sizzy/sizzy.lottie',
+          width: 140,
+          height: 140,
+          markerName: marker,
+          adaptThemeColors: true,
+          loop: true,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(wrapMascot('idle'));
+    await tester.pump();
+    await tester.pumpWidget(wrapMascot('wink'));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.byType(IcLottie), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

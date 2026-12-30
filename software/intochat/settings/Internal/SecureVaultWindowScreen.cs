@@ -7,6 +7,7 @@ using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Panes;
 using IntoChat.Telemetry;
 using Orleans;
 using Orleans.Runtime;
@@ -203,6 +204,11 @@ internal sealed class SecureVaultWindowScreen(
 
         await TrySyncSettingsAsync(new SyncVaultSecretSummarySignal(name, label, maskedTail, isRotation));
 
+        if (TryMapProviderId(name, out var cloudProviderId))
+        {
+            await TryNotifyOnboardingCloudSavedAsync(cloudProviderId, name);
+        }
+
         await Show(State with
         {
             SecretName = name,
@@ -248,6 +254,20 @@ internal sealed class SecureVaultWindowScreen(
         {
             await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
                 .SetProviderConfiguredAsync(providerId, configured);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+    }
+
+    private async Task TryNotifyOnboardingCloudSavedAsync(string providerId, string secretName)
+    {
+        if (!IsAttached) { return; }
+        try
+        {
+            await Get<IOnboardingScreen>("default")
+                .Dispatch(Sends(new CloudProviderSavedSignal(providerId, secretName)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
