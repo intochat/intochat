@@ -214,8 +214,9 @@ internal sealed class LocalDiskStorage(
         var totalLen = RandomAccess.GetLength(handle);
         var offset = range is { } r ? Math.Clamp(r.Offset, 0, totalLen) : 0;
         var maxLen = totalLen - offset;
+        var maxAllowed = Math.Min(maxLen, Array.MaxLength);
         var toRead = range?.Length is { } req
-            ? (int)Math.Clamp(req, 0, maxLen)
+            ? (int)Math.Clamp(req, 0, maxAllowed)
             : (int)Math.Min(maxLen, 64 * 1024 * 1024);
 
         byte[] bytes;
