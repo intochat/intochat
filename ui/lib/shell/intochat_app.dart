@@ -343,6 +343,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         studioId: appId,
         documentPath: documentPath ?? IntoChatOSHostEnv.cliWindowUri,
         kernelClient: _client,
+        screenRepository: _screenRepo,
         windowService: _windows,
         onClose: onClose,
       );

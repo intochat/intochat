@@ -215,7 +215,8 @@ public sealed class FilesSteps : IAsyncDisposable
         await _screen!.On(new FilesSearch("Book1"));
         await _screen.On(new FilesSearch(""));
         await _screen.On(new FilesToggleFilter(typeFilter));
-        var target = Assert.Single(_screenState!.State.Entries ?? [], e => string.Equals(e.Name, fileName, StringComparison.OrdinalIgnoreCase));
+        var target = Assert.Single(_screen.Entries, e => string.Equals(e.Name, fileName, StringComparison.OrdinalIgnoreCase));
+        Assert.Null(_screenState!.State.Entries);
         await _screen.On(new FilesSelectFile(target.Id));
         await _screen.On(new FilesOpenInApp(target.Id));
         await _screen.On(new FilesToggleViewMode(viewMode));

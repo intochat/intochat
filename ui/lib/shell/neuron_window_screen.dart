@@ -157,6 +157,7 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
       return ArtCraftViewportScreen(
         studioId: _normApp,
         documentPath: IntoChatOSHostEnv.cliWindowUri,
+        screenRepository: widget.repository,
       );
     }
 

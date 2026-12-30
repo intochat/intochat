@@ -5,6 +5,7 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Storage.Confinement;
+using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Software.Files.Internal;
 using Microsoft.Extensions.Configuration;
@@ -55,5 +56,6 @@ public sealed class FilesSoftware : ISoftware<FilesOptions, FilesOptionsValidato
         ScreenPackageRegistry.Register(typeof(FilesScreen), static () => FilesScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(FilesScreen));
         services.AddSingleton<ISettingsContributor, FilesSettingsContributor>();
+        services.AddSingleton<ISoftwareToolContributor, FilesToolContributor>();
     }
 }

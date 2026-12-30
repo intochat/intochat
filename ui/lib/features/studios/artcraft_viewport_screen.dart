@@ -6,9 +6,13 @@ import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_app_tile.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/features/studios/artcraft_embed_controller.dart';
+import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
+import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
+import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
 import 'artcraft_embed_stub.dart'
     if (dart.library.io) 'artcraft_embed_io.dart'
@@ -22,6 +26,7 @@ final class ArtCraftViewportScreen extends StatefulWidget {
     required this.studioId,
     this.documentPath,
     this.kernelClient,
+    this.screenRepository,
     this.windowService,
     this.onClose,
   });
@@ -29,6 +34,7 @@ final class ArtCraftViewportScreen extends StatefulWidget {
   final String studioId;
   final String? documentPath;
   final KernelClient? kernelClient;
+  final ScreenRepository? screenRepository;
   final DesktopWindowService? windowService;
   final VoidCallback? onClose;
 
@@ -66,9 +72,37 @@ final class ArtCraftViewportScreen extends StatefulWidget {
   State<ArtCraftViewportScreen> createState() => _ArtCraftViewportScreenState();
 }
 
+final class _PickerRequest {
+  const _PickerRequest({
+    required this.mode,
+    this.saveId = '',
+    this.reqId = '',
+    this.accept = '',
+    this.multiple = false,
+    this.suggestedName = '',
+    this.currentPath = '',
+  });
+  final String mode; // 'open' | 'save'
+  final String saveId;
+  final String reqId;
+  final String accept;
+  final bool multiple;
+  final String suggestedName;
+  final String currentPath;
+}
+
 final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
+  final ArtCraftEmbedController _embedController = ArtCraftEmbedController();
   int _reloadNonce = 0;
   bool _dirty = false;
+  String? _activeDocPath;
+  _PickerRequest? _pickerRequest;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeDocPath = widget.documentPath?.trim();
+  }
 
   String get _studio =>
       ArtCraftViewportScreen.normalizeStudioId(widget.studioId);
@@ -76,7 +110,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   String get _title => _studio[0].toUpperCase() + _studio.substring(1);
 
   String _docBaseName() {
-    final raw = widget.documentPath?.trim() ?? '';
+    final raw = (_activeDocPath ?? widget.documentPath ?? '').trim();
     if (raw.isEmpty) return '';
     final normalized = raw.replaceAll('\\', '/');
     final idx = normalized.lastIndexOf('/');
@@ -84,6 +118,235 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
         ? normalized.substring(idx + 1)
         : normalized;
   }
+
+  void _updateWindowTitle() {
+    if (kIsWeb) return;
+    final svc = widget.windowService ?? DesktopWindowService();
+    final doc = _docBaseName();
+    final baseTitle = doc.isNotEmpty ? '$doc — $_title' : _title;
+    unawaited(svc.setWindowTitle(_dirty ? '• $baseTitle' : baseTitle));
+  }
+
+  void _handleDocumentChanged(String path) {
+    if (mounted) {
+      setState(() => _activeDocPath = path.trim());
+    } else {
+      _activeDocPath = path.trim();
+    }
+    _updateWindowTitle();
+  }
+
+  void _handlePickSaveTarget(
+    String saveId,
+    String suggestedName,
+    String currentPath,
+  ) {
+    final repo = widget.screenRepository;
+    if (repo == null) {
+      unawaited(_runNativeSaveDialog(saveId, suggestedName));
+      return;
+    }
+    unawaited(
+      repo.dispatch(
+        'files',
+        UiCommand(
+          target: '.',
+          signal: 'files.open-picker',
+          args: {
+            'mode': 'save',
+            'studioId': _studio,
+            'suggestedName': suggestedName,
+            'currentPath': currentPath,
+          },
+        ),
+      ),
+    );
+    if (mounted) {
+      setState(() {
+        _pickerRequest = _PickerRequest(
+          mode: 'save',
+          saveId: saveId,
+          suggestedName: suggestedName,
+          currentPath: currentPath,
+        );
+      });
+    }
+  }
+
+  void _handleRequestFsOpen(String reqId, String accept, bool multiple) {
+    final repo = widget.screenRepository;
+    if (repo == null) {
+      unawaited(
+        _runNativeOpenDialog(reqId: reqId, accept: accept, multiple: multiple),
+      );
+      return;
+    }
+    unawaited(
+      repo.dispatch(
+        'files',
+        UiCommand(
+          target: '.',
+          signal: 'files.open-picker',
+          args: {
+            'mode': 'open',
+            'studioId': _studio,
+            'accept': accept,
+            'currentPath': _activeDocPath ?? '',
+          },
+        ),
+      ),
+    );
+    if (mounted) {
+      setState(() {
+        _pickerRequest = _PickerRequest(
+          mode: 'open',
+          reqId: reqId,
+          accept: accept,
+          multiple: multiple,
+          currentPath: _activeDocPath ?? '',
+        );
+      });
+    }
+  }
+
+  Future<void> _ensureLocalFolderLease(String path) async {
+    final client = widget.kernelClient;
+    if (client == null || path.startsWith('storage://')) return;
+    final normalized = path.replaceAll('\\', '/');
+    final slash = normalized.lastIndexOf('/');
+    if (slash > 0) {
+      final folder = path.substring(0, slash);
+      await client.grantFolderLease(folder);
+    }
+  }
+
+  Future<void> _runNativeSaveDialog(String saveId, String suggestedName) async {
+    final svc = widget.windowService ?? DesktopWindowService();
+    final ext = _defaultExtForStudio(_studio);
+    final chosen = await svc.pickSaveFile(
+      suggestedName: suggestedName.isNotEmpty
+          ? suggestedName
+          : 'Untitled.$ext',
+      defaultExt: ext,
+      filterName: '$_title Documents (*.$ext)',
+      filterSpec: '*.$ext',
+    );
+    if (chosen == null || chosen.isEmpty) {
+      if (_pickerRequest == null && saveId.isNotEmpty) {
+        await _embedController.completeSaveTarget(
+          saveId,
+          null,
+          cancelled: true,
+        );
+      }
+      return;
+    }
+    await _ensureLocalFolderLease(chosen);
+    if (mounted) setState(() => _pickerRequest = null);
+    await _embedController.completeSaveTarget(saveId, chosen);
+  }
+
+  Future<void> _runNativeOpenDialog({
+    String reqId = '',
+    String accept = '',
+    bool multiple = false,
+  }) async {
+    final svc = widget.windowService ?? DesktopWindowService();
+    final ext = _defaultExtForStudio(_studio);
+    final files = await svc.pickFiles(
+      filterName: '$_title Documents (*.$ext)',
+      filterSpec: '*.$ext',
+      allowMultiple: multiple,
+    );
+    if (files.isEmpty) {
+      if (_pickerRequest == null && reqId.isNotEmpty) {
+        await _embedController.completeFsOpen(reqId, const [], cancelled: true);
+      }
+      return;
+    }
+    for (final p in files) {
+      await _ensureLocalFolderLease(p);
+    }
+    final activeReqId = reqId.isNotEmpty ? reqId : (_pickerRequest?.reqId ?? '');
+    if (mounted) setState(() => _pickerRequest = null);
+    if (activeReqId.isNotEmpty) {
+      await _embedController.completeFsOpen(activeReqId, files);
+    } else {
+      await _embedController.openDocumentPath(files.first);
+    }
+  }
+
+  void _handlePickerIntent(UiIntent intent) {
+    final arg = intent.arg?.trim() ?? '';
+    final req = _pickerRequest;
+    if (arg == 'picker:cancel') {
+      if (mounted) setState(() => _pickerRequest = null);
+      if (req != null && req.mode == 'save' && req.saveId.isNotEmpty) {
+        unawaited(
+          _embedController.completeSaveTarget(
+            req.saveId,
+            null,
+            cancelled: true,
+          ),
+        );
+      } else if (req != null && req.mode == 'open' && req.reqId.isNotEmpty) {
+        unawaited(
+          _embedController.completeFsOpen(req.reqId, const [], cancelled: true),
+        );
+      }
+      return;
+    }
+    if (arg.startsWith('picker:native-save:')) {
+      final suggested = Uri.decodeComponent(
+        arg.substring('picker:native-save:'.length),
+      );
+      unawaited(_runNativeSaveDialog(req?.saveId ?? '', suggested));
+      return;
+    }
+    if (arg == 'picker:native-open') {
+      unawaited(
+        _runNativeOpenDialog(
+          reqId: req?.reqId ?? '',
+          accept: req?.accept ?? '',
+          multiple: req?.multiple ?? false,
+        ),
+      );
+      return;
+    }
+    if (arg.startsWith('picker:confirm:')) {
+      final target = Uri.decodeComponent(
+        arg.substring('picker:confirm:'.length),
+      );
+      if (mounted) setState(() => _pickerRequest = null);
+      unawaited(_finishPickedTarget(req, target));
+    }
+  }
+
+  Future<void> _finishPickedTarget(_PickerRequest? req, String target) async {
+    await _ensureLocalFolderLease(target);
+    if (req != null && req.mode == 'save') {
+      await _embedController.completeSaveTarget(req.saveId, target);
+    } else if (req != null && req.reqId.isNotEmpty) {
+      await _embedController.completeFsOpen(req.reqId, [target]);
+    } else {
+      await _embedController.openDocumentPath(target);
+    }
+  }
+
+  static String _defaultExtForStudio(String studio) => switch (studio) {
+    'figcraft' => 'figcraft',
+    'effectcraft' => 'ecproj',
+    'gridcraft' => 'xlsx',
+    'pdfcraft' => 'pdf',
+    'wordcraft' => 'wordcraft',
+    'deckcraft' => 'deckcraft',
+    'vectorcraft' => 'vectorcraft',
+    'photocraft' => 'photocraft',
+    'filmcraft' => 'filmcraft',
+    'soundcraft' => 'soundcraft',
+    'cadcraft' => 'cadcraft',
+    _ => studio,
+  };
 
   String _buildEmbedUrl(IcThemeData t) {
     final base = IntoChatOSHostEnv.resolveBaseUri().toString().replaceAll(
@@ -108,12 +371,12 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
     if (_dirty == dirty) return;
     if (mounted) {
       setState(() => _dirty = dirty);
+    } else {
+      _dirty = dirty;
     }
+    _updateWindowTitle();
     if (!kIsWeb) {
       final svc = widget.windowService ?? DesktopWindowService();
-      final doc = _docBaseName();
-      final baseTitle = doc.isNotEmpty ? '$doc — $_title' : _title;
-      unawaited(svc.setWindowTitle(dirty ? '• $baseTitle' : baseTitle));
       unawaited(svc.setWindowDirty(dirty));
     }
   }
@@ -122,17 +385,55 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     final embedUrl = _buildEmbedUrl(t);
-    final viewport = KeyedSubtree(
+    final baseViewport = KeyedSubtree(
       key: ValueKey('artcraft:$_studio:$_reloadNonce'),
       child: buildArtCraftEmbed(
         studioId: _studio,
         embedUrl: embedUrl,
-        documentPath: widget.documentPath,
+        documentPath: _activeDocPath ?? widget.documentPath,
         kernelClient: widget.kernelClient,
+        controller: _embedController,
         onDirtyChanged: _handleDirtyChanged,
+        onDocumentChanged: _handleDocumentChanged,
+        onPickSaveTarget: _handlePickSaveTarget,
+        onRequestFsOpen: _handleRequestFsOpen,
         onReload: () => setState(() => _reloadNonce++),
       ),
     );
+    final viewport = _pickerRequest != null && widget.screenRepository != null
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              baseViewport,
+              ColoredBox(
+                color: const Color(0x99000000),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: 960,
+                      maxHeight: 640,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(t.radii.card),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: t.colors.canvas,
+                          border: Border.all(color: t.colors.border),
+                          borderRadius: BorderRadius.circular(t.radii.card),
+                        ),
+                        child: NeuronWindowScreen(
+                          appId: 'files',
+                          repository: widget.screenRepository!,
+                          onIntent: _handlePickerIntent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : baseViewport;
     // Zero duplicate 44px inner titlebar on native desktop (!kIsWeb).
     final showInnerHeader = kIsWeb && widget.onClose != null;
     if (!showInnerHeader) {

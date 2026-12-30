@@ -8,6 +8,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
+import 'package:intochat_os_flutter_shell/features/studios/artcraft_embed_controller.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 
 Widget buildArtCraftEmbed({
@@ -15,14 +16,23 @@ Widget buildArtCraftEmbed({
   required String embedUrl,
   String? documentPath,
   KernelClient? kernelClient,
+  ArtCraftEmbedController? controller,
   ValueChanged<bool>? onDirtyChanged,
+  ValueChanged<String>? onDocumentChanged,
+  void Function(String saveId, String suggestedName, String currentPath)?
+  onPickSaveTarget,
+  void Function(String reqId, String accept, bool multiple)? onRequestFsOpen,
   required VoidCallback onReload,
 }) => _ArtCraftWebView2Embed(
   studioId: studioId,
   embedUrl: embedUrl,
   documentPath: documentPath,
   kernelClient: kernelClient,
+  controller: controller,
   onDirtyChanged: onDirtyChanged,
+  onDocumentChanged: onDocumentChanged,
+  onPickSaveTarget: onPickSaveTarget,
+  onRequestFsOpen: onRequestFsOpen,
   onReload: onReload,
 );
 
@@ -32,7 +42,11 @@ final class _ArtCraftWebView2Embed extends StatefulWidget {
     required this.embedUrl,
     this.documentPath,
     this.kernelClient,
+    this.controller,
     this.onDirtyChanged,
+    this.onDocumentChanged,
+    this.onPickSaveTarget,
+    this.onRequestFsOpen,
     required this.onReload,
   });
 
@@ -40,7 +54,13 @@ final class _ArtCraftWebView2Embed extends StatefulWidget {
   final String embedUrl;
   final String? documentPath;
   final KernelClient? kernelClient;
+  final ArtCraftEmbedController? controller;
   final ValueChanged<bool>? onDirtyChanged;
+  final ValueChanged<String>? onDocumentChanged;
+  final void Function(String saveId, String suggestedName, String currentPath)?
+  onPickSaveTarget;
+  final void Function(String reqId, String accept, bool multiple)?
+  onRequestFsOpen;
   final VoidCallback onReload;
 
   @override
@@ -51,7 +71,6 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
   final WebviewController _controller = WebviewController();
   StreamSubscription<dynamic>? _webMsgSub;
   bool _ready = false;
-  bool _wasmReady = false;
   String? _error;
   String? _fileError;
   String? _leaseRequiredFolder;
@@ -61,7 +80,42 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
   void initState() {
     super.initState();
     _activeDocPath = widget.documentPath?.trim();
+    widget.controller?.attach(
+      completeSaveTarget: _sendSaveTargetPicked,
+      completeFsOpen: _sendFsOpenResult,
+      openDocumentPath: _openDocument,
+    );
     unawaited(_init());
+  }
+
+  Future<void> _sendSaveTargetPicked(
+    String saveId,
+    String? path, {
+    bool cancelled = false,
+  }) async {
+    await _controller.postWebMessage(
+      jsonEncode({
+        'type': '${widget.studioId}:save-target-picked',
+        'id': saveId,
+        'path': path ?? '',
+        'cancelled': cancelled,
+      }),
+    );
+  }
+
+  Future<void> _sendFsOpenResult(
+    String reqId,
+    List<String> paths, {
+    bool cancelled = false,
+  }) async {
+    await _controller.postWebMessage(
+      jsonEncode({
+        'type': '${widget.studioId}:fs-open-result',
+        'reqId': reqId,
+        'paths': paths,
+        'cancelled': cancelled,
+      }),
+    );
   }
 
   Future<void> _init() async {
@@ -109,63 +163,60 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
     final client = widget.kernelClient;
 
     if (type == '${widget.studioId}:ready') {
-      if (mounted && !_wasmReady) {
-        setState(() => _wasmReady = true);
+      if (client != null) {
+        await client.ensureAuthenticated();
+        await _controller.postWebMessage(
+          jsonEncode({
+            'type': '${widget.studioId}:auth',
+            'presenceToken': client.presenceToken ?? '',
+            'brain': client.brainId,
+          }),
+        );
       }
       if (docPath.isNotEmpty && client != null) {
         await _openDocument(docPath);
+      }
+    } else if (type == '${widget.studioId}:fs-open') {
+      final reqId = msg['reqId']?.toString() ?? '';
+      final accept = msg['accept']?.toString() ?? '';
+      final multiple = msg['multiple'] == true;
+      widget.onRequestFsOpen?.call(reqId, accept, multiple);
+    } else if (type == '${widget.studioId}:saved') {
+      if (msg['ok'] != false) {
+        if (mounted) {
+          setState(() {
+            _fileError = null;
+            _leaseRequiredFolder = null;
+          });
+        }
+        widget.onDirtyChanged?.call(false);
+      }
+    } else if (type == '${widget.studioId}:save-error') {
+      final errText =
+          msg['message']?.toString() ?? 'Failed to save studio document.';
+      final folder = msg['folder']?.toString() ?? '';
+      if (mounted) {
+        setState(() {
+          _fileError = errText;
+          _leaseRequiredFolder = folder.isNotEmpty ? folder : null;
+        });
+      }
+    } else if (type == '${widget.studioId}:pick-save-target') {
+      final saveId = msg['id']?.toString() ?? '';
+      final suggestedName = msg['suggestedName']?.toString() ?? '';
+      final currentPath = msg['currentPath']?.toString() ?? docPath;
+      widget.onPickSaveTarget?.call(saveId, suggestedName, currentPath);
+    } else if (type == '${widget.studioId}:doc-changed') {
+      final nextPath = msg['path']?.toString().trim() ?? '';
+      if (nextPath.isNotEmpty) {
+        _activeDocPath = nextPath;
+        widget.onDocumentChanged?.call(nextPath);
       }
     } else if (type == '${widget.studioId}:reload') {
       final reloadPath = (msg['path']?.toString() ?? docPath).trim();
       if (reloadPath.isNotEmpty && client != null) {
         _activeDocPath = reloadPath;
         await _openDocument(reloadPath);
-      }
-    } else if (type == '${widget.studioId}:save') {
-      final b64 = msg['base64']?.toString() ?? '';
-      final saveId = msg['id']?.toString() ?? '';
-      final rpcId = msg['rpcId']?.toString() ?? '';
-      final saveAs = msg['saveAs'] == true;
-      final targetPath = (msg['targetPath']?.toString() ?? docPath).trim();
-      if (targetPath.isNotEmpty && client != null && b64.isNotEmpty) {
-        try {
-          final bytes = base64Decode(b64);
-          final saved = await client.writeLeasedFileBytesAtomic(
-            studioId: widget.studioId,
-            documentPath: targetPath,
-            bytes: bytes,
-            saveId: saveId,
-            saveAs: saveAs,
-          );
-          _activeDocPath = targetPath;
-          if (mounted) {
-            setState(() {
-              _fileError = null;
-              _leaseRequiredFolder = null;
-            });
-          }
-          await _controller.postWebMessage(
-            jsonEncode({
-              'type': '${widget.studioId}:saved',
-              'id': saveId,
-              'rpcId': rpcId,
-              'ok': true,
-              'result': saved,
-            }),
-          );
-          widget.onDirtyChanged?.call(false);
-        } catch (err) {
-          _recordFileError(err);
-          await _controller.postWebMessage(
-            jsonEncode({
-              'type': '${widget.studioId}:saved',
-              'id': saveId,
-              'rpcId': rpcId,
-              'ok': false,
-              'error': err.toString(),
-            }),
-          );
-        }
       }
     } else if (type == '${widget.studioId}:dirty') {
       widget.onDirtyChanged?.call(msg['dirty'] == true);
@@ -178,49 +229,21 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
   }
 
   Future<void> _openDocument(String docPath) async {
-    final client = widget.kernelClient;
-    if (client == null || docPath.isEmpty) return;
-    try {
-      final bytes = await client.readLeasedFileBytes(
-        studioId: widget.studioId,
-        documentPath: docPath,
-      );
-      final normalized = docPath.replaceAll('\\', '/');
-      final name = normalized.contains('/')
-          ? normalized.substring(normalized.lastIndexOf('/') + 1)
-          : normalized;
-      if (mounted) {
-        setState(() {
-          _fileError = null;
-          _leaseRequiredFolder = null;
-        });
-      }
-      await _controller.postWebMessage(
-        jsonEncode({
-          'type': '${widget.studioId}:open',
-          'name': name,
-          'path': docPath,
-          'base64': base64Encode(bytes),
-        }),
-      );
-    } catch (err) {
-      _recordFileError(err);
-    }
-  }
-
-  void _recordFileError(Object err) {
-    if (!mounted) return;
-    if (err is LeasedFileException) {
+    final trimmed = docPath.trim();
+    if (trimmed.isEmpty) return;
+    _activeDocPath = trimmed;
+    if (mounted) {
       setState(() {
-        _fileError = err.message;
-        _leaseRequiredFolder = err.leaseFolder;
-      });
-    } else {
-      setState(() {
-        _fileError = err.toString();
+        _fileError = null;
         _leaseRequiredFolder = null;
       });
     }
+    await _controller.postWebMessage(
+      jsonEncode({
+        'type': '${widget.studioId}:open-path',
+        'path': trimmed,
+      }),
+    );
   }
 
   Future<void> _grantLeaseAndReopen() async {
@@ -236,6 +259,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
 
   @override
   void dispose() {
+    widget.controller?.detach();
     unawaited(_webMsgSub?.cancel());
     unawaited(_controller.dispose());
     super.dispose();
@@ -336,18 +360,6 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
               ),
             ),
           ),
-        Positioned(
-          right: 12,
-          bottom: 10,
-          child: IgnorePointer(
-            child: IcStatusPill(
-              label: _wasmReady
-                  ? 'craft-web-host · Direct Ctrl+S'
-                  : 'Initializing ${widget.studioId}…',
-              tone: _wasmReady ? IcStatusTone.done : IcStatusTone.thinking,
-            ),
-          ),
-        ),
       ],
     );
   }

@@ -41,7 +41,6 @@ internal sealed class FilesExplorer(
     {
         var (mount, relativePath) = await ResolveMountAsync(folderUri, ct);
         State.LastBrowsedUri = folderUri;
-        await Save(State, []);
         return await mount.Storage.List(new ItemId(relativePath), query, ct);
     }
 
@@ -82,21 +81,36 @@ internal sealed class FilesExplorer(
     public Task<AppLaunchIntent> ResolveOpenIntentAsync(StorageUri fileUri, CancellationToken ct = default)
     {
         var assoc = FileAssociationCatalog.Resolve(fileUri.Value);
-        var ext = Path.GetExtension(fileUri.Value).ToLowerInvariant();
-        var (software, mediaType) = ext switch
-        {
-            ".md" or ".txt" => ("intochat/notes", ext == ".md" ? "text/markdown" : "text/plain"),
-            ".png" or ".jpg" or ".jpeg" or ".webp" => ("intochat/gallery", $"image/{ext.TrimStart('.')}"),
-            ".wav" or ".mp3" or ".m4a" => ("intochat/notes", "audio/mpeg"),
-            ".xlsx" or ".xls" or ".csv" or ".gridcraft" => ("artcraft/gridcraft", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-            ".figcraft" => ("artcraft/figcraft", "application/vnd.intochat.figcraft"),
-            ".pdf" => ("artcraft/pdfcraft", "application/pdf"),
-            ".deckcraft" or ".pptx" => ("artcraft/deckcraft", "application/vnd.intochat.deckcraft"),
-            _ => (assoc.AppId == "files" ? "intochat/files" : $"intochat/{assoc.AppId}", "application/octet-stream"),
-        };
-
+        var software = assoc.IconAsset.StartsWith("assets/brands/artcraft/", StringComparison.OrdinalIgnoreCase)
+            ? $"artcraft/{assoc.AppId}"
+            : $"intochat/{assoc.AppId}";
+        var mediaType = GuessMediaType(fileUri.Value);
         return Task.FromResult(new AppLaunchIntent(fileUri, software, mediaType));
     }
+
+    private static string GuessMediaType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".md" => "text/markdown",
+        ".txt" => "text/plain",
+        ".json" => "application/json",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".webp" => "image/webp",
+        ".svg" => "image/svg+xml",
+        ".wav" => "audio/wav",
+        ".mp3" or ".m4a" => "audio/mpeg",
+        ".mp4" => "video/mp4",
+        ".webm" => "video/webm",
+        ".xlsx" or ".xls" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".csv" => "text/csv",
+        ".pdf" => "application/pdf",
+        ".figcraft" => "application/vnd.intochat.figcraft",
+        ".ecproj" => "application/vnd.intochat.ecproj",
+        ".lottie" => "application/zip",
+        ".deckcraft" or ".pptx" => "application/vnd.intochat.deckcraft",
+        ".wordcraft" or ".docx" => "application/vnd.intochat.wordcraft",
+        _ => "application/octet-stream",
+    };
 
     private async Task<(StorageMount Mount, string RelativePath)> ResolveMountAsync(StorageUri uri, CancellationToken ct)
     {

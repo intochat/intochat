@@ -383,15 +383,34 @@ void FlutterWindow::HandleHostShellCall(
   }
 
   if (method == "pickFiles") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    const auto filter_name = args ? GetStringArg(*args, "filterName") : std::nullopt;
+    const auto filter_spec = args ? GetStringArg(*args, "filterSpec") : std::nullopt;
+    const bool allow_multiple = args ? GetBoolArg(*args, "allowMultiple").value_or(true) : true;
+
+    std::wstring filter_buf;
+    if (filter_name && !filter_name->empty() && filter_spec && !filter_spec->empty()) {
+      filter_buf += Utf16FromUtf8(*filter_name);
+      filter_buf.push_back(L'\0');
+      filter_buf += Utf16FromUtf8(*filter_spec);
+      filter_buf.push_back(L'\0');
+    }
+    filter_buf += L"All Files";
+    filter_buf.push_back(L'\0');
+    filter_buf += L"*.*";
+    filter_buf.push_back(L'\0');
+    filter_buf.push_back(L'\0');
+
     std::vector<wchar_t> file_buf(32768, L'\0');
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = GetHandle();
-    ofn.lpstrFilter = L"All Files\0*.*\0Spreadsheets & Docs\0*.xlsx;*.csv;*.pdf;*.md;*.txt;*.png;*.jpg\0";
+    ofn.lpstrFilter = filter_buf.c_str();
     ofn.nFilterIndex = 1;
     ofn.lpstrFile = file_buf.data();
     ofn.nMaxFile = static_cast<DWORD>(file_buf.size());
-    ofn.Flags = OFN_EXPLORER | OFN_ALLOWMULTISELECT | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR |
+                (allow_multiple ? OFN_ALLOWMULTISELECT : 0);
     flutter::EncodableList paths;
     if (GetOpenFileNameW(&ofn)) {
       const wchar_t* p = file_buf.data();
@@ -409,6 +428,52 @@ void FlutterWindow::HandleHostShellCall(
       }
     }
     result->Success(flutter::EncodableValue(paths));
+    return;
+  }
+
+  if (method == "pickSaveFile") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    const auto suggested_name = args ? GetStringArg(*args, "suggestedName").value_or("") : "";
+    const auto default_ext = args ? GetStringArg(*args, "defaultExt").value_or("") : "";
+    const auto filter_name = args ? GetStringArg(*args, "filterName").value_or("") : "";
+    const auto filter_spec = args ? GetStringArg(*args, "filterSpec").value_or("") : "";
+
+    std::wstring filter_buf;
+    if (!filter_name.empty() && !filter_spec.empty()) {
+      filter_buf += Utf16FromUtf8(filter_name);
+      filter_buf.push_back(L'\0');
+      filter_buf += Utf16FromUtf8(filter_spec);
+      filter_buf.push_back(L'\0');
+    }
+    filter_buf += L"All Files";
+    filter_buf.push_back(L'\0');
+    filter_buf += L"*.*";
+    filter_buf.push_back(L'\0');
+    filter_buf.push_back(L'\0');
+
+    std::vector<wchar_t> file_buf(4096, L'\0');
+    if (!suggested_name.empty()) {
+      const std::wstring wide_name = Utf16FromUtf8(suggested_name);
+      const size_t copy_len = std::min(wide_name.size(), file_buf.size() - 1);
+      std::copy_n(wide_name.begin(), copy_len, file_buf.begin());
+    }
+
+    const std::wstring wide_ext = Utf16FromUtf8(default_ext);
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = GetHandle();
+    ofn.lpstrFilter = filter_buf.c_str();
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = file_buf.data();
+    ofn.nMaxFile = static_cast<DWORD>(file_buf.size());
+    ofn.lpstrDefExt = wide_ext.empty() ? nullptr : wide_ext.c_str();
+    ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+    if (GetSaveFileNameW(&ofn)) {
+      result->Success(flutter::EncodableValue(Utf8FromUtf16(file_buf.data())));
+    } else {
+      result->Success(flutter::EncodableValue(""));
+    }
     return;
   }
 
@@ -1151,7 +1216,17 @@ bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
                                             int min_width,
                                             int min_height,
                                             const std::string& placement) {
-  auto existing = spawned_windows_.find(app_id);
+  std::string window_key = app_id;
+  if (!uri.empty()) {
+    std::string norm_uri = uri;
+    std::transform(norm_uri.begin(), norm_uri.end(), norm_uri.begin(),
+                   [](unsigned char c) {
+                     return c == '\\' ? '/' : static_cast<char>(std::tolower(c));
+                   });
+    window_key += ":" + norm_uri;
+  }
+
+  auto existing = spawned_windows_.find(window_key);
   if (existing != spawned_windows_.end()) {
     if (IsProcessAlive(existing->second)) {
       if (FocusProcessWindow(existing->second.dwProcessId)) {
@@ -1205,7 +1280,7 @@ bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
     return false;
   }
 
-  spawned_windows_[app_id] = pi;
+  spawned_windows_[window_key] = pi;
   return true;
 }
 

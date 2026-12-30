@@ -4,9 +4,11 @@ using System.Text.Json;
 using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage.Confinement;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
@@ -17,6 +19,14 @@ internal static class ArtCraftWebEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
+
+        app.MapGet("/artcraft/intochat-fs-shim.js", (HttpContext ctx) =>
+        {
+            ctx.Response.Headers["Cache-Control"] = "no-cache";
+            ctx.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            return Results.Content(BuildFsShimScript(), "text/javascript; charset=utf-8");
+        }).AllowAnonymous();
 
         app.MapGet("/artcraft/{studioId}", (string studioId) =>
             ArtCraftCatalog.IsArtCraftStudio(studioId)
@@ -89,6 +99,21 @@ internal static class ArtCraftWebEndpoints
                 : "public, max-age=31536000, immutable";
 
             var contentType = ResolveContentType(rel);
+            if (rel.Equals("index.html", StringComparison.OrdinalIgnoreCase) && File.Exists(full))
+            {
+                var html = File.ReadAllText(full, Encoding.UTF8);
+                var shimTag = """<script src="/artcraft/intochat-fs-shim.js"></script>""";
+                if (!html.Contains("/artcraft/intochat-fs-shim.js", StringComparison.Ordinal))
+                {
+                    var headIdx = html.IndexOf("<head>", StringComparison.OrdinalIgnoreCase);
+                    html = headIdx >= 0
+                        ? html.Insert(headIdx + "<head>".Length, "\n  " + shimTag)
+                        : shimTag + "\n" + html;
+                }
+
+                return Results.Content(html, "text/html; charset=utf-8");
+            }
+
             var acceptBr = ctx.Request.Headers.AcceptEncoding.ToString().Contains("br", StringComparison.OrdinalIgnoreCase);
             if (acceptBr && File.Exists(full + ".br"))
             {
@@ -118,7 +143,28 @@ internal static class ArtCraftWebEndpoints
             var brainId = new BrainId(string.IsNullOrWhiteSpace(brain) ? "owner" : brain.Trim());
             byte[]? bytes = null;
             var trimmed = path.Trim();
-            if (Path.IsPathRooted(trimmed))
+            if (TryParseStorageUri(trimmed, out var mountLabel, out var storageRelPath))
+            {
+                if (string.Equals(mountLabel, "local", StringComparison.OrdinalIgnoreCase) && Path.IsPathRooted(storageRelPath))
+                {
+                    trimmed = storageRelPath;
+                }
+                else
+                {
+                    var storage = await TryResolveStorageMountAsync(storageMounts, brainId, mountLabel, ct).ConfigureAwait(false);
+                    if (storage is not null)
+                    {
+                        var item = await storage.ResolvePath(ArtCraftCatalog.NormalizeRelativePath(storageRelPath), ct).ConfigureAwait(false);
+                        if (item is { Kind: ItemKind.File })
+                        {
+                            var content = await storage.Read(item.Id, new ByteRange(0, 64 * 1024 * 1024), ct).ConfigureAwait(false);
+                            bytes = content.Bytes.ToArray();
+                        }
+                    }
+                }
+            }
+
+            if (bytes is null && Path.IsPathRooted(trimmed))
             {
                 string full;
                 if (leaseBroker is not null)
@@ -146,7 +192,7 @@ internal static class ArtCraftWebEndpoints
                     bytes = await File.ReadAllBytesAsync(full, ct).ConfigureAwait(false);
                 }
             }
-            else
+            else if (bytes is null && !trimmed.StartsWith("storage://", StringComparison.OrdinalIgnoreCase))
             {
                 var storage = await storageMounts.TryGetWorkspaceAsync(brainId, ct).ConfigureAwait(false);
                 if (storage is not null)
@@ -166,7 +212,10 @@ internal static class ArtCraftWebEndpoints
             }
 
             var neuron = proxies.Get<IArtCraftStudio>(new NeuronId(brainId, IArtCraftStudio.TypeName, desc.Id));
-            _ = await neuron.OpenDocumentAsync(new StorageRef(new StorageUri($"storage://local/{trimmed.Replace('\\', '/')}")), ct).ConfigureAwait(false);
+            var openUri = trimmed.StartsWith("storage://", StringComparison.OrdinalIgnoreCase)
+                ? trimmed
+                : $"storage://local/{trimmed.Replace('\\', '/')}";
+            _ = await neuron.OpenDocumentAsync(new StorageRef(new StorageUri(openUri)), ct).ConfigureAwait(false);
             return Results.File(bytes, ResolveContentType(trimmed), Path.GetFileName(trimmed));
         }).RequireAuthorization("IntoChatOS.Policy");
 
@@ -176,11 +225,18 @@ internal static class ArtCraftWebEndpoints
             string? saveId,
             bool? saveAs,
             string? brain,
-            HttpRequest request,
+            HttpContext httpContext,
             INeuronProxies proxies,
+            IStorageMounts storageMounts,
+            IFastCdcInformationStore casStore,
             ILocalFolderLeaseBroker? leaseBroker,
             CancellationToken ct) =>
         {
+            if (httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+            {
+                bodyLimit.MaxRequestBodySize = 256L * 1024 * 1024;
+            }
+
             var desc = ArtCraftCatalog.Find(studio);
             if (desc is null || string.IsNullOrWhiteSpace(path) || IsPathDenied(path))
             {
@@ -189,15 +245,82 @@ internal static class ArtCraftWebEndpoints
 
             var brainId = new BrainId(string.IsNullOrWhiteSpace(brain) ? "owner" : brain.Trim());
             var trimmed = path.Trim();
-            if (Path.IsPathRooted(trimmed) && leaseBroker is not null)
+            var isStorageUri = TryParseStorageUri(trimmed, out var mountLabel, out var storageRelPath);
+            if (isStorageUri && string.Equals(mountLabel, "local", StringComparison.OrdinalIgnoreCase) && Path.IsPathRooted(storageRelPath))
+            {
+                trimmed = storageRelPath;
+                isStorageUri = false;
+            }
+
+            if (isStorageUri)
+            {
+                var storage = await TryResolveStorageMountAsync(storageMounts, brainId, mountLabel, ct).ConfigureAwait(false);
+                if (storage is null)
+                {
+                    return Results.NotFound();
+                }
+
+                var normalizedRel = ArtCraftCatalog.NormalizeRelativePath(storageRelPath);
+                var fileName = Path.GetFileName(normalizedRel);
+                if (string.IsNullOrWhiteSpace(fileName))
+                {
+                    return Results.BadRequest();
+                }
+
+                using var ms = new MemoryStream();
+                await httpContext.Request.Body.CopyToAsync(ms, ct).ConfigureAwait(false);
+                var bytes = ms.ToArray();
+
+                string? rollbackCid = null;
+                var existing = await storage.ResolvePath(normalizedRel, ct).ConfigureAwait(false);
+                if (existing is { Kind: ItemKind.File })
+                {
+                    var prev = await storage.Read(existing.Id, null, ct).ConfigureAwait(false);
+                    var rollback = await casStore.PutAsync(prev.Bytes, "application/octet-stream", ct).ConfigureAwait(false);
+                    rollbackCid = rollback.Manifest.RootCid.Value;
+                }
+
+                var roots = await storage.Roots(ct).ConfigureAwait(false);
+                var targetFolder = roots.Count > 0 ? roots[0].Id : new ItemId(string.Empty);
+                _ = await storage.Write(WritePlan.WriteFile(targetFolder, fileName, bytes, ConflictPolicy.Overwrite), ct).ConfigureAwait(false);
+
+                var putResult = await casStore.PutAsync(bytes, "application/octet-stream", ct).ConfigureAwait(false);
+                var neuron = proxies.Get<IArtCraftStudio>(new NeuronId(brainId, IArtCraftStudio.TypeName, desc.Id));
+                var result = await neuron.RecordLeasedSaveAsync(
+                    trimmed,
+                    bytes.LongLength,
+                    putResult.Manifest.RootCid.Value,
+                    rollbackCid,
+                    saveId,
+                    saveAs ?? false,
+                    ct).ConfigureAwait(false);
+                var payload = new ArtCraftLeasedSaveResponse(
+                    result.Succeeded,
+                    result.SaveId ?? saveId ?? string.Empty,
+                    result.StudioId,
+                    result.FilePath,
+                    result.BytesWritten,
+                    result.Revision,
+                    result.RollbackCid);
+                var json = JsonSerializer.Serialize(payload, ArtCraftBridgeJsonContext.Default.ArtCraftLeasedSaveResponse);
+                return Results.Content(json, "application/json; charset=utf-8");
+            }
+
+            if (!Path.IsPathRooted(trimmed))
+            {
+                return Results.BadRequest("Target path must be a storage:// URI or an absolute leased local path.");
+            }
+
+            var fullPath = Path.GetFullPath(trimmed);
+            if (leaseBroker is not null)
             {
                 try
                 {
-                    _ = await leaseBroker.AuthorizePathAsync(brainId, null, trimmed, writeAccess: true, ct).ConfigureAwait(false);
+                    fullPath = await leaseBroker.AuthorizePathAsync(brainId, null, trimmed, writeAccess: true, ct).ConfigureAwait(false);
                 }
                 catch (ConfinementDenied)
                 {
-                    var folder = Path.GetDirectoryName(Path.GetFullPath(trimmed)) ?? trimmed;
+                    var folder = Path.GetDirectoryName(fullPath) ?? trimmed;
                     return Results.Json(
                         new ArtCraftLeaseErrorResponse("lease_required", folder, $"Write access to '{folder}' has not been leased yet."),
                         ArtCraftBridgeJsonContext.Default.ArtCraftLeaseErrorResponse,
@@ -205,22 +328,54 @@ internal static class ArtCraftWebEndpoints
                 }
             }
 
-            using var ms = new MemoryStream();
-            await request.Body.CopyToAsync(ms, ct).ConfigureAwait(false);
-            var bytes = ms.ToArray();
+            // Stream directly to temp file + atomic move so multi-MB studio files
+            // never cross Orleans's 10 MiB RPC ceiling and avoid double-buffering the upload.
+            var dir = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                _ = Directory.CreateDirectory(dir);
+            }
 
-            var neuron = proxies.Get<IArtCraftStudio>(new NeuronId(brainId, IArtCraftStudio.TypeName, desc.Id));
-            var result = await neuron.SaveLeasedDocumentAsync(trimmed, bytes, saveId, saveAs ?? false, ct).ConfigureAwait(false);
-            var payload = new ArtCraftLeasedSaveResponse(
-                result.Succeeded,
-                result.SaveId ?? saveId ?? string.Empty,
-                result.StudioId,
-                result.FilePath,
-                result.BytesWritten,
-                result.Revision,
-                result.RollbackCid);
-            var json = JsonSerializer.Serialize(payload, ArtCraftBridgeJsonContext.Default.ArtCraftLeasedSaveResponse);
-            return Results.Content(json, "application/json; charset=utf-8");
+            var tmpPath = $"{fullPath}.tmp.{Guid.NewGuid():N}";
+            long bytesWritten;
+            await using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            {
+                await httpContext.Request.Body.CopyToAsync(fs, ct).ConfigureAwait(false);
+                await fs.FlushAsync(ct).ConfigureAwait(false);
+                bytesWritten = fs.Length;
+            }
+
+            string? localRollbackCid = null;
+            if (File.Exists(fullPath))
+            {
+                var existingBytes = await File.ReadAllBytesAsync(fullPath, ct).ConfigureAwait(false);
+                var rollback = await casStore.PutAsync(existingBytes, "application/octet-stream", ct).ConfigureAwait(false);
+                localRollbackCid = rollback.Manifest.RootCid.Value;
+            }
+
+            File.Move(tmpPath, fullPath, overwrite: true);
+
+            var savedBytes = await File.ReadAllBytesAsync(fullPath, ct).ConfigureAwait(false);
+            var localPutResult = await casStore.PutAsync(savedBytes, "application/octet-stream", ct).ConfigureAwait(false);
+            var localNeuron = proxies.Get<IArtCraftStudio>(new NeuronId(brainId, IArtCraftStudio.TypeName, desc.Id));
+            var localResult = await localNeuron.RecordLeasedSaveAsync(
+                fullPath,
+                bytesWritten,
+                localPutResult.Manifest.RootCid.Value,
+                localRollbackCid,
+                saveId,
+                saveAs ?? false,
+                ct).ConfigureAwait(false);
+            var localPayload = new ArtCraftLeasedSaveResponse(
+                localResult.Succeeded,
+                localResult.SaveId ?? saveId ?? string.Empty,
+                localResult.StudioId,
+                localResult.FilePath,
+                localResult.BytesWritten,
+                localResult.Revision,
+                localResult.RollbackCid);
+            var localJson = JsonSerializer.Serialize(localPayload, ArtCraftBridgeJsonContext.Default.ArtCraftLeasedSaveResponse);
+            return Results.Content(localJson, "application/json; charset=utf-8");
         }).RequireAuthorization("IntoChatOS.Policy");
 
         app.MapPost("/api/artcraft/lease-folder", async (
@@ -338,6 +493,44 @@ internal static class ArtCraftWebEndpoints
         }).RequireAuthorization("IntoChatOS.Policy");
     }
 
+    private static bool TryParseStorageUri(string raw, out string mountLabel, out string relativePath)
+    {
+        const string scheme = "storage://";
+        if (!raw.StartsWith(scheme, StringComparison.OrdinalIgnoreCase))
+        {
+            mountLabel = string.Empty;
+            relativePath = string.Empty;
+            return false;
+        }
+
+        var rest = raw[scheme.Length..];
+        var slash = rest.IndexOf('/');
+        mountLabel = slash >= 0 ? rest[..slash].Trim() : rest.Trim();
+        relativePath = slash >= 0 ? rest[(slash + 1)..] : string.Empty;
+        return !string.IsNullOrWhiteSpace(mountLabel);
+    }
+
+    private static async Task<IStorage?> TryResolveStorageMountAsync(
+        IStorageMounts mounts,
+        BrainId brain,
+        string mountLabel,
+        CancellationToken ct)
+    {
+        if (string.Equals(mountLabel, "workspace", StringComparison.OrdinalIgnoreCase))
+        {
+            var ws = await mounts.TryGetWorkspaceAsync(brain, ct).ConfigureAwait(false);
+            if (ws is not null) { return ws; }
+        }
+
+        var list = await mounts.ListAsync(brain, ct).ConfigureAwait(false);
+        return list.FirstOrDefault(m =>
+            string.Equals(m.Label, mountLabel, StringComparison.OrdinalIgnoreCase)
+            || (string.Equals(mountLabel, "workspace", StringComparison.OrdinalIgnoreCase) && m.SourceKind == StorageSourceKind.Workspace)
+            || (string.Equals(mountLabel, "gdrive", StringComparison.OrdinalIgnoreCase) && m.SourceKind == StorageSourceKind.GoogleDrive)
+            || (string.Equals(mountLabel, "cloud", StringComparison.OrdinalIgnoreCase) && m.SourceKind == StorageSourceKind.Cloud)
+            || (string.Equals(mountLabel, "mesh", StringComparison.OrdinalIgnoreCase) && m.SourceKind == StorageSourceKind.Mesh))?.Storage;
+    }
+
     private static bool IsPathDenied(string rawPath)
     {
         if (rawPath.Contains("..", StringComparison.Ordinal) || rawPath.Contains('\0', StringComparison.Ordinal))
@@ -400,7 +593,8 @@ internal static class ArtCraftWebEndpoints
                 const author = params.get("author") || "Owner";
                 const theme = params.get("theme") || "dark";
                 let activeDocPath = params.get("doc") || "";
-                const brain = params.get("brain") || "owner";
+                let activeBrain = params.get("brain") || "owner";
+                let hostPresenceToken = "";
                 try {
                   localStorage.setItem("intochat.author", author);
                   localStorage.setItem("intochat.theme", theme);
@@ -410,6 +604,32 @@ internal static class ArtCraftWebEndpoints
                 const hasWebView2 = !!(window.chrome && window.chrome.webview);
                 let bridgeSocket = null;
                 let pendingRpcSave = null;
+                const pendingInteractiveSaves = new Map();
+                const defaultExtMap = {
+                  figcraft: "figcraft", effectcraft: "ecproj", gridcraft: "xlsx",
+                  pdfcraft: "pdf", wordcraft: "wordcraft", deckcraft: "deckcraft",
+                  vectorcraft: "vectorcraft", photocraft: "photocraft", filmcraft: "filmcraft",
+                  soundcraft: "soundcraft", cadcraft: "cadcraft"
+                };
+                const primaryExtsByStudio = {
+                  figcraft: [".figcraft", ".fig"],
+                  effectcraft: [".ecproj", ".effectcraft"],
+                  gridcraft: [".xlsx", ".xls", ".csv", ".tsv", ".gridcraft"],
+                  pdfcraft: [".pdf"],
+                  wordcraft: [".wordcraft", ".docx", ".doc"],
+                  deckcraft: [".deckcraft", ".pptx"],
+                  vectorcraft: [".vectorcraft", ".svg"],
+                  photocraft: [".photocraft"],
+                  filmcraft: [".filmcraft", ".fcproj"],
+                  soundcraft: [".soundcraft"],
+                  cadcraft: [".cadcraft", ".step", ".stl"]
+                };
+                const defaultExt = defaultExtMap[studio] || studio;
+                function isPrimaryStudioDoc(path) {
+                  const lower = (path || "").toLowerCase();
+                  const exts = primaryExtsByStudio[studio] || ["." + defaultExt];
+                  return exts.some((ext) => lower.endsWith(ext));
+                }
 
                 function postToHost(obj) {
                   if (hasWebView2) {
@@ -448,47 +668,63 @@ internal static class ArtCraftWebEndpoints
                   return null;
                 }
 
-                async function submitSaveBytes(base64, saveId, rpcId, fileName, targetPath, isSaveAs) {
-                  if (hasWebView2) {
-                    postToHost({
-                      type: studio + ":save",
-                      id: saveId || "",
-                      rpcId: rpcId || "",
-                      name: fileName || "",
-                      targetPath: targetPath,
-                      saveAs: !!isSaveAs,
-                      base64: base64
-                    });
-                    return;
-                  }
+                async function submitSaveRawBytes(rawBytes, saveId, rpcId, fileName, targetPath, isSaveAs) {
                   if (!targetPath) {
-                    if (rpcId) sendBridgeReply(rpcId, false, null, "No target file path specified for save.");
+                    const errMsg = "No target file path specified for save.";
+                    if (saveId && frame && frame.contentWindow) {
+                      frame.contentWindow.postMessage({ type: studio + ":saved", id: saveId, ok: false, error: errMsg }, window.location.origin);
+                    }
+                    postToHost({ type: studio + ":save-error", id: saveId || "", status: 400, message: errMsg, folder: "" });
+                    if (rpcId) sendBridgeReply(rpcId, false, null, errMsg);
                     return;
                   }
                   try {
-                    const bodyBytes = base64ToUint8Array(base64);
-                    const r = await fetch(`/api/artcraft/leased-file?brain=${encodeURIComponent(brain)}&studio=${encodeURIComponent(studio)}&path=${encodeURIComponent(targetPath)}&saveId=${encodeURIComponent(saveId || "")}&saveAs=${!!isSaveAs}`, { method: "PUT", body: bodyBytes, credentials: "include" });
-                    const json = r.ok ? await r.json() : null;
+                    const bodyBytes = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
+                    const headers = { "content-type": "application/octet-stream" };
+                    if (hostPresenceToken) headers["x-intochat-presence"] = hostPresenceToken;
+                    const r = await fetch(`/api/artcraft/leased-file?brain=${encodeURIComponent(activeBrain)}&studio=${encodeURIComponent(studio)}&path=${encodeURIComponent(targetPath)}&saveId=${encodeURIComponent(saveId || "")}&saveAs=${!!isSaveAs}`, { method: "PUT", body: bodyBytes, credentials: "include", headers });
                     if (r.ok) {
-                      activeDocPath = targetPath;
+                      const json = await r.json().catch(() => null);
+                      activeDocPath = (json && json.filePath) ? json.filePath : targetPath;
                       if (saveId && frame && frame.contentWindow) {
-                        frame.contentWindow.postMessage({ type: studio + ":saved", id: saveId }, window.location.origin);
+                        frame.contentWindow.postMessage({ type: studio + ":saved", id: saveId, ok: true }, window.location.origin);
                       }
-                      postToHost({ type: studio + ":saved", id: saveId || "", ok: true });
+                      postToHost({ type: studio + ":saved", id: saveId || "", ok: true, result: json });
+                      postToHost({ type: studio + ":doc-changed", path: activeDocPath, name: (activeDocPath.split(/[\\/]/).pop() || fileName || "") });
                       postToHost({ type: studio + ":dirty", dirty: false });
                       if (rpcId) sendBridgeReply(rpcId, true, json, null);
-                    } else if (rpcId) {
-                      sendBridgeReply(rpcId, false, null, `Save failed with HTTP ${r.status}`);
+                    } else {
+                      let errMsg = `Save failed with HTTP ${r.status}`;
+                      let folder = "";
+                      try {
+                        const errJson = await r.json();
+                        if (errJson && errJson.message) errMsg = errJson.message;
+                        if (errJson && errJson.folder) folder = errJson.folder;
+                      } catch (_) {}
+                      if (saveId && frame && frame.contentWindow) {
+                        frame.contentWindow.postMessage({ type: studio + ":saved", id: saveId, ok: false, error: errMsg }, window.location.origin);
+                      }
+                      postToHost({ type: studio + ":save-error", id: saveId || "", status: r.status, message: errMsg, folder });
+                      if (rpcId) sendBridgeReply(rpcId, false, null, errMsg);
                     }
                   } catch (err) {
-                    if (rpcId) sendBridgeReply(rpcId, false, null, String(err));
+                    const errMsg = err && err.message ? err.message : String(err);
+                    if (saveId && frame && frame.contentWindow) {
+                      frame.contentWindow.postMessage({ type: studio + ":saved", id: saveId, ok: false, error: errMsg }, window.location.origin);
+                    }
+                    postToHost({ type: studio + ":save-error", id: saveId || "", status: 0, message: errMsg, folder: "" });
+                    if (rpcId) sendBridgeReply(rpcId, false, null, errMsg);
                   }
+                }
+
+                async function submitSaveBytes(base64, saveId, rpcId, fileName, targetPath, isSaveAs) {
+                  await submitSaveRawBytes(base64ToUint8Array(base64), saveId, rpcId, fileName, targetPath, isSaveAs);
                 }
 
                 function connectBridgeSocket() {
                   if (bridgeSocket && (bridgeSocket.readyState === WebSocket.OPEN || bridgeSocket.readyState === WebSocket.CONNECTING)) return;
                   const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
-                  const wsUrl = `${wsProto}//${window.location.host}/artcraft/${encodeURIComponent(studio)}/bridge?brain=${encodeURIComponent(brain)}`;
+                  const wsUrl = `${wsProto}//${window.location.host}/artcraft/${encodeURIComponent(studio)}/bridge?brain=${encodeURIComponent(activeBrain)}`;
                   const ws = new WebSocket(wsUrl);
                   bridgeSocket = ws;
                   ws.onmessage = async (ev) => {
@@ -581,7 +817,7 @@ internal static class ArtCraftWebEndpoints
                           postToHost({ type: studio + ":reload", path: reloadPath });
                         } else {
                           try {
-                            const r = await fetch(`/api/artcraft/leased-file?brain=${encodeURIComponent(brain)}&studio=${encodeURIComponent(studio)}&path=${encodeURIComponent(reloadPath)}`, { credentials: "include" });
+                            const r = await fetch(`/api/artcraft/leased-file?brain=${encodeURIComponent(activeBrain)}&studio=${encodeURIComponent(studio)}&path=${encodeURIComponent(reloadPath)}`, { credentials: "include" });
                             if (r.ok && frame && frame.contentWindow) {
                               const buf = await r.arrayBuffer();
                               const name = reloadPath.split(/[\\/]/).pop() || "Untitled";
@@ -598,9 +834,102 @@ internal static class ArtCraftWebEndpoints
                   };
                 }
 
-                function handleFromHost(raw) {
+                async function openPathInFrame(docPath) {
+                  if (!docPath || !frame || !frame.contentWindow) return;
+                  try {
+                    const headers = {};
+                    if (hostPresenceToken) headers["x-intochat-presence"] = hostPresenceToken;
+                    const r = await fetch(`/api/artcraft/leased-file?brain=${encodeURIComponent(activeBrain)}&studio=${encodeURIComponent(studio)}&path=${encodeURIComponent(docPath)}`, { credentials: "include", headers });
+                    if (r.ok) {
+                      const buf = await r.arrayBuffer();
+                      activeDocPath = docPath;
+                      const name = docPath.split(/[\\/]/).pop() || ("Untitled." + defaultExt);
+                      frame.contentWindow.postMessage({ type: studio + ":open", name, bytes: buf }, window.location.origin, [buf]);
+                      postToHost({ type: studio + ":doc-changed", path: docPath, name });
+                      postToHost({ type: studio + ":dirty", dirty: false });
+                    } else {
+                      let errMsg = `Open failed with HTTP ${r.status}`;
+                      let folder = "";
+                      try {
+                        const errJson = await r.json();
+                        if (errJson && errJson.message) errMsg = errJson.message;
+                        if (errJson && errJson.folder) folder = errJson.folder;
+                      } catch (_) {}
+                      postToHost({ type: studio + ":save-error", id: "", status: r.status, message: errMsg, folder });
+                    }
+                  } catch (err) {
+                    postToHost({ type: studio + ":save-error", id: "", status: 0, message: err && err.message ? err.message : String(err), folder: "" });
+                  }
+                }
+
+                async function handleFromHost(raw) {
                   const msg = typeof raw === "string" ? JSON.parse(raw) : raw;
-                  if (!msg || !msg.type || !frame || !frame.contentWindow) return;
+                  if (!msg || !msg.type) return;
+                  if (msg.type === studio + ":auth") {
+                    if (typeof msg.presenceToken === "string") hostPresenceToken = msg.presenceToken;
+                    if (typeof msg.brain === "string" && msg.brain.trim()) activeBrain = msg.brain.trim();
+                    return;
+                  }
+                  if (msg.type === studio + ":save-target-picked") {
+                    const id = msg.id || "";
+                    const item = pendingInteractiveSaves.get(id);
+                    pendingInteractiveSaves.delete(id);
+                    if (!item) return;
+                    const chosen = (msg.path || "").trim();
+                    if (msg.cancelled || !chosen) {
+                      const errMsg = "Save cancelled.";
+                      if (id && frame && frame.contentWindow) {
+                        frame.contentWindow.postMessage({ type: studio + ":saved", id, ok: false, error: errMsg }, window.location.origin);
+                      }
+                      if (item.rpcId) sendBridgeReply(item.rpcId, false, null, errMsg);
+                      return;
+                    }
+                    await submitSaveRawBytes(item.bytes, id, item.rpcId, item.name, chosen, item.isSaveAs);
+                    return;
+                  }
+                  if (msg.type === studio + ":open-path" && typeof msg.path === "string" && msg.path.trim()) {
+                    await openPathInFrame(msg.path.trim());
+                    return;
+                  }
+                  if (msg.type === studio + ":fs-open-result") {
+                    const reqId = msg.reqId || "";
+                    const paths = Array.isArray(msg.paths) ? msg.paths : (msg.path ? [msg.path] : []);
+                    const cancelled = !!msg.cancelled || paths.length === 0;
+                    if (cancelled) {
+                      if (frame && frame.contentWindow) {
+                        frame.contentWindow.postMessage({ type: "intochat:fs-open-result", reqId, cancelled: true, files: [] }, window.location.origin);
+                      }
+                      return;
+                    }
+                    if (paths.length === 1 && isPrimaryStudioDoc(paths[0])) {
+                      if (frame && frame.contentWindow) {
+                        frame.contentWindow.postMessage({ type: "intochat:fs-open-result", reqId, cancelled: true, files: [] }, window.location.origin);
+                      }
+                      await openPathInFrame(paths[0]);
+                      return;
+                    }
+                    const headers = {};
+                    if (hostPresenceToken) headers["x-intochat-presence"] = hostPresenceToken;
+                    const files = [];
+                    const transfer = [];
+                    for (const p of paths) {
+                      try {
+                        const r = await fetch(`/api/artcraft/leased-file?brain=${encodeURIComponent(activeBrain)}&studio=${encodeURIComponent(studio)}&path=${encodeURIComponent(p)}`, { credentials: "include", headers });
+                        if (r.ok) {
+                          const buf = await r.arrayBuffer();
+                          const name = p.split(/[\\/]/).pop() || "file";
+                          const mime = r.headers.get("content-type") || "application/octet-stream";
+                          files.push({ name, mime, bytes: buf });
+                          transfer.push(buf);
+                        }
+                      } catch (_) {}
+                    }
+                    if (frame && frame.contentWindow) {
+                      frame.contentWindow.postMessage({ type: "intochat:fs-open-result", reqId, cancelled: files.length === 0, files }, window.location.origin, transfer);
+                    }
+                    return;
+                  }
+                  if (!frame || !frame.contentWindow) return;
                   if (msg.type === studio + ":open" && typeof msg.base64 === "string") {
                     if (msg.path) activeDocPath = msg.path;
                     const u8 = base64ToUint8Array(msg.base64);
@@ -629,7 +958,7 @@ internal static class ArtCraftWebEndpoints
                       postToHost({ type: data.type, version: data.version || "1", appVersion: data.appVersion || "" });
                       if (!hasWebView2 && activeDocPath) {
                         try {
-                          const r = await fetch(`/api/artcraft/leased-file?brain=${encodeURIComponent(brain)}&studio=${encodeURIComponent(studio)}&path=${encodeURIComponent(activeDocPath)}`, { credentials: "include" });
+                          const r = await fetch(`/api/artcraft/leased-file?brain=${encodeURIComponent(activeBrain)}&studio=${encodeURIComponent(studio)}&path=${encodeURIComponent(activeDocPath)}`, { credentials: "include" });
                           if (r.ok) {
                             const buf = await r.arrayBuffer();
                             const name = activeDocPath.split(/[\\/]/).pop() || "Untitled";
@@ -640,16 +969,40 @@ internal static class ArtCraftWebEndpoints
                     } else if (data.type === studio + ":save") {
                       const pending = pendingRpcSave;
                       pendingRpcSave = null;
-                      const targetPath = (pending && pending.targetPath) || activeDocPath;
                       const isSaveAs = !!(data.saveAs || (pending && pending.saveAs));
-                      await submitSaveBytes(
-                        arrayBufferToBase64(data.bytes),
+                      const targetPath = (pending && pending.targetPath) || (isSaveAs ? "" : activeDocPath);
+                      if (!targetPath) {
+                        const saveId = data.id || ("save-" + Date.now());
+                        const suggestedName = data.name || ("Untitled." + defaultExt);
+                        pendingInteractiveSaves.set(saveId, {
+                          bytes: data.bytes,
+                          rpcId: pending ? pending.rpcId : "",
+                          name: suggestedName,
+                          isSaveAs: true,
+                        });
+                        postToHost({
+                          type: studio + ":pick-save-target",
+                          id: saveId,
+                          suggestedName,
+                          currentPath: activeDocPath,
+                        });
+                        return;
+                      }
+                      await submitSaveRawBytes(
+                        data.bytes,
                         data.id || "",
                         pending ? pending.rpcId : "",
                         data.name || "",
                         targetPath,
                         isSaveAs
                       );
+                    } else if (data.type === "intochat:fs-open") {
+                      postToHost({
+                        type: studio + ":fs-open",
+                        reqId: data.reqId || "",
+                        accept: data.accept || "",
+                        multiple: !!data.multiple,
+                      });
                     } else if (data.type === studio + ":dirty") {
                       postToHost({ type: data.type, dirty: !!data.dirty });
                     } else if (data.type === studio + ":failed") {
@@ -674,6 +1027,83 @@ internal static class ArtCraftWebEndpoints
             """);
         return sb.ToString();
     }
+
+    internal static string BuildFsShimScript() => """
+        (() => {
+          if (window.__intochatFsShimInstalled) return;
+          window.__intochatFsShimInstalled = true;
+          const origClick = HTMLInputElement.prototype.click;
+          const pending = new Map();
+          let seq = 0;
+
+          HTMLInputElement.prototype.click = function () {
+            if (this && this.type === "file" && window.parent && window.parent !== window) {
+              const reqId = "fs-" + (++seq);
+              pending.set(reqId, this);
+              window.parent.postMessage({
+                type: "intochat:fs-open",
+                reqId,
+                accept: this.accept || "",
+                multiple: !!this.multiple,
+              }, window.location.origin);
+              return;
+            }
+            return origClick.apply(this, arguments);
+          };
+
+          if (typeof window.showOpenFilePicker === "function" && window.parent && window.parent !== window) {
+            window.showOpenFilePicker = function (options) {
+              return new Promise((resolve, reject) => {
+                const reqId = "fs-" + (++seq);
+                const acceptList = [];
+                if (options && Array.isArray(options.types)) {
+                  for (const t of options.types) {
+                    if (t && t.accept && typeof t.accept === "object") {
+                      for (const exts of Object.values(t.accept)) {
+                        if (Array.isArray(exts)) acceptList.push(...exts);
+                      }
+                    }
+                  }
+                }
+                pending.set(reqId, { resolve, reject, isPickerApi: true });
+                window.parent.postMessage({
+                  type: "intochat:fs-open",
+                  reqId,
+                  accept: acceptList.join(","),
+                  multiple: !!(options && options.multiple),
+                }, window.location.origin);
+              });
+            };
+          }
+
+          window.addEventListener("message", (ev) => {
+            if (ev.origin !== window.location.origin || !ev.data || ev.data.type !== "intochat:fs-open-result") return;
+            const entry = pending.get(ev.data.reqId);
+            pending.delete(ev.data.reqId);
+            if (!entry) return;
+            if (entry.isPickerApi) {
+              if (ev.data.cancelled || !Array.isArray(ev.data.files) || ev.data.files.length === 0) {
+                entry.reject(new DOMException("The user aborted a request.", "AbortError"));
+                return;
+              }
+              const handles = ev.data.files.map((f) => ({
+                kind: "file",
+                name: f.name,
+                async getFile() { return new File([f.bytes], f.name, { type: f.mime || "application/octet-stream" }); },
+              }));
+              entry.resolve(handles);
+              return;
+            }
+            if (ev.data.cancelled || !Array.isArray(ev.data.files) || ev.data.files.length === 0) return;
+            const dt = new DataTransfer();
+            for (const f of ev.data.files) {
+              dt.items.add(new File([f.bytes], f.name, { type: f.mime || "application/octet-stream" }));
+            }
+            Object.defineProperty(entry, "files", { value: dt.files, configurable: true });
+            entry.dispatchEvent(new Event("change", { bubbles: true }));
+          });
+        })();
+        """;
 
     internal static string NormalizeStudioAssetRelPath(string? asset)
         => string.IsNullOrWhiteSpace(asset) ? "index.html" : asset.TrimStart('/').Replace('\\', '/');

@@ -1,0 +1,92 @@
+using System.Text.Json;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Operations;
+using IntoChat.Sdk.UI;
+using IntoChat.Software.Files.Internal;
+using Xunit;
+
+namespace IntoChat.Software.Files.Specs;
+
+public sealed class FilesPickerAndOpenIntentFacts
+{
+    [Fact]
+    public async Task FilesScreen_PickerSaveMode_Emits_NativeDialog_And_Confirm_Intents()
+    {
+        var state = new InMemoryPersistentState<FilesScreenState>();
+        var screen = new FilesScreen(state, mounts: null);
+
+        await screen.On(new FilesOpenPicker(Mode: "save", StudioId: "figcraft", SuggestedName: "IntoChat.figcraft"));
+        var json = ViewValidation.Serialize(screen.Render());
+
+        Assert.Contains("Save Figcraft Document", json, StringComparison.Ordinal);
+        Assert.Contains("Save to This PC (Windows Dialog)", json, StringComparison.Ordinal);
+        Assert.Contains("picker:native-save:IntoChat.figcraft", json, StringComparison.Ordinal);
+        Assert.Contains("picker:confirm:storage%3A%2F%2Fworkspace%2FIntoChat.figcraft", json, StringComparison.Ordinal);
+        Assert.Contains("picker:cancel", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FilesScreen_OpenIntent_Includes_Encoded_DocPath_And_NewMenu()
+    {
+        var mount = new SingleFileMount("IntoChat.figcraft", "storage://workspace/IntoChat.figcraft");
+        var state = new InMemoryPersistentState<FilesScreenState>();
+        var screen = new FilesScreen(state, mount);
+
+        await screen.On(new FilesOpen());
+        var json = ViewValidation.Serialize(screen.Render());
+
+        Assert.Contains("figcraft?doc=storage%3A%2F%2Fworkspace%2FIntoChat.figcraft", json, StringComparison.Ordinal);
+        Assert.Contains("btn:files-new", json, StringComparison.Ordinal);
+        Assert.Contains("FigCraft Design (.figcraft)", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FilesToolContributor_OpenInStudio_Returns_Valid_Escaped_Json_For_Windows_Paths()
+    {
+        var contributor = new FilesToolContributor();
+        using var args = JsonDocument.Parse("""{"uri":"E:\\intochat\\intochat\\design\\IntoChat.figcraft"}""");
+        var raw = await contributor.InvokeAsync(new BrainId("owner"), FilesToolContributor.OpenInStudioTool, args.RootElement, TestContext.Current.CancellationToken);
+
+        using var parsed = JsonDocument.Parse(raw);
+        Assert.True(parsed.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("figcraft", parsed.RootElement.GetProperty("appId").GetString());
+        Assert.Equal(@"E:\intochat\intochat\design\IntoChat.figcraft", parsed.RootElement.GetProperty("uri").GetString());
+    }
+
+    private sealed class SingleFileMount(string fileName, string id) : IStorageMounts, IStorage
+    {
+        public Task<IReadOnlyList<StorageMount>> ListAsync(BrainId brain, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<StorageMount>>([new StorageMount($"{brain.Value}/local-cloud/default", "workspace", this, StorageSourceKind.Workspace)]);
+
+        public Task<StorageDescriptor> Describe(CancellationToken ct = default)
+            => Task.FromResult(new StorageDescriptor("Workspace", "workspace", Quota.Unknown, ItemFlags.Read | ItemFlags.Write));
+
+        public Task<IReadOnlyList<Item>> Roots(CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<Item>>([]);
+
+        public Task<Page<Item>> List(ItemId folder, ListQuery query, CancellationToken ct = default)
+            => Task.FromResult(new Page<Item>([new Item(new ItemId(fileName), fileName, ItemKind.File, 128, null, ItemFlags.Read | ItemFlags.Write)], null));
+
+        public Task<Item> Stat(ItemId itemId, CancellationToken ct = default)
+            => Task.FromResult(new Item(itemId, fileName, ItemKind.File, 128, null, ItemFlags.Read));
+
+        public Task<Content> Read(ItemId itemId, ByteRange? range, CancellationToken ct = default)
+            => Task.FromResult(new Content(new byte[] { 1, 2, 3, 4 }, "application/octet-stream", 4));
+
+        public Task<OperationId> Write(WritePlan plan, CancellationToken ct = default)
+            => Task.FromResult(new OperationId(id));
+
+        public Task<Page<Item>> Search(SearchQuery query, CancellationToken ct = default)
+            => Task.FromResult(new Page<Item>([], null));
+
+        public Task<IReadOnlyList<Item>> Ancestors(ItemId itemId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<Item>>([]);
+
+        public Task<StorageReadStream> OpenRead(ItemId item, ByteRange? range, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<StorageWriteStream> OpenWrite(WritePlan plan, CancellationToken ct = default)
+            => throw new NotSupportedException();
+    }
+}

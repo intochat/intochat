@@ -243,10 +243,20 @@ final class DesktopWindowService {
     }
   }
 
-  Future<List<String>> pickFiles() async {
+  Future<List<String>> pickFiles({
+    String? filterName,
+    String? filterSpec,
+    bool allowMultiple = true,
+  }) async {
     if (kIsWeb) return const [];
     try {
-      final raw = await _channel.invokeMethod<List<Object?>>('pickFiles');
+      final raw = await _channel.invokeMethod<List<Object?>>('pickFiles', {
+        if (filterName != null && filterName.isNotEmpty)
+          'filterName': filterName,
+        if (filterSpec != null && filterSpec.isNotEmpty)
+          'filterSpec': filterSpec,
+        'allowMultiple': allowMultiple,
+      });
       if (raw == null) return const [];
       return [
         for (final item in raw)
@@ -256,6 +266,33 @@ final class DesktopWindowService {
       return const [];
     } on PlatformException {
       return const [];
+    }
+  }
+
+  Future<String?> pickSaveFile({
+    String? suggestedName,
+    String? defaultExt,
+    String? filterName,
+    String? filterSpec,
+  }) async {
+    if (kIsWeb) return null;
+    try {
+      final raw = await _channel.invokeMethod<String>('pickSaveFile', {
+        if (suggestedName != null && suggestedName.isNotEmpty)
+          'suggestedName': suggestedName,
+        if (defaultExt != null && defaultExt.isNotEmpty)
+          'defaultExt': defaultExt,
+        if (filterName != null && filterName.isNotEmpty)
+          'filterName': filterName,
+        if (filterSpec != null && filterSpec.isNotEmpty)
+          'filterSpec': filterSpec,
+      });
+      final trimmed = raw?.trim() ?? '';
+      return trimmed.isEmpty ? null : trimmed;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
     }
   }
 

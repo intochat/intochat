@@ -67,6 +67,35 @@ final class IcLottie extends StatefulWidget {
     }
   }
 
+  /// Resolves a normalized `[start, end]` range in `[0.0, 1.0]` for [markerName].
+  /// Supports both duration markers (`dr > 0`) and point markers (`dr == 0`,
+  /// extending to the next sorted marker's start frame or `1.0`).
+  static (double start, double end) resolveMarkerRange(
+    LottieComposition comp,
+    String? markerName,
+  ) {
+    final trimmed = markerName?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return (0.0, 1.0);
+    }
+    final marker = comp.getMarker(trimmed);
+    if (marker == null) {
+      return (0.0, 1.0);
+    }
+    final start = marker.start.clamp(0.0, 1.0);
+    if (marker.end > marker.start) {
+      return (start, marker.end.clamp(start, 1.0));
+    }
+    final sorted = List<Marker>.of(comp.markers)
+      ..sort((a, b) => a.start.compareTo(b.start));
+    for (final candidate in sorted) {
+      if (candidate.start > marker.start + 1e-6) {
+        return (start, candidate.start.clamp(start, 1.0));
+      }
+    }
+    return (start, 1.0);
+  }
+
   @override
   State<IcLottie> createState() => _IcLottieState();
 }
@@ -74,6 +103,7 @@ final class IcLottie extends StatefulWidget {
 final class _IcLottieState extends State<IcLottie>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(vsync: this);
+  LottieComposition? _composition;
   Uint8List? _normalizedBytes;
   bool _failed = false;
 
@@ -90,8 +120,17 @@ final class _IcLottieState extends State<IcLottie>
   void didUpdateWidget(covariant IcLottie oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.asset != widget.asset) {
+      _composition = null;
       _controller.reset();
       _loadAsset();
+      return;
+    }
+    if (_composition != null &&
+        (oldWidget.markerName != widget.markerName ||
+            oldWidget.loop != widget.loop ||
+            oldWidget.autoplay != widget.autoplay ||
+            oldWidget.speed != widget.speed)) {
+      _applyPlayback(_composition!, isTransition: true);
     }
   }
 
@@ -114,21 +153,36 @@ final class _IcLottieState extends State<IcLottie>
   }
 
   void _onLoaded(LottieComposition comp) {
+    _composition = comp;
+    _applyPlayback(comp, isTransition: false);
+  }
+
+  void _applyPlayback(LottieComposition comp, {required bool isTransition}) {
     final t = IcTheme.maybeOf(context);
     final reduced =
         _isTestBinding || (t != null && t.motion.micro == Duration.zero);
-    final scaledMs =
-        (comp.duration.inMilliseconds / widget.speed.clamp(0.1, 4.0)).round();
-    _controller.duration = Duration(milliseconds: scaledMs.clamp(16, 60000));
+    final (start, end) = IcLottie.resolveMarkerRange(comp, widget.markerName);
+    final fraction = (end - start).clamp(0.01, 1.0);
+    final segmentMs =
+        (comp.duration.inMilliseconds * fraction / widget.speed.clamp(0.1, 4.0))
+            .round()
+            .clamp(16, 60000);
+    final period = Duration(milliseconds: segmentMs);
+    _controller.duration = period;
+
     if (reduced || !widget.autoplay) {
-      _controller.value = 0;
+      _controller.stop();
+      _controller.value = widget.loop ? start : end;
       return;
     }
     if (widget.loop) {
-      _controller.repeat();
-    } else {
-      _controller.forward(from: 0);
+      _controller.repeat(min: start, max: end, period: period);
+      return;
     }
+    if (!isTransition || _controller.value < start || _controller.value > end) {
+      _controller.value = start;
+    }
+    _controller.animateTo(end, duration: period);
   }
 
   @override
@@ -162,9 +216,11 @@ final class _IcLottieState extends State<IcLottie>
           if (dotlottie == null || dotlottie.animations.isEmpty) {
             return fallback();
           }
-          final bytes = IcLottie.normalizeLottieBytes(
-            dotlottie.animations.values.first,
-          );
+          final rawAnim = (widget.markerName != null &&
+                  dotlottie.animations.containsKey(widget.markerName))
+              ? dotlottie.animations[widget.markerName]!
+              : dotlottie.animations.values.first;
+          final bytes = IcLottie.normalizeLottieBytes(rawAnim);
           return Lottie.memory(
             bytes,
             controller: _controller,
