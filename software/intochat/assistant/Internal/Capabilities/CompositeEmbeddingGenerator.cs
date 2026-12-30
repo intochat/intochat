@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics.Tensors;
 using Microsoft.Extensions.AI;
 
@@ -13,6 +14,37 @@ internal sealed class CompositeEmbeddingGenerator(
     : IEmbeddingGenerator<string, Embedding<float>>
 {
     public const int Dimensions = 256;
+    private const int MaxCacheEntries = 2048;
+
+    private readonly ConcurrentDictionary<string, float[]> _cache = new(StringComparer.Ordinal);
+
+    public bool HasModel => primaryOnnx is not null;
+
+    public async ValueTask<float[]> GetOrEmbedCachedAsync(string cacheKey, string text, CancellationToken ct = default)
+    {
+        if (primaryOnnx is null || string.IsNullOrWhiteSpace(text))
+        {
+            return new float[Dimensions];
+        }
+
+        if (_cache.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        var vec = await EmbedAsync(text, ct);
+        if (!IsZeroVector(vec))
+        {
+            if (_cache.Count >= MaxCacheEntries)
+            {
+                _cache.Clear();
+            }
+
+            _cache[cacheKey] = vec;
+        }
+
+        return vec;
+    }
 
     public async ValueTask<float[]> EmbedAsync(string text, CancellationToken ct = default)
     {

@@ -4,10 +4,13 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Software.Assistant.Internal;
+using IntoChat.Software.Assistant.Internal.Providers;
 using IntoChat.Software.Assistant.Internal.Sessions;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Orleans;
+using Polly;
+using Polly.Retry;
 
 namespace IntoChat.Tests.Unit.Modules.Assistant;
 
@@ -37,10 +40,69 @@ public sealed class AgentTurnCoordinatorAndHistoryFacts
         var fpOriginal = TurnPipeline.ComputeHistoryFingerprint(original, "Follow-up");
         var fpEdited = TurnPipeline.ComputeHistoryFingerprint(edited, "Follow-up");
         var fpDeleted = TurnPipeline.ComputeHistoryFingerprint(deleted, "Follow-up");
+        var fpEmpty = TurnPipeline.ComputeHistoryFingerprint([], "Hello");
+        var fpSingleTurn = TurnPipeline.ComputeHistoryFingerprint([new ChatTurnMessage("user", "Owner", "Hello")], "Hello");
 
         Assert.NotEmpty(fpOriginal);
         Assert.NotEqual(fpOriginal, fpEdited);
         Assert.NotEqual(fpOriginal, fpDeleted);
+        Assert.Equal(TurnPipeline.EmptyHistoryFingerprint, fpEmpty);
+        Assert.Equal(TurnPipeline.EmptyHistoryFingerprint, fpSingleTurn);
+        Assert.NotEqual(fpOriginal, fpEmpty);
+    }
+
+    [Fact]
+    public async Task PollyResilienceChatClient_StreamingTokensAfterFirstSurviveShortTtftTimeout()
+    {
+        var pipeline = new ResiliencePipelineBuilder()
+            .AddTimeout(TimeSpan.FromMilliseconds(60))
+            .Build();
+
+        var inner = new DelayedStreamingChatClient(["first", "second", "third"], delayBetweenTokens: TimeSpan.FromMilliseconds(100));
+        using var client = new PollyResilienceChatClient(inner, pipeline);
+
+        var received = new List<string>();
+        await foreach (var update in client.GetStreamingResponseAsync(
+            [new ChatMessage(ChatRole.User, "hi")],
+            cancellationToken: TestContext.Current.CancellationToken))
+        {
+            if (!string.IsNullOrEmpty(update.Text))
+            {
+                received.Add(update.Text);
+            }
+        }
+
+        Assert.Equal(["first", "second", "third"], received);
+    }
+
+    [Fact]
+    public async Task PollyResilienceChatClient_RetriesFailureBeforeFirstStreamingToken()
+    {
+        var pipeline = new ResiliencePipelineBuilder()
+            .AddRetry(new RetryStrategyOptions
+            {
+                MaxRetryAttempts = 2,
+                Delay = TimeSpan.FromMilliseconds(5),
+                ShouldHandle = new PredicateBuilder().Handle<HttpRequestException>(),
+            })
+            .Build();
+
+        var inner = new FailOnceThenStreamChatClient(["recovered"]);
+        using var client = new PollyResilienceChatClient(inner, pipeline);
+
+        var received = new List<string>();
+        await foreach (var update in client.GetStreamingResponseAsync(
+            [new ChatMessage(ChatRole.User, "hi")],
+            cancellationToken: TestContext.Current.CancellationToken))
+        {
+            if (!string.IsNullOrEmpty(update.Text))
+            {
+                received.Add(update.Text);
+            }
+        }
+
+        Assert.Equal(2, inner.Attempts);
+        Assert.Equal(["recovered"], received);
     }
 
     [Fact]
@@ -139,7 +201,7 @@ public sealed class AgentTurnCoordinatorAndHistoryFacts
 
         public ValueTask<SynapseEdge[]> Synapses() => ValueTask.FromResult(Array.Empty<SynapseEdge>());
 
-        public Task Reinforce(CauseId cause, Outcome outcome, CancellationToken ct = default) => Task.CompletedTask;
+        public Task Reinforce(CauseId cause, DigitalBrain.Outcome outcome, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private sealed class FakeNeuronProxies(IAgentTurnCoordinator coordinator) : INeuronProxies
@@ -171,6 +233,68 @@ public sealed class AgentTurnCoordinatorAndHistoryFacts
         {
             yield return new ChatResponseUpdate(ChatRole.Assistant, reply);
             await Task.CompletedTask;
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
+    }
+
+    private sealed class DelayedStreamingChatClient(string[] tokens, TimeSpan delayBetweenTokens) : IChatClient
+    {
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, string.Concat(tokens))));
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            for (var i = 0; i < tokens.Length; i++)
+            {
+                if (i > 0)
+                {
+                    await Task.Delay(delayBetweenTokens, cancellationToken);
+                }
+
+                yield return new ChatResponseUpdate(ChatRole.Assistant, tokens[i]);
+            }
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
+    }
+
+    private sealed class FailOnceThenStreamChatClient(string[] tokens) : IChatClient
+    {
+        public int Attempts { get; private set; }
+
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, string.Concat(tokens))));
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            Attempts++;
+            if (Attempts == 1)
+            {
+                throw new HttpRequestException("transient network failure");
+            }
+
+            foreach (var token in tokens)
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, token);
+                await Task.CompletedTask;
+            }
         }
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;

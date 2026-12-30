@@ -55,7 +55,7 @@
 
 5. **`#1097` & `#1081` (Zero-Trash Dead Code & `ORLEANSEXP005` Cleanup + Permanent Ratchet):**
    - Verified 0 callers in both `e:\intochat\intochat` and `E:\intochat\cloud` for `NonDestructiveBrainCustodyMigrator.cs` (-123 LOC) and `LiveHttpProber.cs` (-86 LOC) — delete both.
-   - Verified `Directory.Build.props` and `os/IntoChat.Kernel/IntoChat.Kernel.csproj` already dropped `ORLEANSEXP005`, while **14** child `.csproj` files still redundantly list `ORLEANSEXP005` in `<NoWarn>` — remove `ORLEANSEXP005;` from all 14 exact files listed below.
+   - Verified `Directory.Build.props` and `os/IntoChat.Kernel/IntoChat.Kernel.csproj` already dropped `ORLEANSEXP005`, while **14** child `.csproj` files still redundantly list `ORLEANSEXP005` in `<NoWarn>` — remove `ORLEANSEXP005;` from all 14 exact files listed below. (Duplicate `IntoChat.Generators.csproj` analyzer refs in `Microsoft.Software.Orleans.csproj` & `IntoChat.Kernel.csproj` were already removed and ratcheted in `AutoUpdateAndHygieneRatchetFacts`.)
    - Add a permanent architecture ratchet in `tests/IntoChat.Architecture.Tests.Unit/AutoUpdateAndHygieneRatchetFacts.cs` asserting ZERO `.csproj` / `.props` files contain `ORLEANSEXP005`, and asserting neither `NonDestructiveBrainCustodyMigrator` nor the hardcoded Ed25519 seed string exists anywhere in source.
 
 ---
@@ -159,8 +159,9 @@ public static bool IsLoopbackRequest(HttpContext http)
     if (remoteIp is null)
     {
         // Fail-closed unless Linux/Unix Domain Socket peer matches current UID.
-        return http.Features.Get<IUnixPeerIdentityFeature>() is { } peer
-            && peer.MatchesCurrentProcessUser();
+        return http.Features.Get<IUnixPeerIdentityFeature>() is { IsUnixDomainSocket: true, Peer: { } peer }
+            && UnixSocketPeerCredentials.CurrentProcessUserId() is { } currentUid
+            && peer.UserId == currentUid;
     }
 
     var normalized = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
@@ -171,6 +172,18 @@ public static bool IsLoopbackRequest(HttpContext http)
 ```csharp
 // os/IntoChat.OS/Custody/Host/Http/Surface/ForwardedHeadersSetup.cs
 // NEW inside AddKnownProxiesAndNetworks:
+foreach (var item in configuration.GetSection(resolvedSection + ":KnownProxies").GetChildren())
+{
+    if (!IPAddress.TryParse(item.Value, out var address))
+    {
+        throw new InvalidOperationException($"Invalid {resolvedSection}:KnownProxies entry.");
+    }
+    if (address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
+    {
+        throw new InvalidOperationException($"{resolvedSection}:KnownProxies must not contain a wildcard unspecified address.");
+    }
+    options.KnownProxies.Add(address);
+}
 foreach (var item in configuration.GetSection(resolvedSection + ":KnownNetworks").GetChildren())
 {
     if (!System.Net.IPNetwork.TryParse(item.Value, out var network))

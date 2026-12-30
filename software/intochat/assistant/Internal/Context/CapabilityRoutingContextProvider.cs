@@ -40,7 +40,6 @@ internal sealed class CapabilityRoutingContextProvider(
     public const int EstimatedTokensPerToolSchema = 165;
     public const string DiscoveredToolsStateKey = "intochat.capability.discovered-tools";
 
-    private readonly HashSet<string> _sessionDiscoveredToolNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly AsyncLocal<AgentSession?> _activeSession = new();
     private Dictionary<string, AITool>? _toolCatalog;
 
@@ -54,7 +53,22 @@ internal sealed class CapabilityRoutingContextProvider(
         }
 
         _activeSession.Value = context.Session;
-        if (context.Session is { } session
+        var discoveredToolNames = ReadDiscoveredToolNames(context.Session);
+
+        var query = context.AIContext?.Messages?.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? turnPrompt;
+        var selected = await SelectToolsForQueryAsync(query, cancellationToken, discoveredToolNames);
+        var custodyInstructions = await BuildFilesystemCustodyInstructionsAsync(cancellationToken);
+        return new AIContext
+        {
+            Instructions = custodyInstructions,
+            Tools = selected,
+        };
+    }
+
+    private static HashSet<string> ReadDiscoveredToolNames(AgentSession? session)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (session is not null
             && session.StateBag.TryGetValue<List<string>>(
                 DiscoveredToolsStateKey,
                 out var persisted,
@@ -65,19 +79,12 @@ internal sealed class CapabilityRoutingContextProvider(
             {
                 if (!string.IsNullOrWhiteSpace(name))
                 {
-                    _sessionDiscoveredToolNames.Add(name);
+                    result.Add(name);
                 }
             }
         }
 
-        var query = context.AIContext?.Messages?.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? turnPrompt;
-        var selected = await SelectToolsForQueryAsync(query, cancellationToken);
-        var custodyInstructions = await BuildFilesystemCustodyInstructionsAsync(cancellationToken);
-        return new AIContext
-        {
-            Instructions = custodyInstructions,
-            Tools = selected,
-        };
+        return result;
     }
 
     private async Task<string?> BuildFilesystemCustodyInstructionsAsync(CancellationToken ct)
@@ -106,7 +113,10 @@ internal sealed class CapabilityRoutingContextProvider(
         }
     }
 
-    internal async Task<IList<AITool>> SelectToolsForQueryAsync(string? query, CancellationToken ct = default)
+    internal async Task<IList<AITool>> SelectToolsForQueryAsync(
+        string? query,
+        CancellationToken ct = default,
+        IReadOnlySet<string>? discoveredToolNames = null)
     {
         var catalog = await BuildCatalogAsync(ct);
         if (string.IsNullOrWhiteSpace(query))
@@ -115,13 +125,20 @@ internal sealed class CapabilityRoutingContextProvider(
         }
 
         var descriptors = BuildDescriptors(catalog);
-        var queryVec = await embedder.EmbedAsync(query, ct);
-        var hits = CapabilityIndex.ScoreInMemory(descriptors, query, queryVec, top: MaxSelectedTools - 1, minScore: MinSimilarityThreshold);
+        var hits = await CapabilityIndex.ScoreInMemoryAsync(
+            descriptors,
+            query,
+            embedder,
+            queryEmbedding: null,
+            top: MaxSelectedTools - 1,
+            minScore: MinSimilarityThreshold,
+            ct: ct);
 
         var selected = new List<AITool>(MaxSelectedTools);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var discoveredSet = discoveredToolNames ?? ReadDiscoveredToolNames(_activeSession.Value);
 
-        foreach (var discovered in _sessionDiscoveredToolNames)
+        foreach (var discovered in discoveredSet)
         {
             if (selected.Count >= MaxSelectedTools - 1)
             {
@@ -277,17 +294,18 @@ internal sealed class CapabilityRoutingContextProvider(
     {
         var catalog = await BuildCatalogAsync(ct);
         var descriptors = BuildDescriptors(catalog);
-        var hits = CapabilityIndex.ScoreInMemory(descriptors, query, top: 6, minScore: 0.20f);
-        foreach (var hit in hits)
+        var hits = await CapabilityIndex.ScoreInMemoryAsync(descriptors, query, embedder, top: 6, minScore: 0.20f, ct: ct);
+        if (_activeSession.Value is { } session && hits.Length > 0)
         {
-            _sessionDiscoveredToolNames.Add(hit.Capability.Id);
-        }
+            var discovered = ReadDiscoveredToolNames(session);
+            foreach (var hit in hits)
+            {
+                discovered.Add(hit.Capability.Id);
+            }
 
-        if (_activeSession.Value is { } session && _sessionDiscoveredToolNames.Count > 0)
-        {
             session.StateBag.SetValue(
                 DiscoveredToolsStateKey,
-                new List<string>(_sessionDiscoveredToolNames),
+                new List<string>(discovered),
                 AgentAbstractionsJsonUtilities.DefaultOptions);
         }
 

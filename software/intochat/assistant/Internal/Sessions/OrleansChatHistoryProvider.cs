@@ -27,7 +27,9 @@ internal sealed class OrleansChatHistoryProvider(
         ChatReducer = new MessageCountingChatReducer(maxMessages),
     });
 
-    public override IReadOnlyList<string> StateKeys => _inner.StateKeys;
+    private string[]? _stateKeys;
+
+    public override IReadOnlyList<string> StateKeys => _stateKeys ??= [.. _inner.StateKeys, SessionBrainKey, SessionKeyKey, HistoryFingerprintKey];
 
     public static void BindSessionTarget(
         AgentSession session,

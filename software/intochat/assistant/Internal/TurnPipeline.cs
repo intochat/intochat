@@ -420,8 +420,7 @@ internal sealed partial class TurnPipeline(
             {
                 using var doc = JsonDocument.Parse(savedJson);
                 var restored = await agent.DeserializeSessionAsync(doc.RootElement, cancellationToken: ct);
-                if (!string.IsNullOrEmpty(incomingHistoryFingerprint)
-                    && OrleansChatHistoryProvider.TryGetHistoryFingerprint(restored, out var savedHash)
+                if (OrleansChatHistoryProvider.TryGetHistoryFingerprint(restored, out var savedHash)
                     && !string.IsNullOrEmpty(savedHash)
                     && !string.Equals(savedHash, incomingHistoryFingerprint, StringComparison.Ordinal))
                 {
@@ -439,11 +438,13 @@ internal sealed partial class TurnPipeline(
         return await agent.CreateSessionAsync(ct);
     }
 
+    internal const string EmptyHistoryFingerprint = "empty";
+
     internal static string ComputeHistoryFingerprint(ChatTurnMessage[] history, string currentPrompt)
     {
         if (history.Length == 0)
         {
-            return string.Empty;
+            return EmptyHistoryFingerprint;
         }
 
         var count = history.Length;
@@ -454,7 +455,7 @@ internal sealed partial class TurnPipeline(
 
         if (count <= 0)
         {
-            return string.Empty;
+            return EmptyHistoryFingerprint;
         }
 
         var sb = new StringBuilder(count * 32);
@@ -470,7 +471,7 @@ internal sealed partial class TurnPipeline(
 
         if (sb.Length == 0)
         {
-            return string.Empty;
+            return EmptyHistoryFingerprint;
         }
 
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));

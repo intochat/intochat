@@ -93,4 +93,47 @@ public sealed class AutoUpdateAndHygieneRatchetFacts
         var source = File.ReadAllText(Path.Combine(RepoRoot, "tools", "IntoChat.Release", "Distribution", "OsBundleStage.cs"));
         Assert.Contains("-p:IntoChatOSProductionOnly=true", source, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ChildProjects_DoNotDuplicateIntoChatGeneratorsAnalyzerReference()
+    {
+        var offenders = new List<string>();
+        foreach (var csproj in Directory.EnumerateFiles(RepoRoot, "*.csproj", SearchOption.AllDirectories))
+        {
+            var fileName = Path.GetFileName(csproj);
+            if (string.Equals(fileName, "IntoChat.Generators.csproj", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var content = File.ReadAllText(csproj);
+            if (!content.Contains("IntoChat.Generators.csproj", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            foreach (var rawLine in content.Split('\n'))
+            {
+                var line = rawLine.Trim();
+                if (!line.Contains("IntoChat.Generators.csproj", StringComparison.OrdinalIgnoreCase)
+                    || !line.Contains("<ProjectReference", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (line.Contains("OutputItemType=\"Analyzer\"", StringComparison.OrdinalIgnoreCase))
+                {
+                    offenders.Add($"{Path.GetRelativePath(RepoRoot, csproj)}: duplicate OutputItemType=\"Analyzer\" (already inherited from Directory.Build.props)");
+                }
+                else if (line.Contains("ReferenceOutputAssembly=\"true\"", StringComparison.OrdinalIgnoreCase)
+                    && (!line.Contains("SetPlatform=\"Platform=AnyCPU\"", StringComparison.Ordinal)
+                        || !line.Contains("GlobalPropertiesToRemove=\"PublishAot;RuntimeIdentifier;SelfContained\"", StringComparison.Ordinal)))
+                {
+                    offenders.Add($"{Path.GetRelativePath(RepoRoot, csproj)}: ReferenceOutputAssembly=\"true\" must match Directory.Build.props SetPlatform and GlobalPropertiesToRemove");
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0, "Duplicate or misaligned IntoChat.Generators.csproj ProjectReference found:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
 }

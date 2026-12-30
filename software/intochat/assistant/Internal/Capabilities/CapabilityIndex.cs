@@ -1,9 +1,9 @@
-using System.Collections.Concurrent;
 using System.Numerics.Tensors;
 using IntoChat.Invocation;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Capabilities;
 using IntoChat.Sdk.Tools;
+using Microsoft.Extensions.Logging;
 using Orleans;
 using Orleans.Concurrency;
 
@@ -11,11 +11,12 @@ namespace IntoChat.Software.Assistant.Internal.Capabilities;
 
 [StatelessWorker]
 [GrainType(ICapabilityIndex.TypeName)]
-internal sealed class CapabilityIndex(
+internal sealed partial class CapabilityIndex(
     CompositeEmbeddingGenerator embedder,
     IEnumerable<ISoftwareToolContributor>? contributors = null,
     ISoftwareMcpToolProvider? mcpToolProvider = null,
-    INeuronProxies? neuronProxies = null) : Grain, ICapabilityIndex
+    INeuronProxies? neuronProxies = null,
+    ILogger<CapabilityIndex>? logger = null) : Grain, ICapabilityIndex
 {
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -39,8 +40,6 @@ internal sealed class CapabilityIndex(
         new("agent_create", CapabilityKind.Agent, "Create Specialist Agent", "Create or update a named specialist agent with custom instructions and tone.", ["create", "agent", "specialist", "define"], ["Create a code-reviewer specialist agent"]),
         new("agent_delegate", CapabilityKind.Agent, "Delegate to Specialist Agent", "Delegate a task to a named specialist agent synchronously or in the background.", ["delegate", "assign", "specialist", "agent", "subagent"], ["Delegate this review to the code-reviewer agent"]),
     ];
-
-    private readonly ConcurrentDictionary<string, float[]> _embeddingCache = new(StringComparer.Ordinal);
 
     public async Task<CapabilityDescriptor[]> ListAllAsync(CancellationToken ct = default)
     {
@@ -91,7 +90,10 @@ internal sealed class CapabilityIndex(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    _ = ex;
+                    if (logger is not null)
+                    {
+                        LogMcpToolDiscoveryFailed(logger, software.Id.ToString(), ex);
+                    }
                 }
             }
         }
@@ -125,7 +127,10 @@ internal sealed class CapabilityIndex(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _ = ex;
+                if (logger is not null)
+                {
+                    LogAgentDirectoryDiscoveryFailed(logger, ex);
+                }
             }
         }
 
@@ -151,31 +156,42 @@ internal sealed class CapabilityIndex(
         }
 
         var all = await ListAllAsync(ct);
-        var qVec = queryEmbedding ?? await embedder.EmbedAsync(query, ct);
-        var hasRealEmbedding = qVec.Length > 0 && !CompositeEmbeddingGenerator.IsZeroVector(qVec);
+        return await ScoreInMemoryAsync(all, query, embedder, queryEmbedding, top, minScore, ct);
+    }
 
-        var hits = new List<CapabilityHit>(all.Length);
-        foreach (var cap in all)
+    internal static async Task<CapabilityHit[]> ScoreInMemoryAsync(
+        IReadOnlyList<CapabilityDescriptor> capabilities,
+        string query,
+        CompositeEmbeddingGenerator embedder,
+        float[]? queryEmbedding = null,
+        int top = 8,
+        float minScore = 0.35f,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(query) || capabilities.Count == 0)
         {
-            var lexicalScore = ScoreLexical(cap, queryTerms);
-            var vectorScore = 0f;
+            return [];
+        }
+
+        var queryTerms = Tokenize(query);
+        if (queryTerms.Count == 0)
+        {
+            return [];
+        }
+
+        var qVec = queryEmbedding ?? (embedder.HasModel ? await embedder.EmbedAsync(query, ct) : null);
+        var hasRealEmbedding = qVec is { Length: > 0 } && !CompositeEmbeddingGenerator.IsZeroVector(qVec);
+
+        var hits = new List<CapabilityHit>(capabilities.Count);
+        foreach (var cap in capabilities)
+        {
+            float[]? capVec = null;
             if (hasRealEmbedding)
             {
-                var capVec = await GetOrEmbedAsync(cap, ct);
-                if (capVec.Length == qVec.Length && !CompositeEmbeddingGenerator.IsZeroVector(capVec))
-                {
-                    vectorScore = TensorPrimitives.CosineSimilarity(qVec, capVec);
-                    if (float.IsNaN(vectorScore) || float.IsInfinity(vectorScore))
-                    {
-                        vectorScore = 0f;
-                    }
-                }
+                capVec = await embedder.GetOrEmbedCachedAsync(CacheKey(cap), EmbeddingText(cap), ct);
             }
 
-            var combined = hasRealEmbedding && vectorScore > 0f
-                ? (0.6f * vectorScore) + (0.4f * lexicalScore)
-                : lexicalScore;
-
+            var combined = ComputeCombinedScore(cap, queryTerms, hasRealEmbedding ? qVec : null, capVec);
             if (combined >= minScore)
             {
                 hits.Add(new CapabilityHit(cap, combined));
@@ -194,9 +210,10 @@ internal sealed class CapabilityIndex(
         string query,
         float[]? queryEmbedding = null,
         int top = 8,
-        float minScore = 0.35f)
+        float minScore = 0.35f,
+        IReadOnlyDictionary<string, float[]>? capabilityEmbeddings = null)
     {
-        if (string.IsNullOrWhiteSpace(query))
+        if (string.IsNullOrWhiteSpace(query) || capabilities.Count == 0)
         {
             return [];
         }
@@ -207,11 +224,20 @@ internal sealed class CapabilityIndex(
             return [];
         }
 
-        _ = queryEmbedding;
-        var hits = new List<CapabilityHit>();
+        var hasRealEmbedding = queryEmbedding is { Length: > 0 }
+            && !CompositeEmbeddingGenerator.IsZeroVector(queryEmbedding)
+            && capabilityEmbeddings is { Count: > 0 };
+
+        var hits = new List<CapabilityHit>(capabilities.Count);
         foreach (var cap in capabilities)
         {
-            var score = ScoreLexical(cap, queryTerms);
+            float[]? capVec = null;
+            if (hasRealEmbedding)
+            {
+                capabilityEmbeddings!.TryGetValue(cap.Id, out capVec);
+            }
+
+            var score = ComputeCombinedScore(cap, queryTerms, hasRealEmbedding ? queryEmbedding : null, capVec);
             if (score >= minScore)
             {
                 hits.Add(new CapabilityHit(cap, score));
@@ -227,19 +253,35 @@ internal sealed class CapabilityIndex(
 
     internal static CapabilityDescriptor[] GetBuiltInDescriptors() => BuiltInCapabilities;
 
-    private async ValueTask<float[]> GetOrEmbedAsync(CapabilityDescriptor cap, CancellationToken ct)
+    internal static string CacheKey(CapabilityDescriptor cap) => $"{cap.Id}\n{cap.Description}";
+
+    internal static string EmbeddingText(CapabilityDescriptor cap)
+        => $"{cap.DisplayName}: {cap.Description} {string.Join(' ', cap.Capabilities)} {string.Join(' ', cap.RoutingExamples)}";
+
+    internal static float ComputeCombinedScore(
+        CapabilityDescriptor cap,
+        HashSet<string> queryTerms,
+        float[]? queryVec,
+        float[]? capVec)
     {
-        var key = $"{cap.Id}\n{cap.Description}";
-        if (_embeddingCache.TryGetValue(key, out var cached))
+        var lexicalScore = ScoreLexical(cap, queryTerms);
+        if (queryVec is { Length: > 0 } && capVec is { Length: > 0 } && capVec.Length == queryVec.Length && !CompositeEmbeddingGenerator.IsZeroVector(capVec))
         {
-            return cached;
+            var vectorScore = TensorPrimitives.CosineSimilarity(queryVec, capVec);
+            if (!float.IsNaN(vectorScore) && !float.IsInfinity(vectorScore) && vectorScore > 0f)
+            {
+                return (0.6f * vectorScore) + (0.4f * lexicalScore);
+            }
         }
 
-        var text = $"{cap.DisplayName}: {cap.Description} {string.Join(' ', cap.Capabilities)} {string.Join(' ', cap.RoutingExamples)}";
-        var vec = await embedder.EmbedAsync(text, ct);
-        _embeddingCache[key] = vec;
-        return vec;
+        return lexicalScore;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to discover MCP tools for software '{SoftwareId}' in CapabilityIndex.")]
+    private static partial void LogMcpToolDiscoveryFailed(ILogger logger, string softwareId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to list specialist agents from IAgentDirectory in CapabilityIndex.")]
+    private static partial void LogAgentDirectoryDiscoveryFailed(ILogger logger, Exception exception);
 
     private static float ScoreLexical(CapabilityDescriptor cap, HashSet<string> queryTerms)
     {
