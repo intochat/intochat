@@ -1,6 +1,6 @@
-using System.Text.Json;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Software.Chat.Internal;
+using IntoChat.Testing;
 using Xunit;
 
 namespace IntoChat.Software.Chat.Specs;
@@ -13,43 +13,6 @@ public sealed class FailedMessageRetryFacts
         await screen.OnActivateAsync(CancellationToken.None);
         _ = await screen.Open();
         return screen;
-    }
-
-    private static string ExtractPendingClientMessageId(string viewJson)
-    {
-        using var doc = JsonDocument.Parse(viewJson);
-        return FindPendingKey(doc.RootElement)
-            ?? throw new InvalidOperationException("No pending chatBubble key found in view JSON.");
-    }
-
-    private static string? FindPendingKey(JsonElement el)
-    {
-        if (el.ValueKind == JsonValueKind.Object)
-        {
-            if (el.TryGetProperty("key", out var keyProp)
-                && keyProp.ValueKind == JsonValueKind.String
-                && keyProp.GetString() is { } key
-                && key.StartsWith("msg:pending:", StringComparison.Ordinal))
-            {
-                return key["msg:pending:".Length..];
-            }
-
-            foreach (var prop in el.EnumerateObject())
-            {
-                var found = FindPendingKey(prop.Value);
-                if (found is not null) { return found; }
-            }
-        }
-        else if (el.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in el.EnumerateArray())
-            {
-                var found = FindPendingKey(item);
-                if (found is not null) { return found; }
-            }
-        }
-
-        return null;
     }
 
     [Fact]
@@ -79,28 +42,27 @@ public sealed class FailedMessageRetryFacts
         };
 
         await screen.On(new ChatScreenSendPrompt("Hello world"));
-        var failedPub = await screen.Read();
-        Assert.NotNull(failedPub);
-        var failedJson = failedPub!.View.GetRawText();
-        var pendingId = ExtractPendingClientMessageId(failedJson);
+        var failedView = ViewQuery.From(await screen.Read());
+        var pendingBubble = failedView.Find(
+            static n => n.Kind == "chatBubble" && n.Key?.StartsWith("msg:pending:", StringComparison.Ordinal) == true,
+            "pending chatBubble");
+        var pendingId = pendingBubble.Key!["msg:pending:".Length..];
         Assert.Equal(firstClientId, pendingId);
-        Assert.Contains("\"failed\":true", failedJson, StringComparison.Ordinal);
+        pendingBubble.AssertBool("failed", true);
 
         // Retry with same ClientMessageId succeeds.
         shouldFail = false;
         await screen.On(new ChatScreenRetryMessage(pendingId));
-        var sentPub = await screen.Read();
-        Assert.NotNull(sentPub);
-        Assert.DoesNotContain("\"failed\":true", sentPub!.View.GetRawText(), StringComparison.Ordinal);
+        var sentView = ViewQuery.From(await screen.Read());
+        Assert.DoesNotContain(sentView.FindByKind("chatBubble"), static b => b.GetBool("failed") == true);
 
         // Failed send -> Edit restores draft and bumps DraftRevision.
         shouldFail = true;
         await screen.On(new ChatScreenSendPrompt("Draft to edit"));
         await screen.On(new ChatScreenEditFailedMessage());
-        var draftPub = await screen.Read();
-        Assert.NotNull(draftPub);
-        var draftJson = draftPub!.View.GetRawText();
-        Assert.Contains("Draft to edit", draftJson, StringComparison.Ordinal);
-        Assert.Contains("\"draftRevision\":1", draftJson, StringComparison.Ordinal);
+        var draftView = ViewQuery.From(await screen.Read());
+        var composer = draftView.SingleByKind("chatComposer");
+        composer.AssertString("value", "Draft to edit");
+        composer.AssertInt32("draftRevision", 1);
     }
 }

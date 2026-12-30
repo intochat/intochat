@@ -30,21 +30,22 @@ public sealed class OnboardingScreenFacts
 
         var screen = host.Brain.Get<IOnboardingScreen>("default");
         var view = await screen.Open();
-        Assert.NotNull(view);
-        var json = view.View.GetRawText();
+        var root = ViewQuery.From(view);
 
-        Assert.Contains("Welcome to IntoChat", json, StringComparison.Ordinal);
-        Assert.Contains("assets/lottie/welcome_intochat.lottie", json, StringComparison.Ordinal);
-        Assert.Contains("\"loopMarker\":\"cursor_blink\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"adaptThemeColors\":true", json, StringComparison.Ordinal);
-        Assert.Contains("assets/lottie/mascots/ino/ino.lottie", json, StringComparison.Ordinal);
-        Assert.Contains("textbox:companion-name", json, StringComparison.Ordinal);
-        Assert.Contains("textbox:owner-name", json, StringComparison.Ordinal);
+        root.AssertContainsText("Welcome to IntoChat");
+        root.SingleByKind("lottie")
+            .AssertString("source", "assets/lottie/welcome_intochat.lottie")
+            .AssertString("loopMarker", "cursor_blink")
+            .AssertBool("adaptThemeColors", true);
+        root.Find("mascot-stage:ino")
+            .AssertString("lottieAsset", "assets/lottie/mascots/ino/ino.lottie");
+        root.AssertHasKey("textbox:companion-name");
+        root.AssertHasKey("textbox:owner-name");
 
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingStepMascot(1)));
-        var afterStep = await screen.Open();
-        Assert.NotNull(afterStep);
-        Assert.Contains("assets/lottie/mascots/sizzy/sizzy.lottie", afterStep.View.GetRawText(), StringComparison.Ordinal);
+        var afterStep = ViewQuery.From(await screen.Open());
+        afterStep.Find("mascot-stage:sizzy")
+            .AssertString("lottieAsset", "assets/lottie/mascots/sizzy/sizzy.lottie");
     }
 
     [Fact]
@@ -57,22 +58,22 @@ public sealed class OnboardingScreenFacts
 
         var screen = host.Brain.Get<IOnboardingScreen>("default");
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
-        var view = await screen.Open();
-        Assert.NotNull(view);
-        var json = view.View.GetRawText();
+        var root = ViewQuery.From(await screen.Open());
 
-        Assert.Contains("Welcome to IntoChat", json, StringComparison.Ordinal);
-        Assert.Contains("Start Private Local AI", json, StringComparison.Ordinal);
-        Assert.Contains("Connect Cloud / BYOK", json, StringComparison.Ordinal);
-        Assert.Contains("\"intentKind\":\"OpenWindow\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"arg\":\"vault-prompt\"", json, StringComparison.Ordinal);
-        Assert.Contains("select:onboarding-model", json, StringComparison.Ordinal);
-        Assert.Contains("Setup Needed", json, StringComparison.Ordinal);
-        Assert.Contains("VOICE-TO-VOICE", json, StringComparison.Ordinal);
-        Assert.Contains("SPEECH-TO-TEXT", json, StringComparison.Ordinal);
-        Assert.Contains("TEXT-TO-SPEECH", json, StringComparison.Ordinal);
-        Assert.Contains("EMBEDDINGS", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("Instant Bridge", json, StringComparison.OrdinalIgnoreCase);
+        root.AssertContainsText("Welcome to IntoChat");
+        root.AssertContainsText("Start Private Local AI");
+        var cloudButton = root.Find("btn:onboarding-open-cloud")
+            .AssertString("label", "Connect Cloud / BYOK");
+        ViewQuery.From(cloudButton.GetProperty("intent")!.Value)
+            .AssertString("intentKind", "OpenWindow")
+            .AssertString("arg", "vault-prompt");
+        root.AssertHasKey("select:onboarding-model");
+        root.AssertContainsText("Setup Needed");
+        root.AssertContainsText("VOICE-TO-VOICE");
+        root.AssertContainsText("SPEECH-TO-TEXT");
+        root.AssertContainsText("TEXT-TO-SPEECH");
+        root.AssertContainsText("EMBEDDINGS");
+        root.AssertDoesNotContainText("Instant Bridge", StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -91,63 +92,52 @@ public sealed class OnboardingScreenFacts
 
         // Step 3: PC File Access & Cloud Privacy Notice
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
-        var step3 = await screen.Open();
-        Assert.NotNull(step3);
-        var json3 = step3.View.GetRawText();
-        Assert.Contains("Full Local PC Access (All Drives", json3, StringComparison.Ordinal);
-        Assert.Contains("Selected Folders Only", json3, StringComparison.Ordinal);
-        Assert.Contains("Cloud Model Privacy Notice", json3, StringComparison.Ordinal);
+        var step3 = ViewQuery.From(await screen.Open());
+        step3.AssertContainsText("Full Local PC Access (All Drives");
+        step3.AssertContainsText("Selected Folders Only");
+        step3.AssertContainsText("Cloud Model Privacy Notice");
 
         // Toggle to Selected Folders Only
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetFileAccessScope("selected-folders")));
-        var step3Restricted = await screen.Open();
-        Assert.NotNull(step3Restricted);
-        Assert.Contains("Manage Folders in IntoChat Files", step3Restricted.View.GetRawText(), StringComparison.Ordinal);
+        var step3Restricted = ViewQuery.From(await screen.Open());
+        step3Restricted.AssertContainsText("Manage Folders in IntoChat Files");
 
         // Step 4: Sovereignty & Custody
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(4)));
-        var step4 = await screen.Open();
-        Assert.NotNull(step4);
-        var json4 = step4.View.GetRawText();
-        Assert.Contains("No Terms. No Tracking. Just Yours.", json4, StringComparison.Ordinal);
-        Assert.Contains("I Reject All Agreements", json4, StringComparison.Ordinal);
+        var step4 = ViewQuery.From(await screen.Open());
+        step4.AssertContainsText("No Terms. No Tracking. Just Yours.");
+        step4.AssertContainsText("I Reject All Agreements");
 
         // Step 5: Suite & Launch
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingRejectAgreements()));
-        var step5 = await screen.Open();
-        Assert.NotNull(step5);
-        var json5 = step5.View.GetRawText();
-        Assert.Contains("Ino is ready", json5, StringComparison.Ordinal);
-        Assert.Contains("\"dockedExternally\":true", json5, StringComparison.Ordinal);
-        Assert.Contains("Ino is floating on your desktop", json5, StringComparison.Ordinal);
+        var step5 = ViewQuery.From(await screen.Open());
+        step5.AssertContainsText("Ino is ready");
+        step5.Find("mascot-ready:ino").AssertBool("dockedExternally", true);
+        step5.AssertContainsText("Ino is floating on your desktop");
 
         // Toggle floating companion OFF -> MascotStage docks back in-window
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingToggleFloatingCompanion()));
-        var step5Docked = await screen.Open();
-        Assert.NotNull(step5Docked);
-        Assert.Contains("\"dockedExternally\":false", step5Docked.View.GetRawText(), StringComparison.Ordinal);
+        var step5Docked = ViewQuery.From(await screen.Open());
+        step5Docked.Find("mascot-ready:ino").AssertBool("dockedExternally", false);
 
         // Toggle floating companion ON -> MascotStage steps back out
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingToggleFloatingCompanion()));
-        var step5Reopened = await screen.Open();
-        Assert.NotNull(step5Reopened);
-        Assert.Contains("\"dockedExternally\":true", step5Reopened.View.GetRawText(), StringComparison.Ordinal);
+        var step5Reopened = ViewQuery.From(await screen.Open());
+        step5Reopened.Find("mascot-ready:ino").AssertBool("dockedExternally", true);
 
         // Step 5 -> Step 4 recalls companion (OnboardingScreen calls ICompanion.Configure atomically)
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(4)));
-        var backToStep4 = await screen.Open();
-        Assert.NotNull(backToStep4);
-        Assert.Contains("No Terms. No Tracking. Just Yours.", backToStep4.View.GetRawText(), StringComparison.Ordinal);
-        Assert.Contains("\"dockedExternally\":false", backToStep4.View.GetRawText(), StringComparison.Ordinal);
+        var backToStep4 = ViewQuery.From(await screen.Open());
+        backToStep4.AssertContainsText("No Terms. No Tracking. Just Yours.");
+        backToStep4.Find("mascot-custody:ino").AssertBool("dockedExternally", false);
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(5)));
-        Assert.Contains("ArtCraft Studios", json5, StringComparison.Ordinal);
-        Assert.Contains("IntoChat Files", json5, StringComparison.Ordinal);
-        Assert.Contains("Start Chatting with Ino", json5, StringComparison.Ordinal);
+        step5.AssertContainsText("ArtCraft Studios");
+        step5.AssertContainsText("IntoChat Files");
+        step5.AssertContainsText("Start Chatting with Ino");
 
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingFinish()));
-        var done = await screen.Open();
-        Assert.NotNull(done);
-        Assert.Contains("Ino is ready.", done.View.GetRawText(), StringComparison.Ordinal);
+        var done = ViewQuery.From(await screen.Open());
+        done.AssertContainsText("Ino is ready.");
         Assert.True(await IsOnboardingCompletedAsync(host));
     }
 
@@ -168,15 +158,17 @@ public sealed class OnboardingScreenFacts
         await screen.Dispatch(ScreenCommands.Sends(new SelectOnboardingModel("qwen3:8b")));
         await screen.Dispatch(ScreenCommands.Sends(new StartLocalOnboarding("qwen3:8b")));
 
-        var view = await screen.Open();
-        Assert.NotNull(view);
-        var json = view.View.GetRawText();
-
-        Assert.Contains("\"label\":\"Ready\"", json, StringComparison.Ordinal);
-        Assert.Contains("Private local AI ready (qwen3:8b).", json, StringComparison.Ordinal);
-        Assert.Contains("Continue to Chat", json, StringComparison.Ordinal);
-        Assert.Contains("\"intentKind\":\"CloseWindow\"", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("progress:onboarding-setup", json, StringComparison.Ordinal);
+        var root = ViewQuery.From(await screen.Open());
+        root.Find(
+            static n => string.Equals(n.Kind, "statusPill", StringComparison.Ordinal)
+                && string.Equals(n.GetString("label"), "Ready", StringComparison.Ordinal),
+            "statusPill with label 'Ready'");
+        root.AssertContainsText("Private local AI ready (qwen3:8b).");
+        var continueButton = root.Find("btn:onboarding-continue-chat")
+            .AssertString("label", "Continue to Chat");
+        ViewQuery.From(continueButton.GetProperty("intent")!.Value)
+            .AssertString("intentKind", "CloseWindow");
+        root.AssertNoKey("progress:onboarding-setup");
         Assert.Equal("qwen3:8b", provisioner.LastInstalledModelId);
         Assert.True(await IsOnboardingCompletedAsync(host));
     }
@@ -200,30 +192,33 @@ public sealed class OnboardingScreenFacts
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
         await screen.Dispatch(ScreenCommands.Sends(new StartLocalOnboarding("qwen3:8b")));
 
-        var failedView = await screen.Open();
-        Assert.NotNull(failedView);
-        var failedJson = failedView.View.GetRawText();
+        var failedRoot = ViewQuery.From(await screen.Open());
 
-        Assert.Contains("banner:onboarding-error", failedJson, StringComparison.Ordinal);
-        Assert.Contains("Network timeout while downloading weights.", failedJson, StringComparison.Ordinal);
-        Assert.Contains("btn:onboarding-retry", failedJson, StringComparison.Ordinal);
-        Assert.Contains("Retry", failedJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("Continue to Chat", failedJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"label\":\"Ready\"", failedJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("progress:onboarding-setup", failedJson, StringComparison.Ordinal);
+        failedRoot.Find("banner:onboarding-error")
+            .AssertContainsText("Network timeout while downloading weights.");
+        failedRoot.Find("btn:onboarding-retry")
+            .AssertString("label", "Retry");
+        failedRoot.AssertNoKey("btn:onboarding-continue-chat");
+        failedRoot.AssertDoesNotContainText("Continue to Chat");
+        Assert.DoesNotContain(
+            failedRoot.FindByKind("statusPill"),
+            static n => string.Equals(n.GetString("label"), "Ready", StringComparison.Ordinal));
+        failedRoot.AssertNoKey("progress:onboarding-setup");
         Assert.False(await IsOnboardingCompletedAsync(host));
 
         // Recover on retry
         provisioner.InstallException = null;
         await screen.Dispatch(ScreenCommands.Sends(new RetryOnboardingSetup()));
 
-        var recoveredView = await screen.Open();
-        Assert.NotNull(recoveredView);
-        var recoveredJson = recoveredView.View.GetRawText();
+        var recoveredRoot = ViewQuery.From(await screen.Open());
 
-        Assert.DoesNotContain("banner:onboarding-error", recoveredJson, StringComparison.Ordinal);
-        Assert.Contains("\"label\":\"Ready\"", recoveredJson, StringComparison.Ordinal);
-        Assert.Contains("Continue to Chat", recoveredJson, StringComparison.Ordinal);
+        recoveredRoot.AssertNoKey("banner:onboarding-error");
+        recoveredRoot.Find(
+            static n => string.Equals(n.Kind, "statusPill", StringComparison.Ordinal)
+                && string.Equals(n.GetString("label"), "Ready", StringComparison.Ordinal),
+            "statusPill with label 'Ready'");
+        recoveredRoot.Find("btn:onboarding-continue-chat")
+            .AssertString("label", "Continue to Chat");
         Assert.True(await IsOnboardingCompletedAsync(host));
     }
 
@@ -246,23 +241,24 @@ public sealed class OnboardingScreenFacts
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
         await screen.Dispatch(ScreenCommands.Sends(new UseDetectedLocalModel("ollama/qwen3:8b")));
 
-        var failedView = await screen.Open();
-        Assert.NotNull(failedView);
-        var failedJson = failedView.View.GetRawText();
-        Assert.Contains("banner:onboarding-error", failedJson, StringComparison.Ordinal);
-        Assert.Contains("Ollama daemon unavailable.", failedJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("Continue to Chat", failedJson, StringComparison.Ordinal);
+        var failedRoot = ViewQuery.From(await screen.Open());
+        failedRoot.Find("banner:onboarding-error")
+            .AssertContainsText("Ollama daemon unavailable.");
+        failedRoot.AssertNoKey("btn:onboarding-continue-chat");
+        failedRoot.AssertDoesNotContainText("Continue to Chat");
         Assert.False(await IsOnboardingCompletedAsync(host));
 
         registry.BindException = null;
         await screen.Dispatch(ScreenCommands.Sends(new RetryOnboardingSetup()));
 
-        var okView = await screen.Open();
-        Assert.NotNull(okView);
-        var okJson = okView.View.GetRawText();
-        Assert.Contains("\"label\":\"Ready\"", okJson, StringComparison.Ordinal);
-        Assert.Contains("Using existing local model (ollama/qwen3:8b).", okJson, StringComparison.Ordinal);
-        Assert.Contains("Continue to Chat", okJson, StringComparison.Ordinal);
+        var okRoot = ViewQuery.From(await screen.Open());
+        okRoot.Find(
+            static n => string.Equals(n.Kind, "statusPill", StringComparison.Ordinal)
+                && string.Equals(n.GetString("label"), "Ready", StringComparison.Ordinal),
+            "statusPill with label 'Ready'");
+        okRoot.AssertContainsText("Using existing local model (ollama/qwen3:8b).");
+        okRoot.Find("btn:onboarding-continue-chat")
+            .AssertString("label", "Continue to Chat");
         Assert.Equal("ollama/qwen3:8b", registry.LastBoundModelId);
         Assert.True(await IsOnboardingCompletedAsync(host));
     }
@@ -285,22 +281,18 @@ public sealed class OnboardingScreenFacts
         var screen = host.Brain.Get<IOnboardingScreen>("default");
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
 
-        var view = await screen.Open();
-        Assert.NotNull(view);
-        var json = view.View.GetRawText();
+        var root = ViewQuery.From(await screen.Open());
 
-        Assert.Contains(OnboardingScreen.HardwareProbeFallbackSummary, json, StringComparison.Ordinal);
-        Assert.DoesNotContain("Probing hardware…", json, StringComparison.Ordinal);
-        Assert.Contains("btn:onboarding-retry-hardware", json, StringComparison.Ordinal);
+        root.AssertContainsText(OnboardingScreen.HardwareProbeFallbackSummary);
+        root.AssertDoesNotContainText("Probing hardware…");
+        root.AssertHasKey("btn:onboarding-retry-hardware");
 
         provisioner.ProbeException = null;
         await screen.Dispatch(ScreenCommands.Sends(new RetryHardwareProbe()));
 
-        var retried = await screen.Open();
-        Assert.NotNull(retried);
-        var retriedJson = retried.View.GetRawText();
-        Assert.Contains("16 GB RAM", retriedJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("btn:onboarding-retry-hardware", retriedJson, StringComparison.Ordinal);
+        var retriedRoot = ViewQuery.From(await screen.Open());
+        retriedRoot.AssertContainsText("16 GB RAM");
+        retriedRoot.AssertNoKey("btn:onboarding-retry-hardware");
     }
 
     [Fact]
@@ -319,30 +311,30 @@ public sealed class OnboardingScreenFacts
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
         await screen.Dispatch(ScreenCommands.Sends(new OpenCloudOnboarding()));
 
-        var waitingView = await screen.Open();
-        Assert.NotNull(waitingView);
-        var waitingJson = waitingView.View.GetRawText();
-        Assert.DoesNotContain("\"label\":\"Ready\"", waitingJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("Continue to Chat", waitingJson, StringComparison.Ordinal);
+        var waitingRoot = ViewQuery.From(await screen.Open());
+        Assert.DoesNotContain(
+            waitingRoot.FindByKind("statusPill"),
+            static n => string.Equals(n.GetString("label"), "Ready", StringComparison.Ordinal));
+        waitingRoot.AssertNoKey("btn:onboarding-continue-chat");
+        waitingRoot.AssertDoesNotContainText("Continue to Chat");
         Assert.False(await IsOnboardingCompletedAsync(host));
 
         const string secretPlaintext = "sk-live-super-secret-value-9999";
         var vaultScreen = host.Brain.Get<ISecureVaultWindowScreen>("default");
         await vaultScreen.Dispatch(ScreenCommands.Sends(new CommitVaultPromptSecretSignal("OPENAI_API_KEY", secretPlaintext)));
-        var vaultView = await vaultScreen.Open();
-        Assert.NotNull(vaultView);
-        var vaultJson = vaultView.View.GetRawText();
-        Assert.Contains("Saved OPENAI_API_KEY", vaultJson, StringComparison.Ordinal);
-        Assert.DoesNotContain(secretPlaintext, vaultJson, StringComparison.Ordinal);
+        var vaultRoot = ViewQuery.From(await vaultScreen.Open());
+        vaultRoot.AssertContainsText("Saved OPENAI_API_KEY");
+        vaultRoot.AssertDoesNotContainStringValue(secretPlaintext);
 
-        var readyView = await screen.Open();
-        Assert.NotNull(readyView);
-        var readyJson = readyView.View.GetRawText();
-
-        Assert.Contains("\"label\":\"Ready\"", readyJson, StringComparison.Ordinal);
-        Assert.Contains("Connected openai via PIN-Vault.", readyJson, StringComparison.Ordinal);
-        Assert.Contains("Continue to Chat", readyJson, StringComparison.Ordinal);
-        Assert.DoesNotContain(secretPlaintext, readyJson, StringComparison.Ordinal);
+        var readyRoot = ViewQuery.From(await screen.Open());
+        readyRoot.Find(
+            static n => string.Equals(n.Kind, "statusPill", StringComparison.Ordinal)
+                && string.Equals(n.GetString("label"), "Ready", StringComparison.Ordinal),
+            "statusPill with label 'Ready'");
+        readyRoot.AssertContainsText("Connected openai via PIN-Vault.");
+        readyRoot.Find("btn:onboarding-continue-chat")
+            .AssertString("label", "Continue to Chat");
+        readyRoot.AssertDoesNotContainStringValue(secretPlaintext);
         Assert.True(await IsOnboardingCompletedAsync(host));
     }
 

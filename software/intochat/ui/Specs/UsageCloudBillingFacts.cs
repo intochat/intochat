@@ -3,6 +3,7 @@ using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.UI.Runtime.Shell.Usage;
+using IntoChat.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -45,25 +46,26 @@ public sealed class UsageCloudBillingFacts
         Assert.Equal("pro", app.State.CloudTier);
         Assert.True(app.State.CloudHasBillingCustomer);
 
-        var openJson = ViewValidation.Serialize(app.Render());
-        Assert.Contains("panel:cloud-subscription", openJson, StringComparison.Ordinal);
-        Assert.Contains("progress:cloud-allowance", openJson, StringComparison.Ordinal);
-        Assert.Contains("2026-05-01", openJson, StringComparison.Ordinal);
-        Assert.Contains("btn:cloud-upgrade-team", openJson, StringComparison.Ordinal);
-        Assert.Contains("btn:cloud-manage-billing", openJson, StringComparison.Ordinal);
-        Assert.Contains("panel:budget", openJson, StringComparison.Ordinal);
+        var openView = ViewQuery.From(app.Render());
+        var cloudPanel = openView.Find("panel:cloud-subscription");
+        cloudPanel.AssertHasKey("progress:cloud-allowance");
+        cloudPanel.AssertContainsText("2026-05-01");
+        cloudPanel.AssertHasKey("btn:cloud-upgrade-team");
+        cloudPanel.AssertHasKey("btn:cloud-manage-billing");
+        openView.AssertHasKey("panel:budget");
 
         await app.StartUpgrade(new UsageStartUpgrade("team"));
         Assert.Equal("team", fakeBilling.LastCheckoutTier);
         Assert.Equal("https://checkout.stripe.com/c/pay/cs_test_team", app.State.CloudBillingUrl);
-        var checkoutJson = ViewValidation.Serialize(app.Render());
-        Assert.Contains("btn:cloud-open-billing-url", checkoutJson, StringComparison.Ordinal);
-        Assert.Contains("https://checkout.stripe.com/c/pay/cs_test_team", checkoutJson, StringComparison.Ordinal);
+        var checkoutView = ViewQuery.From(app.Render());
+        checkoutView.Find("btn:cloud-open-billing-url")
+            .AssertContainsStringValue("https://checkout.stripe.com/c/pay/cs_test_team");
 
         await app.OpenBillingPortal(new UsageOpenBillingPortal());
         Assert.Equal("https://billing.stripe.com/p/session/bps_test_123", app.State.CloudBillingUrl);
-        var portalJson = ViewValidation.Serialize(app.Render());
-        Assert.Contains("https://billing.stripe.com/p/session/bps_test_123", portalJson, StringComparison.Ordinal);
+        var portalView = ViewQuery.From(app.Render());
+        portalView.Find("btn:cloud-open-billing-url")
+            .AssertContainsStringValue("https://billing.stripe.com/p/session/bps_test_123");
     }
 
     [Fact]
@@ -88,10 +90,10 @@ public sealed class UsageCloudBillingFacts
         var app = new UsageApp(NullLogger<UsageApp>.Instance, fakeBilling);
         await app.Refresh(new UsageRefresh());
 
-        var viewJson = ViewValidation.Serialize(app.Render());
-        Assert.Contains("banner:cloud-quota", viewJson, StringComparison.Ordinal);
-        Assert.Contains("btn:cloud-upgrade-pro", viewJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("btn:cloud-manage-billing", viewJson, StringComparison.Ordinal);
+        var view = ViewQuery.From(app.Render());
+        view.AssertHasKey("banner:cloud-quota");
+        view.AssertHasKey("btn:cloud-upgrade-pro");
+        view.AssertNoKey("btn:cloud-manage-billing");
     }
 
     [Fact]
@@ -104,10 +106,10 @@ public sealed class UsageCloudBillingFacts
         Assert.False(app.State.CloudConnected);
         Assert.Equal(50_000_000L, app.State.MonthlyBudgetMicros);
 
-        var viewJson = ViewValidation.Serialize(app.Render());
-        Assert.Contains("Offline / Local Only", viewJson, StringComparison.Ordinal);
-        Assert.Contains("panel:budget", viewJson, StringComparison.Ordinal);
-        Assert.Contains("cap-50", viewJson, StringComparison.Ordinal);
+        var view = ViewQuery.From(app.Render());
+        view.AssertContainsText("Offline / Local Only");
+        var budgetPanel = view.Find("panel:budget");
+        budgetPanel.AssertContainsStringValue("cap-50");
     }
 
     private sealed class FakeCloudBillingClient : ICloudBillingClient

@@ -13,6 +13,7 @@ using IntoChat.Software.Chat.Internal;
 using IntoChat.Software.Settings.Internal.Panes;
 using IntoChat.Software.UI.Contracts;
 using IntoChat.Software.UI.Runtime.Shell.Usage;
+using IntoChat.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -152,18 +153,18 @@ public sealed class ComputeQuotaPropagationFacts
         var state = new InMemoryPersistentState<ChatScreenState> { State = new ChatScreenState { ActiveQuota = softNotice } };
         var screen = new ChatScreen(state);
 
-        var softJson = SerializeView(screen.Preview(state.State));
-        Assert.Contains("Approaching monthly cloud allowance (85%)", softJson, StringComparison.Ordinal);
-        Assert.Contains("May 1, 2026", softJson, StringComparison.Ordinal);
-        Assert.Contains("Upgrade plan", softJson, StringComparison.Ordinal);
-        Assert.Contains("Add BYO key", softJson, StringComparison.Ordinal);
-        Assert.Contains("Raise cap", softJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("HTTP 402", softJson, StringComparison.OrdinalIgnoreCase);
+        var softView = ViewQuery.From(screen.Preview(state.State));
+        softView.AssertContainsText("Approaching monthly cloud allowance (85%)");
+        softView.AssertContainsText("May 1, 2026");
+        softView.AssertContainsText("Upgrade plan");
+        softView.AssertContainsText("Add BYO key");
+        softView.AssertContainsText("Raise cap");
+        softView.AssertDoesNotContainText("HTTP 402", StringComparison.OrdinalIgnoreCase);
 
         await screen.On(new ChatScreenDismissQuotaWarning());
         Assert.Equal("2026-04", state.State.DismissedSoftWarningPeriodKey);
-        var dismissedJson = SerializeView(screen.Preview(state.State));
-        Assert.DoesNotContain("banner:quota-soft-warning", dismissedJson, StringComparison.Ordinal);
+        var dismissedView = ViewQuery.From(screen.Preview(state.State));
+        dismissedView.AssertNoKey("banner:quota-soft-warning");
 
         // Hard stop is never suppressed by soft-warning dismissal and shows all 4 recovery CTAs.
         state.State = state.State with
@@ -178,13 +179,13 @@ public sealed class ComputeQuotaPropagationFacts
                 ErrorCode: "quota_exceeded"),
         };
 
-        var hardJson = SerializeView(screen.Preview(state.State));
-        Assert.Contains("banner:quota-hard-stop", hardJson, StringComparison.Ordinal);
-        Assert.Contains("Upgrade plan", hardJson, StringComparison.Ordinal);
-        Assert.Contains("Add BYO key", hardJson, StringComparison.Ordinal);
-        Assert.Contains("Raise cap", hardJson, StringComparison.Ordinal);
-        Assert.Contains("Switch to local", hardJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("HTTP 402", hardJson, StringComparison.OrdinalIgnoreCase);
+        var hardView = ViewQuery.From(screen.Preview(state.State));
+        hardView.AssertHasKey("banner:quota-hard-stop");
+        hardView.AssertContainsText("Upgrade plan");
+        hardView.AssertContainsText("Add BYO key");
+        hardView.AssertContainsText("Raise cap");
+        hardView.AssertContainsText("Switch to local");
+        hardView.AssertDoesNotContainText("HTTP 402", StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -206,14 +207,14 @@ public sealed class ComputeQuotaPropagationFacts
 
         await screen.On(new CallsSyncMediaState(syncPayload));
 
-        var viewJson = SerializeView(screen.Render());
-        Assert.Contains("Monthly cloud compute allowance reached", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Aug 1, 2026", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Upgrade plan", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Add BYO key", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Switch Model", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Retry", viewJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("HTTP 402", viewJson, StringComparison.OrdinalIgnoreCase);
+        var view = ViewQuery.From(screen.Render());
+        view.AssertContainsText("Monthly cloud compute allowance reached");
+        view.AssertContainsText("Aug 1, 2026");
+        view.AssertContainsText("Upgrade plan");
+        view.AssertContainsText("Add BYO key");
+        view.AssertContainsText("Switch Model");
+        view.AssertContainsText("Retry");
+        view.AssertDoesNotContainText("HTTP 402", StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -232,14 +233,14 @@ public sealed class ComputeQuotaPropagationFacts
         };
 
         var app = new UsageApp(state, NullLogger<UsageApp>.Instance);
-        var viewJson = SerializeView(app.Render());
+        var view = ViewQuery.From(app.Render());
 
-        Assert.Contains("Approaching Cap (85%)", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Sep 1, 2026", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Upgrade plan", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Add BYO key", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Raise cap to", viewJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("HTTP 402", viewJson, StringComparison.OrdinalIgnoreCase);
+        view.AssertContainsText("Approaching Cap (85%)");
+        view.AssertContainsText("Sep 1, 2026");
+        view.AssertContainsText("Upgrade plan");
+        view.AssertContainsText("Add BYO key");
+        view.AssertContainsText("Raise cap to");
+        view.AssertDoesNotContainText("HTTP 402", StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -264,20 +265,17 @@ public sealed class ComputeQuotaPropagationFacts
         };
 
         var screen = new AiProvidersScreen(state);
-        var viewJson = SerializeView(screen.Preview(state.State));
+        var view = ViewQuery.From(screen.Preview(state.State));
 
-        Assert.Contains("section:plan-quota-billing", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Plan, Quota \\u0026 Billing", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Approaching Cap (82%)", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Oct 1, 2026", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Upgrade plan", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Add BYO key", viewJson, StringComparison.Ordinal);
-        Assert.Contains("Manage spend cap", viewJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("HTTP 402", viewJson, StringComparison.OrdinalIgnoreCase);
+        var section = view.Find("section:plan-quota-billing");
+        section.AssertContainsText("Plan, Quota & Billing");
+        section.AssertContainsText("Approaching Cap (82%)");
+        section.AssertContainsText("Oct 1, 2026");
+        section.AssertContainsText("Upgrade plan");
+        section.AssertContainsText("Add BYO key");
+        section.AssertContainsText("Manage spend cap");
+        view.AssertDoesNotContainText("HTTP 402", StringComparison.OrdinalIgnoreCase);
     }
-
-    private static string SerializeView(View view)
-        => JsonSerializer.Serialize(view, RuntimeProtocol.OptionsFor(typeof(View)));
 
     private sealed class StubQuotaHttpHandler : HttpMessageHandler
     {

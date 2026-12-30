@@ -29,12 +29,10 @@ public sealed class TeamInviteFacts
         await screen.Dispatch(ScreenCommands.Sends(new SelectSettingsPane("people")));
         await screen.Dispatch(ScreenCommands.Sends(new OpenTeamInviteModalSignal()));
 
-        var modalView = await screen.Open();
-        Assert.NotNull(modalView);
-        var modalJson = modalView.View.GetRawText();
-        Assert.Contains("modal:team-invite", modalJson, StringComparison.Ordinal);
-        Assert.Contains("Invite a teammate", modalJson, StringComparison.Ordinal);
-        Assert.Contains("Send invite", modalJson, StringComparison.Ordinal);
+        var modalView = ViewQuery.From(await screen.Open());
+        var inviteModal = modalView.Find("modal:team-invite");
+        inviteModal.AssertContainsText("Invite a teammate");
+        inviteModal.Find("btn:team-invite-submit").AssertContainsText("Send invite");
 
         await screen.Dispatch(ScreenCommands.Sends(new SetTeamInviteEmailSignal("bob@example.com")));
         await screen.Dispatch(ScreenCommands.Sends(new SetTeamInviteRoleSignal("Admin")));
@@ -44,23 +42,21 @@ public sealed class TeamInviteFacts
         Assert.Equal("bob@example.com", fakeCloud.Sent[0].Email);
         Assert.Equal("Admin", fakeCloud.Sent[0].Role);
 
-        var afterSend = await screen.Open();
-        Assert.NotNull(afterSend);
-        var afterSendJson = afterSend.View.GetRawText();
-        Assert.DoesNotContain("modal:team-invite", afterSendJson, StringComparison.Ordinal);
-        Assert.Contains("b***@example.com", afterSendJson, StringComparison.Ordinal);
-        Assert.Contains("Admin", afterSendJson, StringComparison.Ordinal);
-        Assert.Contains("Revoke", afterSendJson, StringComparison.Ordinal);
-
         var inviteId = fakeCloud.Pending[0].InviteId;
+        var afterSend = ViewQuery.From(await screen.Open());
+        afterSend.AssertNoKey("modal:team-invite");
+        var pendingRow = afterSend.Find($"row:pending-invite:{inviteId:D}");
+        pendingRow.AssertString("title", "b***@example.com");
+        pendingRow.AssertContainsText("Admin");
+        pendingRow.Find($"btn:revoke-invite:{inviteId:D}").AssertContainsText("Revoke");
+
         await screen.Dispatch(ScreenCommands.Sends(new RevokeTeamInviteSignal(inviteId.ToString("D"))));
         Assert.Contains(inviteId, fakeCloud.Revoked);
 
-        var afterRevoke = await screen.Open();
-        Assert.NotNull(afterRevoke);
-        var afterRevokeJson = afterRevoke.View.GetRawText();
-        Assert.DoesNotContain("b***@example.com", afterRevokeJson, StringComparison.Ordinal);
-        Assert.Contains("Revoked pending invitation.", afterRevokeJson, StringComparison.Ordinal);
+        var afterRevoke = ViewQuery.From(await screen.Open());
+        afterRevoke.AssertNoKey($"row:pending-invite:{inviteId:D}");
+        afterRevoke.AssertDoesNotContainText("b***@example.com");
+        afterRevoke.AssertContainsText("Revoked pending invitation.");
     }
 
     [Fact]
@@ -82,32 +78,32 @@ public sealed class TeamInviteFacts
         await screen.Dispatch(ScreenCommands.Sends(new SelectSettingsPane("team")));
 
         await screen.Dispatch(ScreenCommands.Sends(new SubmitTeamInviteSignal("ada@example.com", "Member")));
-        var alreadyView = await ReadRawViewAsync(screen);
-        Assert.Contains("already a member", alreadyView, StringComparison.OrdinalIgnoreCase);
+        var alreadyView = ViewQuery.From(await screen.Open());
+        alreadyView.AssertContainsText("already a member", StringComparison.OrdinalIgnoreCase);
 
         fakeCloud.NextOutcome = "INVITE_RATE_LIMITED";
         fakeCloud.NextRetryAt = retryAt;
         await screen.Dispatch(ScreenCommands.Sends(new SubmitTeamInviteSignal("bob@example.com", "Member")));
-        var rateLimitedView = await ReadRawViewAsync(screen);
-        Assert.Contains("INVITE_RATE_LIMITED", rateLimitedView, StringComparison.Ordinal);
-        Assert.Contains("2026-12-29 12:30 UTC", rateLimitedView, StringComparison.Ordinal);
+        var rateLimitedView = ViewQuery.From(await screen.Open());
+        rateLimitedView.AssertContainsText("INVITE_RATE_LIMITED");
+        rateLimitedView.AssertContainsText("2026-12-29 12:30 UTC");
 
         fakeCloud.NextOutcome = "INVITED";
         fakeCloud.NextRetryAt = null;
         fakeCloud.NextSendFailed = true;
         await screen.Dispatch(ScreenCommands.Sends(new SubmitTeamInviteSignal("carol@example.com", "Member")));
-        var sendFailedView = await ReadRawViewAsync(screen);
-        Assert.Contains("Send failed", sendFailedView, StringComparison.Ordinal);
-        Assert.Contains("delivery failed", sendFailedView, StringComparison.OrdinalIgnoreCase);
+        var sendFailedView = ViewQuery.From(await screen.Open());
+        sendFailedView.AssertContainsText("Send failed");
+        sendFailedView.AssertContainsText("delivery failed", StringComparison.OrdinalIgnoreCase);
 
         await screen.Dispatch(ScreenCommands.Sends(new RevokeTeamInviteSignal("not-a-guid")));
-        var badIdView = await ReadRawViewAsync(screen);
-        Assert.Contains("invalid invite ID", badIdView, StringComparison.OrdinalIgnoreCase);
+        var badIdView = ViewQuery.From(await screen.Open());
+        badIdView.AssertContainsText("invalid invite ID", StringComparison.OrdinalIgnoreCase);
 
         fakeCloud.ThrowOnNext = new CloudInviteException("FORBIDDEN", 403);
         await screen.Dispatch(ScreenCommands.Sends(new SubmitTeamInviteSignal("dave@example.com", "Admin")));
-        var forbiddenView = await ReadRawViewAsync(screen);
-        Assert.Contains("Only organisation administrators", forbiddenView, StringComparison.OrdinalIgnoreCase);
+        var forbiddenView = ViewQuery.From(await screen.Open());
+        forbiddenView.AssertContainsText("Only organisation administrators", StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -127,10 +123,10 @@ public sealed class TeamInviteFacts
         await screen.Dispatch(ScreenCommands.Sends(new SubmitTeamInviteSignal("friend@example.com", "Member")));
 
         Assert.Equal(1, fakeMesh.GenerateCalls);
-        var view = await ReadRawViewAsync(screen);
-        Assert.Contains("intochat://peer/v1?stub-24h-code", view, StringComparison.Ordinal);
-        Assert.Contains("24h friend invite code", view, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Open Mesh Devices", view, StringComparison.Ordinal);
+        var view = ViewQuery.From(await screen.Open());
+        view.AssertContainsText("intochat://peer/v1?stub-24h-code");
+        view.AssertContainsText("24h friend invite code", StringComparison.OrdinalIgnoreCase);
+        view.AssertContainsText("Open Mesh Devices");
     }
 
     [Fact]
@@ -194,13 +190,6 @@ public sealed class TeamInviteFacts
         var error = await Assert.ThrowsAsync<CloudInviteException>(() => client.RevokeInviteAsync(Guid.NewGuid(), ct));
         Assert.Equal("FORBIDDEN", error.Code);
         Assert.Equal(403, error.StatusCode);
-    }
-
-    private static async Task<string> ReadRawViewAsync(ISettingsScreen screen)
-    {
-        var published = await screen.Open();
-        Assert.NotNull(published);
-        return published.View.GetRawText();
     }
 
     private sealed class StubHttpClient(HttpMessageHandler handler) : HttpClient(handler);
