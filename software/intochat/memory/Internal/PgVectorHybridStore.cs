@@ -200,7 +200,11 @@ internal sealed class PgVectorHybridStore(
             await using var reader = await cmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
             {
-                hits.Add(new VectorPointerHit(reader.GetString(0), reader.GetString(1), reader.GetDouble(2)));
+                var score = reader.GetDouble(2);
+                if (!double.IsNaN(score) && !double.IsInfinity(score))
+                {
+                    hits.Add(new VectorPointerHit(reader.GetString(0), reader.GetString(1), score));
+                }
             }
 
             return hits.ToArray();

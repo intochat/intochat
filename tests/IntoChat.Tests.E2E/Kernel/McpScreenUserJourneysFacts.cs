@@ -160,7 +160,7 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
     }
 
     [Fact]
-    public async Task Marketplace_InstallsCreativeStudioExperience()
+    public async Task Marketplace_InstallsGitHubConnector()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var client = await CreateMcpClientAsync(ct: ct);

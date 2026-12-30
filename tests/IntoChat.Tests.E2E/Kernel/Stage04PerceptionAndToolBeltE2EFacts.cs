@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Text;
 using System.Text.Json;
 using IntoChat.Sdk.AI;
 using IntoChat.Tests.Support;
@@ -57,22 +56,6 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
                 Assert.Equal(2, vectors.GetArrayLength());
                 Assert.Equal(256, vectors[0].GetArrayLength());
                 Assert.Equal(256, vectors[1].GetArrayLength());
-            }
-
-            // Exercise IHearModel (Moonshine/Parakeet CPU STT) via live /mcp
-            var clipBytes = BuildCuedWav("Open Book1.xlsx");
-            using (var hearDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
-            {
-                ["contract"] = typeof(IHearModel).FullName,
-                ["key"] = $"{kernel1.Scope}/{IHearModel.DefaultKey}",
-                ["method"] = nameof(IHearModel.TranscribeAsync),
-                ["arguments"] = JsonSerializer.Serialize(new
-                {
-                    clip = new { bytes = Convert.ToBase64String(clipBytes), mediaType = "audio/wav", sampleRateHz = 16_000 },
-                }, Json),
-            }, ct))
-            {
-                Assert.Equal("Open Book1.xlsx", hearDoc.RootElement.GetProperty("text").GetString());
             }
 
             // Exercise ITalkModel (Cascaded local voice pipeline) via live /mcp
@@ -147,14 +130,160 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
         otlp.AssertZeroErrors(includeClientSpans: false);
     }
 
-    private static byte[] BuildCuedWav(string text)
+    [Fact]
+    public async Task LiveMcpHearModelReportsMissingWeightsOnCleanHostWithStandardPcm16Wav()
     {
-        var utf8 = Encoding.UTF8.GetBytes(text);
-        var buf = new byte[8 + utf8.Length];
-        "ICTX"u8.CopyTo(buf.AsSpan(0, 4));
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(4, 4), utf8.Length);
-        Buffer.BlockCopy(utf8, 0, buf, 8, utf8.Length);
-        return buf;
+        var ct = TestContext.Current.CancellationToken;
+        using var cleanHome = new TestHome();
+
+        await using var kernel = await KernelProcessHarness.StartAsync(
+            new KernelProcessOptions
+            {
+                Home = cleanHome,
+                KeepHomeOnDispose = false,
+                DisableLocalOllamaProbe = true,
+                ExtraConfiguration = new Dictionary<string, string?>
+                {
+                    ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
+                    ["IntoChatOS:Storage:UseInMemory"] = "true",
+                    ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
+                },
+            },
+            ct);
+
+        await using var mcp = await CreateMcpClientAsync(kernel, ct);
+        var wavBytes = BuildPcm16Wav(sampleRateHz: 16_000, durationMs: 250);
+
+        var result = await mcp.CallToolAsync("neurons_call", new Dictionary<string, object?>
+        {
+            ["contract"] = typeof(IHearModel).FullName,
+            ["key"] = $"{kernel.Scope}/{IHearModel.DefaultKey}",
+            ["method"] = nameof(IHearModel.TranscribeAsync),
+            ["arguments"] = JsonSerializer.Serialize(new
+            {
+                clip = new { bytes = Convert.ToBase64String(wavBytes), mediaType = "audio/wav", sampleRateHz = 16_000 },
+            }, Json),
+        }, cancellationToken: ct);
+
+        var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
+        Assert.True(result.IsError == true, $"Expected clean-host IHearModel.TranscribeAsync without weights to report an error, got: {text}");
+        Assert.Contains("not downloaded", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task LiveMcpMoonshineSttTranscribesStandardPcm16WavWhenWeightsPresent()
+    {
+        var modelDir = ResolveAvailableMoonshineModelDirectory();
+        if (modelDir is null)
+        {
+            Assert.Skip("Moonshine-Tiny ONNX weights are not present. Set INTOCHAT_MOONSHINE_MODEL_DIR to a directory containing Moonshine weights to run live STT inference.");
+        }
+
+        var ct = TestContext.Current.CancellationToken;
+        await using var otlp = await OtlpZeroErrorCollector.StartAsync(ct);
+        using var home = new TestHome();
+
+        await using var kernel = await KernelProcessHarness.StartAsync(
+            new KernelProcessOptions
+            {
+                Home = home,
+                KeepHomeOnDispose = false,
+                DisableLocalOllamaProbe = true,
+                OtlpEndpoint = otlp.Endpoint,
+                ExtraConfiguration = new Dictionary<string, string?>
+                {
+                    ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
+                    ["IntoChatOS:Storage:UseInMemory"] = "true",
+                    ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
+                    ["IntoChatOS:Software:intochat:perception:ModelDirectory"] = modelDir,
+                },
+            },
+            ct);
+
+        await using var mcp = await CreateMcpClientAsync(kernel, ct);
+        var wavBytes = BuildPcm16Wav(sampleRateHz: 16_000, durationMs: 500);
+
+        using var hearDoc = await CallToolJsonAsync(mcp, "neurons_call", new Dictionary<string, object?>
+        {
+            ["contract"] = typeof(IHearModel).FullName,
+            ["key"] = $"{kernel.Scope}/{IHearModel.DefaultKey}",
+            ["method"] = nameof(IHearModel.TranscribeAsync),
+            ["arguments"] = JsonSerializer.Serialize(new
+            {
+                clip = new { bytes = Convert.ToBase64String(wavBytes), mediaType = "audio/wav", sampleRateHz = 16_000 },
+            }, Json),
+        }, ct);
+
+        Assert.True(hearDoc.RootElement.TryGetProperty("text", out var textProp) && textProp.ValueKind == JsonValueKind.String);
+        Assert.Equal("moonshine-tiny", hearDoc.RootElement.GetProperty("modelId").GetString());
+
+        kernel.AssertZeroConsoleErrors();
+        otlp.AssertZeroErrors(includeClientSpans: false);
+    }
+
+    private static string? ResolveAvailableMoonshineModelDirectory()
+    {
+        var candidates = new List<string>();
+        var configured = Environment.GetEnvironmentVariable("INTOCHAT_MOONSHINE_MODEL_DIR");
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            candidates.Add(configured.Trim());
+        }
+
+        var intoChatHome = Environment.GetEnvironmentVariable("INTOCHAT_HOME");
+        if (!string.IsNullOrWhiteSpace(intoChatHome))
+        {
+            candidates.Add(Path.Combine(intoChatHome.Trim(), "models", "perception"));
+        }
+
+        candidates.Add(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".intochat",
+            "models",
+            "perception"));
+
+        foreach (var baseDir in candidates)
+        {
+            var dir = Directory.Exists(Path.Combine(baseDir, "moonshine"))
+                ? Path.Combine(baseDir, "moonshine")
+                : baseDir;
+            if (File.Exists(Path.Combine(dir, "tokens.txt"))
+                && File.Exists(Path.Combine(dir, "preprocess.onnx"))
+                && File.Exists(Path.Combine(dir, "encode.int8.onnx"))
+                && File.Exists(Path.Combine(dir, "uncached_decode.int8.onnx"))
+                && File.Exists(Path.Combine(dir, "cached_decode.int8.onnx")))
+            {
+                return baseDir;
+            }
+        }
+
+        return null;
+    }
+
+    private static byte[] BuildPcm16Wav(int sampleRateHz, int durationMs)
+    {
+        const short channels = 1;
+        const short bitsPerSample = 16;
+        const short blockAlign = channels * (bitsPerSample / 8);
+        var sampleCount = Math.Max(1, sampleRateHz * durationMs / 1000);
+        var dataSize = sampleCount * blockAlign;
+        var buffer = new byte[44 + dataSize];
+
+        "RIFF"u8.CopyTo(buffer.AsSpan(0, 4));
+        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(4, 4), 36 + dataSize);
+        "WAVE"u8.CopyTo(buffer.AsSpan(8, 4));
+        "fmt "u8.CopyTo(buffer.AsSpan(12, 4));
+        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(16, 4), 16);
+        BinaryPrimitives.WriteInt16LittleEndian(buffer.AsSpan(20, 2), 1); // PCM
+        BinaryPrimitives.WriteInt16LittleEndian(buffer.AsSpan(22, 2), channels);
+        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(24, 4), sampleRateHz);
+        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(28, 4), sampleRateHz * blockAlign);
+        BinaryPrimitives.WriteInt16LittleEndian(buffer.AsSpan(32, 2), blockAlign);
+        BinaryPrimitives.WriteInt16LittleEndian(buffer.AsSpan(34, 2), bitsPerSample);
+        "data"u8.CopyTo(buffer.AsSpan(36, 4));
+        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(40, 4), dataSize);
+
+        return buffer;
     }
 
     private static Task<McpClient> CreateMcpClientAsync(KernelProcessHarness kernel, CancellationToken ct)

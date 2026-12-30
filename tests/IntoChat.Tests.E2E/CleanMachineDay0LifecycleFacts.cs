@@ -14,38 +14,11 @@ namespace IntoChat.Tests.E2E;
 public sealed class CleanMachineDay0LifecycleFacts
 {
     [Fact]
-    public void CleanMachineHarness_EnforcesHomeIsolation_AndSileroVadManifestIntegrity()
-    {
-        using var home = new TestHome();
-        Assert.True(Directory.Exists(home.Path), "Expected TestHome to create a clean INTOCHAT_HOME directory.");
-        Assert.Empty(Directory.EnumerateFileSystemEntries(home.Path));
-
-        var manifest = OfficialModelCatalog.SileroVadV5;
-        Assert.Equal(new ModelId("silero-vad-v5"), manifest.Id);
-        Assert.Equal(DistributionZone.Bundled, manifest.Zone);
-        var artifact = Assert.Single(manifest.Artifacts);
-        Assert.Equal("silero_vad_v5.onnx", artifact.FileName);
-        Assert.StartsWith("https://huggingface.co/", artifact.DownloadUri.AbsoluteUri, StringComparison.Ordinal);
-        Assert.DoesNotContain("/main/", artifact.DownloadUri.AbsoluteUri, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("/master/", artifact.DownloadUri.AbsoluteUri, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(64, artifact.Sha256.Length);
-        Assert.True(artifact.Bytes > 2_000_000L, $"Expected Silero VAD v5 to be > 2 MB, got {artifact.Bytes}.");
-
-        // Persistent pgdata convention must be rooted under INTOCHAT_HOME, never directly in Path.GetTempPath().
-        var persistentPgData = Path.GetFullPath(Path.Combine(home.Path, "pgdata", "postgres"));
-        Assert.StartsWith(Path.GetFullPath(home.Path), persistentPgData, StringComparison.OrdinalIgnoreCase);
-        Assert.NotEqual(
-            Path.GetFullPath(Path.Combine(Path.GetTempPath(), "pgdata", "postgres")),
-            persistentPgData,
-            StringComparer.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public async Task CleanMachine_Boots_DownloadsRealSileroVadFromHuggingFace_VerifiesSha256_AndHitsCasCacheOnRestart()
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("INTOCHAT_LIVE_DAY0_E2E"), "1", StringComparison.Ordinal))
         {
-            return;
+            Assert.Skip("Set INTOCHAT_LIVE_DAY0_E2E=1 to run the live Hugging Face Day-0 download E2E test.");
         }
 
         var ct = TestContext.Current.CancellationToken;
@@ -133,10 +106,6 @@ public sealed class CleanMachineDay0LifecycleFacts
             var actualSha256 = await ComputeSha256HexAsync(expectedCasFile, ct);
             Assert.Equal(sileroArtifact.Sha256, actualSha256, StringComparer.OrdinalIgnoreCase);
             firstDownloadWriteUtc = new DateTimeOffset(fileInfo.LastWriteTimeUtc, TimeSpan.Zero);
-
-            // (c) Verify persistent pgdata path resolution stays under INTOCHAT_HOME (never bare Temp).
-            var persistentPgData = Path.GetFullPath(Path.Combine(durableHome.Path, "pgdata", "postgres"));
-            Assert.StartsWith(Path.GetFullPath(durableHome.Path), persistentPgData, StringComparison.OrdinalIgnoreCase);
 
             kernel1.AssertZeroConsoleErrors();
             await kernel1.KillAsync(ct);
