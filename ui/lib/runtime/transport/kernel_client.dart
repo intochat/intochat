@@ -146,7 +146,10 @@ final class KernelClient {
     return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
   }
 
-  Stream<Map<String, dynamic>> watchScreenView(String appId) async* {
+  Stream<Map<String, dynamic>> watchScreenView(
+    String appId, {
+    void Function(bool connected)? onConnectionChanged,
+  }) async* {
     await ensureAuthenticated();
     final encodedBrain = Uri.encodeComponent(brainId);
     final encodedApp = Uri.encodeComponent(appId);
@@ -154,7 +157,11 @@ final class KernelClient {
       '/brains/$encodedBrain/apps/$encodedApp/events',
     );
     final sse = _sse ??= SseClient(_http);
-    await for (final ev in sse.connect(uri, headers: _authHeaders)) {
+    await for (final ev in sse.connect(
+      uri,
+      headers: _authHeaders,
+      onConnectionChanged: onConnectionChanged,
+    )) {
       if (ev.data.isEmpty) continue;
       try {
         final decoded = jsonDecode(ev.data);
@@ -187,8 +194,9 @@ final class KernelClient {
 
   Stream<Map<String, dynamic>> watchChildScreenView(
     String parentAppId,
-    String childPath,
-  ) async* {
+    String childPath, {
+    void Function(bool connected)? onConnectionChanged,
+  }) async* {
     await ensureAuthenticated();
     final encodedBrain = Uri.encodeComponent(brainId);
     final encodedApp = Uri.encodeComponent(parentAppId);
@@ -196,7 +204,11 @@ final class KernelClient {
       '/brains/$encodedBrain/apps/$encodedApp/children/$childPath/events',
     );
     final sse = _sse ??= SseClient(_http);
-    await for (final ev in sse.connect(uri, headers: _authHeaders)) {
+    await for (final ev in sse.connect(
+      uri,
+      headers: _authHeaders,
+      onConnectionChanged: onConnectionChanged,
+    )) {
       if (ev.data.isEmpty) continue;
       try {
         final decoded = jsonDecode(ev.data);

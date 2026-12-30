@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
@@ -10,6 +12,8 @@ import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 enum IcTextBoxKind { text, search, number, secret, multiline }
 
 final class IcTextBox extends StatefulWidget {
+  static const Duration defaultLiveChangeDebounce = Duration(milliseconds: 200);
+
   const IcTextBox({
     super.key,
     this.label,
@@ -24,6 +28,8 @@ final class IcTextBox extends StatefulWidget {
     this.focusNode,
     this.onChanged,
     this.onSubmitted,
+    this.debounceDuration,
+    this.flushChangedOnSubmit = true,
     this.semanticsId,
     this.maxLines,
     this.shortcutHint,
@@ -44,6 +50,8 @@ final class IcTextBox extends StatefulWidget {
   final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+  final Duration? debounceDuration;
+  final bool flushChangedOnSubmit;
   final String? semanticsId;
   final int? maxLines;
   final String? shortcutHint;
@@ -58,6 +66,8 @@ final class IcTextBox extends StatefulWidget {
 final class _IcTextBoxState extends State<IcTextBox> {
   TextEditingController? _ownedController;
   FocusNode? _ownedFocusNode;
+  Timer? _debounceTimer;
+  String? _pendingChange;
   bool _focused = false;
   bool _revealed = false;
 
@@ -97,6 +107,10 @@ final class _IcTextBoxState extends State<IcTextBox> {
         }
       });
     }
+    if (widget.debounceDuration == null ||
+        widget.debounceDuration! <= Duration.zero) {
+      _flushPendingChange();
+    }
     if (widget.controller == null &&
         widget.value != null &&
         widget.value != old.value &&
@@ -106,12 +120,55 @@ final class _IcTextBoxState extends State<IcTextBox> {
     }
   }
 
+  void _handleChanged(String value) {
+    final onChanged = widget.onChanged;
+    if (onChanged == null) return;
+    final debounce = widget.debounceDuration;
+    if (debounce == null || debounce <= Duration.zero) {
+      onChanged(value);
+      return;
+    }
+    _pendingChange = value;
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(debounce, _flushPendingChange);
+  }
+
+  void _handleSubmitted(String value) {
+    if (widget.flushChangedOnSubmit) {
+      _flushPendingChange();
+    } else {
+      _cancelPendingChange();
+    }
+    widget.onSubmitted?.call(value);
+  }
+
+  void _flushPendingChange() {
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    final pending = _pendingChange;
+    _pendingChange = null;
+    if (pending != null) {
+      widget.onChanged?.call(pending);
+    }
+  }
+
+  void _cancelPendingChange() {
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    _pendingChange = null;
+  }
+
   void _onFocusChanged() {
-    if (mounted) setState(() => _focused = _focusNode.hasFocus);
+    final hasFocus = _focusNode.hasFocus;
+    if (_focused && !hasFocus) {
+      _flushPendingChange();
+    }
+    if (mounted) setState(() => _focused = hasFocus);
   }
 
   @override
   void dispose() {
+    _flushPendingChange();
     _focusNode.removeListener(_onFocusChanged);
     _ownedController?.dispose();
     _ownedFocusNode?.dispose();
@@ -194,8 +251,14 @@ final class _IcTextBoxState extends State<IcTextBox> {
                 cursorColor: t.colors.accent,
                 backgroundCursorColor: t.colors.border,
                 selectionColor: t.colors.accentSoft,
-                onChanged: widget.onChanged,
-                onSubmitted: widget.onSubmitted,
+                onChanged: widget.onChanged != null ? _handleChanged : null,
+                onSubmitted:
+                    (widget.onSubmitted != null ||
+                        (widget.onChanged != null &&
+                            widget.debounceDuration != null &&
+                            widget.debounceDuration! > Duration.zero))
+                    ? _handleSubmitted
+                    : null,
                 textInputAction: isMultiline
                     ? TextInputAction.newline
                     : TextInputAction.done,

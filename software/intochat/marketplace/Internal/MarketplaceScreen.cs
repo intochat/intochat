@@ -443,7 +443,7 @@ internal sealed class MarketplaceScreen(
     }
 
     [On]
-    public Task On(MarketplaceSearch msg) => Show(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
+    public Task On(MarketplaceSearch msg) => ShowEphemeral(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
 
     [On]
     public Task On(MarketplaceSetTab msg)

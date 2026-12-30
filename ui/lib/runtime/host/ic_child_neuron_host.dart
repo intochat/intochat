@@ -53,7 +53,9 @@ final class _IcChildNeuronHostState extends State<IcChildNeuronHost> {
       _vm?.dispose();
       _initVm();
     } else if (old.refreshEpoch != widget.refreshEpoch) {
-      unawaited(_vm?.load());
+      if (!(_vm?.isSseConnected ?? false)) {
+        unawaited(_vm?.load());
+      }
     }
   }
 

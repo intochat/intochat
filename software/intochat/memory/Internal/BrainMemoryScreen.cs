@@ -335,16 +335,16 @@ internal sealed class BrainMemoryScreen(
     public Task On(MemoryScreenSearch msg)
     {
         IntoChatTelemetry.MemoryRecalls.Add(1, new KeyValuePair<string, object?>("source", "memory-screen"));
-        return Show(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
+        return ShowEphemeral(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
     }
 
     [On]
     public Task On(MemoryScreenFilterKind msg)
-        => Show(State with { ActiveKind = string.IsNullOrWhiteSpace(msg.Value) ? "all" : msg.Value.Trim().ToLowerInvariant() });
+        => ShowEphemeral(State with { ActiveKind = string.IsNullOrWhiteSpace(msg.Value) ? "all" : msg.Value.Trim().ToLowerInvariant() });
 
     [On]
     public Task On(MemoryScreenSelect msg)
-        => Show(State with { SelectedMemoryId = msg.MemoryId });
+        => ShowEphemeral(State with { SelectedMemoryId = msg.MemoryId });
 
     [On]
     public Task On(MemoryScreenExport _)

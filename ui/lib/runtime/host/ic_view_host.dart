@@ -289,6 +289,10 @@ final class IcViewHost extends StatelessWidget {
                   onSubmitted: n.onSubmit != null
                       ? (v) => onDispatch(n.onSubmit!.withValue(v))
                       : null,
+                  debounceDuration: (n.liveChange || n.onChange != null)
+                      ? IcTextBox.defaultLiveChangeDebounce
+                      : null,
+                  flushChangedOnSubmit: n.onChange != null,
                 ),
               ),
       ButtonUiNode n =>

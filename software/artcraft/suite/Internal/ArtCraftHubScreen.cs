@@ -229,7 +229,7 @@ internal sealed class ArtCraftHubScreen(
 
     [On]
     public Task On(ArtCraftSearch msg)
-        => Show(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
+        => ShowEphemeral(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
 
     public Task RecordRecentFileAsync(string studioId, string filePath, string statusLabel = "Saved via craft-web-host")
         => On(new ArtCraftRecordRecentFile(studioId, filePath, statusLabel));

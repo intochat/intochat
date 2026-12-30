@@ -15,11 +15,15 @@ abstract interface class ScreenRepository {
 }
 
 abstract interface class WatchableScreenRepository implements ScreenRepository {
-  Stream<PublishedScreenView> watchScreen(String appId);
+  Stream<PublishedScreenView> watchScreen(
+    String appId, {
+    void Function(bool connected)? onConnectionChanged,
+  });
   Stream<PublishedScreenView> watchChildScreen(
     String parentAppId,
-    String childPath,
-  );
+    String childPath, {
+    void Function(bool connected)? onConnectionChanged,
+  });
 }
 
 @immutable
@@ -86,15 +90,24 @@ final class KernelScreenRepository implements WatchableScreenRepository {
       );
 
   @override
-  Stream<PublishedScreenView> watchScreen(String appId) =>
-      _client.watchScreenView(appId).map(PublishedScreenView.fromPublishedJson);
+  Stream<PublishedScreenView> watchScreen(
+    String appId, {
+    void Function(bool connected)? onConnectionChanged,
+  }) => _client
+      .watchScreenView(appId, onConnectionChanged: onConnectionChanged)
+      .map(PublishedScreenView.fromPublishedJson);
 
   @override
   Stream<PublishedScreenView> watchChildScreen(
     String parentAppId,
-    String childPath,
-  ) => _client
-      .watchChildScreenView(parentAppId, childPath)
+    String childPath, {
+    void Function(bool connected)? onConnectionChanged,
+  }) => _client
+      .watchChildScreenView(
+        parentAppId,
+        childPath,
+        onConnectionChanged: onConnectionChanged,
+      )
       .map(PublishedScreenView.fromPublishedJson);
 }
 
@@ -120,6 +133,8 @@ final class ScreenViewModel extends ChangeNotifier {
   UiCommand? _failedCommand;
   bool _loading = false;
   int _refreshEpoch = 0;
+  bool _sseConnected = false;
+  Future<void>? _inFlightLoad;
   StreamSubscription<void>? _viewChangedSub;
   StreamSubscription<PublishedScreenView>? _sseSub;
   Timer? _reloadDebounce;
@@ -131,6 +146,7 @@ final class ScreenViewModel extends ChangeNotifier {
   UiCommand? get failedCommand => _failedCommand;
   bool get loading => _loading;
   int get refreshEpoch => _refreshEpoch;
+  bool get isSseConnected => _sseConnected;
 
   void clearActionError() {
     if (_disposed || (_actionError == null && _failedCommand == null)) return;
@@ -149,21 +165,39 @@ final class ScreenViewModel extends ChangeNotifier {
     if (_disposed || _sseSub != null) return;
     final repo = repository;
     if (repo is! WatchableScreenRepository) return;
-    final stream = childPath != null && childPath!.isNotEmpty
-        ? repo.watchChildScreen(appId, childPath!)
-        : repo.watchScreen(appId);
-    _sseSub = stream.listen((pushed) {
+    void handleConnectionChanged(bool connected) {
       if (_disposed) return;
-      if (_view == null || pushed.generation >= _view!.generation) {
-        _view = pushed;
-        _error = null;
-        _actionError = null;
-        _failedCommand = null;
-        _loading = false;
-        _refreshEpoch++;
-        notifyListeners();
-      }
-    }, onError: (_) {});
+      _sseConnected = connected;
+    }
+
+    final stream = childPath != null && childPath!.isNotEmpty
+        ? repo.watchChildScreen(
+            appId,
+            childPath!,
+            onConnectionChanged: handleConnectionChanged,
+          )
+        : repo.watchScreen(appId, onConnectionChanged: handleConnectionChanged);
+    _sseSub = stream.listen(
+      (pushed) {
+        if (_disposed) return;
+        _sseConnected = true;
+        if (_view == null || pushed.generation > _view!.generation) {
+          _view = pushed;
+          _error = null;
+          _actionError = null;
+          _failedCommand = null;
+          _loading = false;
+          _refreshEpoch++;
+          notifyListeners();
+        }
+      },
+      onError: (_) {
+        if (!_disposed) _sseConnected = false;
+      },
+      onDone: () {
+        if (!_disposed) _sseConnected = false;
+      },
+    );
   }
 
   void _scheduleReload() {
@@ -176,34 +210,64 @@ final class ScreenViewModel extends ChangeNotifier {
     });
   }
 
-  Future<void> load() async {
-    if (_disposed) return;
+  Future<void> load() {
+    if (_disposed) return Future<void>.value();
+    final existing = _inFlightLoad;
+    if (existing != null) return existing;
+    final future = _performLoad();
+    _inFlightLoad = future;
+    return future;
+  }
+
+  Future<void> _performLoad() async {
+    final hadView = _view != null;
+    final hadError =
+        _error != null || _actionError != null || _failedCommand != null;
     _loading = true;
     _error = null;
     _actionError = null;
     _failedCommand = null;
-    notifyListeners();
+    if (!hadView) {
+      notifyListeners();
+    }
+    var updated = false;
+    var errored = false;
     try {
-      _view = childPath != null && childPath!.isNotEmpty
+      final loaded = childPath != null && childPath!.isNotEmpty
           ? await repository.readChildScreen(appId, childPath!)
           : await repository.readScreen(appId);
-      _refreshEpoch++;
+      if (_disposed) return;
+      if (_view == null || loaded.generation > _view!.generation) {
+        _view = loaded;
+        _refreshEpoch++;
+        updated = true;
+      }
     } catch (err) {
+      if (_disposed) return;
       _error = err;
+      errored = true;
     } finally {
+      _inFlightLoad = null;
       _loading = false;
-      if (!_disposed) {
+      if (!_disposed && (!hadView || updated || errored || hadError)) {
         notifyListeners();
       }
     }
   }
 
   Future<void> dispatch(UiCommand command) async {
+    if (_disposed) return;
+    final hadActionError = _actionError != null || _failedCommand != null;
     _actionError = null;
     _failedCommand = null;
     try {
       await repository.dispatch(appId, command);
-      await load();
+      if (_disposed) return;
+      if (!_sseConnected) {
+        await load();
+      } else if (hadActionError) {
+        notifyListeners();
+      }
     } catch (err) {
       if (_view != null) {
         _actionError = err;
@@ -220,6 +284,7 @@ final class ScreenViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _sseConnected = false;
     _reloadDebounce?.cancel();
     unawaited(_viewChangedSub?.cancel());
     unawaited(_sseSub?.cancel());
