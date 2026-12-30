@@ -42,6 +42,9 @@ final class IcLottie extends StatefulWidget {
   final String fallbackIcon;
   final String? semanticsLabel;
 
+  @visibleForTesting
+  static bool debugAllowAnimationInTests = false;
+
   static const Map<String, String> _extendedMoodFallbacks = {
     'curious': 'thinking',
     'wink': 'happy',
@@ -225,6 +228,7 @@ final class _IcLottieState extends State<IcLottie>
   Uint8List? _cachedDotLottieRaw;
   Uint8List? _cachedDotLottieNorm;
   bool _failed = false;
+  bool? _lastReducedMotion;
   int _playbackGen = 0;
 
   bool get _isTestBinding =>
@@ -234,6 +238,18 @@ final class _IcLottieState extends State<IcLottie>
   void initState() {
     super.initState();
     _loadAsset();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = IcTheme.maybeOf(context)?.motion.isReduced ?? false;
+    if (_lastReducedMotion != reduced) {
+      _lastReducedMotion = reduced;
+      if (_composition != null) {
+        _applyPlayback(_composition!, isTransition: true);
+      }
+    }
   }
 
   @override
@@ -293,15 +309,17 @@ final class _IcLottieState extends State<IcLottie>
   void _applyPlayback(LottieComposition comp, {required bool isTransition}) {
     final gen = ++_playbackGen;
     final t = IcTheme.maybeOf(context);
-    final reduced =
-        _isTestBinding || (t != null && t.motion.micro == Duration.zero);
+    final themeReduced = t != null && t.motion.isReduced;
+    final suppressPlayback =
+        themeReduced ||
+        (_isTestBinding && !IcLottie.debugAllowAnimationInTests);
     final (start, end) = IcLottie.resolveMarkerRange(comp, widget.markerName);
     final period = _segmentPeriod(comp, start, end);
     _controller.duration = period;
 
-    if (reduced || !widget.autoplay) {
+    if (suppressPlayback || !widget.autoplay) {
       _controller.stop();
-      _controller.value = widget.loop ? start : end;
+      _controller.value = themeReduced ? 0.0 : (widget.loop ? start : end);
       _transitionController.value = 1.0;
       return;
     }

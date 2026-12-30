@@ -37,8 +37,9 @@ final class _IcProgressBarState extends State<IcProgressBar>
     final shouldRun = widget.value == null && widget.animate && !reduced;
     if (shouldRun && !_controller.isAnimating) {
       _controller.repeat();
-    } else if (!shouldRun && _controller.isAnimating) {
-      _controller.stop();
+    } else if (!shouldRun) {
+      if (_controller.isAnimating) _controller.stop();
+      if (reduced || !widget.animate) _controller.value = 0.0;
     }
   }
 
@@ -71,68 +72,72 @@ final class _IcProgressBarState extends State<IcProgressBar>
         ? (widget.label ?? '${(clamped * 100).round()}%')
         : (widget.label ?? 'Syncing...');
 
-    return Row(
-      spacing: t.space.p12,
-      children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: radius,
-            child: Container(
-              height: widget.height,
-              color: t.colors.recessed,
-              child: determinate
-                  ? Align(
-                      alignment: Alignment.centerLeft,
-                      child: FractionallySizedBox(
-                        widthFactor: clamped,
-                        child: Container(
-                          height: widget.height,
-                          decoration: BoxDecoration(
-                            color: fg,
-                            borderRadius: radius,
-                          ),
-                        ),
-                      ),
-                    )
-                  : AnimatedBuilder(
-                      animation: _controller,
-                      builder: (_, _) {
-                        final pos = _controller.isAnimating
-                            ? (_controller.value * 2.0 - 1.0)
-                            : 0.0;
-                        return Align(
-                          alignment: Alignment(pos, 0),
-                          child: FractionallySizedBox(
-                            widthFactor: 0.26,
-                            child: Container(
-                              height: widget.height,
-                              decoration: BoxDecoration(
-                                color: fg,
-                                borderRadius: radius,
-                              ),
+    return Semantics(
+      label: widget.showLabel ? null : trailingText,
+      value: determinate ? '${(clamped * 100).round()}%' : null,
+      child: Row(
+        spacing: t.space.p12,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: radius,
+              child: Container(
+                height: widget.height,
+                color: t.colors.recessed,
+                child: determinate
+                    ? Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: clamped,
+                          child: Container(
+                            height: widget.height,
+                            decoration: BoxDecoration(
+                              color: fg,
+                              borderRadius: radius,
                             ),
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      )
+                    : AnimatedBuilder(
+                        animation: _controller,
+                        builder: (_, _) {
+                          final pos = _controller.isAnimating
+                              ? (_controller.value * 2.0 - 1.0)
+                              : 0.0;
+                          return Align(
+                            alignment: Alignment(pos, 0),
+                            child: FractionallySizedBox(
+                              widthFactor: 0.26,
+                              child: Container(
+                                height: widget.height,
+                                decoration: BoxDecoration(
+                                  color: fg,
+                                  borderRadius: radius,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
             ),
           ),
-        ),
-        if (widget.showLabel)
-          Text(
-            trailingText,
-            style: determinate
-                ? t.type.codeInline.copyWith(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: t.colors.ink,
-                  )
-                : t.type.codeInline.copyWith(
-                    fontSize: 11,
-                    color: t.colors.inkMuted,
-                  ),
-          ),
-      ],
+          if (widget.showLabel)
+            Text(
+              trailingText,
+              style: determinate
+                  ? t.type.codeInline.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: t.colors.ink,
+                    )
+                  : t.type.codeInline.copyWith(
+                      fontSize: 11,
+                      color: t.colors.inkMuted,
+                    ),
+            ),
+        ],
+      ),
     );
   }
 }

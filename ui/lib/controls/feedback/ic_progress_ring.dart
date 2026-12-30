@@ -13,6 +13,7 @@ final class IcProgressRing extends StatefulWidget {
     this.color,
     this.strokeWidth,
     this.animate = true,
+    this.semanticsLabel,
   });
 
   final double size;
@@ -20,6 +21,7 @@ final class IcProgressRing extends StatefulWidget {
   final Color? color;
   final double? strokeWidth;
   final bool animate;
+  final String? semanticsLabel;
 
   @override
   State<IcProgressRing> createState() => _IcProgressRingState();
@@ -36,8 +38,9 @@ final class _IcProgressRingState extends State<IcProgressRing>
     final shouldRun = widget.value == null && widget.animate && !reduced;
     if (shouldRun && !_controller.isAnimating) {
       _controller.repeat();
-    } else if (!shouldRun && _controller.isAnimating) {
-      _controller.stop();
+    } else if (!shouldRun) {
+      if (_controller.isAnimating) _controller.stop();
+      if (reduced || !widget.animate) _controller.value = 0.0;
     }
   }
 
@@ -71,22 +74,33 @@ final class _IcProgressRingState extends State<IcProgressRing>
             ? 2.5
             : 3.0);
 
-    return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (_, _) => CustomPaint(
-          painter: _RingPainter(
-            color: ringColor,
-            trackColor: widget.value != null ? t.colors.border : null,
-            strokeWidth: stroke,
-            startAngle: widget.value != null
-                ? -math.pi / 2
-                : _controller.value * math.pi * 2 - math.pi / 2,
-            sweepAngle: widget.value != null
-                ? widget.value!.clamp(0.0, 1.0) * math.pi * 2
-                : math.pi * 1.45,
+    final clamped = (widget.value ?? 0.0).clamp(0.0, 1.0);
+    final statusLabel =
+        widget.semanticsLabel ??
+        (widget.value != null ? '${(clamped * 100).round()}%' : 'Loading...');
+    final showTrack =
+        widget.value != null || t.motion.isReduced || !widget.animate;
+
+    return Semantics(
+      label: statusLabel,
+      value: widget.value != null ? '${(clamped * 100).round()}%' : null,
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (_, _) => CustomPaint(
+            painter: _RingPainter(
+              color: ringColor,
+              trackColor: showTrack ? t.colors.border : null,
+              strokeWidth: stroke,
+              startAngle: widget.value != null
+                  ? -math.pi / 2
+                  : _controller.value * math.pi * 2 - math.pi / 2,
+              sweepAngle: widget.value != null
+                  ? clamped * math.pi * 2
+                  : math.pi * 1.45,
+            ),
           ),
         ),
       ),
