@@ -11,6 +11,7 @@ import 'package:intochat_os_flutter_shell/controls/layout/ic_panel.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_call_dock.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/audio_out.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/call_media_controller.dart';
+import 'package:intochat_os_flutter_shell/runtime/media/livekit_call_bridge.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/mic_stream.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/talk_socket.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
@@ -240,32 +241,381 @@ void main() {
       const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
     );
     expect(dispatchedSignal, isNull);
+    await controller.dispose();
+  });
+
+  test('CallMediaController live-switches mic on WebSocket call without dropping socket or resetting mute', () async {
+    final mic = _FakeMicStream(
+      devices: ['System Default', 'USB Studio Mic', 'Bluetooth Headset'],
+    );
+    final out = _FakeAudioOut();
+    final lk = _FakeLiveKitBridge();
+    final socket = _FakeTalkSocket();
+    final acts = <Map<String, dynamic>>[];
+
+    final client = KernelClient(
+      baseUri: Uri.parse('http://127.0.0.1:5000'),
+      httpClient: MockClient((req) async {
+        if (req.url.path == '/ai/calls/start') {
+          return http.Response(
+            jsonEncode({
+              'kind': 'websocket_talk',
+              'webSocketUrl': '/ai/talk?conversation=main&ticket=t2',
+            }),
+            200,
+          );
+        }
+        if (req.url.path.endsWith('/act')) {
+          acts.add(jsonDecode(req.body) as Map<String, dynamic>);
+        }
+        return http.Response('{}', 200);
+      }),
+      autoAuthenticate: false,
+    );
+
+    final controller = CallMediaController(
+      client: client,
+      mic: mic,
+      audioOut: out,
+      liveKit: lk,
+      connectTalk: (_, _) async => socket,
+    );
+
+    await controller.startAssistantVoiceCall();
+    // Mute before switching mic
+    await controller.handleScreenCommand(
+      'calls',
+      const UiCommand(target: '.', signal: 'calls.screen.toggle-mute'),
+    );
+    expect(controller.isMicMuted, isTrue);
+
+    // Switch mic live
+    await controller.handleScreenCommand(
+      'calls',
+      const UiCommand(
+        target: '.',
+        signal: 'calls.screen.select-mic',
+        value: 'USB Studio Mic',
+      ),
+    );
+
+    expect(socket.closed, isFalse);
+    expect(controller.isMicMuted, isTrue);
+    expect(mic.startedDevices.last, 'USB Studio Mic');
+    expect(mic.stopCount, greaterThanOrEqualTo(1));
+
+    // Muted mic does not transmit audio; unmuting resumes transmission on the same socket
+    mic.emit(Uint8List.fromList([1, 2, 3, 4]));
+    await Future<void>.delayed(Duration.zero);
+    expect(socket.sentAudio, isEmpty);
+
+    await controller.handleScreenCommand(
+      'calls',
+      const UiCommand(target: '.', signal: 'calls.screen.toggle-mute'),
+    );
+    mic.emit(Uint8List.fromList([5, 6, 7, 8]));
+    await Future<void>.delayed(Duration.zero);
+    expect(socket.sentAudio.length, 1);
+
+    // Speaker switch with platform notice surfaces notice in calls.screen.sync-media
+    out.nextSwitchResult = const AudioOutputRouteResult.unsupported(
+      'OS restricted output routing.',
+    );
+    await controller.handleScreenCommand(
+      'calls',
+      const UiCommand(
+        target: '.',
+        signal: 'calls.screen.select-speaker',
+        value: 'USB Headset',
+      ),
+    );
+    expect(
+      acts.any(
+        (a) =>
+            a['signal'] == 'calls.screen.sync-media' &&
+            (a['value']?.toString().contains('OS restricted output routing') ??
+                false),
+      ),
+      isTrue,
+    );
+
+    await controller.dispose();
+  });
+
+  test('CallMediaController recovers to System Default on mic disconnect and debounces OS hot-swap bursts', () async {
+    final mic = _FakeMicStream(devices: ['System Default', 'USB Headset Mic']);
+    final out = _FakeAudioOut();
+    final lk = _FakeLiveKitBridge(
+      outputs: ['System Default', 'USB Headset Speaker'],
+    );
+    final socket = _FakeTalkSocket();
+    final acts = <Map<String, dynamic>>[];
+
+    final client = KernelClient(
+      baseUri: Uri.parse('http://127.0.0.1:5000'),
+      httpClient: MockClient((req) async {
+        if (req.url.path == '/ai/calls/start') {
+          return http.Response(
+            jsonEncode({
+              'kind': 'websocket_talk',
+              'webSocketUrl': '/ai/talk?conversation=main&ticket=t3',
+            }),
+            200,
+          );
+        }
+        if (req.url.path.endsWith('/act')) {
+          acts.add(jsonDecode(req.body) as Map<String, dynamic>);
+        }
+        return http.Response('{}', 200);
+      }),
+      autoAuthenticate: false,
+    );
+
+    final controller = CallMediaController(
+      client: client,
+      mic: mic,
+      audioOut: out,
+      liveKit: lk,
+      connectTalk: (_, _) async => socket,
+      deviceChangeDebounce: const Duration(milliseconds: 20),
+    );
+
+    await controller.selectMicrophone('USB Headset Mic');
+    await controller.startAssistantVoiceCall();
+    expect(mic.startedDevices.last, 'USB Headset Mic');
+
+    // Simulate abrupt mic error (headset unplugged)
+    mic.emitError(StateError('USB device removed'));
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+
+    expect(controller.selectedMic, 'System Default');
+    expect(mic.startedDevices.last, 'System Default');
+    expect(
+      acts.any(
+        (a) =>
+            a['signal'] == 'calls.screen.sync-media' &&
+            (a['value']?.toString().contains('Switched to System Default') ??
+                false),
+      ),
+      isTrue,
+    );
+
+    // Simulate burst of 4 OS hot-swap events -> debounced into single sync wave
+    acts.clear();
+    mic.devices = ['System Default', 'AirPods Pro'];
+    lk.outputs = ['System Default', 'AirPods Pro'];
+    lk.emitDeviceChange();
+    lk.emitDeviceChange();
+    lk.emitDeviceChange();
+    lk.emitDeviceChange();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+
+    final callsSyncs = acts
+        .where((a) => a['signal'] == 'calls.screen.sync-devices')
+        .toList();
+    final settingsSyncs = acts
+        .where((a) => a['signal'] == 'settings.voice.sync-devices')
+        .toList();
+    expect(callsSyncs.length, 1);
+    expect(settingsSyncs.length, 1);
+    expect(callsSyncs.first['value']?.toString(), contains('AirPods Pro'));
+
+    await controller.dispose();
+  });
+
+  test('CallMediaController routes LiveKit mic/speaker on connect and live switches without dropping room', () async {
+    final mic = _FakeMicStream(devices: ['System Default', 'Desk Mic']);
+    final out = _FakeAudioOut();
+    final lk = _FakeLiveKitBridge(
+      outputs: ['System Default', 'Studio Monitors'],
+    );
+    final client = KernelClient(
+      baseUri: Uri.parse('http://127.0.0.1:5000'),
+      httpClient: MockClient((req) async {
+        if (req.url.path == '/ai/calls/start') {
+          return http.Response(
+            jsonEncode({'kind': 'peer_room', 'roomId': 'huddle'}),
+            200,
+          );
+        }
+        if (req.url.path == '/ai/calls/join') {
+          return http.Response(
+            jsonEncode({'serverUrl': 'wss://lk.test', 'token': 'tok-1'}),
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+      autoAuthenticate: false,
+    );
+
+    final controller = CallMediaController(
+      client: client,
+      mic: mic,
+      audioOut: out,
+      liveKit: lk,
+    );
+
+    await controller.selectMicrophone('Desk Mic');
+    await controller.selectSpeaker('Studio Monitors');
+    await controller.joinGroupRoom('huddle');
+
+    expect(lk.connectedMic, 'Desk Mic');
+    expect(lk.connectedSpeaker, 'Studio Monitors');
+
+    await controller.handleScreenCommand(
+      'calls',
+      const UiCommand(
+        target: '.',
+        signal: 'calls.screen.select-mic',
+        value: 'System Default',
+      ),
+    );
+    await controller.handleScreenCommand(
+      'calls',
+      const UiCommand(
+        target: '.',
+        signal: 'calls.screen.select-speaker',
+        value: 'System Default',
+      ),
+    );
+
+    expect(lk.selectedInputs, contains('System Default'));
+    expect(lk.selectedOutputs, contains('System Default'));
+    expect(lk.isConnected, isTrue);
+
+    await controller.dispose();
+  });
+
+  test('Voice Settings hardware tester streams live mic level and plays speaker test tone locally', () async {
+    final mic = _FakeMicStream(devices: ['System Default', 'Podcast Mic']);
+    final out = _FakeAudioOut();
+    final lk = _FakeLiveKitBridge(outputs: ['System Default', 'Desk DAC']);
+    final acts = <Map<String, dynamic>>[];
+
+    final client = KernelClient(
+      baseUri: Uri.parse('http://127.0.0.1:5000'),
+      httpClient: MockClient((req) async {
+        if (req.url.path.endsWith('/act')) {
+          acts.add(jsonDecode(req.body) as Map<String, dynamic>);
+        }
+        return http.Response('{}', 200);
+      }),
+      autoAuthenticate: false,
+    );
+
+    final controller = CallMediaController(
+      client: client,
+      mic: mic,
+      audioOut: out,
+      liveKit: lk,
+      micTestLevelThrottle: Duration.zero,
+    );
+
+    // Select Voice pane -> enumerates devices to Settings
+    await controller.handleScreenCommand(
+      'settings',
+      const UiCommand(
+        target: '.',
+        signal: 'settings.select-pane',
+        value: 'voice',
+      ),
+    );
+    expect(
+      acts.any(
+        (a) =>
+            a['signal'] == 'settings.voice.sync-devices' &&
+            (a['value']?.toString().contains('Podcast Mic') ?? false),
+      ),
+      isTrue,
+    );
+
+    // Start mic test and feed non-silent PCM16 samples
+    await controller.handleScreenCommand(
+      'settings',
+      const UiCommand(target: '.', signal: 'settings.voice.toggle-mic-test'),
+    );
+    final loudPcm = Uint8List(320);
+    final bd = ByteData.sublistView(loudPcm);
+    for (var i = 0; i < 160; i++) {
+      bd.setInt16(i * 2, i.isEven ? 12000 : -12000, Endian.little);
+    }
+    mic.emit(loudPcm);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(
+      acts.any(
+        (a) =>
+            a['signal'] == 'settings.voice.sync-mic-level' &&
+            (a['value']?.toString().contains('Input detected') ?? false),
+      ),
+      isTrue,
+    );
+
+    // Play speaker test tone
+    await controller.handleScreenCommand(
+      'settings',
+      const UiCommand(target: '.', signal: 'settings.voice.test-speaker'),
+    );
+    expect(out.pushed, isNotEmpty);
+    expect(
+      acts.any((a) => a['signal'] == 'settings.voice.sync-speaker-test'),
+      isTrue,
+    );
+
+    await controller.dispose();
   });
 }
 
 final class _FakeMicStream implements MicStream {
-  final StreamController<Uint8List> _ctrl = StreamController<Uint8List>();
+  _FakeMicStream({List<String>? devices}) : devices = devices ?? ['Test Mic'];
+
+  List<String> devices;
+  final List<String?> startedDevices = [];
+  int stopCount = 0;
+  StreamController<Uint8List> _ctrl = StreamController<Uint8List>.broadcast();
 
   void emit(Uint8List bytes) => _ctrl.add(bytes);
+  void emitError(Object err) => _ctrl.addError(err);
 
   @override
-  Future<List<String>> listInputDevices() async => const ['Test Mic'];
+  Future<List<String>> listInputDevices() async => devices;
 
   @override
-  Future<Stream<Uint8List>> start({String? deviceLabel}) async => _ctrl.stream;
+  Future<Stream<Uint8List>> start({String? deviceLabel}) async {
+    startedDevices.add(deviceLabel);
+    _ctrl = StreamController<Uint8List>.broadcast();
+    return _ctrl.stream;
+  }
 
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async {
+    stopCount++;
+  }
 }
 
 final class _FakeAudioOut implements AudioOut {
   int? startedRate;
+  String? _selectedDevice = 'System Default';
+  AudioOutputRouteResult nextSwitchResult = const AudioOutputRouteResult.ok();
   final List<Uint8List> pushed = [];
   int flushCount = 0;
   bool stopped = false;
 
   @override
-  Future<void> start(int sampleRate) async => startedRate = sampleRate;
+  String? get selectedDeviceLabel => _selectedDevice;
+
+  @override
+  Future<void> start(int sampleRate, {String? deviceLabel}) async {
+    startedRate = sampleRate;
+    if (deviceLabel != null) _selectedDevice = deviceLabel;
+  }
+
+  @override
+  Future<AudioOutputRouteResult> selectOutputDevice(String? deviceLabel) async {
+    _selectedDevice = deviceLabel ?? 'System Default';
+    return nextSwitchResult;
+  }
 
   @override
   void push(Uint8List pcm16) => pushed.add(pcm16);
@@ -275,6 +625,75 @@ final class _FakeAudioOut implements AudioOut {
 
   @override
   Future<void> stop() async => stopped = true;
+}
+
+final class _FakeLiveKitBridge extends LiveKitCallBridge {
+  _FakeLiveKitBridge({List<String>? inputs, List<String>? outputs})
+    : inputs = inputs ?? ['System Default'],
+      outputs = outputs ?? ['System Default'];
+
+  List<String> inputs;
+  List<String> outputs;
+  final StreamController<void> _deviceChangeCtrl =
+      StreamController<void>.broadcast();
+  bool _connected = false;
+  String? connectedMic;
+  String? connectedSpeaker;
+  final List<String?> selectedInputs = [];
+  final List<String?> selectedOutputs = [];
+
+  void emitDeviceChange() => _deviceChangeCtrl.add(null);
+
+  @override
+  bool get isConnected => _connected;
+
+  @override
+  Stream<void> get onDeviceChange => _deviceChangeCtrl.stream;
+
+  @override
+  Future<List<String>> enumerateAudioInputs() async => inputs;
+
+  @override
+  Future<List<String>> enumerateAudioOutputs() async => outputs;
+
+  @override
+  Future<void> connect({
+    required String serverUrl,
+    required String token,
+    required bool enableVideo,
+    String? selectedMic,
+    String? selectedSpeaker,
+    bool startMuted = false,
+    required LiveKitParticipantsChanged onParticipants,
+    required LiveKitTranscriptReceived onTranscript,
+    required LiveKitAgentPhaseChanged onAgentPhase,
+    required LiveKitErrorOccurred onError,
+    LiveKitAudioInterrupted? onAudioInterrupted,
+  }) async {
+    _connected = true;
+    connectedMic = selectedMic;
+    connectedSpeaker = selectedSpeaker;
+  }
+
+  @override
+  Future<bool> selectAudioInput(String? deviceLabel) async {
+    selectedInputs.add(deviceLabel);
+    return true;
+  }
+
+  @override
+  Future<AudioOutputRouteResult> selectAudioOutput(String? deviceLabel) async {
+    selectedOutputs.add(deviceLabel);
+    return const AudioOutputRouteResult.ok();
+  }
+
+  @override
+  Future<void> setMicEnabled(bool enabled) async {}
+
+  @override
+  Future<void> disconnect() async {
+    _connected = false;
+  }
 }
 
 final class _FakeTalkSocket implements TalkSocket {

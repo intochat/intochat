@@ -29,6 +29,7 @@ final class IntoChatApp extends StatefulWidget {
     this.isConsoleOverride,
     this.isTrayOverride,
     this.windowAppOverride,
+    this.callMediaController,
   });
 
   final KernelClient? kernelClient;
@@ -38,6 +39,7 @@ final class IntoChatApp extends StatefulWidget {
   final bool? isConsoleOverride;
   final bool? isTrayOverride;
   final String? windowAppOverride;
+  final CallMediaController? callMediaController;
 
   @override
   State<IntoChatApp> createState() => _IntoChatAppState();
@@ -87,16 +89,21 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _windows = widget.windowService ?? DesktopWindowService();
     _themeController = widget.themeController ?? IcThemeController();
     _screenRepo = KernelScreenRepository(_client);
-    _callMedia = CallMediaController(client: _client);
+    _callMedia =
+        widget.callMediaController ?? CallMediaController(client: _client);
 
     _windows.listenHostCommands(_handleHostCommand);
     _windows.listenCompanionDocked(_handleCompanionOrbDocked);
     if (!_isOrb) {
       unawaited(_bootstrapSession());
-      if (_windowApp?.trim().toLowerCase() == 'calls') {
-        unawaited(_callMedia.syncDevicesToCallsScreen());
-      }
+      _syncDevicesForApp(_windowApp);
     }
+  }
+
+  void _syncDevicesForApp(String? rawAppId) {
+    final norm = rawAppId?.trim().toLowerCase();
+    if (norm == 'calls') unawaited(_callMedia.syncDevicesToCallsScreen());
+    if (norm == 'settings') unawaited(_callMedia.syncDevicesToSettingsScreen());
   }
 
   Future<void> _bootstrapSession() async {
@@ -146,9 +153,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   void _handleCompanionOrbDocked() {
     _dockFallbackTimer?.cancel();
     _dockFallbackTimer = null;
-    if (!_orbDockedLocally.value) {
-      _orbDockedLocally.value = true;
-    }
+    if (!_orbDockedLocally.value) _orbDockedLocally.value = true;
   }
 
   void _syncStageAnchor({
@@ -162,16 +167,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _lastStageAnchor = haloCenterLogical;
     _lastStageHaloSize = haloSize;
     _lastStageReducedMotion = reducedMotion;
-
     final mascotChanged = _lastStageMascot != mascotId;
     final dockChanged = _lastStageDockedExternal != dockedExternally;
-    if (!mascotChanged && !dockChanged) {
-      return;
-    }
+    if (!mascotChanged && !dockChanged) return;
     _lastStageMascot = mascotId;
     _lastStageDockedExternal = dockedExternally;
     _activeMascot = mascotId;
-
     if (!dockChanged && mascotChanged) {
       unawaited(_windows.setMascot(mascotId));
       return;
@@ -330,6 +331,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _dockFallbackTimer?.cancel();
     _orbDockedLocally.dispose();
     unawaited(_workspaceEventsSub?.cancel());
+    if (widget.callMediaController == null) unawaited(_callMedia.dispose());
     if (widget.kernelClient == null) unawaited(_client.dispose());
     if (widget.themeController == null) _themeController.dispose();
     super.dispose();
@@ -353,6 +355,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
           initialPane: pane,
         );
       });
+      _syncDevicesForApp('settings');
     }
   }
 
@@ -429,6 +432,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
           uri: docPath ?? '',
         );
       });
+      _syncDevicesForApp(norm);
     }
   }
 

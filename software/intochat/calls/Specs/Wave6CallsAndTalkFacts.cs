@@ -164,6 +164,35 @@ public sealed class Wave6CallsAndTalkFacts
         Assert.False(stt.Disposed);
     }
 
+    [Fact]
+    public async Task CallsScreen_separates_mute_from_device_picker_and_renders_fallback_notice_banner()
+    {
+        await using var harness = await IntoChat.Testing.SoftwareTestHarness<CallsSoftware>.StartAsync(
+            IntoChat.Testing.SoftwareRuntimeMode.InMemory,
+            defaultBrain: "owner",
+            configureFakes: services => services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build()),
+            ct: TestContext.Current.CancellationToken);
+        using var scope = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.Instance.Enter(Caller.OfPerson(new BrainId("owner"), "owner"));
+        var screen = (IntoChat.Software.Calls.Internal.CallsScreen)harness.Get<IntoChat.Software.Calls.Contracts.ICallsScreen>("default");
+
+        await screen.On(new IntoChat.Software.Calls.Internal.CallsStartAssistantCall());
+        await screen.On(new IntoChat.Software.Calls.Internal.CallsSyncDevices("""{"mics":["USB Headset Mic"],"speakers":["USB Headset Speaker"],"selectedMic":"USB Headset Mic"}"""));
+        await screen.On(new IntoChat.Software.Calls.Internal.CallsSyncMediaState("""{"phase":"live","notice":"Microphone \"USB Headset Mic\" disconnected. Switched to System Default.","selectedMic":"System Default"}"""));
+
+        var json = IntoChat.Sdk.UI.ViewValidation.Serialize(screen.Render());
+        Assert.Contains("\"key\":\"btn:mic\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"signal\":\"calls.screen.toggle-mute\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"key\":\"btn:audio-devices\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"signal\":\"calls.screen.toggle-device-picker\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"key\":\"banner:calls-audio-notice\"", json, StringComparison.Ordinal);
+        Assert.Contains("Switched to System Default.", json, StringComparison.Ordinal);
+        Assert.Contains("System Default", json, StringComparison.Ordinal);
+
+        await screen.On(new IntoChat.Software.Calls.Internal.CallsDismissAudioNotice());
+        var dismissedJson = IntoChat.Sdk.UI.ViewValidation.Serialize(screen.Render());
+        Assert.DoesNotContain("banner:calls-audio-notice", dismissedJson, StringComparison.Ordinal);
+    }
+
     private sealed class FakeSttClient(string transcript) : Microsoft.Extensions.AI.ISpeechToTextClient
     {
         public bool Disposed { get; private set; }

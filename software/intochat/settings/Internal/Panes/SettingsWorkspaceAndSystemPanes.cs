@@ -6,6 +6,17 @@ using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Software.Settings.Internal.Panes;
 
+internal sealed record VoiceHardwareViewState(
+    string[] AvailableMics,
+    string[] AvailableSpeakers,
+    bool MicTestActive = false,
+    double MicInputLevel = 0.0,
+    string MicTestStatus = "Idle",
+    string? SpeakerTestStatus = null)
+{
+    public static readonly VoiceHardwareViewState Default = new(["System Default"], ["System Default"]);
+}
+
 internal static class SettingsWorkspaceAndSystemPanes
 {
     private static readonly ComboBoxOption[] SttModels =
@@ -28,17 +39,75 @@ internal static class SettingsWorkspaceAndSystemPanes
         new("cloud-realtime", "Cloud Realtime"),
     ];
 
-    public static Node RenderVoice(SettingsShellState s, IReadOnlyList<SettingsSchema> contributors)
+    public static Node RenderVoice(
+        SettingsShellState s,
+        IReadOnlyList<SettingsSchema> contributors,
+        VoiceHardwareViewState? hardware = null)
     {
+        var hw = hardware ?? VoiceHardwareViewState.Default;
+        var selectedMic = string.IsNullOrWhiteSpace(s.SelectedMic) ? "System Default" : s.SelectedMic;
+        var selectedSpeaker = string.IsNullOrWhiteSpace(s.SelectedSpeaker) ? "System Default" : s.SelectedSpeaker;
+        var micOptions = new[] { "System Default" }
+            .Concat(hw.AvailableMics)
+            .Append(selectedMic)
+            .Where(static m => !string.IsNullOrWhiteSpace(m))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(static m => new ComboBoxOption(m, m))
+            .ToArray();
+        var speakerOptions = new[] { "System Default" }
+            .Concat(hw.AvailableSpeakers)
+            .Append(selectedSpeaker)
+            .Where(static sp => !string.IsNullOrWhiteSpace(sp))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(static sp => new ComboBoxOption(sp, sp))
+            .ToArray();
         var latencyText = !string.IsNullOrWhiteSpace(s.LastVoiceLatencySummary)
             ? s.LastVoiceLatencySummary
             : "Ready · 0 MB GPU VRAM (CPU Perception)";
+        var speakerStatus = !string.IsNullOrWhiteSpace(hw.SpeakerTestStatus)
+            ? hw.SpeakerTestStatus
+            : $"Ready · {selectedSpeaker}";
         var children = new List<Node>
         {
             Layout.HStack(
                 Space.Sm,
                 new Heading("Voice & Transcripts", 2, "Local CPU ONNX perception (Silero VAD v5 + STT + TTS) with 0 MB GPU VRAM."),
                 new Badge("0 MB GPU VRAM", "done")),
+            Layout.Panel(
+                key: "panel:voice-hardware",
+                title: "Audio Devices & Hardware Test",
+                subtitle: "Choose default input and output hardware for Calls and verify microphone activity and speaker playback locally.",
+                child: Layout.VStack(
+                    Space.Sm,
+                    new SettingRow(
+                        Key: "row:voice-mic",
+                        Title: "Default Microphone",
+                        Description: "Synchronized with Calls and updated automatically when devices connect or disconnect.",
+                        Control: new Select("select:voice-mic", "Microphone", selectedMic, micOptions, ScreenCommands.Sends(new SetVoiceDefaultMicSignal()))),
+                    new SettingRow(
+                        Key: "row:voice-speaker",
+                        Title: "Default Speaker",
+                        Description: "Routes call playback and speaker test tones to your preferred output device.",
+                        Control: new Select("select:voice-speaker", "Speaker", selectedSpeaker, speakerOptions, ScreenCommands.Sends(new SetVoiceDefaultSpeakerSignal()))),
+                    new SettingRow(
+                        Key: "row:voice-mic-test",
+                        Title: "Microphone Input Check",
+                        Description: "Verifies live microphone capture directly on this device, even when local voice models are offline.",
+                        Control: Layout.VStack(
+                            Space.Xs,
+                            Layout.HStack(
+                                Space.Sm,
+                                new Button("btn:test-mic-input", hw.MicTestActive ? "Stop Mic Check" : "Test Microphone", Variant: ButtonVariant.Secondary, Icon: hw.MicTestActive ? "mic-off" : "mic").Sends(new ToggleVoiceMicTestSignal()).WithSize(ControlSize.Sm),
+                                new StatusPill(hw.MicTestActive ? StatusKind.Working : StatusKind.Idle, hw.MicTestStatus)),
+                            new ProgressBar("meter:voice-mic-level", Value: Math.Clamp(hw.MicInputLevel, 0.0, 1.0), Label: "Input Level", Tone: hw.MicTestActive ? "accent" : "neutral"))),
+                    new SettingRow(
+                        Key: "row:voice-speaker-test",
+                        Title: "Speaker Test Tone",
+                        Description: "Plays a short chime on the selected speaker to confirm output routing before joining a call.",
+                        Control: Layout.HStack(
+                            Space.Sm,
+                            new Button("btn:test-speaker-tone", "Play Test Tone", Variant: ButtonVariant.Secondary, Icon: "volume-2").Sends(new RunVoiceSpeakerTestSignal()).WithSize(ControlSize.Sm),
+                            new StatusPill(StatusKind.Done, speakerStatus))))),
             Layout.Panel(
                 key: "panel:voice-models",
                 title: "Local Perception & Voice Models",
