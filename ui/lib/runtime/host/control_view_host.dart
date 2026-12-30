@@ -156,6 +156,7 @@ abstract final class IcV8ViewHost {
           ? const SizedBox.shrink()
           : IcPinInput(
               key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+              semanticsId: n.key.isNotEmpty ? n.key : null,
               length: n.length,
               value: n.value ?? '',
               helper: n.helper,

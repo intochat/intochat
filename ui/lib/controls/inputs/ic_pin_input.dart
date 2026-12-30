@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_form_field.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 final class IcPinInput extends StatefulWidget {
@@ -8,17 +9,21 @@ final class IcPinInput extends StatefulWidget {
     super.key,
     this.length = 6,
     this.value = '',
+    this.label,
     this.helper,
     this.error,
     this.masked = false,
+    this.semanticsId,
     this.onSubmitted,
   });
 
   final int length;
   final String value;
+  final String? label;
   final String? helper;
   final String? error;
   final bool masked;
+  final String? semanticsId;
   final ValueChanged<String>? onSubmitted;
 
   @override
@@ -58,13 +63,24 @@ final class _IcPinInputState extends State<IcPinInput> {
     final t = IcTheme.of(context);
     final hasError = widget.error != null && widget.error!.isNotEmpty;
     final text = _controller.text;
+    final effectiveLabel = (widget.label != null && widget.label!.isNotEmpty)
+        ? widget.label!
+        : (widget.helper != null && widget.helper!.isNotEmpty)
+        ? widget.helper!
+        : 'PIN input';
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    return IcFormField(
+      label: widget.label,
+      helper: widget.helper,
+      error: widget.error,
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: t.space.p6,
-      children: [
-        GestureDetector(
+      child: Semantics(
+        container: true,
+        identifier: widget.semanticsId,
+        textField: true,
+        obscured: widget.masked,
+        label: effectiveLabel,
+        child: GestureDetector(
           onTap: _focus.requestFocus,
           child: Stack(
             children: [
@@ -74,6 +90,7 @@ final class _IcPinInputState extends State<IcPinInput> {
                 child: EditableText(
                   controller: _controller,
                   focusNode: _focus,
+                  obscureText: widget.masked,
                   keyboardType: TextInputType.number,
                   inputFormatters: [
                     LengthLimitingTextInputFormatter(widget.length),
@@ -88,87 +105,74 @@ final class _IcPinInputState extends State<IcPinInput> {
                   onSubmitted: widget.onSubmitted,
                 ),
               ),
-              Wrap(
-                spacing: t.space.p8,
-                runSpacing: t.space.p6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  for (var i = 0; i < widget.length; i++)
-                    Builder(
-                      builder: (_) {
-                        final isFilled = i < text.length;
-                        final isActive =
-                            _focused &&
-                            (i == text.length ||
-                                (text.length == widget.length &&
-                                    i == widget.length - 1));
-                        final fillColor = isFilled && !isActive
-                            ? t.colors.recessed
-                            : t.colors.surface;
-                        final borderColor = hasError
-                            ? t.colors.fault
-                            : isActive
-                            ? t.colors.accent
-                            : isFilled
-                            ? t.colors.borderStrong
-                            : t.colors.border;
-                        return AnimatedContainer(
-                          duration: t.motion.micro,
-                          width: 34,
-                          height: 36,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: fillColor,
-                            borderRadius: BorderRadius.circular(t.radii.md),
-                            border: Border.all(
-                              color: borderColor,
-                              width: isActive ? 2.0 : 1.0,
-                            ),
-                            boxShadow: isActive ? t.focusRing : const [],
-                          ),
-                          child: isFilled
-                              ? Text(
-                                  widget.masked ? '•' : text[i],
-                                  style: t.type.codeBlock.copyWith(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: t.colors.ink,
-                                  ),
-                                )
+              ExcludeSemantics(
+                child: Wrap(
+                  spacing: t.space.p8,
+                  runSpacing: t.space.p6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (var i = 0; i < widget.length; i++)
+                      Builder(
+                        builder: (_) {
+                          final isFilled = i < text.length;
+                          final isActive =
+                              _focused &&
+                              (i == text.length ||
+                                  (text.length == widget.length &&
+                                      i == widget.length - 1));
+                          final fillColor = isFilled && !isActive
+                              ? t.colors.recessed
+                              : t.colors.surface;
+                          final borderColor = hasError
+                              ? t.colors.fault
                               : isActive
-                              ? Text(
-                                  '|',
-                                  style: t.type.codeBlock.copyWith(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: t.colors.accent,
-                                  ),
-                                )
-                              : null,
-                        );
-                      },
-                    ),
-                  if (!hasError &&
-                      widget.helper != null &&
-                      widget.helper!.isNotEmpty)
-                    Text(
-                      widget.helper!,
-                      style: t.type.codeInline.copyWith(
-                        fontSize: 11,
-                        color: t.colors.inkMuted,
+                              ? t.colors.accent
+                              : isFilled
+                              ? t.colors.borderStrong
+                              : t.colors.border;
+                          return AnimatedContainer(
+                            duration: t.motion.micro,
+                            width: 34,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: fillColor,
+                              borderRadius: BorderRadius.circular(t.radii.md),
+                              border: Border.all(
+                                color: borderColor,
+                                width: isActive ? 2.0 : 1.0,
+                              ),
+                              boxShadow: isActive ? t.focusRing : const [],
+                            ),
+                            child: isFilled
+                                ? Text(
+                                    widget.masked ? '•' : text[i],
+                                    style: t.type.codeBlock.copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: t.colors.ink,
+                                    ),
+                                  )
+                                : isActive
+                                ? Text(
+                                    '|',
+                                    style: t.type.codeBlock.copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: t.colors.accent,
+                                    ),
+                                  )
+                                : null,
+                          );
+                        },
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        if (hasError)
-          Text(
-            widget.error!,
-            style: t.type.caption.copyWith(color: t.colors.fault),
-          ),
-      ],
+      ),
     );
   }
 }
