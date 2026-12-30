@@ -366,9 +366,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     }
     final norm = ScreenWindowCatalog.normalizeAppId(appId);
     if (norm == 'onboarding') {
-      if (mounted) {
-        setState(() => _onboardingActive = true);
-      }
+      if (mounted) setState(() => _onboardingActive = true);
       return;
     }
     final isSecureVault = norm == 'vault-prompt';
@@ -433,13 +431,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   }
 
   void _closeSheet() {
-    final wasSecure = _sheetSurface?.appId == 'vault-prompt';
-    if (wasSecure && !kIsWeb) {
+    if (_sheetSurface?.appId == 'vault-prompt' && !kIsWeb) {
       unawaited(_windows.setWindowSecure(false));
     }
-    if (mounted) {
-      setState(() => _sheetSurface = null);
-    }
+    if (mounted) setState(() => _sheetSurface = null);
   }
 
   Future<void> _popOutDocked(DockedSurface surface) async {
@@ -457,6 +452,14 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   void _handleScreenIntent(UiIntent intent) {
     final k = intent.kind.toLowerCase();
     final arg = intent.arg?.trim() ?? '';
+    if (k == 'closewindow') {
+      if (_sheetSurface != null) return _closeSheet();
+      if (mounted && _onboardingActive) {
+        setState(() => _onboardingActive = false);
+      }
+      if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
+      return;
+    }
     if (k == 'opensettings') {
       if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
       unawaited(_openSettings(arg.isEmpty ? null : arg));
@@ -551,39 +554,36 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       );
     } else if (_windowApp != null && _windowApp!.isNotEmpty) {
       home = _buildAppSurface(_windowApp!);
-    } else if (_onboardingActive) {
-      home = NeuronWindowScreen(
-        appId: 'onboarding',
+    } else {
+      final primary = NeuronWindowScreen(
+        appId: _onboardingActive ? 'onboarding' : 'ino',
         repository: _screenRepo,
         onIntent: _handleScreenIntent,
-        onCommandDispatched: (app, cmd) {
-          if (cmd.signal == 'onboarding.finish' ||
-              cmd.signal == 'onboarding.skip') {
-            unawaited(
-              Future<void>.delayed(
-                const Duration(milliseconds: 250),
-                _completeOnboarding,
-              ),
-            );
-          }
-        },
+        onCommandDispatched: _onboardingActive
+            ? (_, cmd) {
+                if (cmd.signal == 'onboarding.finish' ||
+                    cmd.signal == 'onboarding.skip') {
+                  unawaited(
+                    Future<void>.delayed(
+                      const Duration(milliseconds: 250),
+                      _completeOnboarding,
+                    ),
+                  );
+                }
+              }
+            : (app, cmd) => unawaited(_callMedia.handleScreenCommand(app, cmd)),
       );
-    } else {
-      shortcuts = buildChatShellShortcuts(
-        onNewChat: () => _handleHostCommand('newChat'),
-        onToggleConsole: () => setState(() => _consoleOpen = !_consoleOpen),
-      );
+      if (!_onboardingActive) {
+        shortcuts = buildChatShellShortcuts(
+          onNewChat: () => _handleHostCommand('newChat'),
+          onToggleConsole: () => setState(() => _consoleOpen = !_consoleOpen),
+        );
+      }
       home = SurfaceHost(
-        primary: NeuronWindowScreen(
-          appId: 'ino',
-          repository: _screenRepo,
-          onIntent: _handleScreenIntent,
-          onCommandDispatched: (app, cmd) =>
-              unawaited(_callMedia.handleScreenCommand(app, cmd)),
-        ),
-        docked: _dockedSurface,
+        primary: primary,
+        docked: _onboardingActive ? null : _dockedSurface,
         sheet: _sheetSurface,
-        consoleOpen: _consoleOpen,
+        consoleOpen: _onboardingActive ? false : _consoleOpen,
         buildSurface: (surface, {onClose}) => _buildAppSurface(
           surface.appId,
           documentPath: surface.uri.isEmpty ? null : surface.uri,

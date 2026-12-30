@@ -23,6 +23,7 @@ public enum IntentKind
     Copy,
     OpenWindow,
     OpenSettings,
+    CloseWindow,
 }
 
 public sealed record Intent([property: JsonPropertyName("intentKind")] IntentKind Kind, string? Arg = null);
