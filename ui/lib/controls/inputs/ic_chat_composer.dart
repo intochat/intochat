@@ -17,6 +17,7 @@ final class IcChatComposer extends StatefulWidget {
   const IcChatComposer({
     super.key,
     this.value,
+    this.label,
     this.placeholder = 'Ask anything…',
     this.mode = IcChatComposerMode.idle,
     this.modelLabel,
@@ -37,6 +38,7 @@ final class IcChatComposer extends StatefulWidget {
   });
 
   final String? value;
+  final String? label;
   final String placeholder;
   final IcChatComposerMode mode;
   final String? modelLabel;
@@ -282,36 +284,46 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                     onPressed: widget.onAttach,
                   ),
                 Expanded(
-                  child: Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _controller,
-                        builder: (_, val, _) => val.text.isEmpty
-                            ? IgnorePointer(
-                                child: Text(
-                                  widget.placeholder,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: t.type.body.copyWith(
-                                    color: t.colors.inkSubtle,
+                  child: Semantics(
+                    container: true,
+                    textField: true,
+                    multiline: true,
+                    label: (widget.label != null && widget.label!.isNotEmpty)
+                        ? widget.label!
+                        : widget.placeholder,
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _controller,
+                          builder: (_, val, _) => val.text.isEmpty
+                              ? ExcludeSemantics(
+                                  child: IgnorePointer(
+                                    child: Text(
+                                      widget.placeholder,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t.type.body.copyWith(
+                                        color: t.colors.inkSubtle,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                      IcEditableText(
-                        controller: _controller,
-                        focusNode: _focus,
-                        maxLines: 5,
-                        minLines: 1,
-                        style: t.type.body,
-                        cursorColor: t.colors.accent,
-                        backgroundCursorColor: t.colors.border,
-                        selectionColor: t.colors.accentSoft,
-                        onSubmitted: (_) => _submit(),
-                      ),
-                    ],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        IcEditableText(
+                          controller: _controller,
+                          focusNode: _focus,
+                          maxLines: 5,
+                          minLines: 1,
+                          style: t.type.body,
+                          cursorColor: t.colors.accent,
+                          backgroundCursorColor: t.colors.border,
+                          selectionColor: t.colors.accentSoft,
+                          onSubmitted: (_) => _submit(),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 if (widget.onVoice != null)

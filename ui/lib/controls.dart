@@ -42,6 +42,7 @@ export 'controls/inputs/ic_color_picker.dart';
 export 'controls/inputs/ic_date_picker.dart';
 export 'controls/inputs/ic_file_drop_zone.dart';
 export 'controls/inputs/ic_filter_chip_bar.dart';
+export 'controls/inputs/ic_form_field.dart';
 export 'controls/inputs/ic_inline_save.dart';
 export 'controls/inputs/ic_number_box.dart';
 export 'controls/inputs/ic_pin_input.dart';

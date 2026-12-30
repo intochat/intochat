@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_slider_keyboard.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 final class IcSlider extends StatefulWidget {
@@ -34,12 +35,14 @@ final class _IcSliderState extends State<IcSlider> {
   bool _hovered = false;
   bool _focused = false;
 
-  double _snap(double raw) {
-    final clamped = raw.clamp(widget.min, widget.max);
-    if (widget.step <= 0) return clamped;
-    final steps = ((clamped - widget.min) / widget.step).round();
-    return (widget.min + steps * widget.step).clamp(widget.min, widget.max);
-  }
+  double _snap(double raw) => icSliderSnap(
+    raw: raw,
+    min: widget.min,
+    max: widget.max,
+    step: widget.step,
+  );
+
+  String _fmt(double v) => v.toStringAsFixed(widget.step < 1 ? 2 : 0);
 
   @override
   Widget build(BuildContext context) {
@@ -47,15 +50,43 @@ final class _IcSliderState extends State<IcSlider> {
     final span = math.max(0.0001, widget.max - widget.min);
     final fraction = ((widget.value - widget.min) / span).clamp(0.0, 1.0);
     final active = widget.enabled && widget.onChanged != null;
+    final effectiveStep = icSliderEffectiveStep(
+      min: widget.min,
+      max: widget.max,
+      step: widget.step,
+    );
+    final increased = _snap(widget.value + effectiveStep);
+    final decreased = _snap(widget.value - effectiveStep);
 
     return Semantics(
       identifier: widget.semanticsId,
       slider: true,
       enabled: active,
       label: widget.label,
-      value: widget.value.toStringAsFixed(widget.step < 1 ? 2 : 0),
+      value: _fmt(widget.value),
+      increasedValue: active ? _fmt(increased) : null,
+      decreasedValue: active ? _fmt(decreased) : null,
+      onIncrease: active
+          ? () {
+              if (increased != widget.value) widget.onChanged!(increased);
+            }
+          : null,
+      onDecrease: active
+          ? () {
+              if (decreased != widget.value) widget.onChanged!(decreased);
+            }
+          : null,
       child: FocusableActionDetector(
         enabled: active,
+        shortcuts: icSliderShortcuts,
+        actions: icSliderActions(
+          enabled: active,
+          value: widget.value,
+          min: widget.min,
+          max: widget.max,
+          step: widget.step,
+          onChanged: widget.onChanged,
+        ),
         onShowFocusHighlight: (f) => setState(() => _focused = f),
         onShowHoverHighlight: (h) => setState(() => _hovered = h),
         child: Column(
@@ -63,19 +94,18 @@ final class _IcSliderState extends State<IcSlider> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: t.space.p6,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.label,
-                    style: t.type.caption.copyWith(color: t.colors.ink),
+            ExcludeSemantics(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      style: t.type.caption.copyWith(color: t.colors.ink),
+                    ),
                   ),
-                ),
-                Text(
-                  widget.value.toStringAsFixed(widget.step < 1 ? 2 : 0),
-                  style: t.type.codeInline,
-                ),
-              ],
+                  Text(_fmt(widget.value), style: t.type.codeInline),
+                ],
+              ),
             ),
             LayoutBuilder(
               builder: (ctx, constraints) {
