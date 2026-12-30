@@ -321,9 +321,9 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
 
     public static async Task<SovereignYarpKernelCluster> StartAsync(string stagingRoot, CancellationToken ct)
     {
-        var gatewayPort = SovereignKernelTestHost.ReserveLoopbackPort();
-        var portA = SovereignKernelTestHost.ReserveLoopbackPort();
-        var portB = SovereignKernelTestHost.ReserveLoopbackPort();
+        var gatewayPort = PortReservation.ReserveLoopbackPort();
+        var portA = PortReservation.ReserveLoopbackPort();
+        var portB = PortReservation.ReserveLoopbackPort();
 
         var replicas = new Dictionary<string, ReplicaSlot>(StringComparer.Ordinal)
         {

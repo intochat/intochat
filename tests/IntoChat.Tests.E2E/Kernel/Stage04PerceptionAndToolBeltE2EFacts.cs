@@ -3,8 +3,6 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.Sdk.AI;
 using IntoChat.Tests.Support;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 
 namespace IntoChat.Tests.E2E.Kernel;
 
@@ -37,10 +35,10 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
             },
             ct))
         {
-            await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
+            await using var mcp1 = await kernel1.CreateMcpClientAsync(ct: ct);
 
             // Step 4: Exercise IEmbedModel (256-D MRL CPU ONNX) via live /mcp
-            using (var embedDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var embedDoc = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IEmbedModel).FullName,
                 ["key"] = $"{kernel1.Scope}/{IEmbedModel.DefaultKey}",
@@ -61,7 +59,7 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
 
             // Exercise IHearModel (Moonshine/Parakeet CPU STT) via live /mcp
             var clipBytes = BuildCuedWav("Open Book1.xlsx");
-            using (var hearDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var hearDoc = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IHearModel).FullName,
                 ["key"] = $"{kernel1.Scope}/{IHearModel.DefaultKey}",
@@ -76,7 +74,7 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
             }
 
             // Exercise ITalkModel (Cascaded local voice pipeline) via live /mcp
-            using (var talkDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var talkDoc = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(ITalkModel).FullName,
                 ["key"] = $"{kernel1.Scope}/{ITalkModel.DefaultKey}",
@@ -92,7 +90,7 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
             }
 
             // Bind Embed role before kill/restart
-            using (var bindDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var bindDoc = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
@@ -103,7 +101,7 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
                 Assert.NotEqual(JsonValueKind.Null, bindDoc.RootElement.ValueKind);
             }
 
-            using (var resolvedBefore = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var resolvedBefore = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
@@ -129,9 +127,9 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
             },
             ct))
         {
-            await using var mcp2 = await CreateMcpClientAsync(kernel2, ct);
+            await using var mcp2 = await kernel2.CreateMcpClientAsync(ct: ct);
 
-            using var resolvedAfter = await CallToolJsonAsync(mcp2, "neurons_call", new Dictionary<string, object?>
+            using var resolvedAfter = await mcp2.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel2.Scope}/{IModelRegistry.DefaultKey}",
@@ -155,23 +153,5 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(4, 4), utf8.Length);
         Buffer.BlockCopy(utf8, 0, buf, 8, utf8.Length);
         return buf;
-    }
-
-    private static Task<McpClient> CreateMcpClientAsync(KernelProcessHarness kernel, CancellationToken ct)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(kernel.BaseAddress, $"/brains/{kernel.Scope}/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, kernel.Client, ownsHttpClient: false),
-            cancellationToken: ct);
-
-    private static async Task<JsonDocument> CallToolJsonAsync(McpClient client, string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, arguments, cancellationToken: ct);
-        var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-        Assert.False(string.IsNullOrWhiteSpace(text), $"MCP tool '{name}' returned empty content.");
-        return JsonDocument.Parse(text);
     }
 }

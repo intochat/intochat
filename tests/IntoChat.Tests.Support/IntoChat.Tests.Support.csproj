@@ -6,8 +6,12 @@
     <NoWarn>$(NoWarn);MEAI001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />

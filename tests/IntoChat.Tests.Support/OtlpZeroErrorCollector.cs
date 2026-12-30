@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
+using IntoChat.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -17,11 +19,15 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
     private readonly ConcurrentQueue<string> _errorSpans = new();
     private int _totalLogs;
     private int _totalSpans;
+    private int _totalBatches;
+    private int _inFlightRequests;
+    private long _lastActivityTimestamp;
 
     private OtlpZeroErrorCollector(WebApplication app, Uri endpoint)
     {
         _app = app;
         Endpoint = endpoint;
+        _lastActivityTimestamp = Stopwatch.GetTimestamp();
     }
 
     public Uri Endpoint { get; }
@@ -29,6 +35,10 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
     public int TotalLogRecordsReceived => Volatile.Read(ref _totalLogs);
 
     public int TotalSpansReceived => Volatile.Read(ref _totalSpans);
+
+    public int TotalBatchesReceived => Volatile.Read(ref _totalBatches);
+
+    public int InFlightRequests => Volatile.Read(ref _inFlightRequests);
 
     public IReadOnlyList<string> ErrorLogs => [.. _errorLogs];
 
@@ -50,17 +60,41 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
 
         app.MapPost("/v1/logs", async (HttpRequest request) =>
         {
-            using var ms = new MemoryStream();
-            await request.Body.CopyToAsync(ms, request.HttpContext.RequestAborted);
-            collector?.IngestLogsProtobuf(ms.ToArray());
+            if (collector is { } current)
+            {
+                current.BeginRequest();
+                try
+                {
+                    using var ms = new MemoryStream();
+                    await request.Body.CopyToAsync(ms, request.HttpContext.RequestAborted);
+                    current.IngestLogsProtobuf(ms.ToArray());
+                }
+                finally
+                {
+                    current.EndRequest();
+                }
+            }
+
             return Results.Ok();
         });
 
         app.MapPost("/v1/traces", async (HttpRequest request) =>
         {
-            using var ms = new MemoryStream();
-            await request.Body.CopyToAsync(ms, request.HttpContext.RequestAborted);
-            collector?.IngestTracesProtobuf(ms.ToArray());
+            if (collector is { } current)
+            {
+                current.BeginRequest();
+                try
+                {
+                    using var ms = new MemoryStream();
+                    await request.Body.CopyToAsync(ms, request.HttpContext.RequestAborted);
+                    current.IngestTracesProtobuf(ms.ToArray());
+                }
+                finally
+                {
+                    current.EndRequest();
+                }
+            }
+
             return Results.Ok();
         });
 
@@ -73,6 +107,71 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
 
         collector = new OtlpZeroErrorCollector(app, new Uri(address));
         return collector;
+    }
+
+    /// <summary>
+    /// Gracefully shuts down <paramref name="kernel"/> so its OpenTelemetry SDK flushes all buffered
+    /// spans and logs, then waits until all in-flight OTLP ingest requests have completed.
+    /// </summary>
+    public async Task WaitForDrainAsync(
+        KernelProcessHarness kernel,
+        TimeSpan? timeout = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(kernel);
+        await kernel.ShutdownAsync(ct).ConfigureAwait(false);
+        await AsyncWait.EventuallyAsync(
+            () => InFlightRequests == 0,
+            timeout: timeout ?? TimeSpan.FromSeconds(5),
+            pollInterval: TimeSpan.FromMilliseconds(15),
+            message: "OTLP collector still had in-flight requests after kernel shutdown.",
+            description: $"inFlight={InFlightRequests}, batches={TotalBatchesReceived}",
+            ct: ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Waits until no OTLP ingest requests are in flight and no new batches arrive for
+    /// <paramref name="quietPeriod"/> (default 350ms, exceeding the 200ms OTLP batch schedule delay).
+    /// </summary>
+    public Task WaitForDrainAsync(
+        TimeSpan? quietPeriod = null,
+        TimeSpan? timeout = null,
+        CancellationToken ct = default)
+    {
+        var effectiveQuiet = quietPeriod ?? TimeSpan.FromMilliseconds(350);
+        var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(5);
+        var waitStarted = Stopwatch.GetTimestamp();
+
+        return AsyncWait.EventuallyAsync(
+            () =>
+            {
+                if (InFlightRequests != 0)
+                {
+                    return false;
+                }
+
+                var lastActivity = Volatile.Read(ref _lastActivityTimestamp);
+                var reference = Math.Max(waitStarted, lastActivity);
+                return Stopwatch.GetElapsedTime(reference) >= effectiveQuiet;
+            },
+            timeout: effectiveTimeout,
+            pollInterval: TimeSpan.FromMilliseconds(20),
+            message: "OTLP collector did not reach a quiet drain state before timeout.",
+            description: $"quietPeriod={effectiveQuiet.TotalMilliseconds:F0}ms",
+            ct: ct);
+    }
+
+    private void BeginRequest()
+    {
+        Interlocked.Increment(ref _inFlightRequests);
+        Volatile.Write(ref _lastActivityTimestamp, Stopwatch.GetTimestamp());
+    }
+
+    private void EndRequest()
+    {
+        Interlocked.Increment(ref _totalBatches);
+        Volatile.Write(ref _lastActivityTimestamp, Stopwatch.GetTimestamp());
+        Interlocked.Decrement(ref _inFlightRequests);
     }
 
     public void AssertZeroErrors(string? kernelDiagnostics = null, bool includeClientSpans = true)

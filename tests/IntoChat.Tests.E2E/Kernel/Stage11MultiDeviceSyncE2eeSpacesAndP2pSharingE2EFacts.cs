@@ -1,7 +1,4 @@
-using System.Text;
 using IntoChat.Tests.Support;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 
 namespace IntoChat.Tests.E2E.Kernel;
 
@@ -30,18 +27,18 @@ public sealed class Stage11MultiDeviceSyncE2eeSpacesAndP2pSharingE2EFacts
             },
             ct))
         {
-            await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
+            await using var mcp1 = await kernel1.CreateMcpClientAsync(ct: ct);
 
-            var initialSpaces = await CallToolAsync(mcp1, "screen_read", new Dictionary<string, object?>
+            var initialSpaces = await mcp1.CallToolTextAsync("screen_read", new Dictionary<string, object?>
             {
                 ["appId"] = "spaces",
             }, ct);
             Assert.Contains("OpenMLS Epoch #1", initialSpaces, StringComparison.Ordinal);
             Assert.Contains("Revoke Room-Safe AI", initialSpaces, StringComparison.Ordinal);
 
-            await PostScreenActAsync(kernel1, "spaces", ".", "spaces.ui.toggle-room-safe-ai", "{}", ct);
+            await kernel1.PostScreenActAsync("spaces", ".", "spaces.ui.toggle-room-safe-ai", "{}", ct);
 
-            var afterRevoke = await CallToolAsync(mcp1, "screen_read", new Dictionary<string, object?>
+            var afterRevoke = await mcp1.CallToolTextAsync("screen_read", new Dictionary<string, object?>
             {
                 ["appId"] = "spaces",
             }, ct);
@@ -62,18 +59,18 @@ public sealed class Stage11MultiDeviceSyncE2eeSpacesAndP2pSharingE2EFacts
             },
             ct))
         {
-            await using var mcp2 = await CreateMcpClientAsync(kernel2, ct);
+            await using var mcp2 = await kernel2.CreateMcpClientAsync(ct: ct);
 
-            var afterRestart = await CallToolAsync(mcp2, "screen_read", new Dictionary<string, object?>
+            var afterRestart = await mcp2.CallToolTextAsync("screen_read", new Dictionary<string, object?>
             {
                 ["appId"] = "spaces",
             }, ct);
             Assert.Contains("OpenMLS Epoch #2", afterRestart, StringComparison.Ordinal);
             Assert.Contains("Room-Safe AI · Revoked", afterRestart, StringComparison.Ordinal);
 
-            await PostScreenActAsync(kernel2, "spaces", ".", "spaces.ui.toggle-room-safe-ai", "{}", ct);
+            await kernel2.PostScreenActAsync("spaces", ".", "spaces.ui.toggle-room-safe-ai", "{}", ct);
 
-            var afterReadmit = await CallToolAsync(mcp2, "screen_read", new Dictionary<string, object?>
+            var afterReadmit = await mcp2.CallToolTextAsync("screen_read", new Dictionary<string, object?>
             {
                 ["appId"] = "spaces",
             }, ct);
@@ -84,46 +81,5 @@ public sealed class Stage11MultiDeviceSyncE2eeSpacesAndP2pSharingE2EFacts
         }
 
         otlp.AssertZeroErrors(includeClientSpans: false);
-    }
-
-    private static Task<McpClient> CreateMcpClientAsync(KernelProcessHarness kernel, CancellationToken ct)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(kernel.BaseAddress, $"/brains/{kernel.Scope}/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, kernel.Client, ownsHttpClient: false),
-            cancellationToken: ct);
-
-    private static async Task<string> CallToolAsync(
-        McpClient client,
-        string name,
-        IReadOnlyDictionary<string, object?> args,
-        CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, args, cancellationToken: ct);
-        var text = string.Join(
-            Environment.NewLine,
-            result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-        return text;
-    }
-
-    private static async Task PostScreenActAsync(
-        KernelProcessHarness kernel,
-        string appId,
-        string target,
-        string signal,
-        string argsJson,
-        CancellationToken ct)
-    {
-        var payload = $$"""{"neuron":"{{kernel.Scope}}/apps/{{appId}}","target":"{{target}}","signal":"{{signal}}","args":{{argsJson}}}""";
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"/brains/{kernel.Scope}/act")
-        {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
-        };
-        using var resp = await kernel.Client.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        Assert.True(resp.IsSuccessStatusCode, $"Screen act '{signal}' on '{appId}' failed with HTTP {(int)resp.StatusCode}: {body}");
     }
 }

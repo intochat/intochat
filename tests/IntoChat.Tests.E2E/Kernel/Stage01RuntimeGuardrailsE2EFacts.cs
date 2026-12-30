@@ -1,7 +1,6 @@
 using System.Text.Json;
 using IntoChat.Sdk.AI;
 using IntoChat.Tests.Support;
-using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
 namespace IntoChat.Tests.E2E.Kernel;
@@ -39,15 +38,15 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
             },
             ct))
         {
-            await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
+            await using var mcp1 = await kernel1.CreateMcpClientAsync(ct: ct);
 
             // Step 4: Live /mcp screen & unified IModelRegistry interaction
-            using (var settingsSnap = await CallToolJsonAsync(mcp1, "screen_read", new Dictionary<string, object?> { ["appId"] = "settings" }, ct))
+            using (var settingsSnap = await mcp1.CallToolJsonAsync("screen_read", new Dictionary<string, object?> { ["appId"] = "settings" }, ct))
             {
                 Assert.Equal("settings", settingsSnap.RootElement.GetProperty("appId").GetString());
             }
 
-            using (var profileRes = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var profileRes = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
@@ -58,7 +57,7 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
                 Assert.Equal("local-first", profileRes.RootElement.GetProperty("routingProfile").GetString());
             }
 
-            using (var roleRes = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            using (var roleRes = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
@@ -72,7 +71,7 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
             // Resolve all 8 ModelRoles through IModelRegistry
             foreach (var role in Enum.GetNames<ModelRole>())
             {
-                using var resolved = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+                using var resolved = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
                 {
                     ["contract"] = typeof(IModelRegistry).FullName,
                     ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
@@ -122,9 +121,9 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
             },
             ct))
         {
-            await using var mcp2 = await CreateMcpClientAsync(kernel2, ct);
+            await using var mcp2 = await kernel2.CreateMcpClientAsync(ct: ct);
 
-            using var routerAfter = await CallToolJsonAsync(mcp2, "neurons_call", new Dictionary<string, object?>
+            using var routerAfter = await mcp2.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel2.Scope}/{IModelRegistry.DefaultKey}",
@@ -140,23 +139,5 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
         }
 
         otlp.AssertZeroErrors(includeClientSpans: false);
-    }
-
-    private static Task<McpClient> CreateMcpClientAsync(KernelProcessHarness kernel, CancellationToken ct)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(kernel.BaseAddress, $"/brains/{kernel.Scope}/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, kernel.Client, ownsHttpClient: false),
-            cancellationToken: ct);
-
-    private static async Task<JsonDocument> CallToolJsonAsync(McpClient client, string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, arguments, cancellationToken: ct);
-        var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-        Assert.False(string.IsNullOrWhiteSpace(text), $"MCP tool '{name}' returned empty content.");
-        return JsonDocument.Parse(text);
     }
 }

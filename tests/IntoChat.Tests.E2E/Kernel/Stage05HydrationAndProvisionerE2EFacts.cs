@@ -1,18 +1,16 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices;
+using IntoChat.Testing.Orleans;
 using IntoChat.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 
 namespace IntoChat.Tests.E2E.Kernel;
 
@@ -76,10 +74,10 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
             },
             ct))
         {
-            await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
+            await using var mcp1 = await kernel1.CreateMcpClientAsync(ct: ct);
 
             // Register verified SHA-256 manifest via /mcp
-            await CallToolVoidAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+            await mcp1.CallToolVoidAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelRegistry).FullName,
                 ["key"] = $"{kernel1.Scope}/{IModelRegistry.DefaultKey}",
@@ -108,7 +106,7 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
             var ckptSw = Stopwatch.StartNew();
             while (ckptSw.Elapsed < TimeSpan.FromSeconds(5))
             {
-                using var ckptDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+                using var ckptDoc = await mcp1.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
                 {
                     ["contract"] = typeof(IModelTransfer).FullName,
                     ["key"] = $"{kernel1.Scope}/transfer/stage05-range-model",
@@ -140,7 +138,7 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
             },
             ct))
         {
-            await using var mcp2 = await CreateMcpClientAsync(kernel2, ct);
+            await using var mcp2 = await kernel2.CreateMcpClientAsync(ct: ct);
 
             // Poll IModelTransfer.ReadAsync until startup reconciliation completes HTTP Range resume + SHA-256 verification
             string? phase = null;
@@ -148,7 +146,7 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
             var pollSw = Stopwatch.StartNew();
             while (pollSw.Elapsed < TimeSpan.FromSeconds(20))
             {
-                using var transferDoc = await CallToolJsonAsync(mcp2, "neurons_call", new Dictionary<string, object?>
+                using var transferDoc = await mcp2.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
                 {
                     ["contract"] = typeof(IModelTransfer).FullName,
                     ["key"] = $"{kernel2.Scope}/transfer/stage05-range-model",
@@ -171,7 +169,7 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
             Assert.Equal(cutoffBytes, rangeServer.ObservedRangeFrom);
 
             // Export & re-import signed Ed25519 .intochat-pack via /mcp
-            using (var exportDoc = await CallToolJsonAsync(mcp2, "neurons_call", new Dictionary<string, object?>
+            using (var exportDoc = await mcp2.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelProvisioner).FullName,
                 ["key"] = $"{kernel2.Scope}/{IModelProvisioner.DefaultKey}",
@@ -182,7 +180,7 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
                 Assert.True(File.Exists(packPath));
             }
 
-            using (var importDoc = await CallToolJsonAsync(mcp2, "neurons_call", new Dictionary<string, object?>
+            using (var importDoc = await mcp2.CallToolJsonAsync("neurons_call", new Dictionary<string, object?>
             {
                 ["contract"] = typeof(IModelProvisioner).FullName,
                 ["key"] = $"{kernel2.Scope}/{IModelProvisioner.DefaultKey}",
@@ -197,31 +195,6 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
         }
 
         otlp.AssertZeroErrors(includeClientSpans: false);
-    }
-
-    private static Task<McpClient> CreateMcpClientAsync(KernelProcessHarness kernel, CancellationToken ct)
-        => McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(kernel.BaseAddress, $"/brains/{kernel.Scope}/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }, kernel.Client, ownsHttpClient: false),
-            cancellationToken: ct);
-
-    private static async Task CallToolVoidAsync(McpClient client, string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, arguments, cancellationToken: ct);
-        var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-    }
-
-    private static async Task<JsonDocument> CallToolJsonAsync(McpClient client, string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct)
-    {
-        var result = await client.CallToolAsync(name, arguments, cancellationToken: ct);
-        var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-        Assert.False(result.IsError == true, $"MCP tool '{name}' returned error: {text}");
-        Assert.False(string.IsNullOrWhiteSpace(text), $"MCP tool '{name}' returned empty content.");
-        return JsonDocument.Parse(text);
     }
 
     private sealed class ResumableRangeArtifactServer : IAsyncDisposable
@@ -245,7 +218,7 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
 
         public static async Task<ResumableRangeArtifactServer> StartAsync(byte[] payload, int cutoffBytes, CancellationToken ct)
         {
-            var port = GetFreePort();
+            var port = PortReservation.ReserveLoopbackPort();
             var builder = WebApplication.CreateSlimBuilder();
             builder.Logging.ClearProviders();
             builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
@@ -297,13 +270,6 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
             _releaseFirstConnection.TrySetResult();
             await _app.StopAsync();
             await _app.DisposeAsync();
-        }
-
-        private static int GetFreePort()
-        {
-            using var listener = new TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
-            return ((IPEndPoint)listener.LocalEndpoint).Port;
         }
     }
 }

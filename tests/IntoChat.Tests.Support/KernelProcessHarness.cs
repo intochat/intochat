@@ -51,9 +51,12 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
     private readonly Process _process;
     private readonly PortLease _ports;
     private readonly bool _keepHomeOnDispose;
-    private readonly StringBuilder _stdout = new();
-    private readonly StringBuilder _stderr = new();
-    private readonly Lock _logLock = new();
+    private readonly StringBuilder _stdout;
+    private readonly StringBuilder _stderr;
+    private readonly Lock _logLock;
+    private readonly TaskCompletionSource _stdoutCompleted;
+    private readonly TaskCompletionSource _stderrCompleted;
+    private int _shutdownStarted;
     private int _disposed;
 
     private KernelProcessHarness(
@@ -65,7 +68,12 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         string brainId,
         string scope,
         string presenceToken,
-        TimeSpan startupDuration)
+        TimeSpan startupDuration,
+        StringBuilder stdout,
+        StringBuilder stderr,
+        Lock logLock,
+        TaskCompletionSource stdoutCompleted,
+        TaskCompletionSource stderrCompleted)
     {
         _process = process;
         _ports = ports;
@@ -76,6 +84,11 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         Scope = scope;
         PresenceToken = presenceToken;
         StartupDuration = startupDuration;
+        _stdout = stdout;
+        _stderr = stderr;
+        _logLock = logLock;
+        _stdoutCompleted = stdoutCompleted;
+        _stderrCompleted = stderrCompleted;
         ProcessId = process.Id;
         Client = CreateClient(withPresence: true);
     }
@@ -155,38 +168,19 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
             var stderr = new StringBuilder();
             var logLock = new Lock();
             var listeningTcs = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            process.OutputDataReceived += (_, e) =>
-            {
-                if (e.Data is null)
+            var (stdoutCompleted, stderrCompleted) = AttachOutputCapture(
+                process,
+                stdout,
+                stderr,
+                logLock,
+                line =>
                 {
-                    return;
-                }
-
-                lock (logLock)
-                {
-                    stdout.AppendLine(e.Data);
-                }
-
-                var match = ListeningLineRegex().Match(e.Data);
-                if (match.Success && Uri.TryCreate(match.Groups[1].Value, UriKind.Absolute, out var uri))
-                {
-                    listeningTcs.TrySetResult(uri);
-                }
-            };
-
-            process.ErrorDataReceived += (_, e) =>
-            {
-                if (e.Data is null)
-                {
-                    return;
-                }
-
-                lock (logLock)
-                {
-                    stderr.AppendLine(e.Data);
-                }
-            };
+                    var match = ListeningLineRegex().Match(line);
+                    if (match.Success && Uri.TryCreate(match.Groups[1].Value, UriKind.Absolute, out var uri))
+                    {
+                        listeningTcs.TrySetResult(uri);
+                    }
+                });
 
             process.Exited += (_, _) =>
             {
@@ -233,42 +227,12 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
                 brainId,
                 scope,
                 presenceToken,
-                stopwatch.Elapsed);
-
-            lock (logLock)
-            {
-                lock (harness._logLock)
-                {
-                    harness._stdout.Append(stdout);
-                    harness._stderr.Append(stderr);
-                }
-            }
-
-            process.OutputDataReceived += (_, e) =>
-            {
-                if (e.Data is null)
-                {
-                    return;
-                }
-
-                lock (harness._logLock)
-                {
-                    harness._stdout.AppendLine(e.Data);
-                }
-            };
-
-            process.ErrorDataReceived += (_, e) =>
-            {
-                if (e.Data is null)
-                {
-                    return;
-                }
-
-                lock (harness._logLock)
-                {
-                    harness._stderr.AppendLine(e.Data);
-                }
-            };
+                stopwatch.Elapsed,
+                stdout,
+                stderr,
+                logLock,
+                stdoutCompleted,
+                stderrCompleted);
 
             return harness;
         }
@@ -335,12 +299,95 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         => FormatDiagnostics(_stdout, _stderr, _logLock);
 
     public void AssertZeroConsoleErrors()
+        => AssertZeroConsoleErrors(ReadDiagnostics());
+
+    internal static void AssertZeroConsoleErrors(string diagnostics)
     {
-        var diagnostics = ReadDiagnostics();
         if (diagnostics.Contains("Unhandled exception", StringComparison.OrdinalIgnoreCase)
-            || diagnostics.Contains("crit:", StringComparison.Ordinal))
+            || diagnostics.Contains("crit:", StringComparison.Ordinal)
+            || diagnostics.Contains("fail:", StringComparison.Ordinal))
         {
-            throw new InvalidOperationException($"IntoChat.Kernel emitted critical/unhandled console errors:\n{diagnostics}");
+            throw new InvalidOperationException($"IntoChat.Kernel emitted error/critical/unhandled console logs:\n{diagnostics}");
+        }
+    }
+
+    internal static (TaskCompletionSource StdoutCompleted, TaskCompletionSource StderrCompleted) AttachOutputCapture(
+        Process process,
+        StringBuilder stdout,
+        StringBuilder stderr,
+        Lock logLock,
+        Action<string>? onStdoutLine = null)
+    {
+        var stdoutCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stderrCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is null)
+            {
+                stdoutCompleted.TrySetResult();
+                return;
+            }
+
+            lock (logLock)
+            {
+                stdout.AppendLine(e.Data);
+            }
+
+            onStdoutLine?.Invoke(e.Data);
+        };
+
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is null)
+            {
+                stderrCompleted.TrySetResult();
+                return;
+            }
+
+            lock (logLock)
+            {
+                stderr.AppendLine(e.Data);
+            }
+        };
+
+        return (stdoutCompleted, stderrCompleted);
+    }
+
+    public async Task ShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0)
+        {
+            return;
+        }
+
+        if (!TryIsExited(_process))
+        {
+            try
+            {
+                using var shutdownCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                shutdownCts.CancelAfter(TimeSpan.FromSeconds(5));
+                using var response = await Client.PostAsync("/runtime/shutdown", content: null, shutdownCts.Token)
+                    .ConfigureAwait(false);
+                await _process.WaitForExitAsync(shutdownCts.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or TimeoutException or InvalidOperationException)
+            {
+                _ = ex;
+                TryKillProcess(_process);
+            }
+        }
+
+        try
+        {
+            using var flushCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            flushCts.CancelAfter(TimeSpan.FromSeconds(2));
+            await Task.WhenAll(_stdoutCompleted.Task, _stderrCompleted.Task)
+                .WaitAsync(flushCts.Token)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 
@@ -353,22 +400,7 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
 
         try
         {
-            if (!TryIsExited(_process))
-            {
-                try
-                {
-                    using var shutdownCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    using var response = await Client.PostAsync("/runtime/shutdown", content: null, shutdownCts.Token)
-                        .ConfigureAwait(false);
-                    await _process.WaitForExitAsync(shutdownCts.Token).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or TimeoutException or InvalidOperationException)
-                {
-                    _ = ex;
-                    TryKillProcess(_process);
-                }
-            }
-
+            await ShutdownAsync(CancellationToken.None).ConfigureAwait(false);
             TryKillProcess(_process);
             TryCleanupPostgresChild(Home.Path);
         }
