@@ -322,6 +322,9 @@ abstract final class UiNodeParser {
         action: json['action'] is Map
             ? parse(Map<String, dynamic>.from(json['action'] as Map))
             : null,
+        secondaryAction: json['secondaryAction'] is Map
+            ? parse(Map<String, dynamic>.from(json['secondaryAction'] as Map))
+            : null,
         onDismiss: UiCommand.fromJson(json['onDismiss']),
       ),
       'lottie' => LottieUiNode(

@@ -9,11 +9,14 @@ import 'package:intochat_os_flutter_shell/runtime/media/call_media_controller.da
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
+import 'package:intochat_os_flutter_shell/runtime/window/external_url_launcher.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
 import 'package:intochat_os_flutter_shell/shell/companion_stage_bridge.dart';
+import 'package:intochat_os_flutter_shell/shell/companion_stage_controller.dart';
 import 'package:intochat_os_flutter_shell/shell/floating_companion_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
 import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
+import 'package:intochat_os_flutter_shell/shell/shortcuts_hotkey_scope.dart';
 import 'package:intochat_os_flutter_shell/shell/surface_host.dart';
 import 'package:intochat_os_flutter_shell/shell/tray_flyout_screen.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
@@ -54,17 +57,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   DockedSurface? _dockedSurface;
   DockedSurface? _sheetSurface;
   bool _consoleOpen = false;
+  bool _shortcutsOpen = false;
   bool _orbVisible = false;
   bool _onboardingActive = false;
   String _activeMascot = 'ino';
   StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
-  final ValueNotifier<bool> _orbDockedLocally = ValueNotifier<bool>(true);
-  Timer? _dockFallbackTimer;
-  Offset? _lastStageAnchor;
-  double? _lastStageHaloSize;
-  bool _lastStageReducedMotion = false;
-  bool? _lastStageDockedExternal;
-  String? _lastStageMascot;
+  late final CompanionStageController _stageController;
 
   bool get _isOrb =>
       widget.isCompanionOrbOverride ?? IntoChatOSHostEnv.isCompanionOrbWindow;
@@ -85,12 +83,13 @@ final class _IntoChatAppState extends State<IntoChatApp> {
           presenceToken: IntoChatOSHostEnv.resolvePresenceToken(),
         );
     _windows = widget.windowService ?? DesktopWindowService();
+    _stageController = CompanionStageController(_windows);
     _themeController = widget.themeController ?? IcThemeController();
     _screenRepo = KernelScreenRepository(_client);
     _callMedia = CallMediaController(client: _client);
 
     _windows.listenHostCommands(_handleHostCommand);
-    _windows.listenCompanionDocked(_handleCompanionOrbDocked);
+    _windows.listenCompanionDocked(_stageController.handleCompanionOrbDocked);
     if (!_isOrb) {
       unawaited(_bootstrapSession());
       if (_windowApp?.trim().toLowerCase() == 'calls') {
@@ -131,8 +130,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (mounted && _onboardingActive) {
       setState(() => _onboardingActive = false);
     }
-    _lastStageAnchor = null;
-    _lastStageDockedExternal = null;
+    _stageController.unregisterStageAnchor();
     final projection = await _client.fetchDesktopProjection();
     if (mounted && projection.tiles.isNotEmpty) {
       setState(() => _desktopTiles = projection.tiles);
@@ -143,14 +141,6 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     unawaited(_windows.setCompanionOrbVisible(_orbVisible));
   }
 
-  void _handleCompanionOrbDocked() {
-    _dockFallbackTimer?.cancel();
-    _dockFallbackTimer = null;
-    if (!_orbDockedLocally.value) {
-      _orbDockedLocally.value = true;
-    }
-  }
-
   void _syncStageAnchor({
     required String mascotId,
     required bool dockedExternally,
@@ -159,66 +149,19 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     required bool reducedMotion,
     String? statusLabel,
   }) {
-    _lastStageAnchor = haloCenterLogical;
-    _lastStageHaloSize = haloSize;
-    _lastStageReducedMotion = reducedMotion;
-
-    final mascotChanged = _lastStageMascot != mascotId;
-    final dockChanged = _lastStageDockedExternal != dockedExternally;
-    if (!mascotChanged && !dockChanged) {
-      return;
+    final update = _stageController.syncStageAnchor(
+      mascotId: mascotId,
+      dockedExternally: dockedExternally,
+      haloCenterLogical: haloCenterLogical,
+      haloSize: haloSize,
+      reducedMotion: reducedMotion,
+      statusLabel: statusLabel,
+    );
+    if (update == null) return;
+    _activeMascot = update.mascotId;
+    if (update.orbVisible != null) {
+      _orbVisible = update.orbVisible!;
     }
-    _lastStageMascot = mascotId;
-    _lastStageDockedExternal = dockedExternally;
-    _activeMascot = mascotId;
-
-    if (!dockChanged && mascotChanged) {
-      unawaited(_windows.setMascot(mascotId));
-      return;
-    }
-
-    _orbVisible = dockedExternally;
-    if (dockedExternally) {
-      _dockFallbackTimer?.cancel();
-      _orbDockedLocally.value = false;
-      unawaited(
-        _windows.transitionCompanionOrb(
-          dockedExternal: true,
-          mascot: mascotId,
-          anchorLogicalX: haloCenterLogical.dx,
-          anchorLogicalY: haloCenterLogical.dy,
-          anchorSize: haloSize,
-          reducedMotion: reducedMotion,
-          statusLabel: statusLabel,
-        ),
-      );
-    } else {
-      _dockFallbackTimer?.cancel();
-      if (reducedMotion) {
-        _orbDockedLocally.value = true;
-      } else {
-        _dockFallbackTimer = Timer(
-          const Duration(milliseconds: 380),
-          _handleCompanionOrbDocked,
-        );
-      }
-      unawaited(
-        _windows.transitionCompanionOrb(
-          dockedExternal: false,
-          mascot: mascotId,
-          anchorLogicalX: haloCenterLogical.dx,
-          anchorLogicalY: haloCenterLogical.dy,
-          anchorSize: haloSize,
-          reducedMotion: reducedMotion,
-        ),
-      );
-    }
-  }
-
-  void _unregisterStageAnchor() {
-    _lastStageAnchor = null;
-    _lastStageHaloSize = null;
-    _lastStageDockedExternal = null;
   }
 
   void _handleWorkspaceEvent(Map<String, dynamic> ev) {
@@ -236,13 +179,13 @@ final class _IntoChatAppState extends State<IntoChatApp> {
             : _orbVisible;
         _activeMascot = nextMascot;
         _orbVisible = nextEnabled;
-        if (_onboardingActive && _lastStageAnchor != null) {
+        if (_onboardingActive && _stageController.lastAnchor != null) {
           _syncStageAnchor(
             mascotId: nextMascot,
             dockedExternally: nextEnabled,
-            haloCenterLogical: _lastStageAnchor!,
-            haloSize: _lastStageHaloSize ?? 104,
-            reducedMotion: _lastStageReducedMotion,
+            haloCenterLogical: _stageController.lastAnchor!,
+            haloSize: _stageController.lastHaloSize ?? 104,
+            reducedMotion: _stageController.lastReducedMotion,
           );
         } else {
           unawaited(_windows.setMascot(nextMascot));
@@ -327,8 +270,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   @override
   void dispose() {
-    _dockFallbackTimer?.cancel();
-    _orbDockedLocally.dispose();
+    _stageController.dispose();
     unawaited(_workspaceEventsSub?.cancel());
     if (widget.kernelClient == null) unawaited(_client.dispose());
     if (widget.themeController == null) _themeController.dispose();
@@ -457,6 +399,11 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   void _handleScreenIntent(UiIntent intent) {
     final k = intent.kind.toLowerCase();
     final arg = intent.arg?.trim() ?? '';
+    if (k == 'openurl') {
+      if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
+      unawaited(openExternalUrlWithFallback(arg, _windows));
+      return;
+    }
     if (k == 'opensettings') {
       if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
       unawaited(_openSettings(arg.isEmpty ? null : arg));
@@ -472,6 +419,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         if (_isConsole) unawaited(_windows.hideConsoleWindow());
       } else if (arg == 'console') {
         if (mounted) setState(() => _consoleOpen = true);
+      } else if (arg == 'shortcuts') {
+        if (mounted) setState(() => _shortcutsOpen = true);
       } else if (arg == 'toggle-theme') {
         _toggleTheme();
       } else if (arg == 'toggle-companion') {
@@ -541,6 +490,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
           }
           unawaited(_windows.hideConsoleWindow());
         },
+        onOpenHelp: () {
+          unawaited(openExternalUrlWithFallback(kIntoChatDocsUrl, _windows));
+          unawaited(_windows.hideConsoleWindow());
+        },
         onOpenSettings: () {
           unawaited(_openSettings(null));
           unawaited(_windows.hideConsoleWindow());
@@ -568,33 +521,48 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         },
       );
     } else {
-      home = SurfaceHost(
-        primary: NeuronWindowScreen(
-          appId: 'ino',
-          repository: _screenRepo,
-          onIntent: _handleScreenIntent,
-          onCommandDispatched: (app, cmd) =>
-              unawaited(_callMedia.handleScreenCommand(app, cmd)),
+      home = ShortcutsHotkeyScope(
+        onToggleShortcuts: () =>
+            setState(() => _shortcutsOpen = !_shortcutsOpen),
+        child: SurfaceHost(
+          primary: NeuronWindowScreen(
+            appId: 'ino',
+            repository: _screenRepo,
+            onIntent: _handleScreenIntent,
+            onCommandDispatched: (app, cmd) =>
+                unawaited(_callMedia.handleScreenCommand(app, cmd)),
+          ),
+          docked: _dockedSurface,
+          sheet: _sheetSurface,
+          consoleOpen: _consoleOpen,
+          shortcutsOpen: _shortcutsOpen,
+          buildSurface: (surface, {onClose}) => _buildAppSurface(
+            surface.appId,
+            documentPath: surface.uri.isEmpty ? null : surface.uri,
+            initialPane: surface.initialPane,
+            onClose: onClose,
+          ),
+          consoleBuilder: (_) => NeuronWindowScreen(
+            appId: 'console',
+            repository: _screenRepo,
+            onClose: () => setState(() => _consoleOpen = false),
+            onIntent: _handleScreenIntent,
+          ),
+          shortcutsBuilder: (_) => buildIntoChatShortcutsOverlay(
+            onClose: () => setState(() => _shortcutsOpen = false),
+            onOpenDocs: () => unawaited(
+              openExternalUrlWithFallback(kIntoChatDocsUrl, _windows),
+            ),
+            onReportIssue: () => unawaited(
+              openExternalUrlWithFallback(kIntoChatIssuesUrl, _windows),
+            ),
+          ),
+          onCloseDocked: () => setState(() => _dockedSurface = null),
+          onPopOutDocked: (surface) => unawaited(_popOutDocked(surface)),
+          onCloseSheet: _closeSheet,
+          onCloseConsole: () => setState(() => _consoleOpen = false),
+          onCloseShortcuts: () => setState(() => _shortcutsOpen = false),
         ),
-        docked: _dockedSurface,
-        sheet: _sheetSurface,
-        consoleOpen: _consoleOpen,
-        buildSurface: (surface, {onClose}) => _buildAppSurface(
-          surface.appId,
-          documentPath: surface.uri.isEmpty ? null : surface.uri,
-          initialPane: surface.initialPane,
-          onClose: onClose,
-        ),
-        consoleBuilder: (_) => NeuronWindowScreen(
-          appId: 'console',
-          repository: _screenRepo,
-          onClose: () => setState(() => _consoleOpen = false),
-          onIntent: _handleScreenIntent,
-        ),
-        onCloseDocked: () => setState(() => _dockedSurface = null),
-        onPopOutDocked: (surface) => unawaited(_popOutDocked(surface)),
-        onCloseSheet: _closeSheet,
-        onCloseConsole: () => setState(() => _consoleOpen = false),
       );
     }
 
@@ -604,8 +572,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       transparentCanvas: _isOrb || _isConsole || _isTray,
       home: CompanionStageBridge(
         onSyncStageAnchor: _syncStageAnchor,
-        onUnregisterStageAnchor: _unregisterStageAnchor,
-        orbDockedLocally: _orbDockedLocally,
+        onUnregisterStageAnchor: _stageController.unregisterStageAnchor,
+        orbDockedLocally: _stageController.orbDockedLocally,
         child: home,
       ),
     );

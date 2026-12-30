@@ -108,6 +108,16 @@ final class MenuBarController: NSObject {
 
     menu.addItem(NSMenuItem.separator())
 
+    let docsItem = NSMenuItem(title: "Documentation", action: #selector(handleOpenDocumentation), keyEquivalent: "")
+    docsItem.target = self
+    menu.addItem(docsItem)
+
+    let reportIssueItem = NSMenuItem(title: "Report Issue", action: #selector(handleReportIssue), keyEquivalent: "")
+    reportIssueItem.target = self
+    menu.addItem(reportIssueItem)
+
+    menu.addItem(NSMenuItem.separator())
+
     let quitItem = NSMenuItem(title: "Quit IntoChat", action: #selector(handleQuitIntoChat), keyEquivalent: "q")
     quitItem.target = self
     menu.addItem(quitItem)
@@ -332,6 +342,16 @@ final class MenuBarController: NSObject {
   @objc private func handleCheckForUpdates() {
     showAndActivateMainWindow()
     onOpenDeepLink("intochat://open?app=settings&section=updates")
+  }
+
+  @objc private func handleOpenDocumentation() {
+    guard let url = URL(string: "https://intochat.ai/docs") else { return }
+    NSWorkspace.shared.open(url)
+  }
+
+  @objc private func handleReportIssue() {
+    guard let url = URL(string: "https://github.com/intochat/intochat/issues") else { return }
+    NSWorkspace.shared.open(url)
   }
 
   @objc private func handleQuitIntoChat() {

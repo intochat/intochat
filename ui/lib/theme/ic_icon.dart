@@ -241,6 +241,9 @@ final class IcIcon extends StatelessWidget {
     'qr-code' => LucideIcons.qrCode,
     'tag' => LucideIcons.tag,
     'command' => LucideIcons.command,
+    'help-circle' || 'help' => LucideIcons.circleHelp,
+    'book-open' || 'docs' => LucideIcons.bookOpen,
+    'bug' => LucideIcons.bug,
     _ => LucideIcons.circleDot,
   };
 

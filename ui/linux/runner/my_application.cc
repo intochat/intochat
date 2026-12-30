@@ -923,6 +923,26 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
       response = FL_METHOD_RESPONSE(
           fl_method_success_response_new(fl_value_new_bool(closed)));
     }
+  } else if (g_strcmp0(method, "openExternalUrl") == 0) {
+    FlValue* url_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "url")
+            : nullptr;
+    const gchar* raw_url =
+        (url_val && fl_value_get_type(url_val) == FL_VALUE_TYPE_STRING)
+            ? fl_value_get_string(url_val)
+            : nullptr;
+    gboolean opened = FALSE;
+    if (raw_url != nullptr) {
+      g_autofree gchar* trimmed = g_strstrip(g_strdup(raw_url));
+      if (g_ascii_strncasecmp(trimmed, "https://", 8) == 0 &&
+          trimmed[8] != '\0' && trimmed[8] != '/') {
+        g_autoptr(GError) err = nullptr;
+        opened = g_app_info_launch_default_for_uri(trimmed, nullptr, &err);
+      }
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(opened)));
   } else if (g_strcmp0(method, "prewarmCompanionOrb") == 0) {
     gboolean ok = ensure_orb_process_spawned(self, TRUE);
     response = FL_METHOD_RESPONSE(

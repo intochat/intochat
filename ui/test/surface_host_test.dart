@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:intochat_os_flutter_shell/controls/overlays/ic_shortcuts_overlay.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
 import 'package:intochat_os_flutter_shell/shell/surface_host.dart';
 import 'package:intochat_os_flutter_shell/theme.dart';
@@ -89,6 +91,51 @@ void main() {
         expect(find.text('Chat Primary'), findsNothing);
         expect(find.text('Surface tasks'), findsOneWidget);
         expect(find.text('Surface vault-prompt'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('opens shortcuts modal overlay and dismisses on Escape', (
+        tester,
+      ) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        var shortcutsOpen = true;
+        late StateSetter rebuildHost;
+
+        await tester.pumpWidget(
+          IcTheme(
+            data: entry.value,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: StatefulBuilder(
+                builder: (ctx, setState) {
+                  rebuildHost = setState;
+                  return SurfaceHost(
+                    primary: const Center(child: Text('Chat Primary')),
+                    shortcutsOpen: shortcutsOpen,
+                    buildSurface: (s, {onClose}) =>
+                        Center(child: Text('Surface ${s.appId}')),
+                    shortcutsBuilder: (_) => IcShortcutsOverlay(
+                      onClose: () => rebuildHost(() => shortcutsOpen = false),
+                    ),
+                    onCloseShortcuts: () =>
+                        rebuildHost(() => shortcutsOpen = false),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Keyboard Shortcuts'), findsNWidgets(2));
+        expect(find.text('Command Center'), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+
+        expect(shortcutsOpen, isFalse);
+        expect(find.text('Command Center'), findsNothing);
         expect(tester.takeException(), isNull);
       });
     });

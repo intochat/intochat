@@ -156,7 +156,8 @@ public sealed record Banner(
     string? Title = null,
     Button? Action = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnDismiss = null) : Node;
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnDismiss = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Button? SecondaryAction = null) : Node;
 
 public sealed record ProgressBar(
     string Key,

@@ -374,10 +374,17 @@ final class DesktopWindowService {
   }
 
   Future<bool> openExternalUrl(String url) async {
-    if (kIsWeb || url.trim().isEmpty) return false;
+    final trimmed = url.trim();
+    final uri = Uri.tryParse(trimmed);
+    if (kIsWeb ||
+        uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.host.trim().isEmpty) {
+      return false;
+    }
     try {
       return await _channel.invokeMethod<bool>('openExternalUrl', {
-            'url': url.trim(),
+            'url': trimmed,
           }) ??
           false;
     } on MissingPluginException {

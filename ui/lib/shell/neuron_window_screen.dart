@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
+import 'package:intochat_os_flutter_shell/runtime/window/external_url_launcher.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
@@ -177,6 +179,22 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
                 label: 'Try again',
                 onPressed: () => unawaited(_vm.load()),
               ),
+              IcButton(
+                label: 'Docs',
+                icon: 'book-open',
+                tone: IcButtonTone.secondary,
+                onPressed: () => widget.onIntent?.call(
+                  const UiIntent(kind: 'openUrl', arg: kIntoChatDocsUrl),
+                ),
+              ),
+              IcButton(
+                label: 'Report Issue',
+                icon: 'bug',
+                tone: IcButtonTone.ghost,
+                onPressed: () => widget.onIntent?.call(
+                  const UiIntent(kind: 'openUrl', arg: kIntoChatIssuesUrl),
+                ),
+              ),
             ],
           );
         }
@@ -267,6 +285,12 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
                 onRetry: _vm.failedCommand != null
                     ? () => unawaited(_vm.retryFailedAction())
                     : null,
+                onOpenDocs: () => widget.onIntent?.call(
+                  const UiIntent(kind: 'openUrl', arg: kIntoChatDocsUrl),
+                ),
+                onReportIssue: () => widget.onIntent?.call(
+                  const UiIntent(kind: 'openUrl', arg: kIntoChatIssuesUrl),
+                ),
                 onDismiss: _vm.clearActionError,
               ),
             ),

@@ -13,6 +13,7 @@ final class TrayFlyoutScreen extends StatelessWidget {
     required this.onOpenSettings,
     required this.onQuit,
     required this.onDismiss,
+    this.onOpenHelp,
     this.apps = const [],
   });
 
@@ -20,6 +21,7 @@ final class TrayFlyoutScreen extends StatelessWidget {
   final VoidCallback onOpenSettings;
   final VoidCallback onQuit;
   final VoidCallback onDismiss;
+  final VoidCallback? onOpenHelp;
   final List<DesktopAppTile> apps;
 
   @override
@@ -51,6 +53,7 @@ final class TrayFlyoutScreen extends StatelessWidget {
           statusLabel: 'IntoChat Auto',
           width: 332,
           onLaunch: onLaunchApp,
+          onOpenHelp: onOpenHelp,
           onOpenSettings: onOpenSettings,
           onQuit: onQuit,
         ),

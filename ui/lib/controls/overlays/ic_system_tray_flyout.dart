@@ -32,6 +32,7 @@ final class IcSystemTrayFlyout extends StatelessWidget {
     this.title = 'IntoChat OS · Quick Launch',
     this.statusLabel = 'IntoChat Auto',
     this.onLaunch,
+    this.onOpenHelp,
     this.onOpenSettings,
     this.onQuit,
     this.width = 300,
@@ -41,6 +42,7 @@ final class IcSystemTrayFlyout extends StatelessWidget {
   final String title;
   final String statusLabel;
   final ValueChanged<String>? onLaunch;
+  final VoidCallback? onOpenHelp;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onQuit;
   final double width;
@@ -120,6 +122,24 @@ final class IcSystemTrayFlyout extends StatelessWidget {
                     style: IcStatusStyle.compact,
                   ),
                 ),
+                if (onOpenHelp != null)
+                  NakedButton(
+                    onPressed: onOpenHelp,
+                    builder: (_, state, _) => Text(
+                      'Help',
+                      style: t.type.caption.copyWith(
+                        color: state.isHovered
+                            ? t.colors.ink
+                            : t.colors.inkMuted,
+                      ),
+                    ),
+                  ),
+                if (onOpenHelp != null &&
+                    (onOpenSettings != null || onQuit != null))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text('·', style: t.type.caption),
+                  ),
                 if (onOpenSettings != null)
                   NakedButton(
                     onPressed: onOpenSettings,

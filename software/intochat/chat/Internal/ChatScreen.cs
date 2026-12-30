@@ -118,15 +118,25 @@ public sealed record ChatScreenCancelEditMessage : Signal;
 [Signal("chat.screen.delete-message")]
 public sealed record ChatScreenDeleteMessage(string Value = "") : Signal;
 
+[Signal("chat.screen.toggle-help")]
+public sealed record ChatScreenToggleHelpMenu : Signal;
+
+[Signal("chat.screen.dismiss-help")]
+public sealed record ChatScreenDismissHelpMenu : Signal;
+
 [GrainType("app.ino")]
 [Screen("app.ino", Title = "Chat", Icon = "messages-square", Category = "System", Dock = 0)]
 internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversationObserver
 {
+    private const string DocumentationUrl = "https://intochat.ai/docs";
+    private const string ReportIssueUrl = "https://github.com/intochat/intochat/issues";
+
     private ILogger? _logger;
     private ILogger Logger => _logger ??= (IsAttached ? Services.GetService<ILoggerFactory>()?.CreateLogger<ChatScreen>() : null) ?? (ILogger)NullLogger.Instance;
     private string _searchQuery = string.Empty;
     private bool _routerPopoverOpen;
     private bool _activityOpen;
+    private bool _helpMenuOpen;
     private readonly List<string> _attachments = [];
     private bool _voiceDictationActive;
     private ActivityRunningEntry[] _runningActivities = [];
@@ -650,6 +660,25 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     }
 
     [On]
+    public Task On(ChatScreenToggleHelpMenu _)
+    {
+        _helpMenuOpen = !_helpMenuOpen;
+        return ShowEphemeral(State);
+    }
+
+    [On]
+    public Task On(ChatScreenDismissHelpMenu _)
+    {
+        if (!_helpMenuOpen)
+        {
+            return Task.CompletedTask;
+        }
+
+        _helpMenuOpen = false;
+        return ShowEphemeral(State);
+    }
+
+    [On]
     public async Task On(ChatScreenActivityAction msg)
     {
         var parts = (msg.Value ?? string.Empty).Split('|', 3, StringSplitOptions.TrimEntries);
@@ -1125,6 +1154,41 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                 TrailingActionTooltip: "Delete chat"));
         }
 
+        var helpPopover = new Popover(
+            Key: "popover:help-menu",
+            Anchor: new ListItem(
+                Key: "btn:help-menu",
+                Title: "Help & Shortcuts",
+                Icon: "help-circle",
+                TrailingBadge: "?",
+                OnSelect: Sends(new ChatScreenToggleHelpMenu()),
+                Compact: true),
+            Content: Layout.VStack(
+                Space.Xs,
+                new ListItem(
+                    Key: "btn:help-docs",
+                    Title: "Documentation",
+                    Icon: "book-open",
+                    Intent: new Intent(IntentKind.OpenUrl, DocumentationUrl),
+                    Compact: true),
+                new ListItem(
+                    Key: "btn:help-shortcuts",
+                    Title: "Keyboard Shortcuts",
+                    Icon: "keyboard",
+                    TrailingBadge: "Ctrl+Shift+/",
+                    Intent: new Intent(IntentKind.OpenWindow, "shortcuts"),
+                    Compact: true),
+                new ListItem(
+                    Key: "btn:help-report-issue",
+                    Title: "Report Issue",
+                    Icon: "bug",
+                    Intent: new Intent(IntentKind.OpenUrl, ReportIssueUrl),
+                    Compact: true)),
+            Open: _helpMenuOpen,
+            OnDismiss: Sends(new ChatScreenDismissHelpMenu()),
+            Placement: "above",
+            Title: "Help & Support");
+
         var footer = new Column(
             [
                 new Divider(),
@@ -1135,6 +1199,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                     TrailingBadge: "Ctrl + /",
                     Intent: new Intent(IntentKind.OpenWindow, "console"),
                     Compact: true),
+                helpPopover,
                 new ListItem(
                     Key: "btn:owner-profile",
                     Title: _ownerName,
@@ -1179,13 +1244,21 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                             .Sends(new ChatScreenRefreshThread());
                 }
 
+                var reportIssueButton = new Button(
+                    "btn:banner-report-issue",
+                    "Report Issue",
+                    Intent: new Intent(IntentKind.OpenUrl, ReportIssueUrl),
+                    Variant: ButtonVariant.Ghost,
+                    Icon: "bug").WithSize(ControlSize.Sm);
+
                 nodes.Add(new Banner(
                     Key: "banner:chat-error",
                     Message: threadError.Message,
                     Tone: "error",
                     Title: isSendError ? "Message not sent" : "Error",
-                    Action: retryButton,
-                    OnDismiss: Sends(new ChatScreenDismissError())));
+                    Action: retryButton ?? reportIssueButton,
+                    OnDismiss: Sends(new ChatScreenDismissError()),
+                    SecondaryAction: retryButton is not null ? reportIssueButton : null));
             }
         }
 

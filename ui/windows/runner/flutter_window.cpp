@@ -522,7 +522,8 @@ void FlutterWindow::HandleHostShellCall(
   if (method == "openExternalUrl") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     const auto url = args ? GetStringArg(*args, "url") : std::nullopt;
-    if (!url || url->empty()) {
+    if (!url || url->size() <= 8 ||
+        _strnicmp(url->c_str(), "https://", 8) != 0 || (*url)[8] == '/') {
       result->Success(flutter::EncodableValue(false));
       return;
     }
