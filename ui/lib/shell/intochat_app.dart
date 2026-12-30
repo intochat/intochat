@@ -519,6 +519,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   @override
   Widget build(BuildContext context) {
+    var shortcuts = const <ShortcutActivator, VoidCallback>{};
     Widget home;
     if (_isOrb) {
       home = FloatingCompanionScreen(windowService: _windows);
@@ -568,6 +569,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         },
       );
     } else {
+      shortcuts = buildChatShellShortcuts(
+        onNewChat: () => _handleHostCommand('newChat'),
+        onToggleConsole: () => setState(() => _consoleOpen = !_consoleOpen),
+      );
       home = SurfaceHost(
         primary: NeuronWindowScreen(
           appId: 'ino',
@@ -602,6 +607,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       title: IntoChatOSHostEnv.cliWindowTitle ?? 'IntoChat',
       themeController: _themeController,
       transparentCanvas: _isOrb || _isConsole || _isTray,
+      shortcuts: shortcuts,
       home: CompanionStageBridge(
         onSyncStageAnchor: _syncStageAnchor,
         onUnregisterStageAnchor: _unregisterStageAnchor,

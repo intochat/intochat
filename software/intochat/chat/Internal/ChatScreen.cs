@@ -127,7 +127,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     private string _searchQuery = string.Empty;
     private bool _routerPopoverOpen;
     private bool _activityOpen;
-    private readonly List<string> _attachments = [];
+    private readonly Dictionary<string, List<string>> _attachmentsByThread = new(StringComparer.Ordinal);
     private bool _voiceDictationActive;
     private ActivityRunningEntry[] _runningActivities = [];
     private ActivityNotificationEntry[] _notifications = [];
@@ -158,8 +158,8 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
 
     private readonly Dictionary<string, List<PendingUserMessage>> _pendingByThread = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ThreadErrorState> _errorByThread = new(StringComparer.Ordinal);
-    private string? _composerDraft;
-    private int _composerDraftRevision;
+    private readonly Dictionary<string, string> _composerDraftByThread = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _composerDraftRevisionByThread = new(StringComparer.Ordinal);
     private string? _subscribedThreadId;
     private IGrainTimer? _subscriptionRenewTimer;
     private IGrainTimer? _flushTimer;
@@ -337,14 +337,14 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     [On]
     public async Task On(ChatScreenSendPrompt msg)
     {
+        var threadId = ActiveThreadIdOrDefault();
         var prompt = (msg.Value ?? string.Empty).Trim();
-        var attachments = _attachments.Count > 0 ? _attachments.ToArray() : [];
+        var attachments = GetAttachmentsForThread(threadId);
         if (prompt.Length == 0 && attachments.Length == 0) { return; }
 
-        var threadId = ActiveThreadIdOrDefault();
         _editingEntryId = null;
-        _attachments.Clear();
-        _composerDraft = null;
+        _attachmentsByThread.Remove(threadId);
+        _composerDraftByThread.Remove(threadId);
         ClearSendErrorIfPresent(threadId);
 
         var clientMessageId = $"cm-{Guid.NewGuid():N}";
@@ -404,13 +404,17 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         list.RemoveAt(idx);
         if (list.Count == 0) { _pendingByThread.Remove(threadId); }
 
-        _composerDraft = entry.Text;
-        _composerDraftRevision++;
-        foreach (var att in entry.Attachments)
+        _composerDraftByThread[threadId] = entry.Text;
+        _composerDraftRevisionByThread[threadId] = _composerDraftRevisionByThread.GetValueOrDefault(threadId) + 1;
+        if (entry.Attachments.Length > 0)
         {
-            if (!_attachments.Any(a => string.Equals(a, att, StringComparison.OrdinalIgnoreCase)))
+            var attachments = GetOrCreateAttachments(threadId);
+            foreach (var att in entry.Attachments)
             {
-                _attachments.Add(att);
+                if (!attachments.Any(a => string.Equals(a, att, StringComparison.OrdinalIgnoreCase)))
+                {
+                    attachments.Add(att);
+                }
             }
         }
 
@@ -569,6 +573,9 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         _editingEntryId = null;
         _pendingByThread.Remove(id);
         _errorByThread.Remove(id);
+        _attachmentsByThread.Remove(id);
+        _composerDraftByThread.Remove(id);
+        _composerDraftRevisionByThread.Remove(id);
         var nextActive = string.Equals(State.ActiveThreadId, id, StringComparison.Ordinal) ? "main" : State.ActiveThreadId;
         await RefreshFromDomainAsync(State with { ActiveThreadId = nextActive }, persistState: true);
         await EnsureConversationSubscriptionAsync(nextActive);
@@ -1494,13 +1501,18 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         var canEditLast = _activeRunId is null
             && _messages.Any(static m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
 
+        var threadId = ActiveThreadIdOrDefault(s);
+        var threadAttachments = GetAttachmentsForThread(threadId);
+        _composerDraftByThread.TryGetValue(threadId, out var threadDraft);
+        var threadDraftRevision = _composerDraftRevisionByThread.GetValueOrDefault(threadId);
+
         var composer = new ChatComposer(
-            Key: "composer:chat",
+            Key: $"composer:chat:{threadId}",
             Mode: _activeRunId is not null ? "streaming" : "idle",
-            Value: _composerDraft,
+            Value: threadDraft,
             Placeholder: $"Ask {_assistantName} anything…",
             ModelLabel: activeModelLabel,
-            Attachments: _attachments.Count > 0 ? _attachments.ToArray() : null,
+            Attachments: threadAttachments.Length > 0 ? threadAttachments : null,
             VoiceStatus: _voiceDictationActive ? "Listening… tap mic to stop" : null,
             OnSubmit: Sends(new ChatScreenSendPrompt()),
             OnStop: Sends(new ChatScreenStopTurn()),
@@ -1512,7 +1524,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             PopoverOpen: _routerPopoverOpen,
             OnDismissPopover: Sends(new ChatScreenToggleRouter()),
             MaxWidth: 760,
-            DraftRevision: _composerDraftRevision,
+            DraftRevision: threadDraftRevision,
             OnEditLast: canEditLast ? Sends(new ChatScreenStartEditMessage()) : null);
 
         var quotaBanner = RenderQuotaBanner(s);
@@ -1637,10 +1649,15 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     [On]
     public Task On(ChatScreenAttachFile msg)
     {
+        var threadId = ActiveThreadIdOrDefault();
         var item = msg.Value.Trim();
-        if (item.Length > 0 && !_attachments.Any(a => string.Equals(a, item, StringComparison.OrdinalIgnoreCase)))
+        if (item.Length > 0)
         {
-            _attachments.Add(item);
+            var attachments = GetOrCreateAttachments(threadId);
+            if (!attachments.Any(a => string.Equals(a, item, StringComparison.OrdinalIgnoreCase)))
+            {
+                attachments.Add(item);
+            }
         }
 
         return Show(State with { Status = item.Length > 0 ? $"Attached {item}" : "Ready to attach files" });
@@ -1767,8 +1784,24 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     private string ActiveThreadIdOrDefault(ChatScreenState? seed = null)
     {
         var active = (seed ?? State).ActiveThreadId;
-        return string.IsNullOrWhiteSpace(active) ? "main" : active;
+        return string.IsNullOrWhiteSpace(active) ? "main" : active.Trim();
     }
+
+    private List<string> GetOrCreateAttachments(string threadId)
+    {
+        if (!_attachmentsByThread.TryGetValue(threadId, out var list))
+        {
+            list = [];
+            _attachmentsByThread[threadId] = list;
+        }
+
+        return list;
+    }
+
+    private string[] GetAttachmentsForThread(string threadId) =>
+        _attachmentsByThread.TryGetValue(threadId, out var list) && list.Count > 0
+            ? list.ToArray()
+            : [];
 
     private List<PendingUserMessage> GetOrCreatePendingList(string threadId)
     {

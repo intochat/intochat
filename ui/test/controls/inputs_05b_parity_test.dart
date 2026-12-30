@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/controls.dart';
@@ -347,6 +348,147 @@ void main() {
       await tester.ensureVisible(plusFinder.last);
       await tester.tap(plusFinder.last);
       expect(numberVal, 4352);
+    },
+  );
+
+  testWidgets(
+    'IcChatComposer isolates drafts per thread key, prefers server value, and clears on submit',
+    (tester) async {
+      IcChatComposer.clearDraftCache();
+      addTearDown(IcChatComposer.clearDraftCache);
+
+      var activeThread = 'thread-a';
+      String? serverValue;
+      String? submittedText;
+      late StateSetter setHostState;
+
+      await tester.pumpWidget(
+        IcRootApp(
+          themeOverride: IcThemeData.warmPaper(),
+          home: StatefulBuilder(
+            builder: (_, setState) {
+              setHostState = setState;
+              return Center(
+                child: IcChatComposer(
+                  key: ValueKey('composer:chat:$activeThread'),
+                  value: serverValue,
+                  onSubmit: (text) => submittedText = text,
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Type draft in thread-a.
+      await tester.enterText(find.byType(EditableText), 'Draft for thread A');
+      await tester.pump();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+        'Draft for thread A',
+      );
+
+      // Switch to thread-b: composer starts empty.
+      setHostState(() => activeThread = 'thread-b');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+        isEmpty,
+      );
+
+      // Type draft in thread-b.
+      await tester.enterText(find.byType(EditableText), 'Draft for thread B');
+      await tester.pump();
+
+      // Switch back to thread-a: thread-a draft restores.
+      setHostState(() => activeThread = 'thread-a');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+        'Draft for thread A',
+      );
+
+      // Non-null server value takes precedence over cached client draft.
+      setHostState(() {
+        activeThread = 'thread-b';
+        serverValue = 'Server override draft';
+      });
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+        'Server override draft',
+      );
+
+      // Submit thread-a clears its cached draft.
+      setHostState(() {
+        activeThread = 'thread-a';
+        serverValue = null;
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send'));
+      await tester.pump();
+      expect(submittedText, 'Draft for thread A');
+
+      setHostState(() => activeThread = 'thread-b');
+      await tester.pumpAndSettle();
+      setHostState(() => activeThread = 'thread-a');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'IcChatComposer Escape dismisses popover before stopping streaming reply',
+    (tester) async {
+      var popoverOpen = true;
+      var dismissCount = 0;
+      var stopCount = 0;
+      late StateSetter setHostState;
+
+      await tester.pumpWidget(
+        IcRootApp(
+          themeOverride: IcThemeData.warmPaper(),
+          home: StatefulBuilder(
+            builder: (_, setState) {
+              setHostState = setState;
+              return Center(
+                child: IcChatComposer(
+                  key: const ValueKey('composer:chat:stream'),
+                  mode: IcChatComposerMode.streaming,
+                  popoverOpen: popoverOpen,
+                  popoverContent: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('Model Picker Popover'),
+                  ),
+                  onDismissPopover: () {
+                    dismissCount++;
+                    setHostState(() => popoverOpen = false);
+                  },
+                  onStop: () => stopCount++,
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // First Escape dismisses the open popover without stopping generation.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(dismissCount, 1);
+      expect(stopCount, 0);
+
+      // Focus composer and press Escape again to stop the streaming reply.
+      await tester.tap(find.byType(EditableText));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(stopCount, 1);
     },
   );
 }
