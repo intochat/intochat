@@ -152,15 +152,42 @@ abstract final class IcV5ViewHost {
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       title: n.title,
       query: n.query,
-      items: n.items,
-      itemBuilder: child,
-      onDispatch: onDispatch,
-      onIntent: onIntent,
+      entries: [
+        for (final item in n.items)
+          if (item is ListItemUiNode)
+            IcCommandPaletteEntry.item(
+              semanticsId: item.key,
+              title: item.title,
+              subtitle: item.subtitle,
+              icon: item.icon,
+              brandAsset: item.brandAsset,
+              trailingBadge: item.trailingBadge,
+              trailingTone: item.trailingTone,
+              compact: item.compact,
+              caretIndicator: item.caretIndicator,
+              onExecute: () {
+                if (item.onSelect != null) {
+                  onDispatch(item.onSelect!);
+                } else if (item.intent != null) {
+                  onIntent?.call(item.intent!);
+                }
+              },
+            )
+          else
+            IcCommandPaletteEntry.custom(child(item)),
+      ],
       placeholder: n.placeholder,
       shortcutHint: n.shortcutHint,
       brandAsset: n.brandAsset,
-      onQueryChanged: n.onQueryChanged,
-      onExecute: n.onExecute,
+      onQueryChanged: n.onQueryChanged != null
+          ? (v) => onDispatch(n.onQueryChanged!.withValue(v))
+          : null,
+      onExecuteQuery: n.onExecute != null
+          ? (v) => onDispatch(n.onExecute!.withValue(v))
+          : null,
+      onDismiss: () => onIntent?.call(
+        const UiIntent(kind: 'openWindow', arg: 'console:close'),
+      ),
       autoFocus: n.autoFocus,
     ),
   };

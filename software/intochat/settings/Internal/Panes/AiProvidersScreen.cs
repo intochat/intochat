@@ -1,6 +1,9 @@
+using System.Globalization;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.AI.Manifests;
+using IntoChat.Sdk.Cloud.Compute;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
@@ -66,7 +69,22 @@ internal sealed record AiProvidersState(
     [property: Id(47)] string SelectedProviderId = "intochat",
     [property: Id(48)] string OpenAiEndpointUrl = "",
     [property: Id(49)] string AssistantName = "Ino",
-    [property: Id(50)] string[]? DiscoveredOpenAiModels = null)
+    [property: Id(50)] string[]? DiscoveredOpenAiModels = null,
+    [property: Id(51)] bool CloudBillingConnected = false,
+    [property: Id(52)] string CloudPlanTier = "free",
+    [property: Id(53)] string CloudSubscriptionStatus = "inactive",
+    [property: Id(54)] long CloudUsedMicros = 0,
+    [property: Id(55)] long CloudMonthlyAllowanceMicros = 0,
+    [property: Id(56)] bool CloudSoftWarningReached = false,
+    [property: Id(57)] bool CloudHardStopReached = false,
+    [property: Id(58)] DateTimeOffset? CloudCurrentPeriodEnd = null,
+    [property: Id(59)] bool CloudHasBillingCustomer = false,
+    [property: Id(60)] string? CloudBillingUrl = null,
+    [property: Id(61)] string? CloudBillingNotice = null,
+    [property: Id(62)] ComputeQuotaNotice? ActiveQuota = null,
+    [property: Id(63)] DateTimeOffset? QuotaResetAt = null,
+    [property: Id(64)] long MonthlySpendMicros = 0,
+    [property: Id(65)] long MonthlyBudgetMicros = 0)
 {
     public AiProvidersState()
         : this(true, "local-first", false, false, false, false, true, null, false, false, false, true, true, false, "intochat/auto", "", "http://127.0.0.1:11434") { }
@@ -135,11 +153,21 @@ public sealed record SearchAiProviders(string Value = "") : Signal;
 [Signal("settings.ai.set-assistant-name")]
 public sealed record SetAssistantNameSignal(string Value = "") : Signal;
 
+[Signal("settings.ai.refresh-cloud-billing")]
+public sealed record RefreshCloudBillingSignal() : Signal;
+
+[Signal("settings.ai.start-cloud-upgrade")]
+public sealed record StartCloudUpgradeSignal(string Tier = "pro") : Signal;
+
+[Signal("settings.ai.open-cloud-portal")]
+public sealed record OpenCloudBillingPortalSignal() : Signal;
+
 [GrainType("settings.ai")]
 internal sealed class AiProvidersScreen(
     [PersistentState("settings-ai", "brain-state")] IPersistentState<AiProvidersState> state,
     ISecretVaultPort? vault = null,
-    ISecretStatus? secretStatus = null)
+    ISecretStatus? secretStatus = null,
+    ICloudBillingClient? billingClient = null)
     : Screen<AiProvidersState>(state), IAiProvidersScreen
 {
     private static readonly ComboBoxOption[] Profiles =
@@ -386,6 +414,14 @@ internal sealed class AiProvidersScreen(
                                 OnSubmit: Sends(new SetAssistantNameSignal()))),
                     ]),
                 new SettingSection(
+                    Key: "section:cloud-billing",
+                    Eyebrow: "Cloud Subscription & Billing",
+                    Children: BuildCloudBillingSectionChildren(s)),
+                new SettingSection(
+                    Key: "section:plan-quota-billing",
+                    Eyebrow: "Plan, Quota & Billing",
+                    Children: [.. BuildPlanQuotaSection(s)]),
+                new SettingSection(
                     Key: "section:local-runtimes",
                     Eyebrow: "Local Models (Default)",
                     Children: [.. localSectionChildren]),
@@ -439,6 +475,292 @@ internal sealed class AiProvidersScreen(
                                 Placeholder: "Paste path to .intochat-pack & press Enter",
                                 OnSubmit: Sends(new ImportOfflinePackSignal())),
                         ]))));
+    }
+
+    private static Node[] BuildCloudBillingSectionChildren(AiProvidersState s)
+    {
+        if (!s.CloudBillingConnected)
+        {
+            var offline = new List<Node>
+            {
+                new SettingRow(
+                    Key: "row:cloud-plan",
+                    Title: "IntoChat Cloud Plan",
+                    Description: "Offline or not signed in to IntoChat Cloud. Local models and BYO API keys work without a subscription.",
+                    Icon: "credit-card",
+                    Control: Layout.HStack(
+                        Space.Xs,
+                        new Badge("Offline / Local Only", "neutral"),
+                        new Button("btn:refresh-cloud-billing", "Refresh", Variant: ButtonVariant.Ghost, Icon: "refresh-cw").Sends(new RefreshCloudBillingSignal()).WithSize(ControlSize.Sm))),
+            };
+            if (!string.IsNullOrWhiteSpace(s.CloudBillingNotice))
+            {
+                offline.Add(new Banner("banner:settings-cloud-notice", s.CloudBillingNotice, Tone: "info"));
+            }
+
+            return [.. offline];
+        }
+
+        var tierLabel = FormatCloudTier(s.CloudPlanTier);
+        var inactiveOrPastDue = s.CloudSubscriptionStatus is "past_due" or "canceled" or "unpaid" or "inactive";
+        var statusKind = s.CloudHardStopReached || inactiveOrPastDue
+            ? StatusKind.Error
+            : s.CloudSoftWarningReached
+                ? StatusKind.NeedsYou
+                : StatusKind.Done;
+        var statusLabel = s.CloudHardStopReached
+            ? "Quota Reached"
+            : s.CloudSubscriptionStatus switch
+            {
+                "past_due" => "Past Due",
+                "canceled" => "Canceled",
+                "active" => "Active",
+                "trialing" => "Trialing",
+                _ => s.CloudSubscriptionStatus,
+            };
+        var renewalText = s.CloudCurrentPeriodEnd is { } periodEnd
+            ? string.Create(CultureInfo.InvariantCulture, $" · Renews {periodEnd.UtcDateTime:yyyy-MM-dd}")
+            : string.Empty;
+        var ratio = s.CloudMonthlyAllowanceMicros > 0
+            ? Math.Clamp((double)s.CloudUsedMicros / s.CloudMonthlyAllowanceMicros, 0.0, 1.0)
+            : 0.0;
+
+        var rows = new List<Node>
+        {
+            new SettingRow(
+                Key: "row:cloud-plan",
+                Title: $"IntoChat Cloud · {tierLabel}",
+                Description: $"{FormatUsd(s.CloudUsedMicros)} / {FormatUsd(s.CloudMonthlyAllowanceMicros)} monthly compute allowance{renewalText}",
+                Icon: "credit-card",
+                Control: Layout.HStack(
+                    Space.Xs,
+                    new StatusPill(statusKind, statusLabel),
+                    new Button("btn:refresh-cloud-billing", "Refresh", Variant: ButtonVariant.Ghost, Icon: "refresh-cw").Sends(new RefreshCloudBillingSignal()).WithSize(ControlSize.Sm))),
+            new ProgressBar(
+                Key: "progress:settings-cloud-allowance",
+                Value: ratio,
+                Label: $"{FormatUsd(s.CloudUsedMicros)} of {FormatUsd(s.CloudMonthlyAllowanceMicros)} used ({ratio * 100.0:0}%)",
+                Tone: s.CloudHardStopReached ? "error" : s.CloudSoftWarningReached ? "warning" : "accent"),
+        };
+
+        if (s.CloudHardStopReached || inactiveOrPastDue)
+        {
+            var upgradeTarget = string.Equals(s.CloudPlanTier, "pro", StringComparison.OrdinalIgnoreCase) ? "team" : "pro";
+            rows.Add(new Banner(
+                Key: "banner:settings-cloud-quota",
+                Title: s.CloudHardStopReached ? "Monthly Cloud Allowance Reached" : "Subscription Action Required",
+                Message: "Upgrade your IntoChat Cloud plan via Stripe, or continue using local models or a BYO API key below.",
+                Tone: "error",
+                Action: new Button("btn:settings-banner-upgrade", $"Upgrade to {FormatCloudTier(upgradeTarget)}", Variant: ButtonVariant.Primary)
+                    .Sends(new StartCloudUpgradeSignal(upgradeTarget))
+                    .WithSize(ControlSize.Sm)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(s.CloudBillingNotice))
+        {
+            rows.Add(new Banner("banner:settings-cloud-notice", s.CloudBillingNotice, Tone: "info"));
+        }
+
+        var actions = new List<Node>();
+        if (!string.Equals(s.CloudPlanTier, "pro", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(s.CloudPlanTier, "team", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(s.CloudPlanTier, "enterprise", StringComparison.OrdinalIgnoreCase))
+        {
+            actions.Add(new Button("btn:settings-upgrade-pro", "Upgrade to Pro", Variant: ButtonVariant.Primary, Icon: "sparkles")
+                .Sends(new StartCloudUpgradeSignal("pro"))
+                .WithSize(ControlSize.Sm));
+        }
+
+        if (!string.Equals(s.CloudPlanTier, "team", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(s.CloudPlanTier, "enterprise", StringComparison.OrdinalIgnoreCase))
+        {
+            actions.Add(new Button(
+                "btn:settings-upgrade-team",
+                "Upgrade to Team",
+                Variant: string.Equals(s.CloudPlanTier, "pro", StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Secondary,
+                Icon: "sparkles")
+                .Sends(new StartCloudUpgradeSignal("team"))
+                .WithSize(ControlSize.Sm));
+        }
+
+        if (s.CloudHasBillingCustomer)
+        {
+            actions.Add(new Button("btn:settings-manage-billing", "Manage billing", Variant: ButtonVariant.Secondary, Icon: "credit-card")
+                .Sends(new OpenCloudBillingPortalSignal())
+                .WithSize(ControlSize.Sm));
+        }
+
+        if (!string.IsNullOrWhiteSpace(s.CloudBillingUrl))
+        {
+            actions.Add(new Button("btn:settings-open-billing-url", "Open Stripe in Browser", Variant: ButtonVariant.Primary, Icon: "external-link")
+                .WithIntent(IntentKind.OpenWindow, s.CloudBillingUrl)
+                .WithSize(ControlSize.Sm));
+        }
+
+        if (actions.Count > 0)
+        {
+            rows.Add(new SettingRow(
+                Key: "row:cloud-billing-actions",
+                Title: "Subscription & Invoices",
+                Description: "Upgrade plans or open the Stripe Customer Portal in your browser.",
+                Icon: "wallet",
+                Control: Layout.HStack(Space.Xs, [.. actions])));
+        }
+
+        return [.. rows];
+    }
+
+    private static string FormatCloudTier(string tier) => (tier ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "pro" => "Pro",
+        "team" => "Team",
+        "enterprise" => "Enterprise",
+        _ => "Free",
+    };
+
+    private static string FormatUsd(long micros) => string.Create(CultureInfo.InvariantCulture, $"${micros / 1_000_000m:0.00}");
+
+    private static AiProvidersState ApplyCloudUsage(AiProvidersState s, CloudAccountUsageWire? usage)
+    {
+        if (usage is null)
+        {
+            return s with { CloudBillingConnected = false };
+        }
+
+        return s with
+        {
+            CloudBillingConnected = true,
+            CloudPlanTier = string.IsNullOrWhiteSpace(usage.Tier) ? "free" : usage.Tier.Trim().ToLowerInvariant(),
+            CloudSubscriptionStatus = string.IsNullOrWhiteSpace(usage.SubscriptionStatus) ? "active" : usage.SubscriptionStatus.Trim().ToLowerInvariant(),
+            CloudUsedMicros = Math.Max(0L, usage.UsedMicros),
+            CloudMonthlyAllowanceMicros = Math.Max(0L, usage.MonthlyAllowanceMicros),
+            CloudSoftWarningReached = usage.SoftWarningReached,
+            CloudHardStopReached = usage.HardStopReached,
+            CloudCurrentPeriodEnd = usage.CurrentPeriodEnd,
+            CloudHasBillingCustomer = usage.HasBillingCustomer,
+        };
+    }
+
+    [On]
+    public async Task On(RefreshCloudBillingSignal msg)
+    {
+        _ = msg;
+        if (billingClient is null)
+        {
+            await Show(State with
+            {
+                CloudBillingConnected = false,
+                CloudBillingNotice = "IntoChat Cloud billing is unavailable offline.",
+            });
+            return;
+        }
+
+        try
+        {
+            var usage = await billingClient.GetUsageAsync(CancellationToken.None);
+            var next = ApplyCloudUsage(State, usage) with
+            {
+                CloudBillingNotice = usage is not null ? null : "Unable to reach IntoChat Cloud billing. Local models remain active.",
+            };
+            await Show(next);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+            await Show(State with
+            {
+                CloudBillingConnected = false,
+                CloudBillingNotice = "Unable to reach IntoChat Cloud billing. Local models remain active.",
+            });
+        }
+    }
+
+    [On]
+    public async Task On(StartCloudUpgradeSignal msg)
+    {
+        var tier = string.IsNullOrWhiteSpace(msg.Tier) ? "pro" : msg.Tier.Trim().ToLowerInvariant();
+        if (billingClient is null)
+        {
+            await Show(State with
+            {
+                CloudBillingUrl = null,
+                CloudBillingNotice = "IntoChat Cloud billing is unavailable offline.",
+            });
+            return;
+        }
+
+        try
+        {
+            var checkout = await billingClient.CreateCheckoutSessionAsync(tier, ct: CancellationToken.None);
+            if (checkout is null || string.IsNullOrWhiteSpace(checkout.CheckoutUrl))
+            {
+                await Show(State with
+                {
+                    CloudBillingUrl = null,
+                    CloudBillingNotice = $"Could not start Stripe Checkout for {FormatCloudTier(tier)}.",
+                });
+                return;
+            }
+
+            await Show(State with
+            {
+                CloudBillingUrl = checkout.CheckoutUrl,
+                CloudBillingNotice = $"Stripe Checkout ready for {FormatCloudTier(checkout.Tier)}. Click Open Stripe in Browser to continue.",
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+            await Show(State with
+            {
+                CloudBillingUrl = null,
+                CloudBillingNotice = "Unable to reach IntoChat Cloud billing right now.",
+            });
+        }
+    }
+
+    [On]
+    public async Task On(OpenCloudBillingPortalSignal msg)
+    {
+        _ = msg;
+        if (billingClient is null)
+        {
+            await Show(State with
+            {
+                CloudBillingUrl = null,
+                CloudBillingNotice = "IntoChat Cloud billing is unavailable offline.",
+            });
+            return;
+        }
+
+        try
+        {
+            var portal = await billingClient.CreatePortalSessionAsync(ct: CancellationToken.None);
+            if (portal is null || string.IsNullOrWhiteSpace(portal.PortalUrl))
+            {
+                await Show(State with
+                {
+                    CloudBillingUrl = null,
+                    CloudBillingNotice = "No Stripe billing customer found yet. Upgrade a plan first.",
+                });
+                return;
+            }
+
+            await Show(State with
+            {
+                CloudBillingUrl = portal.PortalUrl,
+                CloudBillingNotice = "Stripe Billing Portal ready. Click Open Stripe in Browser to manage your plan.",
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+            await Show(State with
+            {
+                CloudBillingUrl = null,
+                CloudBillingNotice = "Unable to open Stripe Billing Portal right now.",
+            });
+        }
     }
 
     private static Node[] BuildDownloadRows(AiProvidersState s)
@@ -1022,10 +1344,94 @@ internal sealed class AiProvidersScreen(
             _ = ex;
         }
 
+        if (billingClient is not null)
+        {
+            try
+            {
+                var cloudUsage = await billingClient.GetUsageAsync(ct);
+                next = ApplyCloudUsage(next, cloudUsage);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+                next = next with { CloudBillingConnected = false };
+            }
+        }
+
         if (next != State)
         {
             await Show(next);
         }
+    }
+
+    private Node[] BuildPlanQuotaSection(AiProvidersState s)
+    {
+        var quota = s.ActiveQuota;
+        var resetAt = quota?.ResetAt ?? s.QuotaResetAt;
+        var resetText = resetAt is { } r
+            ? $"Resets {r.ToUniversalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}."
+            : "Monthly cloud quota resets at the start of each billing period.";
+
+        var isHardStop = quota?.Severity == ComputeQuotaSeverity.HardStop
+            || (s.MonthlyBudgetMicros > 0 && s.MonthlySpendMicros >= s.MonthlyBudgetMicros);
+        var utilization = quota?.UtilizationRatio
+            ?? (s.MonthlyBudgetMicros > 0 ? Math.Max(0d, (double)s.MonthlySpendMicros / s.MonthlyBudgetMicros) : 0d);
+        var isApproaching = !isHardStop
+            && (quota?.Severity == ComputeQuotaSeverity.SoftWarning || utilization >= 0.80d);
+
+        var statusKind = isHardStop
+            ? StatusKind.Error
+            : isApproaching
+                ? StatusKind.NeedsYou
+                : StatusKind.Done;
+
+        var pct = (int)Math.Round(Math.Clamp(utilization, 0d, 10d) * 100d);
+        var statusLabel = isHardStop
+            ? "Quota Reached"
+            : isApproaching
+                ? $"Approaching Cap ({pct}%)"
+                : "Within Cap";
+
+        var description = quota is not null
+            ? ComputeQuotaParser.FormatUserMessage(quota)
+            : $"Local on-device models are always unmetered. {resetText}";
+
+        var nodes = new List<Node>
+        {
+            new SettingRow(
+                Key: "row:plan-quota-status",
+                Title: "Cloud Compute Quota",
+                Description: description,
+                Icon: "wallet",
+                Control: new StatusPill(statusKind, statusLabel)),
+        };
+
+        if (quota is not null || isHardStop || isApproaching)
+        {
+            var effectiveNotice = quota ?? new ComputeQuotaNotice(
+                Severity: isHardStop ? ComputeQuotaSeverity.HardStop : ComputeQuotaSeverity.SoftWarning,
+                Source: ComputeQuotaSource.LocalMonthlyBudget,
+                UtilizationRatio: utilization,
+                ResetAt: resetAt,
+                ErrorCode: isHardStop ? "monthly_budget_exceeded" : "soft_warning",
+                SpentMicros: s.MonthlySpendMicros,
+                BudgetMicros: s.MonthlyBudgetMicros);
+
+            nodes.Add(new Banner(
+                "banner:settings-quota",
+                ComputeQuotaParser.FormatUserMessage(effectiveNotice),
+                Tone: effectiveNotice.Severity == ComputeQuotaSeverity.HardStop ? UiTone.Danger : UiTone.Warning,
+                Title: ComputeQuotaParser.FormatTitle(effectiveNotice),
+                Icon: "alert-triangle"));
+        }
+
+        nodes.Add(Layout.HStack(
+            Space.Xs,
+            new Button("btn:billing-upgrade", "Upgrade plan", Intent: new Intent(IntentKind.OpenSettings, "ai"), Icon: "sparkles", Variant: ButtonVariant.Primary).WithSize(ControlSize.Sm),
+            new Button("btn:billing-byok", "Add BYO key", Command: Sends(new SelectAiProvider("openai")), Icon: "key", Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm),
+            new Button("btn:billing-manage-cap", "Manage spend cap", Intent: new Intent(IntentKind.OpenWindow, "usage"), Icon: "sliders", Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm)));
+
+        return [.. nodes];
     }
 
     private static AiProvidersState ApplyRouterSnapshot(AiProvidersState s, ProviderRouterSnapshotDto snap)

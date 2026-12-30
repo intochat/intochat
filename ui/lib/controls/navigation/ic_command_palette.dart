@@ -5,8 +5,51 @@ import 'package:intochat_os_flutter_shell/controls/display/ic_brand_icon.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_key_cap.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_list_item.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
+
+/// Pure presentation entry rendered inside [IcCommandPalette].
+final class IcCommandPaletteEntry {
+  const IcCommandPaletteEntry.item({
+    required this.semanticsId,
+    required this.title,
+    this.subtitle,
+    this.icon,
+    this.brandAsset,
+    this.trailingBadge,
+    this.trailingTone = IcStatusTone.neutral,
+    this.compact = false,
+    this.caretIndicator = false,
+    this.onExecute,
+  }) : customWidget = null;
+
+  const IcCommandPaletteEntry.custom(Widget widget)
+    : customWidget = widget,
+      semanticsId = '',
+      title = '',
+      subtitle = null,
+      icon = null,
+      brandAsset = null,
+      trailingBadge = null,
+      trailingTone = IcStatusTone.neutral,
+      compact = false,
+      caretIndicator = false,
+      onExecute = null;
+
+  final Widget? customWidget;
+  final String semanticsId;
+  final String title;
+  final String? subtitle;
+  final String? icon;
+  final String? brandAsset;
+  final String? trailingBadge;
+  final IcStatusTone trailingTone;
+  final bool compact;
+  final bool caretIndicator;
+  final VoidCallback? onExecute;
+
+  bool get isSelectable => customWidget == null;
+}
 
 /// Universal keyboard-first Command Palette (`Command Center`, quick-jump, studio actions).
 /// Supports instant post-frame autofocus, `ArrowUp`/`ArrowDown` roving selection,
@@ -16,29 +59,25 @@ final class IcCommandPalette extends StatefulWidget {
     super.key,
     required this.title,
     required this.query,
-    required this.items,
-    required this.itemBuilder,
-    required this.onDispatch,
-    this.onIntent,
+    required this.entries,
     this.placeholder = 'Search apps, settings, or ask Assistant...',
     this.shortcutHint,
     this.brandAsset,
     this.onQueryChanged,
-    this.onExecute,
+    this.onExecuteQuery,
+    this.onDismiss,
     this.autoFocus = true,
   });
 
   final String title;
   final String query;
-  final List<UiNode> items;
-  final Widget Function(UiNode node) itemBuilder;
-  final void Function(UiCommand command) onDispatch;
-  final void Function(UiIntent intent)? onIntent;
+  final List<IcCommandPaletteEntry> entries;
   final String placeholder;
   final String? shortcutHint;
   final String? brandAsset;
-  final UiCommand? onQueryChanged;
-  final UiCommand? onExecute;
+  final ValueChanged<String>? onQueryChanged;
+  final ValueChanged<String>? onExecuteQuery;
+  final VoidCallback? onDismiss;
   final bool autoFocus;
 
   @override
@@ -50,9 +89,9 @@ final class _IcCommandPaletteState extends State<IcCommandPalette> {
   late final TextEditingController _controller;
   int _activeNavIndex = 0;
 
-  List<ListItemUiNode> get _navItems => [
-    for (final item in widget.items)
-      if (item is ListItemUiNode) item,
+  List<IcCommandPaletteEntry> get _navItems => [
+    for (final entry in widget.entries)
+      if (entry.isSelectable) entry,
   ];
 
   @override
@@ -100,30 +139,14 @@ final class _IcCommandPaletteState extends State<IcCommandPalette> {
     });
   }
 
-  void _executeItem(ListItemUiNode item) {
-    if (item.onSelect != null) {
-      widget.onDispatch(item.onSelect!);
-    } else if (item.intent != null) {
-      widget.onIntent?.call(item.intent!);
-    }
-  }
-
   void _executeActive() {
     final nav = _navItems;
     if (nav.isNotEmpty) {
       final idx = _activeNavIndex.clamp(0, nav.length - 1);
-      _executeItem(nav[idx]);
+      nav[idx].onExecute?.call();
       return;
     }
-    if (widget.onExecute != null) {
-      widget.onDispatch(widget.onExecute!.withValue(_controller.text));
-    }
-  }
-
-  void _dismiss() {
-    widget.onIntent?.call(
-      const UiIntent(kind: 'openWindow', arg: 'console:close'),
-    );
+    widget.onExecuteQuery?.call(_controller.text);
   }
 
   KeyEventResult _handleKeyEvent(FocusNode _, KeyEvent event) {
@@ -144,7 +167,7 @@ final class _IcCommandPaletteState extends State<IcCommandPalette> {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
-      _dismiss();
+      widget.onDismiss?.call();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -185,37 +208,35 @@ final class _IcCommandPaletteState extends State<IcCommandPalette> {
             kind: IcTextBoxKind.search,
             placeholder: widget.placeholder,
             autofocus: widget.autoFocus,
-            onChanged: widget.onQueryChanged != null
-                ? (v) => widget.onDispatch(widget.onQueryChanged!.withValue(v))
-                : null,
+            onChanged: widget.onQueryChanged,
             onSubmitted: (_) => _executeActive(),
           ),
-          for (final item in widget.items)
-            if (item is ListItemUiNode)
+          for (final entry in widget.entries)
+            if (entry.isSelectable)
               Builder(
                 builder: (_) {
                   final idx = navCounter++;
                   final isSelected = idx == _activeNavIndex;
                   return IcListItem(
-                    semanticsId: item.key,
-                    title: item.title,
-                    subtitle: item.subtitle,
-                    icon: item.icon,
-                    brandAsset: item.brandAsset,
-                    trailingBadge: item.trailingBadge,
-                    trailingTone: item.trailingTone,
+                    semanticsId: entry.semanticsId,
+                    title: entry.title,
+                    subtitle: entry.subtitle,
+                    icon: entry.icon,
+                    brandAsset: entry.brandAsset,
+                    trailingBadge: entry.trailingBadge,
+                    trailingTone: entry.trailingTone,
                     selected: isSelected,
-                    compact: item.compact,
-                    caretIndicator: item.caretIndicator,
+                    compact: entry.compact,
+                    caretIndicator: entry.caretIndicator,
                     onPressed: () {
                       setState(() => _activeNavIndex = idx);
-                      _executeItem(item);
+                      entry.onExecute?.call();
                     },
                   );
                 },
               )
             else
-              widget.itemBuilder(item),
+              entry.customWidget!,
         ],
       ),
     );

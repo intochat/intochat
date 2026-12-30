@@ -1,6 +1,7 @@
 using System.Globalization;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
@@ -26,7 +27,9 @@ internal sealed record ChatScreenState(
     [property: Id(1)] string Status = "Ready",
     [property: Id(2)] string SearchQuery = "",
     [property: Id(3)] bool RouterPopoverOpen = false,
-    [property: Id(4)] string SelectedModelId = "auto")
+    [property: Id(4)] string SelectedModelId = "auto",
+    [property: Id(5)] ComputeQuotaNotice? ActiveQuota = null,
+    [property: Id(6)] string? DismissedSoftWarningPeriodKey = null)
 {
     public ChatScreenState() : this("main", "Ready") { }
 }
@@ -97,6 +100,12 @@ public sealed record ChatScreenAttachFile(string Value = "") : Signal;
 [Signal("chat.screen.toggle-voice")]
 public sealed record ChatScreenToggleVoice : Signal;
 
+[Signal("chat.screen.dismiss-quota-warning")]
+public sealed record ChatScreenDismissQuotaWarning : Signal;
+
+[Signal("chat.screen.switch-to-local")]
+public sealed record ChatScreenSwitchToLocal : Signal;
+
 [Signal("chat.screen.start-edit-message")]
 public sealed record ChatScreenStartEditMessage(string Value = "") : Signal;
 
@@ -155,6 +164,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     private IGrainTimer? _subscriptionRenewTimer;
     private IGrainTimer? _flushTimer;
     private bool _flushPending;
+    private ComputeQuotaNotice? _activeQuota;
 
     internal Func<string, PostMessageCommand, Task<ChatMessageDto>>? PostMessageOverride { get; set; }
     internal Func<string, Task<ChatThreadPageDto>>? ReadPageOverride { get; set; }
@@ -218,6 +228,9 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                 break;
             case AgentTurnEventKind.TaskProgressUpdated when ev.Progress is not null:
                 _activeProgress = ev.Progress;
+                break;
+            case AgentTurnEventKind.QuotaUpdated when ev.Quota is not null:
+                _activeQuota = ev.Quota;
                 break;
             case AgentTurnEventKind.ToolCallStarted:
                 _streamTools.Add(new ChatToolCallDto(
@@ -984,7 +997,8 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             }
         }
 
-        var next = seed with { SelectedModelId = selectedModel };
+        var effectiveQuota = _activeQuota ?? seed.ActiveQuota;
+        var next = seed with { SelectedModelId = selectedModel, ActiveQuota = effectiveQuota };
         if (persistState)
         {
             await Show(next);
@@ -1006,7 +1020,22 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         Node center = isEmpty
             ? new EmptyState(
                 Title: "What do you need?",
-                Body: "Ask anything, attach files, or start a voice call.",
+                Body: "Ask anything, connect Google Calendar, import .ics or .sqlite meeting history, or start a voice call.",
+                Suggestions:
+                [
+                    new Button(
+                        "btn:hero-connect-calendar",
+                        "Connect Google Calendar",
+                        Intent: new Intent(IntentKind.OpenSettings, "connections"),
+                        Variant: ButtonVariant.Secondary,
+                        Icon: "calendar"),
+                    new Button(
+                        "btn:hero-import-history",
+                        "Import meeting history (.ics / .sqlite)",
+                        Intent: new Intent(IntentKind.OpenWindow, "memory"),
+                        Variant: ButtonVariant.Secondary,
+                        Icon: "upload"),
+                ],
                 LottieSource: "assets/lottie/mascots/ino/ino.lottie",
                 Framed: false)
             : new ScrollViewer("sv:timeline", RenderTimeline(threadId), MaxContentWidth: 760, Padding: 24);
@@ -1131,26 +1160,33 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         var nodes = new List<Node>();
         if (_errorByThread.TryGetValue(threadId, out var threadError))
         {
-            var isSendError = !string.IsNullOrWhiteSpace(threadError.FailedClientMessageId);
-            Button? retryButton = null;
-            if (threadError.CanRetry)
+            if (ComputeQuotaParser.TryParseErrorText(threadError.Message, out var errQuota) && errQuota is not null)
             {
-                retryButton = isSendError
-                    ? new Button("btn:banner-retry", "Retry", Variant: ButtonVariant.Secondary, Icon: "refresh-cw")
-                        .WithSize(ControlSize.Sm)
-                        .Sends(new ChatScreenRetryMessage(threadError.FailedClientMessageId!))
-                    : new Button("btn:banner-retry", "Retry", Variant: ButtonVariant.Secondary, Icon: "refresh-cw")
-                        .WithSize(ControlSize.Sm)
-                        .Sends(new ChatScreenRefreshThread());
+                _activeQuota ??= errQuota;
             }
+            else
+            {
+                var isSendError = !string.IsNullOrWhiteSpace(threadError.FailedClientMessageId);
+                Button? retryButton = null;
+                if (threadError.CanRetry)
+                {
+                    retryButton = isSendError
+                        ? new Button("btn:banner-retry", "Retry", Variant: ButtonVariant.Secondary, Icon: "refresh-cw")
+                            .WithSize(ControlSize.Sm)
+                            .Sends(new ChatScreenRetryMessage(threadError.FailedClientMessageId!))
+                        : new Button("btn:banner-retry", "Retry", Variant: ButtonVariant.Secondary, Icon: "refresh-cw")
+                            .WithSize(ControlSize.Sm)
+                            .Sends(new ChatScreenRefreshThread());
+                }
 
-            nodes.Add(new Banner(
-                Key: "banner:chat-error",
-                Message: threadError.Message,
-                Tone: "error",
-                Title: isSendError ? "Message not sent" : "Error",
-                Action: retryButton,
-                OnDismiss: Sends(new ChatScreenDismissError())));
+                nodes.Add(new Banner(
+                    Key: "banner:chat-error",
+                    Message: threadError.Message,
+                    Tone: "error",
+                    Title: isSendError ? "Message not sent" : "Error",
+                    Action: retryButton,
+                    OnDismiss: Sends(new ChatScreenDismissError())));
+            }
         }
 
         var pending = GetPendingForThread(threadId);
@@ -1158,7 +1194,22 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         {
             nodes.Add(new EmptyState(
                 Title: "What do you need?",
-                Body: "Ask anything, attach files, or start a voice call.",
+                Body: "Ask anything, connect Google Calendar, import .ics or .sqlite meeting history, or start a voice call.",
+                Suggestions:
+                [
+                    new Button(
+                        "btn:hero-connect-calendar",
+                        "Connect Google Calendar",
+                        Intent: new Intent(IntentKind.OpenSettings, "connections"),
+                        Variant: ButtonVariant.Secondary,
+                        Icon: "calendar"),
+                    new Button(
+                        "btn:hero-import-history",
+                        "Import meeting history (.ics / .sqlite)",
+                        Intent: new Intent(IntentKind.OpenWindow, "memory"),
+                        Variant: ButtonVariant.Secondary,
+                        Icon: "upload"),
+                ],
                 LottieSource: "assets/lottie/mascots/ino/ino.lottie",
                 Framed: false));
             return Layout.VStack(Space.Md, [.. nodes]);
@@ -1443,7 +1494,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         var canEditLast = _activeRunId is null
             && _messages.Any(static m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
 
-        return new ChatComposer(
+        var composer = new ChatComposer(
             Key: "composer:chat",
             Mode: _activeRunId is not null ? "streaming" : "idle",
             Value: _composerDraft,
@@ -1463,6 +1514,124 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             MaxWidth: 760,
             DraftRevision: _composerDraftRevision,
             OnEditLast: canEditLast ? Sends(new ChatScreenStartEditMessage()) : null);
+
+        var quotaBanner = RenderQuotaBanner(s);
+        return quotaBanner is not null
+            ? Layout.VStack(Space.Sm, quotaBanner, composer)
+            : composer;
+    }
+
+    private Node? RenderQuotaBanner(ChatScreenState s)
+    {
+        var quota = _activeQuota ?? s.ActiveQuota;
+        if (quota is null || quota.Severity == ComputeQuotaSeverity.None)
+        {
+            return null;
+        }
+
+        if (quota.IsSoftWarning
+            && string.Equals(s.DismissedSoftWarningPeriodKey, quota.EffectivePeriodKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var isHard = quota.IsHardStop;
+        var actions = new List<Node>
+        {
+            new Button(
+                "btn:quota-upgrade",
+                "Upgrade plan",
+                Intent: new Intent(IntentKind.OpenSettings, "ai"),
+                Variant: isHard ? ButtonVariant.Primary : ButtonVariant.Secondary,
+                Icon: "sparkles").WithSize(ControlSize.Sm),
+            new Button(
+                "btn:quota-byo-key",
+                "Add BYO key",
+                Intent: new Intent(IntentKind.OpenSettings, "ai"),
+                Variant: ButtonVariant.Secondary,
+                Icon: "key-round").WithSize(ControlSize.Sm),
+            new Button(
+                "btn:quota-raise-cap",
+                "Raise cap",
+                Intent: new Intent(IntentKind.OpenWindow, "usage"),
+                Variant: ButtonVariant.Ghost,
+                Icon: "sliders").WithSize(ControlSize.Sm),
+        };
+
+        if (isHard)
+        {
+            actions.Add(new Button(
+                "btn:quota-switch-local",
+                "Switch to local",
+                Command: Sends(new ChatScreenSwitchToLocal()),
+                Variant: ButtonVariant.Secondary,
+                Icon: "cpu").WithSize(ControlSize.Sm));
+        }
+
+        var banner = new Banner(
+            Key: isHard ? "banner:quota-hard-stop" : "banner:quota-soft-warning",
+            Message: ComputeQuotaParser.FormatUserMessage(quota),
+            Tone: isHard ? UiTone.Danger : UiTone.Warning,
+            Title: ComputeQuotaParser.FormatTitle(quota),
+            Icon: isHard ? "triangle-alert" : "gauge",
+            OnDismiss: isHard ? null : Sends(new ChatScreenDismissQuotaWarning()));
+
+        return new Panel(
+            isHard ? "panel:quota-hard-stop" : "panel:quota-soft-warning",
+            [
+                Layout.VStack(
+                    Space.Xs,
+                    banner,
+                    Layout.HStack(Space.Xs, [.. actions])),
+            ],
+            Surface: "subtle",
+            Padding: 10);
+    }
+
+    [On]
+    public Task On(ChatScreenDismissQuotaWarning _)
+    {
+        var quota = _activeQuota ?? State.ActiveQuota;
+        var periodKey = quota?.EffectivePeriodKey ?? "current";
+        if (quota is { IsSoftWarning: true })
+        {
+            _activeQuota = null;
+        }
+
+        return Show(State with
+        {
+            DismissedSoftWarningPeriodKey = periodKey,
+            ActiveQuota = quota is { IsHardStop: true } ? quota : null,
+        });
+    }
+
+    [On]
+    public async Task On(ChatScreenSwitchToLocal msg)
+    {
+        _ = msg;
+        var localModel = _providers
+            .SelectMany(static p => p.Models)
+            .FirstOrDefault(static m => m.IsLocal)?.ModelId ?? "ollama/llama3.2";
+        _activeQuota = null;
+        _errorByThread.Remove(State.ActiveThreadId);
+        if (IsAttached)
+        {
+            try
+            {
+                var models = ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey));
+                await models.SelectRouterModelAsync(localModel);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        await Show(State with
+        {
+            SelectedModelId = localModel,
+            ActiveQuota = null,
+            Status = $"Switched to local model ({localModel})",
+        });
     }
 
     [On]

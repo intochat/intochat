@@ -1,3 +1,4 @@
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using System.Text.Json;
@@ -35,6 +36,7 @@ namespace IntoChat.Sdk.AI.Agents
         TextDelta = 3,
         ToolApprovalRequested = 4,
         TaskProgressUpdated = 5,
+        QuotaUpdated = 6,
     }
 
     [GenerateSerializer, Immutable, Alias("os.ai.task-progress-step")]
@@ -57,7 +59,8 @@ namespace IntoChat.Sdk.AI.Agents
         [property: Id(5)] string? ArgumentsJson = null,
         [property: Id(6)] bool? Succeeded = null,
         [property: Id(7)] string? ModelId = null,
-        [property: Id(8)] AgentTaskProgressDto? Progress = null);
+        [property: Id(8)] AgentTaskProgressDto? Progress = null,
+        [property: Id(9)] ComputeQuotaNotice? Quota = null);
 
     [GenerateSerializer, Immutable, Alias("os.ai.turn-history-msg")]
     public sealed record ChatTurnMessage(

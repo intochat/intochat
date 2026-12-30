@@ -50,6 +50,7 @@ internal sealed class ConnectionsScreen(
         var selected = string.IsNullOrWhiteSpace(s.SelectedConnectorId) ? "google" : s.SelectedConnectorId;
         (string Id, string Name, string Kind)[] railItems =
         [
+            ("google-calendar", "Google Calendar", "OAuth 2.1"),
             ("google", "Google Workspace (Drive & Gmail)", "OAuth 2.1"),
             ("github", "GitHub", "OAuth 2.1"),
             ("linear", "Linear", "OAuth 2.1"),
@@ -113,6 +114,36 @@ internal sealed class ConnectionsScreen(
                             Description: "Lets external coding agents connect to IntoChat OS safely.",
                             Control: new Toggle("toggle:loopback-mcp", "Allow Loopback", s.AllowLoopbackMcp, Sends(new ToggleConnectionOptionSignal("loopback", !s.AllowLoopbackMcp)))))),
                 s.Status is { Length: > 0 } mcpStatus ? new StatusPill(StatusKind.Done, mcpStatus) : null),
+            "google-calendar" => Layout.VStack(
+                Space.Lg,
+                new Heading(
+                    "Google Calendar",
+                    2,
+                    "Read-only Google Calendar OAuth 2.1 sync (calendar.readonly) that backfills past and upcoming meetings into Brain Memory without modifying your calendar."),
+                Layout.Panel(
+                    key: "panel:conn-actions:google-calendar",
+                    title: "Cloud Account Actions",
+                    child: Layout.HStack(
+                        Space.Sm,
+                        new Button("btn:conn-connect:google-calendar", "Sign in", Variant: ButtonVariant.Primary, Icon: Icons.Check)
+                            .Sends(new ConnectionActionSignal("google-calendar", "connect"))
+                            .WithSize(ControlSize.Sm),
+                        new Button("btn:conn-probe:google-calendar", "Probe", Variant: ButtonVariant.Secondary, Icon: Icons.RefreshCw)
+                            .Sends(new ConnectionActionSignal("google-calendar", "probe"))
+                            .WithSize(ControlSize.Sm),
+                        new Button("btn:conn-sync:google-calendar", "Sync now", Variant: ButtonVariant.Secondary, Icon: Icons.RefreshCw)
+                            .Sends(new ConnectionActionSignal("google-calendar", "sync"))
+                            .WithSize(ControlSize.Sm),
+                        new Button("btn:conn-disconnect:google-calendar", "Disconnect", Variant: ButtonVariant.Ghost)
+                            .Sends(new ConnectionActionSignal("google-calendar", "disconnect"))
+                            .WithSize(ControlSize.Sm))),
+                s.Rows.Length > 0
+                    ? new DataTable("Registered Connectors & Integrations", ["Connector", "Status"], s.Rows)
+                    : Layout.Panel(
+                        key: "panel:connectors-ready",
+                        title: "Installed Connectors",
+                        child: new Text("Click Sign in to authorize read-only Google Calendar access, or click Refresh All to inspect live connector status.") { Tone = "muted" }),
+                s.Status is { Length: > 0 } gcalStatus ? new StatusPill(StatusKind.Done, gcalStatus) : null),
             _ => Layout.VStack(
                 Space.Lg,
                 new Heading(

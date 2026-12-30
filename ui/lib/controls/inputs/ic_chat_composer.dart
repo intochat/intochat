@@ -277,7 +277,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                 if (widget.onAttach != null)
                   IcIconButton(
                     icon: 'plus',
-                    tooltip: 'Attach file',
+                    tooltip: 'Attach file or import meeting history (.ics, calendar.sqlite, plaud.sqlite)',
                     size: 28,
                     onPressed: widget.onAttach,
                   ),

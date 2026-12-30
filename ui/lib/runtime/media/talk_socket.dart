@@ -32,8 +32,20 @@ final class TalkCancelSocketEvent extends TalkSocketEvent {
 }
 
 final class TalkErrorSocketEvent extends TalkSocketEvent {
-  const TalkErrorSocketEvent(this.message);
+  const TalkErrorSocketEvent(
+    this.message, {
+    this.code,
+    this.fallback,
+    this.utilizationRatio,
+    this.resetAt,
+    this.periodKey,
+  });
   final String message;
+  final String? code;
+  final String? fallback;
+  final double? utilizationRatio;
+  final String? resetAt;
+  final String? periodKey;
 }
 
 abstract interface class TalkSocket {
@@ -120,9 +132,17 @@ final class WsTalkSocket implements TalkSocket {
         case 'cancel' || 'barge_in_ack':
           _events.add(const TalkCancelSocketEvent());
         case 'error':
+          final rawRatio = decoded['utilizationRatio'];
           _events.add(
             TalkErrorSocketEvent(
-              decoded['message']?.toString() ?? 'Voice session error.',
+              decoded['message']?.toString() ??
+                  decoded['error']?.toString() ??
+                  'Voice session error.',
+              code: decoded['code']?.toString(),
+              fallback: decoded['fallback']?.toString(),
+              utilizationRatio: rawRatio is num ? rawRatio.toDouble() : null,
+              resetAt: decoded['resetAt']?.toString(),
+              periodKey: decoded['periodKey']?.toString(),
             ),
           );
       }

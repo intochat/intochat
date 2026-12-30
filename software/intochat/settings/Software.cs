@@ -1,4 +1,5 @@
 using IntoChat.Invocation;
+using IntoChat.Sdk.Cloud.Compute;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Sandbox.Apps;
@@ -11,6 +12,7 @@ using IntoChat.Software.Settings.Internal.Storage;
 using IntoChat.Software.Settings.Notifications;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Software.Settings;
 
@@ -68,6 +70,8 @@ public sealed class SettingsPackage : ISoftware
             .ValidateOnStart();
         services.AddSingleton<BackupExportQueue>();
         services.AddHostedService<BackupExportWorker>();
+        services.AddHttpClient("intochat.cloud.billing", static client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.TryAddSingleton<ICloudBillingClient, HttpCloudBillingClient>();
         services.AddNeuronProxies();
         _ = services.AddModuleEndpoints(NotificationsEndpoints.Map);
     }

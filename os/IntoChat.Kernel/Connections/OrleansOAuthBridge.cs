@@ -1,3 +1,4 @@
+using Google.Software.Calendar.Contracts;
 using Google.Software.Drive.Internal;
 using IntoChat.Host.Http.OAuth;
 using IntoChat.Sdk.Connectors.Http;
@@ -17,6 +18,12 @@ internal sealed class OrleansConnectionTokenProvider(IGrainFactory grains) : ICo
         if (string.Equals(connectorId, "google", StringComparison.OrdinalIgnoreCase))
         {
             var grain = grains.GetGrain<IGoogleConnection>($"{brain.Value}/google/default");
+            return await grain.GetAccessTokenAsync(requiredScopes, forceRefresh, ct);
+        }
+
+        if (string.Equals(connectorId, "google-calendar", StringComparison.OrdinalIgnoreCase))
+        {
+            var grain = grains.GetGrain<IGoogleCalendarConnection>($"{brain.Value}/google-calendar/default");
             return await grain.GetAccessTokenAsync(requiredScopes, forceRefresh, ct);
         }
 

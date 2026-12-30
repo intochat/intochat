@@ -309,8 +309,25 @@ final class CallMediaController {
         _out.flush();
         _replyBuffer.clear();
         unawaited(_syncMediaState(phase: 'live', agentPhase: 'listening'));
-      case TalkErrorSocketEvent(:final message):
-        unawaited(_syncMediaState(phase: 'live', error: message));
+      case TalkErrorSocketEvent(
+        :final message,
+        :final code,
+        :final fallback,
+        :final utilizationRatio,
+        :final resetAt,
+        :final periodKey,
+      ):
+        unawaited(
+          _syncMediaState(
+            phase: 'live',
+            error: message,
+            quotaCode: code,
+            fallback: fallback,
+            utilizationRatio: utilizationRatio,
+            resetAt: resetAt,
+            periodKey: periodKey,
+          ),
+        );
     }
   }
 
@@ -394,6 +411,11 @@ final class CallMediaController {
     String? engine,
     String? error,
     List<String>? participants,
+    String? quotaCode,
+    String? fallback,
+    double? utilizationRatio,
+    String? resetAt,
+    String? periodKey,
   }) async {
     try {
       await client.dispatchScreenAct(
@@ -406,6 +428,11 @@ final class CallMediaController {
           'engine': ?engine,
           'error': ?error,
           'participants': ?participants,
+          'quotaCode': ?quotaCode,
+          'fallback': ?fallback,
+          'utilizationRatio': ?utilizationRatio,
+          'resetAt': ?resetAt,
+          'periodKey': ?periodKey,
         }),
       );
     } catch (_) {}
