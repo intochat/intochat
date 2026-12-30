@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
+using IntoChat.Sdk.Data;
 using IntoChat.Tests.E2E.Desktop;
 using IntoChat.Tests.Support;
 using ModelContextProtocol.Client;
@@ -12,6 +14,7 @@ namespace IntoChat.Tests.E2E.Kernel;
 
 public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
 {
+    private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
     [Fact]
     public async Task LivePostgresAndRelateRlPersistGraphUnder1KbGrainBlobAndExportAesGcmBackupAcrossHardKillWithZeroOtlpErrors()
     {
@@ -56,6 +59,38 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
                 ct))
             {
                 await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
+
+                // Write a real node into RelateDB via IGraphDatabase and flush checkpoint
+                var upsertResult = await CallToolAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+                {
+                    ["contract"] = typeof(IGraphDatabase).FullName,
+                    ["key"] = $"{kernel1.Scope}/default",
+                    ["method"] = nameof(IGraphDatabase.UpsertNodeAsync),
+                    ["arguments"] = JsonSerializer.Serialize(new
+                    {
+                        label = "Project",
+                        keyProperty = "id",
+                        keyValue = "stage09-relate-probe",
+                        properties = new Dictionary<string, object?>
+                        {
+                            ["title"] = "Sovereign Relate Persistence",
+                        },
+                    }, Json),
+                }, ct);
+                Assert.Contains("stage09-relate-probe", upsertResult, StringComparison.Ordinal);
+
+                _ = await CallToolAsync(mcp1, "neurons_call", new Dictionary<string, object?>
+                {
+                    ["contract"] = typeof(IGraphDatabase).FullName,
+                    ["key"] = $"{kernel1.Scope}/default",
+                    ["method"] = nameof(IGraphDatabase.FlushCheckpointAsync),
+                    ["arguments"] = "{}",
+                }, ct);
+
+                var graphsDir = Path.Combine(durableHome.Path, "state", "graphs");
+                Assert.True(Directory.Exists(graphsDir), $"Expected RelateDB graphs directory at '{graphsDir}'.");
+                var rlEntries = Directory.EnumerateFileSystemEntries(graphsDir, "*.rl").ToArray();
+                Assert.NotEmpty(rlEntries);
 
                 // Navigate to Settings -> Storage & Studios ("files")
                 await PostScreenActAsync(kernel1, "settings", ".", "settings.select-pane", """{"pane":"files"}""", ct);
@@ -109,17 +144,40 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
                 await kernel1.KillAsync(ct);
             }
 
-            // 2. Verify PostgreSQL 18 orleans_grain_state rows exist and any RelateGraph row is < 1024 bytes
+            // 2. Verify PostgreSQL 18 orleans_grain_state rows exist and RelateGraph grain payload is < 1024 bytes
             await using (var conn = new NpgsqlConnection(cs))
             {
                 await conn.OpenAsync(ct);
-                await using var cmd = conn.CreateCommand();
-                cmd.CommandText = "SELECT COUNT(*) FROM orleans_grain_state";
-                var rowCount = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
-                Assert.True(rowCount > 0, "Expected persisted Orleans state rows in PostgreSQL 18.");
+                await using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "SELECT COUNT(*) FROM orleans_grain_state";
+                    var rowCount = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
+                    Assert.True(rowCount > 0, "Expected persisted Orleans state rows in PostgreSQL 18.");
+                }
+
+                await using var graphCmd = conn.CreateCommand();
+                graphCmd.CommandText = """
+                    SELECT grain_type, grain_id, octet_length(payload)
+                    FROM orleans_grain_state
+                    WHERE grain_id LIKE 'data.graph/%'
+                    """;
+                var graphRows = 0;
+                await using var reader = await graphCmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    graphRows++;
+                    var grainType = reader.GetString(0);
+                    var grainId = reader.GetString(1);
+                    var payloadBytes = reader.GetInt64(2);
+                    Assert.True(
+                        payloadBytes < 1024,
+                        $"Expected RelateGraph grain '{grainType}/{grainId}' payload < 1024 bytes, got {payloadBytes}.");
+                }
+
+                Assert.True(graphRows > 0, "Expected at least one RelateGraph (data.graph) row in orleans_grain_state.");
             }
 
-            // 3. Restart Kernel #2 on same TestHome + PostgreSQL 18 and verify persistence + 0 OTLP errors
+            // 3. Restart Kernel #2 on same TestHome + PostgreSQL 18 and verify Relate .rl + Storage UX persistence + 0 OTLP errors
             await using (var kernel2 = await KernelProcessHarness.StartAsync(
                 new KernelProcessOptions
                 {
@@ -132,6 +190,20 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
                 ct))
             {
                 await using var mcp2 = await CreateMcpClientAsync(kernel2, ct);
+
+                var queryResult = await CallToolAsync(mcp2, "neurons_call", new Dictionary<string, object?>
+                {
+                    ["contract"] = typeof(IGraphDatabase).FullName,
+                    ["key"] = $"{kernel2.Scope}/default",
+                    ["method"] = nameof(IGraphDatabase.QueryReadAsync),
+                    ["arguments"] = JsonSerializer.Serialize(new
+                    {
+                        cypher = "MATCH (n:Project) RETURN n.id AS id",
+                        maxRows = 10,
+                    }, Json),
+                }, ct);
+                Assert.Contains("stage09-relate-probe", queryResult, StringComparison.Ordinal);
+
                 var persistedView = await CallToolAsync(mcp2, "screen_read", new Dictionary<string, object?>
                 {
                     ["appId"] = "settings",
@@ -155,7 +227,8 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
     {
         if (!OperatingSystem.IsWindows())
         {
-            return;
+            Assert.Skip("Windows desktop screenshot E2E test requires Windows.");
+            throw new PlatformNotSupportedException("Windows desktop screenshot E2E test requires Windows.");
         }
 
         var ct = TestContext.Current.CancellationToken;

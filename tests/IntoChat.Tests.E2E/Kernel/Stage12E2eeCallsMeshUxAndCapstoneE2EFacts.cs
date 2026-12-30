@@ -101,7 +101,8 @@ public sealed class Stage12E2eeCallsMeshUxAndCapstoneE2EFacts
     {
         if (!OperatingSystem.IsWindows())
         {
-            return;
+            Assert.Skip("Windows desktop screenshot E2E test requires Windows.");
+            throw new PlatformNotSupportedException("Windows desktop screenshot E2E test requires Windows.");
         }
 
         var ct = TestContext.Current.CancellationToken;

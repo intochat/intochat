@@ -10,7 +10,8 @@ public sealed class DesktopShellSmokeFacts
     {
         if (!OperatingSystem.IsWindows())
         {
-            return;
+            Assert.Skip("Windows desktop shell smoke E2E test requires Windows.");
+            throw new PlatformNotSupportedException("Windows desktop shell smoke E2E test requires Windows.");
         }
 
         var ct = TestContext.Current.CancellationToken;
