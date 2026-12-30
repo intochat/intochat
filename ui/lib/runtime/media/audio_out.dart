@@ -5,8 +5,23 @@ import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 
+final class AudioOutputRouteResult {
+  const AudioOutputRouteResult({required this.applied, this.notice});
+
+  const AudioOutputRouteResult.ok() : applied = true, notice = null;
+
+  const AudioOutputRouteResult.unsupported(String message)
+    : applied = false,
+      notice = message;
+
+  final bool applied;
+  final String? notice;
+}
+
 abstract interface class AudioOut {
-  Future<void> start(int sampleRate);
+  String? get selectedDeviceLabel;
+  Future<void> start(int sampleRate, {String? deviceLabel});
+  Future<AudioOutputRouteResult> selectOutputDevice(String? deviceLabel);
   void push(Uint8List pcm16);
   void flush();
   Future<void> stop();
@@ -16,7 +31,15 @@ final class NoopAudioOut implements AudioOut {
   const NoopAudioOut();
 
   @override
-  Future<void> start(int sampleRate) async {}
+  String? get selectedDeviceLabel => 'System Default';
+
+  @override
+  Future<void> start(int sampleRate, {String? deviceLabel}) async {}
+
+  @override
+  Future<AudioOutputRouteResult> selectOutputDevice(
+    String? deviceLabel,
+  ) async => const AudioOutputRouteResult.ok();
 
   @override
   void push(Uint8List pcm16) {}
@@ -36,6 +59,7 @@ final class AudioPlayersAudioOut implements AudioOut {
   int _sampleRate = 24000;
   int _generation = 0;
   bool _playing = false;
+  String _deviceLabel = 'System Default';
   final BytesBuilder _pending = BytesBuilder(copy: false);
   final Queue<Uint8List> _queue = Queue<Uint8List>();
   Timer? _flushTimer;
@@ -43,12 +67,24 @@ final class AudioPlayersAudioOut implements AudioOut {
   int get _minBatchBytes => (_sampleRate * 2 * _minBatchMs) ~/ 1000;
 
   @override
-  Future<void> start(int sampleRate) async {
+  String get selectedDeviceLabel => _deviceLabel;
+
+  @override
+  Future<void> start(int sampleRate, {String? deviceLabel}) async {
+    final opGen = ++_generation;
     await stop();
+    if (opGen != _generation) return;
     _sampleRate = sampleRate > 0 ? sampleRate : 24000;
+    if (deviceLabel != null && deviceLabel.trim().isNotEmpty) {
+      _deviceLabel = deviceLabel.trim();
+    }
     try {
       final player = AudioPlayer();
       await player.setReleaseMode(ReleaseMode.stop);
+      if (opGen != _generation) {
+        await player.dispose();
+        return;
+      }
       _completeSub = player.onPlayerComplete.listen((_) {
         _playing = false;
         unawaited(_drainNext(_generation));
@@ -57,6 +93,20 @@ final class AudioPlayersAudioOut implements AudioOut {
     } catch (_) {
       _player = null;
     }
+  }
+
+  @override
+  Future<AudioOutputRouteResult> selectOutputDevice(String? deviceLabel) async {
+    final normalized = (deviceLabel == null || deviceLabel.trim().isEmpty)
+        ? 'System Default'
+        : deviceLabel.trim();
+    _deviceLabel = normalized;
+    if (normalized.toLowerCase() == 'system default') {
+      return const AudioOutputRouteResult.ok();
+    }
+    return AudioOutputRouteResult.unsupported(
+      'Direct Voice playback uses System Default on this platform; switch your OS output device to route audio to "$normalized".',
+    );
   }
 
   @override

@@ -27,6 +27,11 @@ final class _FakeMicStream implements MicStream {
 }
 
 final class _FakeAudioOut implements AudioOut {
+  String? _selectedDevice;
+
+  @override
+  String? get selectedDeviceLabel => _selectedDevice;
+
   @override
   void flush() {}
 
@@ -34,7 +39,15 @@ final class _FakeAudioOut implements AudioOut {
   void push(Uint8List pcm16) {}
 
   @override
-  Future<void> start(int sampleRate) async {}
+  Future<void> start(int sampleRate, {String? deviceLabel}) async {
+    _selectedDevice = deviceLabel;
+  }
+
+  @override
+  Future<AudioOutputRouteResult> selectOutputDevice(String? deviceLabel) async {
+    _selectedDevice = deviceLabel;
+    return const AudioOutputRouteResult.ok();
+  }
 
   @override
   Future<void> stop() async {}

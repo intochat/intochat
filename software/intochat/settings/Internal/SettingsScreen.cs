@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Sdk.Cloud.Organisations;
@@ -82,6 +84,9 @@ internal sealed record SettingsShellState(
     [property: Id(44)] string? LastGeneratedFriendCodeUri = null,
     [property: Id(45)] bool CloudInvitesAvailable = false)
 {
+    [Id(46)] public string SelectedMic { get; init; } = "System Default";
+    [Id(47)] public string SelectedSpeaker { get; init; } = "System Default";
+
     public SettingsShellState() : this("general", "", [], null, true) { }
 }
 
@@ -123,6 +128,43 @@ public sealed record SetVoiceVadSensitivitySignal(double Value = 65) : Signal;
 
 [Signal("settings.voice.test-latency")]
 public sealed record RunVoiceLatencyTestSignal() : Signal;
+
+[Signal("settings.voice.sync-devices")]
+public sealed record SyncVoiceAudioDevicesSignal(string? Value = null) : Signal;
+
+[Signal("settings.voice.select-mic")]
+public sealed record SetVoiceDefaultMicSignal(string? Value = null) : Signal;
+
+[Signal("settings.voice.select-speaker")]
+public sealed record SetVoiceDefaultSpeakerSignal(string? Value = null) : Signal;
+
+[Signal("settings.voice.toggle-mic-test")]
+public sealed record ToggleVoiceMicTestSignal() : Signal;
+
+[Signal("settings.voice.sync-mic-level")]
+public sealed record SyncVoiceMicLevelSignal(string? Value = null) : Signal;
+
+[Signal("settings.voice.test-speaker")]
+public sealed record RunVoiceSpeakerTestSignal() : Signal;
+
+[Signal("settings.voice.sync-speaker-test")]
+public sealed record SyncVoiceSpeakerTestSignal(string? Value = null) : Signal;
+
+internal sealed record VoiceDevicesSyncPayload(
+    string[]? Mics = null,
+    string[]? Speakers = null,
+    string? SelectedMic = null,
+    string? SelectedSpeaker = null);
+
+internal sealed record VoiceMicLevelPayload(
+    bool? Active = null,
+    double? Level = null,
+    string? Status = null);
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(VoiceDevicesSyncPayload))]
+[JsonSerializable(typeof(VoiceMicLevelPayload))]
+internal sealed partial class SettingsScreenJsonContext : JsonSerializerContext;
 
 [Signal("settings.storage.export-backup")]
 public sealed record ExportEncryptedBackupSignal() : Signal;
@@ -174,6 +216,13 @@ internal sealed class SettingsScreen(
     TimeProvider? clock = null)
     : Screen<SettingsShellState>(state), ISettingsScreen
 {
+    private string[] _availableMics = ["System Default"];
+    private string[] _availableSpeakers = ["System Default"];
+    private bool _micTestActive;
+    private double _micInputLevel;
+    private string _micTestStatus = "Idle";
+    private string? _speakerTestStatus;
+
     private static readonly (string Id, string Label, string Icon, bool Danger)[] Sections =
     [
         ("general", "General", "settings", false),
@@ -252,7 +301,16 @@ internal sealed class SettingsScreen(
             "connections" => Child<IConnectionsScreen>("connections"),
             "artcraft" => SettingsVaultAndAccessPanes.RenderArtCraft(s, contributors),
             "files" => SettingsVaultAndAccessPanes.RenderFiles(s, contributors),
-            "voice" => SettingsWorkspaceAndSystemPanes.RenderVoice(s, contributors),
+            "voice" => SettingsWorkspaceAndSystemPanes.RenderVoice(
+                s,
+                contributors,
+                new VoiceHardwareViewState(
+                    _availableMics,
+                    _availableSpeakers,
+                    _micTestActive,
+                    _micInputLevel,
+                    _micTestStatus,
+                    _speakerTestStatus)),
             "people" => SettingsWorkspaceAndSystemPanes.RenderPeople(s, contributors),
             "notifications" => SettingsWorkspaceAndSystemPanes.RenderNotifications(s),
             "keyboard" => SettingsWorkspaceAndSystemPanes.RenderKeyboard(s),
@@ -723,6 +781,118 @@ internal sealed class SettingsScreen(
         var elapsedMs = Math.Max(1, (int)Math.Round(sw.Elapsed.TotalMilliseconds));
         var summary = $"Latency: {elapsedMs} ms · 0 MB GPU VRAM ({State.VoiceSttModel} -> {State.VoiceTtsModel})";
         await Show(State with { LastVoiceLatencySummary = summary, LastActionOk = true, StatusMessage = summary });
+    }
+
+    [On]
+    public Task On(SyncVoiceAudioDevicesSignal msg)
+    {
+        if (string.IsNullOrWhiteSpace(msg.Value)) { return Task.CompletedTask; }
+        try
+        {
+            var payload = JsonSerializer.Deserialize(msg.Value, SettingsScreenJsonContext.Default.VoiceDevicesSyncPayload);
+            if (payload is null) { return Task.CompletedTask; }
+            if (payload.Mics is { Length: > 0 })
+            {
+                _availableMics = new[] { "System Default" }
+                    .Concat(payload.Mics)
+                    .Where(static m => !string.IsNullOrWhiteSpace(m))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+
+            if (payload.Speakers is { Length: > 0 })
+            {
+                _availableSpeakers = new[] { "System Default" }
+                    .Concat(payload.Speakers)
+                    .Where(static sp => !string.IsNullOrWhiteSpace(sp))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+
+            var nextMic = !string.IsNullOrWhiteSpace(payload.SelectedMic) ? payload.SelectedMic.Trim() : State.SelectedMic;
+            var nextSpeaker = !string.IsNullOrWhiteSpace(payload.SelectedSpeaker) ? payload.SelectedSpeaker.Trim() : State.SelectedSpeaker;
+            return ShowEphemeral(State with { SelectedMic = nextMic, SelectedSpeaker = nextSpeaker });
+        }
+        catch (JsonException)
+        {
+            return Task.CompletedTask;
+        }
+    }
+
+    [On]
+    public Task On(SetVoiceDefaultMicSignal msg)
+    {
+        var value = string.IsNullOrWhiteSpace(msg.Value) ? "System Default" : msg.Value.Trim();
+        return Show(State with
+        {
+            SelectedMic = value,
+            LastActionOk = true,
+            StatusMessage = $"Default microphone set to {value}.",
+        });
+    }
+
+    [On]
+    public Task On(SetVoiceDefaultSpeakerSignal msg)
+    {
+        var value = string.IsNullOrWhiteSpace(msg.Value) ? "System Default" : msg.Value.Trim();
+        return Show(State with
+        {
+            SelectedSpeaker = value,
+            LastActionOk = true,
+            StatusMessage = $"Default speaker set to {value}.",
+        });
+    }
+
+    [On]
+    public Task On(ToggleVoiceMicTestSignal msg)
+    {
+        _ = msg;
+        _micTestActive = !_micTestActive;
+        if (!_micTestActive)
+        {
+            _micInputLevel = 0.0;
+            _micTestStatus = "Idle";
+        }
+        else
+        {
+            _micTestStatus = $"Listening on {State.SelectedMic}...";
+        }
+
+        return ShowEphemeral(State);
+    }
+
+    [On]
+    public Task On(SyncVoiceMicLevelSignal msg)
+    {
+        if (string.IsNullOrWhiteSpace(msg.Value)) { return Task.CompletedTask; }
+        try
+        {
+            var payload = JsonSerializer.Deserialize(msg.Value, SettingsScreenJsonContext.Default.VoiceMicLevelPayload);
+            if (payload is null) { return Task.CompletedTask; }
+            if (payload.Active.HasValue) { _micTestActive = payload.Active.Value; }
+            if (payload.Level.HasValue) { _micInputLevel = Math.Clamp(payload.Level.Value, 0.0, 1.0); }
+            if (!string.IsNullOrWhiteSpace(payload.Status)) { _micTestStatus = payload.Status.Trim(); }
+            return ShowEphemeral(State);
+        }
+        catch (JsonException)
+        {
+            return Task.CompletedTask;
+        }
+    }
+
+    [On]
+    public Task On(RunVoiceSpeakerTestSignal msg)
+    {
+        _ = msg;
+        _speakerTestStatus = $"Playing test tone on {State.SelectedSpeaker}...";
+        return ShowEphemeral(State);
+    }
+
+    [On]
+    public Task On(SyncVoiceSpeakerTestSignal msg)
+    {
+        _speakerTestStatus = string.IsNullOrWhiteSpace(msg.Value) ? null : msg.Value.Trim();
+        return ShowEphemeral(State);
     }
 
     private async Task TryBindVoiceRoleAsync(ModelRole role, string modelId)

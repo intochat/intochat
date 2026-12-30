@@ -118,6 +118,9 @@ public sealed record CallsSyncMediaState(string? Value = null) : Signal;
 [Signal("calls.screen.sync-devices")]
 public sealed record CallsSyncDevices(string? Value = null) : Signal;
 
+[Signal("calls.screen.dismiss-audio-notice")]
+public sealed record CallsDismissAudioNotice : Signal;
+
 [GenerateSerializer, Alias("calls.screen.toggle-sframe"), Signal("calls.screen.toggle-sframe")]
 public sealed record CallsToggleSFrameInspector : Signal;
 
@@ -137,11 +140,16 @@ internal sealed record CallsMediaSyncPayload(
     string? Fallback = null,
     double? UtilizationRatio = null,
     string? ResetAt = null,
-    string? PeriodKey = null);
+    string? PeriodKey = null,
+    string? Notice = null,
+    string? SelectedMic = null,
+    string? SelectedSpeaker = null);
 
 internal sealed record CallsDevicesSyncPayload(
     string[]? Mics = null,
-    string[]? Speakers = null);
+    string[]? Speakers = null,
+    string? SelectedMic = null,
+    string? SelectedSpeaker = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(CallsScreenState))]
@@ -164,6 +172,7 @@ internal sealed class CallsScreen(
     private string _agentPhase = "listening";
     private string _activeEngine = "";
     private string? _liveError;
+    private string? _audioNotice;
     private ComputeQuotaNotice? _liveQuota;
     private string[] _remoteParticipants = [];
     private string[] _availableMics = ["System Default"];
@@ -190,6 +199,7 @@ internal sealed class CallsScreen(
         _agentPhase = "listening";
         _activeEngine = "";
         _liveError = null;
+        _audioNotice = null;
         _liveQuota = null;
         _remoteParticipants = [];
         if (!string.IsNullOrWhiteSpace(State.ActiveRoomId))
@@ -380,6 +390,17 @@ internal sealed class CallsScreen(
                 stageChildren.Add(new StatusPill(StatusKind.Done, s.StatusBanner));
             }
 
+            if (!string.IsNullOrWhiteSpace(_audioNotice))
+            {
+                stageChildren.Add(new Banner(
+                    "banner:calls-audio-notice",
+                    _audioNotice,
+                    Tone: UiTone.Warning,
+                    Title: "Audio device updated",
+                    Icon: "volume-2",
+                    OnDismiss: Sends(new CallsDismissAudioNotice())));
+            }
+
             stageChildren.Add(new Grid(2, tiles, Gap: 14));
             stageCenter = new ScrollViewer(
                 "scroll:calls-stage",
@@ -390,7 +411,8 @@ internal sealed class CallsScreen(
         var dock = new CallDock(
             "dock:calls",
             [
-                new CallDockAction("btn:mic", s.MicMuted ? "mic-off" : "mic", s.MicMuted ? "Unmute & Audio Devices" : "Microphone & Devices", Label: null, Tone: s.MicMuted ? "danger" : "neutral", Command: Sends(new CallsToggleDevicePicker())),
+                new CallDockAction("btn:mic", s.MicMuted ? "mic-off" : "mic", s.MicMuted ? "Unmute Microphone" : "Mute Microphone", Label: null, Tone: s.MicMuted ? "danger" : "neutral", Command: Sends(new CallsToggleMute())),
+                new CallDockAction("btn:audio-devices", "sliders", "Audio Devices", Label: null, Tone: s.DevicePickerOpen ? "accent" : "neutral", Command: Sends(new CallsToggleDevicePicker())),
                 new CallDockAction("btn:video", s.CameraOff ? "video-off" : "video", s.CameraOff ? "Turn Camera On" : "Turn Camera Off", Label: null, Tone: s.CameraOff ? "neutral" : "accent", Command: Sends(new CallsToggleCamera())),
                 new CallDockAction("btn:share", "monitor-up", s.ScreenSharing ? "Stop Sharing" : "Share Screen", Label: null, Tone: s.ScreenSharing ? "accent" : "neutral", Command: Sends(new CallsToggleScreenShare())),
                 new CallDockAction("btn:record", "disc", s.Recording ? "Stop Recording" : "Record Call", Label: null, Tone: s.Recording ? "danger" : "neutral", Command: Sends(new CallsToggleRecord())),
@@ -398,14 +420,16 @@ internal sealed class CallsScreen(
                 new CallDockAction("btn:end", "phone-off", "End Call", Label: "End Call", Tone: "danger", Command: Sends(new CallsLeaveRoom())),
             ]);
 
-        var micOptions = _availableMics
+        var micOptions = new[] { "System Default" }
+            .Concat(_availableMics)
             .Append(s.SelectedMic)
             .Where(static m => !string.IsNullOrWhiteSpace(m))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(static m => new ComboBoxOption(m, m))
             .ToArray();
 
-        var speakerOptions = _availableSpeakers
+        var speakerOptions = new[] { "System Default" }
+            .Concat(_availableSpeakers)
             .Append(s.SelectedSpeaker)
             .Where(static sp => !string.IsNullOrWhiteSpace(sp))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -508,6 +532,7 @@ internal sealed class CallsScreen(
         _phase = "connecting";
         _agentPhase = "listening";
         _liveError = null;
+        _audioNotice = null;
         _liveQuota = null;
         _remoteParticipants = [];
         IntoChatTelemetry.CallsActiveRooms.Add(1, new KeyValuePair<string, object?>("room", "assistant"));
@@ -537,6 +562,7 @@ internal sealed class CallsScreen(
         if (string.IsNullOrWhiteSpace(roomId)) { roomId = "huddle"; }
         _phase = "connecting";
         _liveError = null;
+        _audioNotice = null;
         _liveQuota = null;
         IntoChatTelemetry.CallsActiveRooms.Add(1, new KeyValuePair<string, object?>("room", roomId));
         if (IsAttached)
@@ -597,6 +623,7 @@ internal sealed class CallsScreen(
         _agentPhase = "listening";
         _activeEngine = "";
         _liveError = null;
+        _audioNotice = null;
         _liveQuota = null;
         _remoteParticipants = [];
         if (IsAttached && !string.IsNullOrWhiteSpace(prevRoom))
@@ -687,13 +714,20 @@ internal sealed class CallsScreen(
             if (!string.IsNullOrWhiteSpace(payload.AgentPhase)) { _agentPhase = payload.AgentPhase.Trim(); }
             if (payload.Engine is not null) { _activeEngine = payload.Engine.Trim(); }
             ApplySyncedError(payload);
-            if (payload.Participants is not null) { _remoteParticipants = payload.Participants; }
-            if (_phase == "idle")
+            if (payload.Notice is not null)
             {
-                return ShowEphemeral(State with { ActiveRoomId = "", Status = "Ready" });
+                _audioNotice = string.IsNullOrWhiteSpace(payload.Notice) ? null : payload.Notice.Trim();
             }
 
-            return ShowEphemeral(State with { Status = _phase == "live" ? "Live" : _phase });
+            if (payload.Participants is not null) { _remoteParticipants = payload.Participants; }
+            var nextMic = !string.IsNullOrWhiteSpace(payload.SelectedMic) ? payload.SelectedMic.Trim() : State.SelectedMic;
+            var nextSpeaker = !string.IsNullOrWhiteSpace(payload.SelectedSpeaker) ? payload.SelectedSpeaker.Trim() : State.SelectedSpeaker;
+            if (_phase == "idle")
+            {
+                return ShowEphemeral(State with { ActiveRoomId = "", Status = "Ready", SelectedMic = nextMic, SelectedSpeaker = nextSpeaker });
+            }
+
+            return ShowEphemeral(State with { Status = _phase == "live" ? "Live" : _phase, SelectedMic = nextMic, SelectedSpeaker = nextSpeaker });
         }
         catch (JsonException)
         {
@@ -709,14 +743,39 @@ internal sealed class CallsScreen(
         {
             var payload = JsonSerializer.Deserialize(msg.Value, CallsScreenJsonContext.Default.CallsDevicesSyncPayload);
             if (payload is null) { return Task.CompletedTask; }
-            if (payload.Mics is { Length: > 0 }) { _availableMics = payload.Mics; }
-            if (payload.Speakers is { Length: > 0 }) { _availableSpeakers = payload.Speakers; }
-            return ShowEphemeral(State);
+            if (payload.Mics is { Length: > 0 })
+            {
+                _availableMics = new[] { "System Default" }
+                    .Concat(payload.Mics)
+                    .Where(static m => !string.IsNullOrWhiteSpace(m))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+
+            if (payload.Speakers is { Length: > 0 })
+            {
+                _availableSpeakers = new[] { "System Default" }
+                    .Concat(payload.Speakers)
+                    .Where(static sp => !string.IsNullOrWhiteSpace(sp))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+
+            var nextMic = !string.IsNullOrWhiteSpace(payload.SelectedMic) ? payload.SelectedMic.Trim() : State.SelectedMic;
+            var nextSpeaker = !string.IsNullOrWhiteSpace(payload.SelectedSpeaker) ? payload.SelectedSpeaker.Trim() : State.SelectedSpeaker;
+            return ShowEphemeral(State with { SelectedMic = nextMic, SelectedSpeaker = nextSpeaker });
         }
         catch (JsonException)
         {
             return Task.CompletedTask;
         }
+    }
+
+    [On]
+    public Task On(CallsDismissAudioNotice _)
+    {
+        _audioNotice = null;
+        return ShowEphemeral(State);
     }
 
     [On]
