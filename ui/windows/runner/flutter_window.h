@@ -57,6 +57,8 @@ class FlutterWindow : public Win32Window {
 
   void InstallTrayIcon();
   void RemoveTrayIcon();
+  HICON LoadTrayIconForDpi(UINT dpi);
+  void ReloadTrayIconForDpi(UINT dpi);
   void UpdateTrayTooltip(const std::wstring& tooltip);
   void ShowTrayContextMenu();
   void SendHostCommand(const std::string& command);
@@ -107,6 +109,8 @@ class FlutterWindow : public Win32Window {
   // Win32 System Tray state (primary window only).
   bool tray_installed_ = false;
   NOTIFYICONDATAW tray_icon_data_{};
+  HICON tray_hicon_ = nullptr;
+  UINT taskbar_created_msg_ = 0;
   bool orb_visible_ = false;
   bool hotkey_registered_ = false;
   bool update_ready_ = false;

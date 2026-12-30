@@ -271,6 +271,7 @@ bool FlutterWindow::OnCreate() {
   ApplyPerAppWindowIcon();
 
   if (!config_.is_orb && !config_.is_console && !config_.is_secondary) {
+    taskbar_created_msg_ = RegisterWindowMessageW(L"TaskbarCreated");
     InstallTrayIcon();
     RegisterDefaultConsoleHotkey();
   }
@@ -704,30 +705,76 @@ void FlutterWindow::HandleHostShellCall(
   result->NotImplemented();
 }
 
+HICON FlutterWindow::LoadTrayIconForDpi(UINT dpi) {
+  int cx = dpi > 0 ? GetSystemMetricsForDpi(SM_CXSMICON, dpi)
+                   : GetSystemMetrics(SM_CXSMICON);
+  int cy = dpi > 0 ? GetSystemMetricsForDpi(SM_CYSMICON, dpi)
+                   : GetSystemMetrics(SM_CYSMICON);
+  HICON icon = static_cast<HICON>(LoadImageW(
+      GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx,
+      cy, LR_DEFAULTCOLOR));
+  if (!icon) {
+    icon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
+  }
+  return icon;
+}
+
+void FlutterWindow::ReloadTrayIconForDpi(UINT dpi) {
+  if (!tray_installed_ || !GetHandle()) {
+    return;
+  }
+  HICON next_icon = LoadTrayIconForDpi(dpi);
+  if (!next_icon) {
+    return;
+  }
+  HICON old_icon = tray_hicon_;
+  tray_hicon_ = next_icon;
+  tray_icon_data_.hIcon = tray_hicon_;
+  tray_icon_data_.uFlags = NIF_ICON;
+  Shell_NotifyIconW(NIM_MODIFY, &tray_icon_data_);
+  if (old_icon) {
+    DestroyIcon(old_icon);
+  }
+}
+
 void FlutterWindow::InstallTrayIcon() {
   if (tray_installed_ || !GetHandle()) {
     return;
   }
 
+  if (tray_hicon_) {
+    DestroyIcon(tray_hicon_);
+    tray_hicon_ = nullptr;
+  }
+
+  UINT dpi = GetDpiForWindow(GetHandle());
+  tray_hicon_ = LoadTrayIconForDpi(dpi);
+
   ZeroMemory(&tray_icon_data_, sizeof(tray_icon_data_));
   tray_icon_data_.cbSize = sizeof(NOTIFYICONDATAW);
   tray_icon_data_.hWnd = GetHandle();
   tray_icon_data_.uID = kTrayIconId;
-  tray_icon_data_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  tray_icon_data_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
   tray_icon_data_.uCallbackMessage = kTrayCallbackMessage;
-  tray_icon_data_.hIcon =
-      LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
+  tray_icon_data_.hIcon = tray_hicon_;
   wcsncpy_s(tray_icon_data_.szTip, L"IntoChat \u2014 Ino: Ready", _TRUNCATE);
 
   tray_installed_ = Shell_NotifyIconW(NIM_ADD, &tray_icon_data_) == TRUE;
+  if (tray_installed_) {
+    tray_icon_data_.uVersion = NOTIFYICON_VERSION_4;
+    Shell_NotifyIconW(NIM_SETVERSION, &tray_icon_data_);
+  }
 }
 
 void FlutterWindow::RemoveTrayIcon() {
-  if (!tray_installed_) {
-    return;
+  if (tray_installed_) {
+    Shell_NotifyIconW(NIM_DELETE, &tray_icon_data_);
+    tray_installed_ = false;
   }
-  Shell_NotifyIconW(NIM_DELETE, &tray_icon_data_);
-  tray_installed_ = false;
+  if (tray_hicon_) {
+    DestroyIcon(tray_hicon_);
+    tray_hicon_ = nullptr;
+  }
 }
 
 void FlutterWindow::UpdateTrayTooltip(const std::wstring& tooltip) {
@@ -735,7 +782,7 @@ void FlutterWindow::UpdateTrayTooltip(const std::wstring& tooltip) {
     return;
   }
   wcsncpy_s(tray_icon_data_.szTip, tooltip.c_str(), _TRUNCATE);
-  tray_icon_data_.uFlags = NIF_TIP;
+  tray_icon_data_.uFlags = NIF_TIP | NIF_SHOWTIP;
   Shell_NotifyIconW(NIM_MODIFY, &tray_icon_data_);
 }
 
@@ -1389,17 +1436,26 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
 
-    case kTrayCallbackMessage:
-      if (lparam == WM_LBUTTONUP || lparam == WM_LBUTTONDBLCLK) {
+    case WM_DPICHANGED:
+      ReloadTrayIconForDpi(HIWORD(wparam));
+      break;
+
+    case kTrayCallbackMessage: {
+      UINT tray_event = LOWORD(lparam);
+      if (tray_event == NIN_SELECT || tray_event == NIN_KEYSELECT ||
+          tray_event == WM_LBUTTONUP || tray_event == WM_LBUTTONDBLCLK ||
+          lparam == WM_LBUTTONUP || lparam == WM_LBUTTONDBLCLK) {
         Focus();
         SendHostCommand("openChat");
         return 0;
       }
-      if (lparam == WM_RBUTTONUP || lparam == WM_CONTEXTMENU) {
+      if (tray_event == WM_CONTEXTMENU || tray_event == WM_RBUTTONUP ||
+          lparam == WM_RBUTTONUP || lparam == WM_CONTEXTMENU) {
         ShowTrayContextMenu();
         return 0;
       }
       break;
+    }
 
     case WM_COMMAND:
       switch (LOWORD(wparam)) {
@@ -1437,6 +1493,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           return 0;
       }
       break;
+  }
+
+  if (taskbar_created_msg_ != 0 && message == taskbar_created_msg_) {
+    tray_installed_ = false;
+    InstallTrayIcon();
+    return 0;
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);

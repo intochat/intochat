@@ -48,6 +48,38 @@ public sealed class AutoUpdateAndHygieneRatchetFacts
     }
 
     [Fact]
+    public void CrossPlatformIconsAndTray_MeetPlatformContracts()
+    {
+        var winCpp = File.ReadAllText(Path.Combine(RepoRoot, "ui", "windows", "runner", "flutter_window.cpp"));
+        Assert.Contains("TaskbarCreated", winCpp, StringComparison.Ordinal);
+        Assert.Contains("NOTIFYICON_VERSION_4", winCpp, StringComparison.Ordinal);
+
+        var winRc = File.ReadAllText(Path.Combine(RepoRoot, "ui", "windows", "runner", "Runner.rc"));
+        Assert.Contains("\"IntoChat OS\"", winRc, StringComparison.Ordinal);
+
+        var macPlist = File.ReadAllText(Path.Combine(RepoRoot, "ui", "macos", "Runner", "Info.plist"));
+        Assert.Contains("<string>AppIcon</string>", macPlist, StringComparison.Ordinal);
+
+        var macMenu = File.ReadAllText(Path.Combine(RepoRoot, "ui", "macos", "Runner", "MenuBarController.swift"));
+        Assert.Contains("makeBrandTemplateIcon", macMenu, StringComparison.Ordinal);
+
+        var linuxCc = File.ReadAllText(Path.Combine(RepoRoot, "ui", "linux", "runner", "my_application.cc"));
+        Assert.Contains("gtk_window_set_default_icon_name", linuxCc, StringComparison.Ordinal);
+        Assert.Contains("org.kde.StatusNotifierItem", linuxCc, StringComparison.Ordinal);
+
+        var installSh = File.ReadAllText(Path.Combine(RepoRoot, "eng", "install", "install.sh"));
+        Assert.Contains("Icon=intochat", installSh, StringComparison.Ordinal);
+
+        Assert.True(File.Exists(Path.Combine(RepoRoot, "ui", "android", "app", "src", "main", "res", "mipmap-anydpi-v26", "ic_launcher.xml")));
+
+        var icon512 = File.ReadAllBytes(Path.Combine(RepoRoot, "ui", "web", "icons", "Icon-512.png"));
+        var mask512 = File.ReadAllBytes(Path.Combine(RepoRoot, "ui", "web", "icons", "Icon-maskable-512.png"));
+        var nugetIcon = File.ReadAllBytes(Path.Combine(RepoRoot, "eng", "assets", "nuget", "icon.png"));
+        Assert.False(icon512.AsSpan().SequenceEqual(mask512), "Web maskable icon must include safe-zone padding distinct from Icon-512.png.");
+        Assert.True(icon512.AsSpan().SequenceEqual(nugetIcon), "NuGet icon must align with IC| Icon-512.png.");
+    }
+
+    [Fact]
     public void AotJsonConverters_UsesNet11GenericGetTypeInfoWithoutCasts()
     {
         var source = File.ReadAllText(Path.Combine(RepoRoot, "sdk", "IntoChat", "Contracts", "AotJsonConverters.cs"));

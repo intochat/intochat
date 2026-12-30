@@ -37,6 +37,8 @@ struct _MyApplication {
   guint x11_hotkey_mods;
   gboolean update_ready;
   gchar* active_mascot;
+  GDBusConnection* sni_bus;
+  guint sni_reg_id;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -866,6 +868,145 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+static void set_window_icon_from_bundle_if_present(GtkWindow* window) {
+  g_autofree gchar* exe = resolve_self_executable();
+  if (exe != nullptr) {
+    g_autofree gchar* exe_dir = g_path_get_dirname(exe);
+    const gchar* candidates[] = {
+        g_build_filename(exe_dir, "intochat.png", nullptr),
+        g_build_filename(exe_dir, "..", "intochat.png", nullptr),
+        g_strdup("/usr/share/icons/hicolor/512x512/apps/intochat.png"),
+    };
+    gboolean applied = FALSE;
+    for (size_t i = 0; i < G_N_ELEMENTS(candidates); ++i) {
+      if (!applied && g_file_test(candidates[i], G_FILE_TEST_IS_REGULAR)) {
+        applied = gtk_window_set_icon_from_file(window, candidates[i], nullptr);
+      }
+      g_free(const_cast<gchar*>(candidates[i]));
+    }
+  }
+}
+
+static constexpr const gchar* kSniIntrospectionXml =
+    "<node>"
+    "  <interface name='org.kde.StatusNotifierItem'>"
+    "    <method name='Activate'>"
+    "      <arg type='i' name='x' direction='in'/>"
+    "      <arg type='i' name='y' direction='in'/>"
+    "    </method>"
+    "    <method name='SecondaryActivate'>"
+    "      <arg type='i' name='x' direction='in'/>"
+    "      <arg type='i' name='y' direction='in'/>"
+    "    </method>"
+    "    <method name='ContextMenu'>"
+    "      <arg type='i' name='x' direction='in'/>"
+    "      <arg type='i' name='y' direction='in'/>"
+    "    </method>"
+    "    <property name='Category' type='s' access='read'/>"
+    "    <property name='Id' type='s' access='read'/>"
+    "    <property name='Title' type='s' access='read'/>"
+    "    <property name='Status' type='s' access='read'/>"
+    "    <property name='IconName' type='s' access='read'/>"
+    "    <property name='ItemIsMenu' type='b' access='read'/>"
+    "  </interface>"
+    "</node>";
+
+static void sni_method_call_cb(GDBusConnection* connection,
+                               const gchar* sender,
+                               const gchar* object_path,
+                               const gchar* interface_name,
+                               const gchar* method_name,
+                               GVariant* parameters,
+                               GDBusMethodInvocation* invocation,
+                               gpointer user_data) {
+  auto* self = static_cast<MyApplication*>(user_data);
+  if (g_strcmp0(method_name, "Activate") == 0 ||
+      g_strcmp0(method_name, "ContextMenu") == 0) {
+    if (self->main_window != nullptr) {
+      gtk_window_present(self->main_window);
+    }
+    send_host_command(self, "openChat");
+  } else if (g_strcmp0(method_name, "SecondaryActivate") == 0) {
+    send_host_command(self, "openConsole");
+  }
+  g_dbus_method_invocation_return_value(invocation, nullptr);
+}
+
+static GVariant* sni_get_property_cb(GDBusConnection* connection,
+                                     const gchar* sender,
+                                     const gchar* object_path,
+                                     const gchar* interface_name,
+                                     const gchar* property_name,
+                                     GError** error,
+                                     gpointer user_data) {
+  if (g_strcmp0(property_name, "Category") == 0) {
+    return g_variant_new_string("ApplicationStatus");
+  }
+  if (g_strcmp0(property_name, "Id") == 0) {
+    return g_variant_new_string("io.intochat.os");
+  }
+  if (g_strcmp0(property_name, "Title") == 0) {
+    return g_variant_new_string("IntoChat OS");
+  }
+  if (g_strcmp0(property_name, "Status") == 0) {
+    return g_variant_new_string("Active");
+  }
+  if (g_strcmp0(property_name, "IconName") == 0) {
+    return g_variant_new_string("intochat");
+  }
+  if (g_strcmp0(property_name, "ItemIsMenu") == 0) {
+    return g_variant_new_boolean(FALSE);
+  }
+  return nullptr;
+}
+
+static const GDBusInterfaceVTable kSniVTable = {
+    sni_method_call_cb,
+    sni_get_property_cb,
+    nullptr,
+    {nullptr},
+};
+
+static void install_status_notifier_tray(MyApplication* self) {
+  if (self->sni_reg_id != 0) {
+    return;
+  }
+  g_autoptr(GError) err = nullptr;
+  GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &err);
+  if (bus == nullptr) {
+    return;
+  }
+  g_autoptr(GDBusNodeInfo) node_info =
+      g_dbus_node_info_new_for_xml(kSniIntrospectionXml, &err);
+  if (node_info == nullptr || node_info->interfaces == nullptr ||
+      node_info->interfaces[0] == nullptr) {
+    g_object_unref(bus);
+    return;
+  }
+  guint reg_id = g_dbus_connection_register_object(
+      bus, "/StatusNotifierItem", node_info->interfaces[0], &kSniVTable, self,
+      nullptr, &err);
+  if (reg_id == 0) {
+    g_object_unref(bus);
+    return;
+  }
+  self->sni_bus = bus;
+  self->sni_reg_id = reg_id;
+  g_dbus_connection_call(
+      bus, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+      "org.kde.StatusNotifierWatcher", "RegisterStatusNotifierItem",
+      g_variant_new("(s)", "/StatusNotifierItem"), nullptr,
+      G_DBUS_CALL_FLAGS_NONE, 2000, nullptr, nullptr, nullptr);
+}
+
+static void uninstall_status_notifier_tray(MyApplication* self) {
+  if (self->sni_bus != nullptr && self->sni_reg_id != 0) {
+    g_dbus_connection_unregister_object(self->sni_bus, self->sni_reg_id);
+    self->sni_reg_id = 0;
+  }
+  g_clear_object(&self->sni_bus);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -994,6 +1135,9 @@ static void my_application_activate(GApplication* application) {
       self->host_shell_channel, host_shell_method_call_cb, self, nullptr);
 
   if (!is_orb && !is_console && !is_secondary) {
+    gtk_window_set_default_icon_name("intochat");
+    set_window_icon_from_bundle_if_present(window);
+    install_status_notifier_tray(self);
     register_portal_or_x11_hotkey(self, "Ctrl+/");
     g_autoptr(GError) bus_err = nullptr;
     g_autoptr(GDBusConnection) bus =
@@ -1038,6 +1182,7 @@ static void my_application_startup(GApplication* application) {
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  uninstall_status_notifier_tray(self);
 #ifdef GDK_WINDOWING_X11
   unregister_x11_hotkey(self);
 #endif
@@ -1050,6 +1195,7 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  uninstall_status_notifier_tray(self);
 #ifdef GDK_WINDOWING_X11
   unregister_x11_hotkey(self);
 #endif
@@ -1088,6 +1234,8 @@ static void my_application_init(MyApplication* self) {
   self->x11_hotkey_mods = 0;
   self->update_ready = FALSE;
   self->active_mascot = g_strdup("Ino");
+  self->sni_bus = nullptr;
+  self->sni_reg_id = 0;
 }
 
 MyApplication* my_application_new() {

@@ -45,6 +45,22 @@ pkill -KILL -f '/usr/lib/intochat-os/' >/dev/null 2>&1 || true
 EOF
 chmod 755 "$PKG_ROOT/DEBIAN/prerm"
 
+cat > "$PKG_ROOT/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+EOF
+chmod 755 "$PKG_ROOT/DEBIAN/postinst"
+
+cat > "$PKG_ROOT/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+set -e
+gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+EOF
+chmod 755 "$PKG_ROOT/DEBIAN/postrm"
+
 cat > "$PKG_ROOT/usr/bin/intochat" <<'EOF'
 #!/bin/sh
 exec /usr/lib/intochat-os/intochat "$@"

@@ -282,6 +282,12 @@ public static class OsBundleStage
         {
             CompanionArchiveExtractor.CopyDirectoryPreservingLinks(await toolchain.BuildLinuxDesktopAsync(true, ct).ConfigureAwait(false), layout.ShellDir);
             CompanionArchiveExtractor.SetExecutableIfPosix(Path.Combine(layout.ShellDir, ClientPlatformTargets.FlutterDesktopBinaryBaseName));
+            var linuxIconSrc = Path.Combine(uiDir, "web", "icons", "Icon-512.png");
+            if (File.Exists(linuxIconSrc))
+            {
+                File.Copy(linuxIconSrc, Path.Combine(layout.ShellDir, "intochat.png"), overwrite: true);
+                File.Copy(linuxIconSrc, Path.Combine(layout.RootDir, "intochat.png"), overwrite: true);
+            }
         }
         else if (platform.IsMacOsDesktop())
         {
