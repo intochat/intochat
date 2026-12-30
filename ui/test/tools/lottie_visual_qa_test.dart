@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
@@ -8,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/ic_view_host.dart';
 import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
-import 'package:intochat_os_flutter_shell/theme/ic_palette_presets.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 import 'package:lottie/lottie.dart';
@@ -31,7 +31,7 @@ Future<LottieComposition> _loadDotLottie(String path) async {
 }
 
 extension _ToUint8List on List<int> {
-  ui.Uint8List toUint8List() => ui.Uint8List.fromList(this);
+  Uint8List toUint8List() => Uint8List.fromList(this);
 }
 
 void _drawLabel(ui.Canvas canvas, String text, double x, double y, Color color) {
@@ -59,9 +59,15 @@ void main() {
       if (!_exportQa) return;
 
       final lightTheme = IcThemeData.warmPaper();
-      final darkTheme = IcThemeData.warmInk();
-      final mossTheme = IcThemeData.fromPreset(IcPalettePresetId.forestMoss, dark: true);
-      final amethystTheme = IcThemeData.fromPreset(IcPalettePresetId.amethyst, dark: true);
+      final darkTheme = IcThemeData.obsidianInk();
+      final mossTheme = IcThemeController(
+        initialMode: IcThemeMode.dark,
+        initialPreset: 'forest-moss',
+      ).resolve(Brightness.dark);
+      final amethystTheme = IcThemeController(
+        initialMode: IcThemeMode.dark,
+        initialPreset: 'amethyst',
+      ).resolve(Brightness.dark);
 
       // 1. welcome_intochat_sheet.png
       await tester.runAsync(() async {
@@ -214,8 +220,8 @@ void main() {
       for (final isDark in [false, true]) {
         final key = GlobalKey();
         final ctrl = IcThemeController(
-          preset: IcPalettePresetId.warm,
-          dark: isDark,
+          initialMode: isDark ? IcThemeMode.dark : IcThemeMode.light,
+          initialPreset: 'warm-paper',
         );
         final node = UiNode.parse({
           'kind': 'stepFlow',

@@ -136,4 +136,39 @@ public sealed class AutoUpdateAndHygieneRatchetFacts
 
         Assert.True(offenders.Count == 0, "Duplicate or misaligned IntoChat.Generators.csproj ProjectReference found:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
+
+    [Fact]
+    public void ProjectAndPropsFiles_ContainZeroOrleansExp005Suppressions()
+    {
+        var offenders = new List<string>();
+        foreach (var ext in new[] { "*.csproj", "*.props" })
+        {
+            foreach (var file in Directory.EnumerateFiles(RepoRoot, ext, SearchOption.AllDirectories))
+            {
+                if (file.Contains($"{Path.DirectorySeparatorChar}artifacts{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                    || file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (File.ReadAllText(file).Contains("ORLEANSEXP005", StringComparison.Ordinal))
+                {
+                    offenders.Add(Path.GetRelativePath(RepoRoot, file));
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0, "ORLEANSEXP005 suppression found in:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void DeadCustodyUtilitiesAndHardcodedEd25519Seed_AreDeleted()
+    {
+        Assert.False(File.Exists(Path.Combine(RepoRoot, "os", "IntoChat.OS", "Custody", "Host", "Custody", "NonDestructiveBrainCustodyMigrator.cs")));
+        Assert.False(File.Exists(Path.Combine(RepoRoot, "os", "IntoChat.OS", "Custody", "Host", "Http", "LiveHttpProber.cs")));
+
+        var codecPath = Path.Combine(RepoRoot, "software", "intochat", "marketplace", "Runtime", "Shell", "Skills", "SkillSigningAndWeightCodec.cs");
+        var codecSource = File.ReadAllText(codecPath);
+        Assert.DoesNotContain("intochat-first-party-skill-ed25519-publisher-v1", codecSource, StringComparison.Ordinal);
+    }
 }

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Storage.Mesh;
@@ -133,6 +134,7 @@ public static class MeshHttpEndpoints
             return Results.Ok(manifest);
         }
         catch (MeshManifestSequenceConflictException) { return Results.Conflict("Manifest sequence must be strictly monotonic."); }
+        catch (CryptographicException) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
     }
 
     private static async Task<IResult> GetManifestAsync(string brainId, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)

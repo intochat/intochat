@@ -57,11 +57,19 @@ public sealed class ForwardedHeadersSetup(IConfiguration configuration, string? 
         foreach (var item in configuration.GetSection(resolvedSection + ":KnownProxies").GetChildren())
         {
             if (!IPAddress.TryParse(item.Value, out var address)) { throw new InvalidOperationException($"Invalid {resolvedSection}:KnownProxies entry."); }
+            if (address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
+            {
+                throw new InvalidOperationException($"{resolvedSection}:KnownProxies must not contain a wildcard unspecified address.");
+            }
             options.KnownProxies.Add(address);
         }
         foreach (var item in configuration.GetSection(resolvedSection + ":KnownNetworks").GetChildren())
         {
             if (!System.Net.IPNetwork.TryParse(item.Value, out var network)) { throw new InvalidOperationException($"Invalid {resolvedSection}:KnownNetworks entry."); }
+            if (network.PrefixLength == 0)
+            {
+                throw new InvalidOperationException($"{resolvedSection}:KnownNetworks must not contain a /0 wildcard CIDR.");
+            }
             options.KnownIPNetworks.Add(network);
         }
     }

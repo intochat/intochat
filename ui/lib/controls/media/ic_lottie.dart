@@ -126,7 +126,12 @@ final class IcLottie extends StatefulWidget {
       Object? visit(Object? node) {
         if (node is Map<String, dynamic>) {
           final out = <String, dynamic>{};
-          if (node.containsKey('ty')) out['ty'] = node['ty'];
+          if (node.containsKey('ty')) {
+            out['ty'] = node['ty'];
+            if (!node.containsKey('nm') || node['nm'] == null) {
+              out['nm'] = '${node['ty']}';
+            }
+          }
           if (node.containsKey('d')) out['d'] = visit(node['d']);
           if (node['ty'] == 'fl' && !node.containsKey('fillEnabled')) {
             out['fillEnabled'] = true;

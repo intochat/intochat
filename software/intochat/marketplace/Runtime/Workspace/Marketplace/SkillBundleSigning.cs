@@ -58,13 +58,25 @@ internal static class SkillBundleSigning
         return totalBytes != provisional.Manifest.TotalSizeBytes ? provisional with { Manifest = provisional.Manifest with { TotalSizeBytes = totalBytes } } : provisional;
     }
 
-    public static bool VerifyBundleSignature(SoftwareSkillPackage bundle, out string? error)
+    public static bool VerifyBundleSignature(SoftwareSkillPackage bundle, ISkillSignerTrustStore trustStore, out string? error)
     {
         ArgumentNullException.ThrowIfNull(bundle);
+        if (trustStore is null)
+        {
+            error = "Skill signer trust store is required to verify bundle signatures.";
+            return false;
+        }
+
         if (!TryValidateDigestAndCertHeader(bundle, out error)) { return false; }
         var cert = bundle.EvalCertificate!;
         if (!TryDecodeKeys(cert, bundle.PublisherSignatureBase64, out var pubBytes, out var certSigBytes, out var bundleSigBytes, out error))
         {
+            return false;
+        }
+
+        if (!trustStore.IsTrustedSigner(bundle.Manifest.Publisher, pubBytes, out var trustError))
+        {
+            error = trustError ?? $"Untrusted Ed25519 signer public key for publisher '{bundle.Manifest.Publisher}'.";
             return false;
         }
         var pubParams = new Ed25519PublicKeyParameters(pubBytes, 0);
@@ -94,6 +106,25 @@ internal static class SkillBundleSigning
 
     private static bool TryValidateDigestAndCertHeader(SoftwareSkillPackage bundle, out string? error)
     {
+        if (bundle.Manifest is null || string.IsNullOrWhiteSpace(bundle.Manifest.Publisher))
+        {
+            error = "SkillBundle manifest publisher is missing.";
+            return false;
+        }
+        var manifestPublisher = InMemorySkillSignerTrustStore.NormalizePublisher(bundle.Manifest.Publisher);
+        if (!string.IsNullOrWhiteSpace(bundle.Manifest.SkillId))
+        {
+            var slash = bundle.Manifest.SkillId.IndexOf('/', StringComparison.Ordinal);
+            if (slash > 0)
+            {
+                var skillIdPublisher = InMemorySkillSignerTrustStore.NormalizePublisher(bundle.Manifest.SkillId[..slash]);
+                if (!string.Equals(skillIdPublisher, manifestPublisher, StringComparison.Ordinal))
+                {
+                    error = $"SkillBundle manifest publisher '{manifestPublisher}' does not match SkillId publisher prefix '{skillIdPublisher}'.";
+                    return false;
+                }
+            }
+        }
         if (string.IsNullOrWhiteSpace(bundle.Sha256) || string.IsNullOrWhiteSpace(bundle.Manifest.Sha256)
             || !string.Equals(bundle.Sha256, bundle.Manifest.Sha256, StringComparison.OrdinalIgnoreCase))
         {

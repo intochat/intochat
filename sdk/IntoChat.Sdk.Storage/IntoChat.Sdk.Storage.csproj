@@ -5,7 +5,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat.Sdk.Storage</PackageId>
     <Description>IntoChat Storage &amp; CAS SDK: IStorage, IStorageMounts, PathConfinement, SafeRelativePath, ShardCid, and IMeshShardStore.</Description>
-    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;EnableGenerateDocumentationFile;IDE0004;IDE0019;IDE0040;IDE0058;IDE0065;IDE0290;IDE0305;CA1031</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;EnableGenerateDocumentationFile;IDE0004;IDE0019;IDE0040;IDE0058;IDE0065;IDE0290;IDE0305;CA1031</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="DigitalBrain" />

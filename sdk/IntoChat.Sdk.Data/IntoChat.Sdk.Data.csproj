@@ -6,7 +6,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat.Sdk.Data</PackageId>
     <Description>OS-level relational SQL and property-graph contracts (ISqlDatabase, ISqlTable, IGraphDatabase) and read-only query guards.</Description>
-    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;EnableGenerateDocumentationFile;IDE0004;IDE0019;IDE0040;IDE0058;IDE0065;IDE0290;IDE0305</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;EnableGenerateDocumentationFile;IDE0004;IDE0019;IDE0040;IDE0058;IDE0065;IDE0290;IDE0305</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="DigitalBrain" />

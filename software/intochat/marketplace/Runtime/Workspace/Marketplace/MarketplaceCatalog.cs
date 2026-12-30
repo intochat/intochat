@@ -14,7 +14,8 @@ internal sealed class MarketplaceCatalog(
     FeatureCatalog? catalog = null,
     ICallerAmbient? callerAmbient = null,
     TimeProvider? time = null,
-    IEnumerable<BuiltInSkillRegistration>? shippedSkills = null)
+    IEnumerable<BuiltInSkillRegistration>? shippedSkills = null,
+    ISkillSignerTrustStore? trustStore = null)
     : Neuron, IMarketplace
 {
     private MarketplaceBlobStore Blobs => new();
@@ -97,7 +98,7 @@ internal sealed class MarketplaceCatalog(
         {
             normInput = normInput with { Manifest = normInput.Manifest with { Sha256 = computedDigest }, Sha256 = computedDigest };
         }
-        var scan = BundlePrivacyAndSafetyScanner.Scan(normInput, requireSigned: false, requireFeatureFiles: false);
+        var scan = BundlePrivacyAndSafetyScanner.Scan(normInput, requireSigned: false, requireFeatureFiles: false, trustStore: trustStore);
         if (!scan.Passed) { throw new InvalidOperationException($"SkillBundle '{normInput.Manifest.SkillId}' failed safety scan: {string.Join("; ", scan.Findings)}"); }
         var entry = await PersistSkillBlobAsync(normInput);
         var (existingSkills, _) = NormalizePersistedCatalog(State.Skills);

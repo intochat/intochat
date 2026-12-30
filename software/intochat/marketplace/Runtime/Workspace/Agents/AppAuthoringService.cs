@@ -90,10 +90,17 @@ internal static class AppAuthoringService
 
     public static async Task<AuthoredCapability> AuthorFromDirectoryAsync(
         string directoryPath, string? publisherOverride = null, string? versionOverride = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default, ISkillSignerTrustStore? trustStore = null)
     {
         var skill = await SkillDirectoryPackager.PackDirectoryAsync(directoryPath, publisherOverride, versionOverride, ct).ConfigureAwait(false);
-        var scan = BundlePrivacyAndSafetyScanner.Scan(skill, requireSigned: false, requireFeatureFiles: false);
+        var effectiveTrustStore = trustStore;
+        if (effectiveTrustStore is null
+            && InMemorySkillSignerTrustStore.TryParsePublicKeyHex(skill.EvalCertificate?.SignerPublicKey, out var ephemeralPub))
+        {
+            effectiveTrustStore = InMemorySkillSignerTrustStore.ForSinglePublisherKey(skill.Manifest.Publisher, ephemeralPub);
+        }
+
+        var scan = BundlePrivacyAndSafetyScanner.Scan(skill, requireSigned: false, requireFeatureFiles: false, trustStore: effectiveTrustStore);
         if (!scan.Passed)
         {
             throw new InvalidDataException($"Skill directory '{directoryPath}' failed verification: {string.Join("; ", scan.Findings)}");

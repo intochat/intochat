@@ -13,7 +13,7 @@
     <PublishAot Condition="'$(IntoChatOSAot)' == 'true'">true</PublishAot>
     <PackageId>IntoChat.OS</PackageId>
     <Description>Pure Native-AOT Sovereign Operating System supervisor (--pid1 bare-metal &amp; desktop daemon): Ring-0 custody, identity, pin-vault broker, Stage-0 software.lock, Cloud Allowance &amp; signature gate, RollingSoftwareUpdater, and DigitalBrain signal bus.</Description>
-    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;CA1812;IDE0058;IDE0290;IDE0059;IDE0051;CA1031;CA2007;EnableGenerateDocumentationFile</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;CA1812;IDE0058;IDE0290;IDE0059;IDE0051;CA1031;CA2007;EnableGenerateDocumentationFile</NoWarn>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PublishAot)' == 'true'">
     <IntoChatOSAot>true</IntoChatOSAot>

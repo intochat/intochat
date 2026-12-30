@@ -62,18 +62,16 @@ internal static class ArtCraftWebEndpoints
                 return;
             }
 
-            var remoteIp = ctx.Connection.RemoteIpAddress;
-            var isLoopback = remoteIp is null || IPAddress.IsLoopback(remoteIp);
-            if (!isLoopback && ctx.User.Identity?.IsAuthenticated != true)
+            var brainId = new BrainId(string.IsNullOrWhiteSpace(brain) ? "owner" : brain.Trim());
+            if (await BrainRouteGroups.Decide(ctx, brainId.Value).ConfigureAwait(false) is { } denied)
             {
-                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await denied.ExecuteAsync(ctx).ConfigureAwait(false);
                 return;
             }
 
-            var brainId = new BrainId(string.IsNullOrWhiteSpace(brain) ? "owner" : brain.Trim());
             using var socket = await ctx.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
             await hub.AcceptWebSocketAsync(brainId, desc.Id, socket, ctx.RequestAborted).ConfigureAwait(false);
-        }).AllowAnonymous();
+        }).RequireAuthorization("IntoChatOS.Policy");
 
         app.MapGet("/artcraft/{studioId}/{**asset}", (string studioId, string? asset, HttpContext ctx) =>
         {
@@ -129,6 +127,7 @@ internal static class ArtCraftWebEndpoints
             string studio,
             string path,
             string? brain,
+            HttpContext ctx,
             INeuronProxies proxies,
             IStorageMounts storageMounts,
             ILocalFolderLeaseBroker? leaseBroker,
@@ -141,6 +140,10 @@ internal static class ArtCraftWebEndpoints
             }
 
             var brainId = new BrainId(string.IsNullOrWhiteSpace(brain) ? "owner" : brain.Trim());
+            if (await BrainRouteGroups.Decide(ctx, brainId.Value).ConfigureAwait(false) is { } denied)
+            {
+                return denied;
+            }
             byte[]? bytes = null;
             var trimmed = path.Trim();
             if (TryParseStorageUri(trimmed, out var mountLabel, out var storageRelPath))
@@ -244,6 +247,10 @@ internal static class ArtCraftWebEndpoints
             }
 
             var brainId = new BrainId(string.IsNullOrWhiteSpace(brain) ? "owner" : brain.Trim());
+            if (await BrainRouteGroups.Decide(httpContext, brainId.Value).ConfigureAwait(false) is { } denied)
+            {
+                return denied;
+            }
             var trimmed = path.Trim();
             var isStorageUri = TryParseStorageUri(trimmed, out var mountLabel, out var storageRelPath);
             if (isStorageUri && string.Equals(mountLabel, "local", StringComparison.OrdinalIgnoreCase) && Path.IsPathRooted(storageRelPath))
@@ -379,6 +386,7 @@ internal static class ArtCraftWebEndpoints
         }).RequireAuthorization("IntoChatOS.Policy");
 
         app.MapPost("/api/artcraft/lease-folder", async (
+            HttpContext ctx,
             HttpRequest request,
             ILocalFolderLeaseBroker? leaseBroker,
             CancellationToken ct) =>
@@ -411,11 +419,16 @@ internal static class ArtCraftWebEndpoints
             }
 
             var brainId = new BrainId(string.IsNullOrWhiteSpace(body?.Brain) ? "owner" : body!.Brain!.Trim());
+            if (await BrainRouteGroups.Decide(ctx, brainId.Value).ConfigureAwait(false) is { } denied)
+            {
+                return denied;
+            }
             await leaseBroker.AllowRootAsync(brainId, full, ct).ConfigureAwait(false);
             return Results.Json(new ArtCraftLeaseFolderResponse(true, full), ArtCraftBridgeJsonContext.Default.ArtCraftLeaseFolderResponse);
         }).RequireAuthorization("IntoChatOS.Policy");
 
-        app.MapGet("/brains/{brainId}/workspace-files/{**relPath}", async (
+        var brainWorkspaceGroup = BrainRouteGroups.Brain(app);
+        brainWorkspaceGroup.MapGet("/workspace-files/{**relPath}", async (
             string brainId,
             string relPath,
             IStorageMounts storageMounts,
@@ -451,7 +464,7 @@ internal static class ArtCraftWebEndpoints
             return Results.File(content.Bytes.ToArray(), ResolveContentType(normalized), Path.GetFileName(normalized));
         }).RequireAuthorization("IntoChatOS.Policy");
 
-        app.MapPut("/brains/{brainId}/workspace-files/{**relPath}", async (
+        brainWorkspaceGroup.MapPut("/workspace-files/{**relPath}", async (
             string brainId,
             string relPath,
             HttpRequest request,

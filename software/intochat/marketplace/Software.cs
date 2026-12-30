@@ -81,6 +81,8 @@ public sealed class MarketplacePackage : ISoftware
         RuntimeProtocol.Register(WorkspacePascalJsonContext.Default);
 
         services.TryAddSingleton(TimeProvider.System);
+        var signerTrustSection = configuration.GetSection(SoftwareConfiguration.Section(PackageId)).GetSection("TrustedSkillSigners");
+        services.TryAddSingleton<ISkillSignerTrustStore>(InMemorySkillSignerTrustStore.FromConfiguration(signerTrustSection));
         services.AddSingleton<IIncomingGrainCallFilter, MarketplaceWriteGuard>();
         services.AddSingleton<IIncomingGrainCallFilter, ResourceGrantGrainFilter>();
 

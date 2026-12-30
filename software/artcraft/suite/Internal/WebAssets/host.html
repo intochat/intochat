@@ -29,6 +29,8 @@ __STAGE_HTML__
     const frame = document.getElementById("studio_frame");
     const hasWebView2 = !!(window.chrome && window.chrome.webview);
     let bridgeSocket = null;
+    let studioReady = false;
+    let bridgeAuthReady = !hasWebView2;
     let pendingRpcSave = null;
     const pendingInteractiveSaves = new Map();
     const defaultExtMap = {
@@ -288,12 +290,27 @@ __STAGE_HTML__
       }
     }
 
+    async function establishPresenceCookieAndConnectBridge() {
+      if (hostPresenceToken) {
+        await fetch("/identity/presence/exchange", {
+          method: "POST",
+          credentials: "include",
+          headers: { "x-intochat-presence": hostPresenceToken }
+        }).catch(() => {});
+      }
+      bridgeAuthReady = true;
+      if (studioReady) {
+        connectBridgeSocket();
+      }
+    }
+
     async function handleFromHost(raw) {
       const msg = typeof raw === "string" ? JSON.parse(raw) : raw;
       if (!msg || !msg.type) return;
       if (typeof msg.presenceToken === "string" && msg.presenceToken.length > 0) hostPresenceToken = msg.presenceToken;
       if (typeof msg.brain === "string" && msg.brain.trim()) activeBrain = msg.brain.trim();
       if (msg.type === studio + ":auth") {
+        void establishPresenceCookieAndConnectBridge();
         return;
       }
       if (msg.type === studio + ":save-target-picked") {
@@ -380,7 +397,10 @@ __STAGE_HTML__
       if (!data || typeof data.type !== "string") return;
       if (frame && ev.source === frame.contentWindow) {
         if (data.type === studio + ":ready") {
-          connectBridgeSocket();
+          studioReady = true;
+          if (bridgeAuthReady) {
+            connectBridgeSocket();
+          }
           postToHost({ type: data.type, version: data.version || "1", appVersion: data.appVersion || "" });
           if (!hasWebView2 && activeDocPath) {
             try {
@@ -443,7 +463,10 @@ __STAGE_HTML__
       const webgl = (navigator.webdriver || params.has("webgl")) ? "&webgl" : "";
       frame.src = `./index.html?host=parent&save=managed&chrome=notitlebar&author=${encodeURIComponent(author)}${webgl}`;
     } else {
-      connectBridgeSocket();
+      studioReady = true;
+      if (bridgeAuthReady) {
+        connectBridgeSocket();
+      }
       postToHost({ type: studio + ":ready", version: "1", appVersion: "fallback" });
     }
   })();
