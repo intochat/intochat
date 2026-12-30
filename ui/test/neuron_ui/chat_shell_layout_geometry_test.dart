@@ -6,22 +6,7 @@ import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
-final class _StaticChatRepo implements ScreenRepository {
-  _StaticChatRepo(this.view);
-  final PublishedScreenView view;
-
-  @override
-  Future<PublishedScreenView> readScreen(String appId) async => view;
-
-  @override
-  Future<PublishedScreenView> readChildScreen(
-    String appId,
-    String childPath,
-  ) async => view;
-
-  @override
-  Future<void> dispatch(String appId, UiCommand command) async {}
-}
+import '../helpers/fake_screen_repository.dart';
 
 PublishedScreenView _buildChatShellView() {
   return PublishedScreenView(
@@ -174,7 +159,7 @@ void main() {
               data: theme,
               child: NeuronWindowScreen(
                 appId: 'ino',
-                repository: _StaticChatRepo(_buildChatShellView()),
+                repository: FakeScreenRepository(view: _buildChatShellView()),
               ),
             ),
           ),
