@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using System.Reflection;
 using System.Runtime.Loader;
 using IntoChat.Contracts;
@@ -15,53 +14,13 @@ namespace IntoChat.Sandbox;
 /// </summary>
 public sealed class BehaviorAlc : AssemblyLoadContext
 {
-    private static readonly FrozenSet<string> AdmittedAssemblies = FrozenSet.ToFrozenSet(
-    [
-        "IntoChat",
-        "IntoChat.Sdk.Orleans",
-        "IntoChat.Sdk.Secrets",
-        "IntoChat.Sdk.Connectors",
-        "IntoChat.Sdk.Settings",
-        "IntoChat.Sdk.Identity",
-        "IntoChat.Sdk.Cloud",
-        "IntoChat.Sdk.UI",
-        "IntoChat.Sdk.AI",
-        "IntoChat.Sdk.Storage",
-        "IntoChat.Sdk.Data",
-        "IntoChat.Sdk.Memory",
-        "IntoChat.Sdk.Tools",
-        "IntoChat.Sdk.Sandbox",
-        "DigitalBrain",
-        "Orleans.Core.Abstractions",
-        "Microsoft.Extensions.Logging.Abstractions",
-        "netstandard",
-        "mscorlib",
-        "System",
-        "System.Private.CoreLib",
-        "System.Runtime",
-        "System.Collections",
-        "System.Collections.Concurrent",
-        "System.Collections.Immutable",
-        "System.Linq",
-        "System.Memory",
-        "System.Text.Json",
-        "System.Text.RegularExpressions",
-        "System.Threading",
-        "System.Threading.Tasks",
-    ], StringComparer.OrdinalIgnoreCase);
-
     public BehaviorAlc(string name)
         : base(name, isCollectible: true)
     {
     }
 
     public static bool IsAssemblyAdmitted(string? simpleName)
-    {
-        if (string.IsNullOrWhiteSpace(simpleName)) { return false; }
-        if (AdmittedAssemblies.Contains(simpleName)) { return true; }
-        // Load runtime .dll assemblies ONLY (never ref/*.dll) verified via PeAssemblyVerifier.
-        return PeAssemblyVerifier.IsTrustedAdmittedContractAssembly(simpleName, AppContext.BaseDirectory);
-    }
+        => PeAssemblyVerifier.IsAssemblyAllowed(simpleName);
 
     protected override Assembly? Load(AssemblyName assemblyName)
     {
