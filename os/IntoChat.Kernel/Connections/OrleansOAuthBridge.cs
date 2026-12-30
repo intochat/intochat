@@ -82,8 +82,9 @@ internal sealed class OAuthPendingLoginGrain : Grain, IOAuthPendingLoginGrain
 
 internal sealed class OrleansOAuthPendingLoginStore(IGrainFactory grains) : IOAuthPendingLoginStore
 {
-    public bool TryStore(string state, PendingLogin login, int capacity, DateTimeOffset now)
+    public async ValueTask<bool> TryStoreAsync(string state, PendingLogin login, int capacity, DateTimeOffset now, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var grain = grains.GetGrain<IOAuthPendingLoginGrain>("global");
         var record = new OAuthPendingLoginRecord(
             login.ConnectionKey,
@@ -93,20 +94,20 @@ internal sealed class OrleansOAuthPendingLoginStore(IGrainFactory grains) : IOAu
             login.OwnerPrincipal,
             login.OwnerBrain,
             login.ExpiresAt);
-        return grain.TryStoreAsync(state, record, capacity, now).GetAwaiter().GetResult();
+        return await grain.TryStoreAsync(state, record, capacity, now).WaitAsync(ct);
     }
 
-    public bool TryClaim(string state, DateTimeOffset now, out PendingLogin login)
+    public async ValueTask<PendingLogin?> TryClaimAsync(string state, DateTimeOffset now, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var grain = grains.GetGrain<IOAuthPendingLoginGrain>("global");
-        var record = grain.TryClaimAsync(state, now).GetAwaiter().GetResult();
+        var record = await grain.TryClaimAsync(state, now).WaitAsync(ct);
         if (record is null)
         {
-            login = null!;
-            return false;
+            return null;
         }
 
-        login = new PendingLogin(
+        return new PendingLogin(
             record.ConnectionKey,
             record.AuthMethodId,
             record.CodeVerifier,
@@ -114,6 +115,5 @@ internal sealed class OrleansOAuthPendingLoginStore(IGrainFactory grains) : IOAu
             record.OwnerPrincipal,
             record.OwnerBrain,
             record.ExpiresAt);
-        return true;
     }
 }

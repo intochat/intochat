@@ -25,7 +25,7 @@ public sealed class OAuthLoginFlow(
     public Task<Uri> StartAsync(string connectionKey, string authMethodId, string? target, CancellationToken ct)
         => StartAsync(connectionKey, authMethodId, target, request: null, ct);
 
-    public Task<Uri> StartAsync(string connectionKey, string authMethodId, string? target, HttpRequest? request, CancellationToken ct)
+    public async Task<Uri> StartAsync(string connectionKey, string authMethodId, string? target, HttpRequest? request, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var caller = callers?.Current ?? throw new UnauthorizedAccessException("A browser login starts only for a stamped caller.");
@@ -34,7 +34,7 @@ public sealed class OAuthLoginFlow(
         var method = exchange.Method(connector, authMethodId);
         var callback = CallbackUri(connector, request);
         var (clientId, _) = exchange.Client(method);
-        var (state, verifier) = requests.Begin(connectionKey, authMethodId, target, owner, caller.Brain.Value);
+        var (state, verifier) = await requests.BeginAsync(connectionKey, authMethodId, target, owner, caller.Brain.Value, ct).ConfigureAwait(false);
         var query = new Dictionary<string, string>(method.AuthorizationParameters, StringComparer.Ordinal)
         {
             ["response_type"] = "code",
@@ -48,7 +48,7 @@ public sealed class OAuthLoginFlow(
             query["code_challenge"] = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
             query["code_challenge_method"] = "S256";
         }
-        return Task.FromResult(new Uri(method.AuthorizationEndpoint + "?" + string.Join('&', query.Select(pair => $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}"))));
+        return new Uri(method.AuthorizationEndpoint + "?" + string.Join('&', query.Select(pair => $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}")));
     }
 
     private Uri Origin(HttpRequest? request)
