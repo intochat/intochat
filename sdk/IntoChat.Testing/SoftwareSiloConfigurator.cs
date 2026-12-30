@@ -28,6 +28,7 @@ public sealed class SoftwareSiloConfigurator<TSoftware> : ISiloConfigurator
 
         _ = siloBuilder
             .AddMemoryGrainStorageAsDefault()
+            .AddMemoryGrainStorage(BrainStorage.Store)
             .AddMemoryGrainStorage("brain-state")
             .AddMemoryGrainStorage("platform")
             .AddMemoryGrainStorage("cluster")

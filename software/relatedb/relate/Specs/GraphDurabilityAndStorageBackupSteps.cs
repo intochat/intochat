@@ -1,6 +1,10 @@
-using System.Text.Json;
+using IntoChat.Sdk.Data;
+using IntoChat.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Orleans;
+using Orleans.Storage;
 using RelateDb.Software.Relate.Contracts;
 using RelateDb.Software.Relate.Internal;
 using Reqnroll;
@@ -13,29 +17,44 @@ public sealed class GraphDurabilityAndStorageBackupSteps : IAsyncDisposable
 {
     private string? _tempDir;
     private BrainId _brain = new("alice");
-    private RelateNativeStore? _nativeStore;
+    private SoftwareTestHarness<RelateSoftware>? _harness;
+    private long _expectedMutationCount;
     private PostgresGraphFallbackStore? _fallbackStore;
     private string[]? _expandedNeighbors;
 
     [Given(@"RelateNativeStore opens a fresh \.rl database for brain ""(.*)""")]
-    public void GivenRelateNativeStoreOpens(string brain)
+    public async Task GivenRelateNativeStoreOpens(string brain)
     {
         _brain = new BrainId(brain);
         _tempDir = Path.Combine(Path.GetTempPath(), "intochat-relate-bdd-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(_tempDir);
-        _nativeStore = CreateNativeStore(_tempDir);
+        _expectedMutationCount = 0;
+
+        var storageDir = _tempDir;
+        _harness = await SoftwareTestHarness<RelateSoftware>.StartAsync(
+            SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: brain,
+            configureFakes: services =>
+            {
+                services.PostConfigure<RelateOptions>(options =>
+                {
+                    options.StorageDirectory = storageDir;
+                    options.Backend = RelateOptions.BackendRelateRl;
+                });
+            });
     }
 
     [When(@"(\d+) nodes and (\d+) relationships are upserted into RelateNativeStore")]
     public async Task WhenNodesAndRelationshipsAreUpserted(int nodeCount, int relCount)
     {
-        Assert.NotNull(_nativeStore);
+        Assert.NotNull(_harness);
+        var graph = _harness!.Get<IGraphDatabase>("default", _brain.Value);
 
-        // Use Cypher UNWIND for fast batched creation of 1000 nodes + 2500 relationships inside real Ambystech.Relate .rl
-        _ = await _nativeStore!.MutateAsync(
-            _brain,
+        // Use Cypher UNWIND for fast batched creation of 1000 nodes + 2500 relationships through RelateGraph -> Ambystech.Relate .rl
+        _ = await graph.MutateAsync(
             $"UNWIND range(1, {nodeCount}) AS i CREATE (:Entity {{ __id: 'Entity:' + toString(i), __label: 'Entity', __props: '{{}}', id: toString(i) }})",
             null);
+        _expectedMutationCount++;
 
         // Create 2500 relationships across the 1000 nodes (2.5 edges per node)
         var edgesPerBatch = 500;
@@ -44,37 +63,50 @@ public sealed class GraphDurabilityAndStorageBackupSteps : IAsyncDisposable
         while (created < relCount)
         {
             var batch = Math.Min(edgesPerBatch, relCount - created);
-            _ = await _nativeStore.MutateAsync(
-                _brain,
+            _ = await graph.MutateAsync(
                 $"UNWIND range(1, {batch}) AS i MATCH (a:Entity {{ __id: 'Entity:' + toString(((i + {offset}) % {nodeCount}) + 1) }}), (b:Entity {{ __id: 'Entity:' + toString(((i + {offset} + 7) % {nodeCount}) + 1) }}) CREATE (a)-[:LINKS {{ __id: 'e:' + toString(i + {created}) }}]->(b)",
                 null);
+            _expectedMutationCount++;
             created += batch;
             offset += 13;
         }
+
+        await graph.FlushCheckpointAsync();
     }
 
     [Then(@"Orleans RelateGraphHeaderState payload stays under (\d+) bytes")]
-    public void ThenHeaderStateUnderLimit(int maxBytes)
+    public async Task ThenHeaderStateUnderLimit(int maxBytes)
     {
-        var header = new RelateGraphHeaderState
-        {
-            MutationCount = 3500,
-            ActiveBackend = RelateOptions.BackendRelateRl,
-            LastUpdatedUtc = TimeProvider.System.GetUtcNow(),
-        };
-        var approxBytes = System.Text.Encoding.UTF8.GetByteCount(
-            $"{header.MutationCount}|{header.ActiveBackend}|{header.LastUpdatedUtc:O}");
-        Assert.True(approxBytes < maxBytes, $"Expected RelateGraphHeaderState < {maxBytes} bytes, got {approxBytes}.");
+        Assert.NotNull(_harness);
+
+        var grainStorage = _harness!.Services.GetRequiredKeyedService<IGrainStorage>(BrainStorage.Store);
+        var grainSerializer = _harness.Services.GetRequiredService<IGrainStorageSerializer>();
+        var graph = _harness.Get<IGraphDatabase>("default", _brain.Value);
+        var grainId = graph.GetGrainId();
+        var grainState = new GrainState<RelateGraphHeaderState>();
+
+        await grainStorage.ReadStateAsync("state", grainId, grainState);
+
+        Assert.True(grainState.RecordExists, "Expected persisted RelateGraphHeaderState record in Orleans grain storage.");
+        Assert.NotNull(grainState.State);
+        Assert.Equal(_expectedMutationCount, grainState.State.MutationCount);
+        Assert.Equal(RelateOptions.BackendRelateRl, grainState.State.ActiveBackend);
+        Assert.NotEqual(default, grainState.State.LastUpdatedUtc);
+
+        var serialized = grainSerializer.Serialize(grainState.State);
+        var payloadBytes = serialized.ToMemory().Length;
+        Assert.True(payloadBytes > 0, "Expected non-empty serialized RelateGraphHeaderState payload.");
+        Assert.True(payloadBytes < maxBytes, $"Expected persisted RelateGraphHeaderState < {maxBytes} bytes, got {payloadBytes}.");
     }
 
     [Then(@"reloading RelateNativeStore on the same \.rl file returns (\d+) nodes via Cypher")]
     public async Task ThenReloadingReturnsNodes(int expectedCount)
     {
         Assert.NotNull(_tempDir);
-        if (_nativeStore is not null)
+        if (_harness is not null)
         {
-            await _nativeStore.DisposeAsync();
-            _nativeStore = null;
+            await _harness.DisposeAsync();
+            _harness = null;
         }
 
         await using var reopened = CreateNativeStore(_tempDir!);
@@ -116,9 +148,10 @@ public sealed class GraphDurabilityAndStorageBackupSteps : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (_nativeStore is not null)
+        if (_harness is not null)
         {
-            await _nativeStore.DisposeAsync();
+            await _harness.DisposeAsync();
+            _harness = null;
         }
 
         if (_fallbackStore is not null)

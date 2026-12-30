@@ -111,12 +111,14 @@ public sealed class AgentTurnCoordinatorAndHistoryFacts
         BrainId? savedBrain = null;
         string? savedKey = null;
         string? savedJson = null;
+        var persistCallCount = 0;
         var savedTokenWasCancelled = true;
 
         var provider = new OrleansChatHistoryProvider(
             maxMessages: 20,
             persistSessionJson: (brain, key, json, ct) =>
             {
+                persistCallCount++;
                 savedBrain = brain;
                 savedKey = key;
                 savedJson = json;
@@ -124,7 +126,8 @@ public sealed class AgentTurnCoordinatorAndHistoryFacts
                 return Task.CompletedTask;
             });
 
-        var chatClient = new StubChatClient("partial reply");
+        using var callerCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var chatClient = new StubChatClient("partial reply", onResponse: () => callerCts.Cancel());
         var agent = new ChatClientAgent(chatClient, new ChatClientAgentOptions
         {
             Name = "Ino",
@@ -135,12 +138,18 @@ public sealed class AgentTurnCoordinatorAndHistoryFacts
         var brain = new BrainId("brain-test");
         OrleansChatHistoryProvider.BindSessionTarget(session, brain, "assistant:c-1", "fp-1");
 
-        _ = await agent.RunAsync("hi", session, cancellationToken: TestContext.Current.CancellationToken);
+        _ = await agent.RunAsync("hi", session, cancellationToken: callerCts.Token);
 
+        Assert.True(callerCts.IsCancellationRequested);
+        Assert.Equal(1, persistCallCount);
         Assert.Equal(brain, savedBrain);
         Assert.Equal("assistant:c-1", savedKey);
         Assert.False(string.IsNullOrWhiteSpace(savedJson));
         Assert.False(savedTokenWasCancelled);
+        using var doc = JsonDocument.Parse(savedJson!);
+        var rawJson = doc.RootElement.GetRawText();
+        Assert.Contains("hi", rawJson, StringComparison.Ordinal);
+        Assert.Contains("partial reply", rawJson, StringComparison.Ordinal);
         Assert.True(OrleansChatHistoryProvider.TryGetHistoryFingerprint(session, out var fp));
         Assert.Equal("fp-1", fp);
     }
@@ -218,13 +227,16 @@ public sealed class AgentTurnCoordinatorAndHistoryFacts
             => throw new NotSupportedException();
     }
 
-    private sealed class StubChatClient(string reply) : IChatClient
+    private sealed class StubChatClient(string reply, Action? onResponse = null) : IChatClient
     {
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, reply)));
+        {
+            onResponse?.Invoke();
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, reply)));
+        }
 
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,

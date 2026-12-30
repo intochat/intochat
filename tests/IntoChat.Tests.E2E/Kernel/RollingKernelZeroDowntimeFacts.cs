@@ -131,7 +131,9 @@ public sealed class RollingKernelZeroDowntimeFacts
         Assert.Equal(HttpStatusCode.OK, (await trafficClient.GetAsync("/_instances/os-a/ready", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await trafficClient.GetAsync("/_instances/os-b/ready", Ct)).StatusCode);
 
+#pragma warning disable ICTEST001 // E2E rolling-upgrade SLA budget bounded by 15s replicaTimeout per replica
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(45), $"Rollback cycle took too long: {sw.Elapsed}.");
+#pragma warning restore ICTEST001
 
         Assert.True(loadMetrics.TotalRequests >= 20, $"Expected at least 20 continuous /mcp requests, observed {loadMetrics.TotalRequests}.");
         Assert.Equal(0, loadMetrics.FailedRequests);
