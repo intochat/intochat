@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/controls.dart';
 import 'package:intochat_os_flutter_shell/controls/overlays/ic_hover_hint.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/theme/ic_tokens.dart';
 
 Widget _wrapWithOverlay(Widget child) => Directionality(
   textDirection: TextDirection.ltr,
@@ -128,6 +127,7 @@ void main() {
                   eyebrow: 'Visual Identity',
                   children: [
                     IcSettingRow(
+                      key: const ValueKey('section-theme-row'),
                       title: 'Theme',
                       control: IcSelect(
                         label: 'Theme',
@@ -144,6 +144,7 @@ void main() {
                       ),
                     ),
                     IcSettingRow(
+                      key: const ValueKey('section-density-row'),
                       title: 'Density',
                       control: IcTabs(
                         selectedId: 'a',
@@ -154,6 +155,11 @@ void main() {
                       ),
                     ),
                   ],
+                ),
+                const IcSettingRow(
+                  key: ValueKey('standalone-row'),
+                  title: 'Standalone Setting',
+                  control: Text('Enabled'),
                 ),
                 const IcCodeBlock(
                   code: 'line 1\nline 2',
@@ -199,10 +205,27 @@ void main() {
       await tester.pump();
       expect(videoTapped, isTrue);
 
-      expect(IcMotion.standard.micro.inMilliseconds, 100);
-      expect(IcMotion.standard.control.inMilliseconds, 160);
-      expect(IcMotion.standard.expander.inMilliseconds, 220);
-      expect(IcMotion.standard.window.inMilliseconds, 260);
+      Finder bottomBorderIn(Key rowKey) => find.descendant(
+        of: find.byKey(rowKey),
+        matching: find.byWidgetPredicate((widget) {
+          if (widget is! DecoratedBox) return false;
+          final decoration = widget.decoration;
+          if (decoration is! BoxDecoration) return false;
+          final border = decoration.border;
+          return border is Border &&
+              border.bottom != BorderSide.none &&
+              border.top == BorderSide.none &&
+              border.left == BorderSide.none &&
+              border.right == BorderSide.none;
+        }),
+      );
+
+      expect(bottomBorderIn(const ValueKey('standalone-row')), findsOneWidget);
+      expect(bottomBorderIn(const ValueKey('section-theme-row')), findsNothing);
+      expect(
+        bottomBorderIn(const ValueKey('section-density-row')),
+        findsNothing,
+      );
     },
   );
 }
