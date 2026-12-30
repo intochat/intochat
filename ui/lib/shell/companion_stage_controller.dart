@@ -30,10 +30,7 @@ final class CompanionStageController {
     }
   }
 
-  void syncExternalState({
-    required String mascotId,
-    required bool enabled,
-  }) {
+  void syncExternalState({required String mascotId, required bool enabled}) {
     _orbActuallyFloating = enabled;
     unawaited(_windows.setMascot(mascotId));
     unawaited(_windows.setCompanionOrbVisible(enabled));
