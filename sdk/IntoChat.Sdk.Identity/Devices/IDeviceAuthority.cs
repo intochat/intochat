@@ -17,10 +17,9 @@ public sealed record DeviceConsentState(
     bool AllowWindowsFolderGateway = false,
     bool AllowConsole = false,
     bool AllowConnectedEngineering = false,
-    bool AllowLanMobile = false,
-    bool MigratedFromLegacy = false)
+    bool AllowLanMobile = false)
 {
-    public DeviceConsentState() : this(false, false, false, false, false, false) { }
+    public DeviceConsentState() : this(false, false, false, false, false) { }
 }
 
 [Signal("identity.device-consent.changed")]
@@ -42,6 +41,4 @@ public interface IDeviceAuthority
     Task<DeviceConsentState> Read();
 
     Task<DeviceConsentState> SetConsent(string consentKey, bool allowed);
-
-    Task<DeviceConsentState> MigrateFromLegacy(DeviceConsentState legacySnapshot);
 }

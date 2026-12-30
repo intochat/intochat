@@ -47,15 +47,6 @@ public static class Aead
         return plaintext;
     }
 
-    public static byte[] OpenLegacyTagFirst(ReadOnlySpan<byte> key, string? context, ReadOnlySpan<byte> sealedBytes)
-    {
-        if (sealedBytes.Length < FrameOverhead) { throw new AuthenticationTagMismatchException("The sealed bytes are shorter than a nonce and a tag."); }
-        var plaintext = new byte[sealedBytes.Length - FrameOverhead];
-        var associatedData = context is null ? default : Encoding.UTF8.GetBytes(context);
-        Decrypt(key, sealedBytes[..NonceSize], sealedBytes[FrameOverhead..], sealedBytes[NonceSize..FrameOverhead], plaintext, associatedData);
-        return plaintext;
-    }
-
     public static void Encrypt(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> plaintext, Span<byte> ciphertext, Span<byte> tag,
         ReadOnlySpan<byte> associatedData = default)
     {
