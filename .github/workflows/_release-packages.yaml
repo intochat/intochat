@@ -57,7 +57,7 @@ jobs:
           (
             cd artifacts
             sha256sum kernel-bin.tar.gz
-            (cd packages && sha256sum *.nupkg)
+            (cd packages && sha256sum ./*.nupkg)
           ) | sort -k2 > artifacts/SHA256SUMS.packages
           cat artifacts/SHA256SUMS.packages
 
