@@ -212,11 +212,13 @@ final class CallMediaController {
   }
 
   static String _formatDeviceError(String action, String device, Object err) {
-    final detail = err is StateError ? err.message : err.toString();
-    if (detail.trim().isNotEmpty && detail.length <= 160) {
-      return 'Couldn\'t $action to "$device". Your call is still active on the previous device. ($detail)';
-    }
-    return 'Couldn\'t $action to "$device". Your call is still active on the previous device.';
+    final summary = FriendlyErrorFormatter.format(
+      err,
+      action: '$action to "$device"',
+      fallbackSummary: 'Couldn\'t $action to "$device".',
+      nothingChanged: false,
+    ).summary;
+    return '$summary Your call is still active on the previous device.';
   }
 
   Future<void> startAssistantVoiceCall({String conversationId = 'main'}) async {
