@@ -223,7 +223,7 @@ internal sealed class FilesScreen(
             : $"storage://{mount}/{relFolder}/{name}";
     }
 
-    private async Task BrowseCurrentAsync(string mountId, string folderPath, bool persistNavigation, CancellationToken ct)
+    private (IStorageMounts? StorageMounts, ILocalDiskStorage? LocalDisk) ResolveStorageDependencies()
     {
         var storageMounts = mounts ?? Services?.GetService<IStorageMounts>();
         ILocalDiskStorage? localDisk = null;
@@ -239,15 +239,67 @@ internal sealed class FilesScreen(
             _ = ex;
         }
 
+        return (storageMounts, localDisk);
+    }
+
+    private async Task EnsureSelectedSha256Async(
+        string? entryId,
+        IStorageMounts? storageMounts,
+        ILocalDiskStorage? localDisk,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(entryId)) { return; }
+
+        var index = Array.FindIndex(_entries, e => string.Equals(e.Id, entryId, StringComparison.OrdinalIgnoreCase));
+        if (index < 0) { return; }
+
+        var entry = _entries[index];
+        if (entry.IsFolder) { return; }
+
+        if (_shaCache.TryGetValue(entry.Id, out var cached) && !string.IsNullOrWhiteSpace(cached))
+        {
+            if (string.IsNullOrWhiteSpace(entry.FullSha256))
+            {
+                _entries[index] = entry with
+                {
+                    FullSha256 = cached,
+                    Sha256Short = FilesCatalogBuilder.FormatShortSha256(cached),
+                };
+            }
+
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(entry.FullSha256))
+        {
+            _shaCache[entry.Id] = entry.FullSha256;
+            return;
+        }
+
+        var sha = await FilesCatalogBuilder.ComputeSha256Async(Id.Brain, storageMounts, localDisk, entry, ct);
+        if (!string.IsNullOrWhiteSpace(sha))
+        {
+            _shaCache[entry.Id] = sha;
+            _entries[index] = entry with
+            {
+                FullSha256 = sha,
+                Sha256Short = FilesCatalogBuilder.FormatShortSha256(sha),
+            };
+        }
+    }
+
+    private async Task BrowseCurrentAsync(
+        string mountId,
+        string folderPath,
+        bool persistNavigation,
+        CancellationToken ct,
+        Func<FilesScreenState, FilesScreenState>? transformState = null,
+        bool forcePersist = false)
+    {
+        var (storageMounts, localDisk) = ResolveStorageDependencies();
         var result = await FilesCatalogBuilder.BrowseDirectoryAsync(Id.Brain, storageMounts, localDisk, mountId, folderPath, ct);
         _entries = result.Entries;
         _localRoots = result.LocalRoots;
-
-        var selected = State.SelectedFileId;
-        if (string.IsNullOrWhiteSpace(selected) || !_entries.Any(e => string.Equals(e.Id, selected, StringComparison.OrdinalIgnoreCase)))
-        {
-            selected = _entries.FirstOrDefault(static e => !e.IsFolder)?.Id ?? _entries.FirstOrDefault()?.Id;
-        }
 
         var navigationChanged = !string.Equals(result.ResolvedMountId, State.ActiveMountId, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(result.ResolvedFolderPath, State.CurrentPath, StringComparison.Ordinal);
@@ -256,11 +308,32 @@ internal sealed class FilesScreen(
             ActiveMountId = result.ResolvedMountId,
             CurrentPath = result.ResolvedFolderPath,
             Entries = null,
-            SelectedFileId = selected,
             LeasedFolders = null,
         };
+        if (transformState is not null)
+        {
+            next = transformState(next);
+        }
 
-        if (persistNavigation && navigationChanged)
+        var activeExtFilter = _pickerKind is "select" or "save" && !_pickerShowAllFiles ? _pickerExtensions : null;
+        var visible = FilesCatalogBuilder.FilterEntries(_entries, next.ActiveMountId, next.SourceFilter, next.TypeFilter, next.SearchQuery, activeExtFilter);
+        var selected = next.SelectedFileId;
+        if (string.IsNullOrWhiteSpace(selected) || !visible.Any(e => string.Equals(e.Id, selected, StringComparison.OrdinalIgnoreCase)))
+        {
+            selected = visible.FirstOrDefault(static e => !e.IsFolder)?.Id
+                ?? visible.FirstOrDefault()?.Id
+                ?? _entries.FirstOrDefault(static e => !e.IsFolder)?.Id
+                ?? _entries.FirstOrDefault()?.Id;
+        }
+
+        next = next with { SelectedFileId = selected };
+
+        if (_pickerKind is null)
+        {
+            await EnsureSelectedSha256Async(selected, storageMounts, localDisk, ct);
+        }
+
+        if (forcePersist || (persistNavigation && navigationChanged))
         {
             await Show(next);
         }
@@ -281,8 +354,14 @@ internal sealed class FilesScreen(
 
         var mount = string.IsNullOrWhiteSpace(msg.Mount) ? State.ActiveMountId : msg.Mount.Trim().ToLowerInvariant();
         var mode = msg.ViewMode is "grid" or "list" ? msg.ViewMode : State.ViewMode;
-        await BrowseCurrentAsync(mount, string.Empty, persistNavigation: false, CancellationToken.None);
-        await Show(State with { SearchQuery = msg.Query?.Trim() ?? State.SearchQuery, ViewMode = mode });
+        var query = msg.Query?.Trim() ?? State.SearchQuery;
+        await BrowseCurrentAsync(
+            mount,
+            string.Empty,
+            persistNavigation: false,
+            CancellationToken.None,
+            transformState: s => s with { SearchQuery = query, ViewMode = mode },
+            forcePersist: true);
     }
 
     [On]
@@ -552,14 +631,23 @@ internal sealed class FilesScreen(
         if (raw.StartsWith("local-root:", StringComparison.Ordinal))
         {
             var folder = raw["local-root:".Length..];
-            await BrowseCurrentAsync("local", folder, persistNavigation: true, CancellationToken.None);
-            await ShowEphemeral(State with { SourceFilter = "local" });
+            await BrowseCurrentAsync(
+                "local",
+                folder,
+                persistNavigation: true,
+                CancellationToken.None,
+                transformState: static s => s with { SourceFilter = "local" });
             return;
         }
 
         var mountId = raw.ToLowerInvariant();
-        await BrowseCurrentAsync(mountId, string.Empty, persistNavigation: true, CancellationToken.None);
-        await ShowEphemeral(State with { SourceFilter = mountId == "all" ? "all" : mountId });
+        var nextSource = mountId == "all" ? "all" : mountId;
+        await BrowseCurrentAsync(
+            mountId,
+            string.Empty,
+            persistNavigation: true,
+            CancellationToken.None,
+            transformState: s => s with { SourceFilter = nextSource });
     }
 
     [On]
@@ -580,35 +668,22 @@ internal sealed class FilesScreen(
             _pickerFileName = entry.Name;
         }
 
-        if (entry is not null && !entry.IsFolder && !_shaCache.ContainsKey(entry.Id))
+        if (entry is not null && !entry.IsFolder)
         {
-            var storageMounts = mounts ?? Services?.GetService<IStorageMounts>();
-            ILocalDiskStorage? localDisk = null;
-            try
-            {
-                if (Services?.GetService<INeuronProxies>() is { } proxies)
-                {
-                    localDisk = proxies.Get<ILocalDiskStorage>(new NeuronId(Id.Brain, ILocalDiskStorage.TypeName, ILocalDiskStorage.DefaultKey));
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _ = ex;
-            }
-
-            var sha = await FilesCatalogBuilder.ComputeSha256Async(Id.Brain, storageMounts, localDisk, entry, CancellationToken.None);
-            if (!string.IsNullOrWhiteSpace(sha))
-            {
-                _shaCache[entry.Id] = sha;
-            }
+            var (storageMounts, localDisk) = ResolveStorageDependencies();
+            await EnsureSelectedSha256Async(entry.Id, storageMounts, localDisk, CancellationToken.None);
         }
 
         await ShowEphemeral(State with { SelectedFileId = msg.Id, ContextMenuFileId = null });
     }
 
     [On]
-    public Task On(FilesOpenContextMenu msg)
-        => ShowEphemeral(State with { SelectedFileId = msg.Id, ContextMenuFileId = msg.Id });
+    public async Task On(FilesOpenContextMenu msg)
+    {
+        var (storageMounts, localDisk) = ResolveStorageDependencies();
+        await EnsureSelectedSha256Async(msg.Id, storageMounts, localDisk, CancellationToken.None);
+        await ShowEphemeral(State with { SelectedFileId = msg.Id, ContextMenuFileId = msg.Id });
+    }
 
     [On]
     public Task On(FilesCloseContextMenu _)
