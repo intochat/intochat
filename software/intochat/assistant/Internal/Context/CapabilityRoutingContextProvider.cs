@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Invocation;
@@ -41,7 +42,14 @@ internal sealed class CapabilityRoutingContextProvider(
     public const string StateKey = "intochat.context.capability-routing";
     public const string DiscoveredToolsStateKey = "intochat.capability.discovered-tools";
 
+    private const int MaxCachedSchemas = 2048;
+
     private static readonly string[] s_stateKeys = [DiscoveredToolsStateKey, StateKey];
+    private static readonly Dictionary<string, CapabilityDescriptor> s_builtInDescriptors =
+        CapabilityIndex.GetBuiltInDescriptors().ToDictionary(static c => c.Id, StringComparer.OrdinalIgnoreCase);
+    private static readonly JsonElement s_defaultToolSchema =
+        JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement.Clone();
+    private static readonly ConcurrentDictionary<string, JsonElement> s_schemaCache = new(StringComparer.Ordinal);
 
     private readonly AsyncLocal<AgentSession?> _activeSession = new();
     private Dictionary<string, AITool>? _toolCatalog;
@@ -123,11 +131,12 @@ internal sealed class CapabilityRoutingContextProvider(
         CancellationToken ct = default,
         IReadOnlySet<string>? discoveredToolNames = null)
     {
-        var catalog = await BuildCatalogAsync(ct);
         if (string.IsNullOrWhiteSpace(query))
         {
             return [];
         }
+
+        var catalog = await BuildCatalogAsync(ct);
 
         var descriptors = BuildDescriptors(catalog);
         var hits = await CapabilityIndex.ScoreInMemoryAsync(
@@ -265,7 +274,6 @@ internal sealed class CapabilityRoutingContextProvider(
 
     private static List<CapabilityDescriptor> BuildDescriptors(Dictionary<string, AITool> catalog)
     {
-        var builtIns = CapabilityIndex.GetBuiltInDescriptors().ToDictionary(static c => c.Id, StringComparer.OrdinalIgnoreCase);
         var list = new List<CapabilityDescriptor>(catalog.Count);
         foreach (var tool in catalog.Values)
         {
@@ -274,7 +282,7 @@ internal sealed class CapabilityRoutingContextProvider(
                 continue;
             }
 
-            if (builtIns.TryGetValue(tool.Name, out var known))
+            if (s_builtInDescriptors.TryGetValue(tool.Name, out var known))
             {
                 list.Add(known);
             }
@@ -442,13 +450,42 @@ internal sealed class CapabilityRoutingContextProvider(
         }
     }
 
+    private static JsonElement ParseCachedSchema(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return s_defaultToolSchema;
+        }
+
+        if (s_schemaCache.TryGetValue(raw, out var cached))
+        {
+            return cached;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            var parsed = doc.RootElement.Clone();
+            if (s_schemaCache.Count >= MaxCachedSchemas)
+            {
+                s_schemaCache.Clear();
+            }
+
+            s_schemaCache[raw] = parsed;
+            return parsed;
+        }
+        catch (JsonException)
+        {
+            return s_defaultToolSchema;
+        }
+    }
+
     private sealed class ContributedSoftwareAIFunction(
         BrainId brain,
         ISoftwareToolContributor contributor,
         SoftwareToolDescriptor descriptor) : AIFunction
     {
-        private static readonly JsonElement DefaultSchema = JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement.Clone();
-        private readonly JsonElement _schema = ParseSchema(descriptor.ParametersSchemaJson);
+        private readonly JsonElement _schema = ParseCachedSchema(descriptor.ParametersSchemaJson);
 
         public override string Name => descriptor.Name;
         public override string Description => descriptor.Description;
@@ -498,13 +535,6 @@ internal sealed class CapabilityRoutingContextProvider(
             using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(ms.ToArray()));
             return await contributor.InvokeAsync(brain, descriptor.Name, doc.RootElement, cancellationToken);
         }
-
-        private static JsonElement ParseSchema(string? raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) { return DefaultSchema; }
-            try { using var doc = JsonDocument.Parse(raw); return doc.RootElement.Clone(); }
-            catch (JsonException) { return DefaultSchema; }
-        }
     }
 
     private sealed class McpSoftwareAIFunction(
@@ -512,8 +542,7 @@ internal sealed class CapabilityRoutingContextProvider(
         SoftwareId softwareId,
         SoftwareMcpToolInfo info) : AIFunction
     {
-        private static readonly JsonElement DefaultSchema = JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement.Clone();
-        private readonly JsonElement _schema = ParseSchema(info.InputSchemaJson);
+        private readonly JsonElement _schema = ParseCachedSchema(info.InputSchemaJson);
 
         public override string Name => info.Name;
         public override string Description => info.Description;
@@ -562,13 +591,6 @@ internal sealed class CapabilityRoutingContextProvider(
 
             var result = await provider.InvokeToolAsync(softwareId, info.Name, Encoding.UTF8.GetString(ms.ToArray()), ct: cancellationToken);
             return result.Succeeded ? result.Content : $"Error: {result.Error ?? result.Content}";
-        }
-
-        private static JsonElement ParseSchema(string? raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) { return DefaultSchema; }
-            try { using var doc = JsonDocument.Parse(raw); return doc.RootElement.Clone(); }
-            catch (JsonException) { return DefaultSchema; }
         }
     }
 }
