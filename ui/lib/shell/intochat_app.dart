@@ -54,6 +54,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   DockedSurface? _sheetSurface;
   bool _consoleOpen = false;
   bool _orbVisible = false;
+  bool _onboardingActive = false;
   String _activeMascot = 'ino';
   StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
 
@@ -104,8 +105,18 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         onError: (_) {},
       );
       if (projection.onboardingRequired) {
-        unawaited(_openApp('onboarding'));
+        setState(() => _onboardingActive = true);
       }
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    if (mounted && _onboardingActive) {
+      setState(() => _onboardingActive = false);
+    }
+    final projection = await _client.fetchDesktopProjection();
+    if (mounted && projection.tiles.isNotEmpty) {
+      setState(() => _desktopTiles = projection.tiles);
     }
   }
 
@@ -113,6 +124,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (!mounted) return;
     final appId = ev['appId']?.toString().trim() ?? '';
     if (appId.isEmpty) return;
+    if (appId == 'onboarding:complete') {
+      unawaited(_completeOnboarding());
+      return;
+    }
     final docPath = ev['documentPath']?.toString().trim() ?? '';
     final popOut = ev['popOut'] is bool ? ev['popOut'] as bool : true;
     final target = docPath.isNotEmpty
@@ -219,6 +234,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       appId = appId.substring(0, docSep).trim();
     }
     final norm = ScreenWindowCatalog.normalizeAppId(appId);
+    if (norm == 'onboarding') {
+      if (mounted) {
+        setState(() => _onboardingActive = true);
+      }
+      return;
+    }
     final isSecureVault = norm == 'vault-prompt';
     final isStudio = ArtCraftViewportScreen.isStudioApp(norm);
     final spec = _windowCatalog.resolve(
@@ -313,7 +334,9 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (k == 'openwindow' || k == 'navigate') {
       if (arg.isEmpty) return;
       if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
-      if (arg == 'console') {
+      if (arg == 'onboarding:complete') {
+        unawaited(_completeOnboarding());
+      } else if (arg == 'console') {
         if (mounted) setState(() => _consoleOpen = true);
       } else if (arg == 'toggle-theme') {
         _toggleTheme();
@@ -393,6 +416,23 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       );
     } else if (_windowApp != null && _windowApp!.isNotEmpty) {
       home = _buildAppSurface(_windowApp!);
+    } else if (_onboardingActive) {
+      home = NeuronWindowScreen(
+        appId: 'onboarding',
+        repository: _screenRepo,
+        onIntent: _handleScreenIntent,
+        onCommandDispatched: (app, cmd) {
+          if (cmd.signal == 'onboarding.finish' ||
+              cmd.signal == 'onboarding.skip') {
+            unawaited(
+              Future<void>.delayed(
+                const Duration(milliseconds: 250),
+                _completeOnboarding,
+              ),
+            );
+          }
+        },
+      );
     } else {
       home = SurfaceHost(
         primary: NeuronWindowScreen(

@@ -225,6 +225,7 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
             root is MasterDetailUiNode ||
             root is SplitPaneUiNode ||
             root is DockPanelUiNode ||
+            root is StepFlowUiNode ||
             root is ScrollViewerUiNode ||
             root is ViewportUiNode;
 

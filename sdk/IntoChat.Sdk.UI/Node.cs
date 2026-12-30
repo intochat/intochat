@@ -98,4 +98,8 @@ namespace IntoChat.Sdk.UI;
 [JsonDerivedType(typeof(BrandAvatar), "brandAvatar")]
 [JsonDerivedType(typeof(HydrationBanner), "hydrationBanner")]
 [JsonDerivedType(typeof(MenuAnchor), "menuAnchor")]
+[JsonDerivedType(typeof(StepFlow), "stepFlow")]
+[JsonDerivedType(typeof(MascotStage), "mascotStage")]
+[JsonDerivedType(typeof(FileEntryRow), "fileEntryRow")]
+[JsonDerivedType(typeof(FileGridCard), "fileGridCard")]
 public abstract record Node;

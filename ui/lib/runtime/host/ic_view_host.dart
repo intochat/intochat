@@ -79,6 +79,7 @@ final class IcViewHost extends StatelessWidget {
 
   static bool _isFullViewportNode(UiNode n) =>
       n is DockPanelUiNode ||
+      n is StepFlowUiNode ||
       n is ScrollViewerUiNode ||
       n is SplitPaneUiNode ||
       n is MasterDetailUiNode ||
@@ -253,7 +254,7 @@ final class IcViewHost extends StatelessWidget {
             : n.justify != null
             ? Row(
                 mainAxisAlignment: switch (n.justify!.toLowerCase()) {
-                  'between' => MainAxisAlignment.spaceBetween,
+                  'between' || 'spacebetween' => MainAxisAlignment.spaceBetween,
                   'center' => MainAxisAlignment.center,
                   'end' => MainAxisAlignment.end,
                   _ => MainAxisAlignment.start,

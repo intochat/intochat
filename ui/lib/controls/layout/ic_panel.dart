@@ -33,34 +33,41 @@ final class IcPanel extends StatelessWidget {
       'vellum' || 'acrylic' => t.colors.borderSpecular2,
       _ => t.colors.border,
     };
-    return Container(
-      padding: EdgeInsets.all(padding),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(t.radii.cardV81),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: t.space.p10,
-        children: [
-          if ((title != null && title!.isNotEmpty) ||
-              (subtitle != null && subtitle!.isNotEmpty))
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                if (title != null && title!.isNotEmpty)
-                  Text(title!, style: t.type.h3),
-                if (subtitle != null && subtitle!.isNotEmpty)
-                  Text(subtitle!, style: t.type.caption),
-              ],
-            ),
-          child,
-        ],
-      ),
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final boundedW = constraints.maxWidth.isFinite;
+        return Container(
+          padding: EdgeInsets.all(padding),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(t.radii.cardV81),
+            border: Border.all(color: borderColor),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: boundedW
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.center,
+            spacing: t.space.p10,
+            children: [
+              if ((title != null && title!.isNotEmpty) ||
+                  (subtitle != null && subtitle!.isNotEmpty))
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    if (title != null && title!.isNotEmpty)
+                      Text(title!, style: t.type.h3),
+                    if (subtitle != null && subtitle!.isNotEmpty)
+                      Text(subtitle!, style: t.type.caption),
+                  ],
+                ),
+              child,
+            ],
+          ),
+        );
+      },
     );
   }
 }

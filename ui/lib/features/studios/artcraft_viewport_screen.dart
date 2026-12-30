@@ -151,12 +151,13 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
         'files',
         UiCommand(
           target: '.',
-          signal: 'files.open-picker',
+          signal: 'files.save',
           args: {
-            'mode': 'save',
-            'studioId': _studio,
+            'requestId': saveId.isNotEmpty
+                ? saveId
+                : 'save-${DateTime.now().millisecondsSinceEpoch}',
             'suggestedName': suggestedName,
-            'currentPath': currentPath,
+            'callerAppId': _studio,
           },
         ),
       ),
@@ -181,17 +182,24 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
       );
       return;
     }
+    final extList = accept
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.startsWith('.'))
+        .toList(growable: false);
     unawaited(
       repo.dispatch(
         'files',
         UiCommand(
           target: '.',
-          signal: 'files.open-picker',
+          signal: 'files.select',
           args: {
-            'mode': 'open',
-            'studioId': _studio,
-            'accept': accept,
-            'currentPath': _activeDocPath ?? '',
+            'requestId': reqId.isNotEmpty
+                ? reqId
+                : 'select-${DateTime.now().millisecondsSinceEpoch}',
+            'callerAppId': _studio,
+            if (extList.isNotEmpty) 'extensions': extList,
+            'allowMultiple': multiple,
           },
         ),
       ),

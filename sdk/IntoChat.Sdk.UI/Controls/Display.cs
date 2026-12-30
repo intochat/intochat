@@ -172,3 +172,75 @@ public sealed record KeyCap(string Label, bool Flat = false, IReadOnlyList<strin
 
     public override int GetHashCode() => HashCode.Combine(Label, Flat, Keys is null ? 0 : SequenceHash.Of(Keys));
 }
+
+public sealed record MascotOrbitalNode(
+    string Key,
+    string Eyebrow,
+    string Title,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Subtitle = null,
+    bool Highlight = false,
+    bool Checked = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnSelect = null);
+
+public sealed record MascotStage(
+    string Key,
+    string ActiveMascotId,
+    string LottieAsset,
+    string? StateMarker = "idle",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Caption = null,
+    double HaloSize = 156,
+    int TotalItems = 10,
+    int ActiveIndex = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PrevLottieAsset = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextLottieAsset = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnPrev = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnNext = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MascotOrbitalNode>? OrbitalNodes = null) : Node
+{
+    public bool Equals(MascotStage? other) =>
+        other is not null
+        && Key == other.Key
+        && ActiveMascotId == other.ActiveMascotId
+        && LottieAsset == other.LottieAsset
+        && StateMarker == other.StateMarker
+        && Caption == other.Caption
+        && HaloSize.Equals(other.HaloSize)
+        && TotalItems == other.TotalItems
+        && ActiveIndex == other.ActiveIndex
+        && PrevLottieAsset == other.PrevLottieAsset
+        && NextLottieAsset == other.NextLottieAsset
+        && Equals(OnPrev, other.OnPrev)
+        && Equals(OnNext, other.OnNext)
+        && SequenceHash.Equal(OrbitalNodes, other.OrbitalNodes);
+
+    public override int GetHashCode() =>
+        HashCode.Combine(Key, ActiveMascotId, LottieAsset, StateMarker, TotalItems, ActiveIndex, OrbitalNodes is null ? 0 : SequenceHash.Of(OrbitalNodes));
+}
+
+public sealed record FileEntryRow(
+    string Key,
+    string Name,
+    bool IsFolder = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IconAsset = null,
+    bool IsAppTile = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceBadge = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SizeLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModifiedLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActionLabel = null,
+    bool Selected = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnSelect = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnAction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Intent? ActionIntent = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnMenu = null) : Node;
+
+public sealed record FileGridCard(
+    string Key,
+    string Name,
+    bool IsFolder = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IconAsset = null,
+    bool IsAppTile = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceBadge = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MetaLabel = null,
+    bool Selected = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnSelect = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnMenu = null) : Node;

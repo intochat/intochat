@@ -108,6 +108,41 @@ abstract final class IcV5ViewHost {
       trailing: [for (final r in n.trailing) child(r)],
       framed: n.framed,
     ),
+    StepFlowUiNode n => IcStepFlow(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      currentStep: n.currentStep,
+      totalSteps: n.totalSteps,
+      brandLabel: n.brandLabel,
+      brandMonogram: n.brandMonogram,
+      stepLabel: n.stepLabel,
+      footerNote: n.footerNote,
+      maxContentWidth: n.maxContentWidth,
+      topAction: n.topAction != null ? child(n.topAction!) : null,
+      backAction: n.backAction != null ? child(n.backAction!) : null,
+      nextAction: n.nextAction != null ? child(n.nextAction!) : null,
+      content: child(n.content),
+    ),
+    MascotStageUiNode n => IcMascotStage(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      activeMascotId: n.activeMascotId,
+      lottieAsset: n.lottieAsset,
+      stateMarker: n.stateMarker,
+      caption: n.caption,
+      haloSize: n.haloSize,
+      totalItems: n.totalItems,
+      activeIndex: n.activeIndex,
+      prevLottieAsset: n.prevLottieAsset,
+      nextLottieAsset: n.nextLottieAsset,
+      onPrev: n.onPrev != null ? () => onDispatch(n.onPrev!) : null,
+      onNext: n.onNext != null ? () => onDispatch(n.onNext!) : null,
+      orbitalNodes: n.orbitalNodes,
+      onSelectOrbitalNode: n.orbitalCommands.isNotEmpty
+          ? (k) {
+              final cmd = n.orbitalCommands[k];
+              if (cmd != null) onDispatch(cmd);
+            }
+          : null,
+    ),
   };
 
   static Widget buildApp({
@@ -219,6 +254,35 @@ abstract final class IcV5ViewHost {
       delta: n.delta,
       deltaTone: n.deltaTone,
       icon: n.icon,
+    ),
+    FileEntryRowUiNode n => IcFileEntryRow(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      name: n.name,
+      isFolder: n.isFolder,
+      iconAsset: n.iconAsset,
+      isAppTile: n.isAppTile,
+      sourceBadge: n.sourceBadge,
+      sizeLabel: n.sizeLabel,
+      modifiedLabel: n.modifiedLabel,
+      actionLabel: n.actionLabel,
+      selected: n.selected,
+      onSelect: n.onSelect != null ? () => onDispatch(n.onSelect!) : null,
+      onAction: (n.onAction != null || n.actionIntent != null)
+          ? () => onTrigger(n.onAction, n.actionIntent)
+          : null,
+      onMenu: n.onMenu != null ? () => onDispatch(n.onMenu!) : null,
+    ),
+    FileGridCardUiNode n => IcFileGridCard(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      name: n.name,
+      isFolder: n.isFolder,
+      iconAsset: n.iconAsset,
+      isAppTile: n.isAppTile,
+      sourceBadge: n.sourceBadge,
+      metaLabel: n.metaLabel,
+      selected: n.selected,
+      onSelect: n.onSelect != null ? () => onDispatch(n.onSelect!) : null,
+      onMenu: n.onMenu != null ? () => onDispatch(n.onMenu!) : null,
     ),
   };
 }
