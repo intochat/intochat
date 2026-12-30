@@ -101,44 +101,42 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   Future<void> _bootstrapSession() async {
     await _client.authenticateLocalPresence();
-    final projection = await _client.fetchDesktopProjection();
-    if (projection.windowSpecs.isNotEmpty) {
-      _windowCatalog.updateAll(projection.windowSpecs);
-    }
-    if (mounted && projection.tiles.isNotEmpty) {
-      setState(() => _desktopTiles = projection.tiles);
-    }
-    _activeMascot = projection.companionMascotId;
-    if (mounted && _windowApp == null && !_isOrb && !_isConsole && !_isTray) {
-      _workspaceEventsSub ??= _client.watchWorkspaceEvents().listen(
-        _handleWorkspaceEvent,
-        onError: (_) {},
-      );
-      if (projection.onboardingRequired) {
-        setState(() => _onboardingActive = true);
-        unawaited(_windows.prewarmCompanionOrb(mascot: _activeMascot));
-      } else {
-        _orbVisible = projection.companionOrbEnabled;
-        if (_orbVisible) {
-          unawaited(_windows.setMascot(_activeMascot));
-          unawaited(_windows.setCompanionOrbVisible(true));
-        }
-      }
+    final p = await _syncProjection();
+    if (p.windowSpecs.isNotEmpty) _windowCatalog.updateAll(p.windowSpecs);
+    if (!mounted || _isOrb || _isConsole || _isTray) return;
+    _workspaceEventsSub ??= _client.watchWorkspaceEvents().listen(
+      _handleWorkspaceEvent,
+      onError: (_) {},
+    );
+    if (_windowApp != null) return;
+    if (p.onboardingRequired) {
+      setState(() => _onboardingActive = true);
+      unawaited(_windows.prewarmCompanionOrb(mascot: _activeMascot));
+    } else if ((_orbVisible = p.companionOrbEnabled)) {
+      unawaited(_windows.setMascot(_activeMascot));
+      unawaited(_windows.setCompanionOrbVisible(true));
     }
   }
 
+  Future<DesktopProjectionSnapshot> _syncProjection() async {
+    final p = await _client.fetchDesktopProjection();
+    _themeController.applyAppearance(
+      themeMode: p.themeMode,
+      stylePreset: p.stylePreset,
+      density: p.density,
+      reducedMotion: p.reducedMotion,
+    );
+    if (mounted && p.tiles.isNotEmpty) setState(() => _desktopTiles = p.tiles);
+    _activeMascot = p.companionMascotId;
+    return p;
+  }
+
   Future<void> _completeOnboarding() async {
-    if (mounted && _onboardingActive) {
-      setState(() => _onboardingActive = false);
-    }
+    if (mounted && _onboardingActive) setState(() => _onboardingActive = false);
     _lastStageAnchor = null;
     _lastStageDockedExternal = null;
-    final projection = await _client.fetchDesktopProjection();
-    if (mounted && projection.tiles.isNotEmpty) {
-      setState(() => _desktopTiles = projection.tiles);
-    }
-    _activeMascot = projection.companionMascotId;
-    _orbVisible = projection.companionOrbEnabled;
+    final p = await _syncProjection();
+    _orbVisible = p.companionOrbEnabled;
     unawaited(_windows.setMascot(_activeMascot));
     unawaited(_windows.setCompanionOrbVisible(_orbVisible));
   }
@@ -224,6 +222,11 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   void _handleWorkspaceEvent(Map<String, dynamic> ev) {
     if (!mounted) return;
     final eventType = ev['event']?.toString().trim() ?? '';
+    if (eventType == 'appearance-changed') {
+      _themeController.applyAppearanceFromMap(ev);
+      return;
+    }
+    if (_windowApp != null || _isOrb || _isConsole || _isTray) return;
     if (eventType == 'companion-changed') {
       final cfg = ev['config'];
       if (cfg is Map) {

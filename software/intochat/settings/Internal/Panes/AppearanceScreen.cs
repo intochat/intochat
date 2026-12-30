@@ -15,9 +15,10 @@ internal sealed record AppearanceScreenState(
     [property: Id(1)] string StylePreset = "warm-paper",
     [property: Id(2)] string Density = "comfortable",
     [property: Id(3)] bool ReducedMotion = false,
-    [property: Id(4)] string? Status = null)
+    [property: Id(4)] string? Status = null,
+    [property: Id(5)] bool StatusIsError = false)
 {
-    public AppearanceScreenState() : this("auto", "warm-paper", "comfortable", false, null) { }
+    public AppearanceScreenState() : this("auto", "warm-paper", "comfortable", false, null, false) { }
 }
 
 [Signal("settings.appearance.set-theme")]
@@ -84,26 +85,41 @@ internal sealed class AppearanceScreen(
                         Description: "Minimizes spring transitions and freezes idle mascot animations.",
                         Control: new Toggle("toggle:reduced-motion", "Reduce motion", s.ReducedMotion, Sends(new ToggleReducedMotionSignal(!s.ReducedMotion)))),
                 ]),
-            s.Status is { Length: > 0 } status ? new StatusPill(StatusKind.Done, status) : null));
+            s.Status is { Length: > 0 } status ? new StatusPill(s.StatusIsError ? StatusKind.Error : StatusKind.Done, status) : null));
 
     [On]
     public async Task On(SetThemeModeSignal msg)
     {
         var mode = msg.Value.Trim().ToLowerInvariant() is "light" or "dark" ? msg.Value.Trim().ToLowerInvariant() : "auto";
         var enumMode = mode switch { "light" => ThemeMode.Light, "dark" => ThemeMode.Dark, _ => ThemeMode.Auto };
-        await TryPatchAsync(new PreferencesPatch(Appearance: new AppearancePatch(Mode: enumMode)));
-        await Show(State with { ThemeMode = mode, Status = $"Theme mode set to {mode}." });
+        var error = await TryPatchAsync(new PreferencesPatch(Appearance: new AppearancePatch(Mode: enumMode)));
+        if (error is not null)
+        {
+            await Show(State with { Status = error, StatusIsError = true });
+            return;
+        }
+
+        await Show(State with { ThemeMode = mode, Status = $"Theme mode set to {mode}.", StatusIsError = false });
     }
 
     [On]
     public async Task On(SetStylePresetSignal msg)
     {
         var preset = string.IsNullOrWhiteSpace(msg.Value) ? "warm-paper" : msg.Value.Trim().ToLowerInvariant();
-        if (Enum.TryParse<StylePreset>(preset.Replace("-", "", StringComparison.Ordinal), ignoreCase: true, out var enumPreset))
+        if (!Enum.TryParse<StylePreset>(preset.Replace("-", "", StringComparison.Ordinal), ignoreCase: true, out var enumPreset))
         {
-            await TryPatchAsync(new PreferencesPatch(Appearance: new AppearancePatch(Preset: enumPreset)));
+            await Show(State with { Status = $"Unknown style preset '{preset}'.", StatusIsError = true });
+            return;
         }
-        await Show(State with { StylePreset = preset, Status = $"Palette set to {preset}." });
+
+        var error = await TryPatchAsync(new PreferencesPatch(Appearance: new AppearancePatch(Preset: enumPreset)));
+        if (error is not null)
+        {
+            await Show(State with { Status = error, StatusIsError = true });
+            return;
+        }
+
+        await Show(State with { StylePreset = preset, Status = $"Palette set to {preset}.", StatusIsError = false });
     }
 
     [On]
@@ -111,21 +127,42 @@ internal sealed class AppearanceScreen(
     {
         var raw = msg.Value.Trim().ToLowerInvariant();
         var density = raw is "compact" or "spacious" ? raw : "comfortable";
-        await TryPatchAsync(new PreferencesPatch(Appearance: new AppearancePatch(Density: density)));
-        await Show(State with { Density = density, Status = $"Density set to {density}." });
+        var error = await TryPatchAsync(new PreferencesPatch(Appearance: new AppearancePatch(Density: density)));
+        if (error is not null)
+        {
+            await Show(State with { Status = error, StatusIsError = true });
+            return;
+        }
+
+        await Show(State with { Density = density, Status = $"Density set to {density}.", StatusIsError = false });
     }
 
     [On]
     public async Task On(ToggleReducedMotionSignal msg)
     {
-        await TryPatchAsync(new PreferencesPatch(Appearance: new AppearancePatch(Motion: msg.Reduced ? "reduced" : "standard")));
-        await Show(State with { ReducedMotion = msg.Reduced, Status = msg.Reduced ? "Reduced motion enabled." : "Standard desktop motion enabled." });
+        var error = await TryPatchAsync(new PreferencesPatch(Appearance: new AppearancePatch(Motion: msg.Reduced ? "reduced" : "standard")));
+        if (error is not null)
+        {
+            await Show(State with { Status = error, StatusIsError = true });
+            return;
+        }
+
+        await Show(State with { ReducedMotion = msg.Reduced, Status = msg.Reduced ? "Reduced motion enabled." : "Standard desktop motion enabled.", StatusIsError = false });
     }
 
-    private async Task TryPatchAsync(PreferencesPatch patch)
+    private async Task<string?> TryPatchAsync(PreferencesPatch patch)
     {
-        if (!IsAttached) { return; }
-        try { await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey)).Patch(patch); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
+        if (!IsAttached) { return null; }
+        try
+        {
+            await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey)).Patch(patch);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return string.IsNullOrWhiteSpace(ex.Message)
+                ? "Failed to save appearance preference."
+                : $"Failed to save appearance preference: {ex.Message}";
+        }
     }
 }

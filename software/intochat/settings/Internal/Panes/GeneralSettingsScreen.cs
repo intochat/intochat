@@ -27,9 +27,10 @@ internal sealed record GeneralSettingsState(
     [property: Id(10)] string CurrentVersion = "0.0.0-dev",
     [property: Id(11)] string UpdatePhase = "Idle",
     [property: Id(12)] string? AvailableVersion = null,
-    [property: Id(13)] int DownloadProgress = 0)
+    [property: Id(13)] int DownloadProgress = 0,
+    [property: Id(14)] bool StatusIsError = false)
 {
-    public GeneralSettingsState() : this("Owner", "owner", "", true, "ino", null, true, "en-US", true, "Ino", "0.0.0-dev", "Idle", null, 0) { }
+    public GeneralSettingsState() : this("Owner", "owner", "", true, "ino", null, true, "en-US", true, "Ino", "0.0.0-dev", "Idle", null, 0, false) { }
 }
 
 [Signal("settings.general.set-assistant-name")]
@@ -88,52 +89,62 @@ internal sealed class GeneralSettingsScreen(
         new("ja-JP", "Japanese"),
     ];
 
-    protected override View Render(GeneralSettingsState s) => new("General",
-        Layout.VStack(
-            Space.Lg,
-            new Heading("General", 2, "Language, startup preferences, and owner profile."),
-            new SettingSection(
-                Key: "section:startup",
-                Eyebrow: "System & Startup",
-                Children:
-                [
-                    new SettingRow(
-                        Key: "row:launch-startup",
-                        Title: "Launch IntoChat OS on Startup",
-                        Description: "Starts background Kernel and system tray companion automatically.",
-                        Control: new Toggle("toggle:launch-startup", "Launch on Startup", s.LaunchOnStartup, Sends(new SetLaunchOnStartupSignal(!s.LaunchOnStartup)))),
-                    new SettingRow(
-                        Key: "row:display-language",
-                        Title: "Display Language (English — US)",
-                        Description: "Applies to Chat, Settings, and all built-in software.",
-                        Control: new Select("select:language", "Language", s.Language, Languages, Sends(new SetDisplayLanguageSignal()))),
-                    new SettingRow(
-                        Key: "row:auto-updates",
-                        Title: $"Automatic Updates (v{s.CurrentVersion})",
-                        Description: FormatUpdateDescription(s),
-                        Control: new Toggle("toggle:auto-updates", "Auto Updates", s.AutoUpdates, Sends(new SetAutoUpdatesSignal(!s.AutoUpdates)))),
-                    new SettingRow(
-                        Key: "row:update-actions",
-                        Title: "Software Updates",
-                        Description: s.UpdatePhase == nameof(AppUpdatePhase.ReadyToApply) && !string.IsNullOrWhiteSpace(s.AvailableVersion)
-                            ? $"IntoChat OS v{s.AvailableVersion} is downloaded and ready. It installs automatically on quit, or restart now."
-                            : "Check GitHub Releases for signed delta updates.",
-                        Control: Layout.HStack(
-                            Space.Sm,
-                            new Button("btn:check-updates", "Check for Updates", Variant: ButtonVariant.Secondary).Sends(new CheckForUpdatesSignal()),
-                            s.UpdatePhase == nameof(AppUpdatePhase.ReadyToApply)
-                                ? new Button("btn:apply-update", "Restart to Update", Variant: ButtonVariant.Primary).Sends(new ApplyUpdateAndRestartSignal())
-                                : null)),
-                ]),
-            Layout.Panel(
-                key: "panel:profile",
-                title: "Owner Profile",
-                child: Layout.VStack(
-                    Space.Md,
-                    new TextBox(Key: "textbox:display-name", Label: "Display Name", Value: s.DisplayName, Placeholder: "Your name", OnSubmit: Sends(new SetGeneralDisplayName())),
-                    new TextBox(Key: "textbox:handle", Label: "Handle", Value: s.Handle, Placeholder: "owner", OnSubmit: Sends(new SetGeneralHandle())),
-                    new TextBox(Key: "textbox:bio", Label: "Bio", Kind: TextBoxKind.Multiline, Value: s.Bio, Placeholder: "Short bio", OnSubmit: Sends(new SetGeneralBio())))),
-            s.Status is { Length: > 0 } status ? new StatusPill(StatusKind.Done, status) : null));
+    protected override View Render(GeneralSettingsState s)
+    {
+        var systemRows = new List<Node>();
+        if (SettingsCapabilities.LaunchOnStartup)
+        {
+            systemRows.Add(new SettingRow(
+                Key: "row:launch-startup",
+                Title: "Launch IntoChat OS on Startup",
+                Description: "Starts background Kernel and system tray companion automatically.",
+                Control: new Toggle("toggle:launch-startup", "Launch on Startup", s.LaunchOnStartup, Sends(new SetLaunchOnStartupSignal(!s.LaunchOnStartup)))));
+        }
+
+        systemRows.Add(new SettingRow(
+            Key: "row:display-language",
+            Title: $"Voice Call Language ({ResolveLanguageLabel(s.Language)})",
+            Description: "Sets the spoken and prompt language used during voice calls. Desktop UI text remains in English.",
+            Control: new Select("select:language", "Voice Call Language", s.Language, Languages, Sends(new SetDisplayLanguageSignal()))));
+        systemRows.Add(new SettingRow(
+            Key: "row:auto-updates",
+            Title: $"Automatic Updates (v{s.CurrentVersion})",
+            Description: FormatUpdateDescription(s),
+            Control: new Toggle("toggle:auto-updates", "Auto Updates", s.AutoUpdates, Sends(new SetAutoUpdatesSignal(!s.AutoUpdates)))));
+        systemRows.Add(new SettingRow(
+            Key: "row:update-actions",
+            Title: "Software Updates",
+            Description: s.UpdatePhase == nameof(AppUpdatePhase.ReadyToApply) && !string.IsNullOrWhiteSpace(s.AvailableVersion)
+                ? $"IntoChat OS v{s.AvailableVersion} is downloaded and ready. It installs automatically on quit, or restart now."
+                : "Check GitHub Releases for signed delta updates.",
+            Control: Layout.HStack(
+                Space.Sm,
+                new Button("btn:check-updates", "Check for Updates", Variant: ButtonVariant.Secondary).Sends(new CheckForUpdatesSignal()),
+                s.UpdatePhase == nameof(AppUpdatePhase.ReadyToApply)
+                    ? new Button("btn:apply-update", "Restart to Update", Variant: ButtonVariant.Primary).Sends(new ApplyUpdateAndRestartSignal())
+                    : null)));
+
+        return new("General",
+            Layout.VStack(
+                Space.Lg,
+                new Heading("General", 2, "Voice call language, software updates, and owner profile."),
+                new SettingSection(
+                    Key: "section:startup",
+                    Eyebrow: "System & Updates",
+                    Children: systemRows),
+                Layout.Panel(
+                    key: "panel:profile",
+                    title: "Owner Profile",
+                    child: Layout.VStack(
+                        Space.Md,
+                        new TextBox(Key: "textbox:display-name", Label: "Display Name", Value: s.DisplayName, Placeholder: "Your name", OnSubmit: Sends(new SetGeneralDisplayName())),
+                        new TextBox(Key: "textbox:handle", Label: "Handle", Value: s.Handle, Placeholder: "owner", OnSubmit: Sends(new SetGeneralHandle())),
+                        new TextBox(Key: "textbox:bio", Label: "Bio", Kind: TextBoxKind.Multiline, Value: s.Bio, Placeholder: "Short bio", OnSubmit: Sends(new SetGeneralBio())))),
+                s.Status is { Length: > 0 } status ? new StatusPill(s.StatusIsError ? StatusKind.Error : StatusKind.Done, status) : null));
+    }
+
+    private static string ResolveLanguageLabel(string language)
+        => Languages.FirstOrDefault(l => string.Equals(l.Id, language, StringComparison.OrdinalIgnoreCase))?.Label ?? language;
 
     [On]
     public async Task On(SetGeneralDisplayName msg)
@@ -141,7 +152,7 @@ internal sealed class GeneralSettingsScreen(
         var name = msg.Value.Trim();
         if (name.Length == 0) { return; }
         await TryUpdateSettingsAsync(s => s.Patch(new PreferencesPatch(DisplayName: name)));
-        await Show(State with { DisplayName = name, Status = "Display name updated." });
+        await Show(State with { DisplayName = name, Status = "Display name updated.", StatusIsError = false });
     }
 
     [On]
@@ -159,7 +170,7 @@ internal sealed class GeneralSettingsScreen(
             catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
         }
 
-        await Show(State with { AssistantName = name, Status = $"Assistant renamed to {name}." });
+        await Show(State with { AssistantName = name, Status = $"Assistant renamed to {name}.", StatusIsError = false });
     }
 
     [On]
@@ -168,7 +179,7 @@ internal sealed class GeneralSettingsScreen(
         var handle = msg.Value.Trim();
         if (handle.Length == 0) { return; }
         await TryUpdateProfileAsync(p => p.UpdateProfile(handle, State.DisplayName, State.Bio, []));
-        await Show(State with { Handle = handle, Status = "Handle updated." });
+        await Show(State with { Handle = handle, Status = "Handle updated.", StatusIsError = false });
     }
 
     [On]
@@ -176,14 +187,14 @@ internal sealed class GeneralSettingsScreen(
     {
         var bio = msg.Value.Trim();
         await TryUpdateProfileAsync(p => p.UpdateProfile(State.Handle, State.DisplayName, bio, []));
-        await Show(State with { Bio = bio, Status = "Bio updated." });
+        await Show(State with { Bio = bio, Status = "Bio updated.", StatusIsError = false });
     }
 
     [On]
     public async Task On(ToggleCompanionOrb msg)
     {
         await TryUpdateCompanionAsync(c => c.SetEnabled(msg.Enabled));
-        await Show(State with { CompanionOrbEnabled = msg.Enabled, Status = msg.Enabled ? "Floating companion enabled." : "Floating companion hidden." });
+        await Show(State with { CompanionOrbEnabled = msg.Enabled, Status = msg.Enabled ? "Floating companion enabled." : "Floating companion hidden.", StatusIsError = false });
     }
 
     [On]
@@ -191,32 +202,43 @@ internal sealed class GeneralSettingsScreen(
     {
         var mascot = string.IsNullOrWhiteSpace(msg.Value) ? "ino" : msg.Value.Trim().ToLowerInvariant();
         await TryUpdateCompanionAsync(c => c.SelectMascot(mascot));
-        await Show(State with { CompanionMascot = mascot, Status = $"Companion set to {mascot}." });
+        await Show(State with { CompanionMascot = mascot, Status = $"Companion set to {mascot}.", StatusIsError = false });
     }
 
     [On]
     public Task On(SetLaunchOnStartupSignal msg)
-        => Show(State with { LaunchOnStartup = msg.Enabled, Status = msg.Enabled ? "Launch on startup enabled." : "Launch on startup disabled." });
+    {
+        if (!SettingsCapabilities.LaunchOnStartup)
+        {
+            return Show(State with { Status = "Launch on startup is not supported on this platform yet.", StatusIsError = true });
+        }
+
+        return Show(State with { LaunchOnStartup = msg.Enabled, Status = msg.Enabled ? "Launch on startup enabled." : "Launch on startup disabled.", StatusIsError = false });
+    }
 
     [On]
     public async Task On(SetDisplayLanguageSignal msg)
     {
         var lang = string.IsNullOrWhiteSpace(msg.Value) ? "en-US" : msg.Value.Trim();
         await TryUpdateSettingsAsync(s => s.SetPreferences(language: lang));
-        await Show(State with { Language = lang, Status = $"Display language set to {lang}." });
+        await Show(State with { Language = lang, Status = $"Voice call language set to {ResolveLanguageLabel(lang)}.", StatusIsError = false });
     }
 
     [On]
     public async Task On(SetAutoUpdatesSignal msg)
     {
-        var next = State with { AutoUpdates = msg.Enabled, Status = msg.Enabled ? "Automatic updates enabled." : "Automatic updates paused." };
-        if (appUpdater is not null)
+        if (appUpdater is null)
         {
-            var status = await appUpdater.SetAutoUpdatesAsync(msg.Enabled);
-            next = ApplyUpdateStatus(next, status);
+            await Show(State with { Status = "Update service unavailable in this session.", StatusIsError = true });
+            return;
         }
 
-        await Show(next);
+        var status = await appUpdater.SetAutoUpdatesAsync(msg.Enabled);
+        var isError = status.Phase == AppUpdatePhase.Error;
+        var summary = isError
+            ? $"Could not update automatic update preference: {status.Error}"
+            : msg.Enabled ? "Automatic updates enabled." : "Automatic updates paused.";
+        await Show(ApplyUpdateStatus(State, status) with { Status = summary, StatusIsError = isError });
     }
 
     [On]
@@ -225,11 +247,12 @@ internal sealed class GeneralSettingsScreen(
         _ = msg;
         if (appUpdater is null)
         {
-            await Show(State with { Status = "Update service unavailable in this session." });
+            await Show(State with { Status = "Update service unavailable in this session.", StatusIsError = true });
             return;
         }
 
         var status = await appUpdater.CheckForUpdatesAsync();
+        var isError = status.Phase == AppUpdatePhase.Error;
         var summary = status.Phase switch
         {
             AppUpdatePhase.ReadyToApply => $"Update v{status.AvailableVersion} downloaded and ready to install.",
@@ -238,7 +261,7 @@ internal sealed class GeneralSettingsScreen(
             AppUpdatePhase.Error => $"Update check failed: {status.Error}",
             _ => $"Update status: {status.Phase}.",
         };
-        await Show(ApplyUpdateStatus(State, status) with { Status = summary });
+        await Show(ApplyUpdateStatus(State, status) with { Status = summary, StatusIsError = isError });
     }
 
     [On]
@@ -247,12 +270,16 @@ internal sealed class GeneralSettingsScreen(
         _ = msg;
         if (appUpdater is null)
         {
-            await Show(State with { Status = "Update service unavailable in this session." });
+            await Show(State with { Status = "Update service unavailable in this session.", StatusIsError = true });
             return;
         }
 
         var status = await appUpdater.ApplyUpdateAsync(restart: true);
-        await Show(ApplyUpdateStatus(State, status) with { Status = "Applying update and restarting IntoChat OS…" });
+        var isError = status.Phase == AppUpdatePhase.Error;
+        var summary = isError
+            ? $"Update failed: {status.Error}"
+            : "Applying update and restarting IntoChat OS…";
+        await Show(ApplyUpdateStatus(State, status) with { Status = summary, StatusIsError = isError });
     }
 
     private static GeneralSettingsState ApplyUpdateStatus(GeneralSettingsState current, AppUpdateStatus status) => current with

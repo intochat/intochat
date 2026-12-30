@@ -29,6 +29,7 @@ namespace IntoChat.Software.UI.Internal.Shell;
 [JsonSerializable(typeof(UiRequestAcceptedResponse))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(DesktopShellProjection))]
+[JsonSerializable(typeof(AppearanceChangedEvent))]
 [JsonSerializable(typeof(CompanionConfig))]
 [JsonSerializable(typeof(CompanionChanged))]
 [JsonSerializable(typeof(CompanionMascotRequest))]

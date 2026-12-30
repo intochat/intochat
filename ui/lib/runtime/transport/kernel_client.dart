@@ -22,6 +22,18 @@ final class DesktopAppTile {
   final String? category;
 }
 
+typedef DesktopProjectionSnapshot = ({
+  Map<String, WindowSpec> windowSpecs,
+  List<DesktopAppTile> tiles,
+  bool onboardingRequired,
+  String companionMascotId,
+  bool companionOrbEnabled,
+  String themeMode,
+  String stylePreset,
+  String density,
+  bool reducedMotion,
+});
+
 final class LeasedFileException implements Exception {
   const LeasedFileException({
     required this.statusCode,
@@ -392,6 +404,10 @@ final class KernelClient {
       bool onboardingRequired,
       String companionMascotId,
       bool companionOrbEnabled,
+      String themeMode,
+      String stylePreset,
+      String density,
+      bool reducedMotion,
     })
   >
   fetchDesktopProjection() async {
@@ -401,6 +417,10 @@ final class KernelClient {
       onboardingRequired: false,
       companionMascotId: 'ino',
       companionOrbEnabled: true,
+      themeMode: 'auto',
+      stylePreset: 'warm-paper',
+      density: 'comfortable',
+      reducedMotion: false,
     );
     try {
       await ensureAuthenticated();
@@ -425,6 +445,19 @@ final class KernelClient {
       final companionOrbEnabled = decoded['companionOrbEnabled'] is bool
           ? decoded['companionOrbEnabled'] as bool
           : true;
+      final rawThemeMode = decoded['themeMode']?.toString().trim();
+      final themeMode = (rawThemeMode != null && rawThemeMode.isNotEmpty)
+          ? rawThemeMode.toLowerCase()
+          : 'auto';
+      final rawPreset = decoded['stylePreset']?.toString().trim();
+      final stylePreset = (rawPreset != null && rawPreset.isNotEmpty)
+          ? rawPreset.toLowerCase()
+          : 'warm-paper';
+      final rawDensity = decoded['density']?.toString().trim();
+      final density = (rawDensity != null && rawDensity.isNotEmpty)
+          ? rawDensity.toLowerCase()
+          : 'comfortable';
+      final reducedMotion = decoded['reducedMotion'] == true;
       final rawTiles = decoded['tiles'];
       if (rawTiles is! List) {
         return (
@@ -433,6 +466,10 @@ final class KernelClient {
           onboardingRequired: onboardingRequired,
           companionMascotId: companionMascotId,
           companionOrbEnabled: companionOrbEnabled,
+          themeMode: themeMode,
+          stylePreset: stylePreset,
+          density: density,
+          reducedMotion: reducedMotion,
         );
       }
       final map = <String, WindowSpec>{};
@@ -462,6 +499,10 @@ final class KernelClient {
         onboardingRequired: onboardingRequired,
         companionMascotId: companionMascotId,
         companionOrbEnabled: companionOrbEnabled,
+        themeMode: themeMode,
+        stylePreset: stylePreset,
+        density: density,
+        reducedMotion: reducedMotion,
       );
     } catch (_) {
       return empty;

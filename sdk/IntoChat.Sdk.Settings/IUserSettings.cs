@@ -99,7 +99,9 @@ public sealed record UserSettingsChanged(
     [property: Id(10)] string ArtCraftDefaultMode = "wasm-ui",
     [property: Id(11)] string AssistantName = "Ino",
     [property: Id(12)] string? PreviousAssistantName = null,
-    [property: Id(13)] string? PreviousDisplayName = null) : DigitalBrain.Signal;
+    [property: Id(13)] string? PreviousDisplayName = null,
+    [property: Id(14)] string Density = "comfortable",
+    [property: Id(15)] bool ReducedMotion = false) : DigitalBrain.Signal;
 
 [GenerateSerializer, Alias("os.settings.pending-change")]
 public sealed record PendingSettingChange(

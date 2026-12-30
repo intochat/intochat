@@ -423,71 +423,78 @@ internal sealed class SettingsScreen(
     [On]
     public async Task On(ToggleSettingFlagSignal msg)
     {
-        if (string.Equals(msg.Flag, "files.lease-downloads", StringComparison.OrdinalIgnoreCase)
-            && leaseBroker is not null
-            && IsAttached)
+        if (!SettingsCapabilities.IsToggleFlagSupported(msg.Flag))
         {
-            var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var downloads = string.IsNullOrWhiteSpace(userProfile) ? null : Path.Combine(userProfile, "Downloads");
-            if (!string.IsNullOrWhiteSpace(downloads))
+            await Show(State with
             {
-                try
-                {
-                    if (msg.Enabled && Directory.Exists(downloads))
-                    {
-                        await leaseBroker.AllowRootAsync(Id.Brain, downloads);
-                    }
-                    else if (!msg.Enabled)
-                    {
-                        await leaseBroker.RevokeRootAsync(Id.Brain, downloads);
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _ = ex;
-                }
-            }
+                LastActionOk = false,
+                StatusMessage = $"Setting '{msg.Flag}' is not available in this build.",
+            });
+            return;
         }
 
-        var next = msg.Flag switch
+        if (string.Equals(msg.Flag, "files.lease-downloads", StringComparison.OrdinalIgnoreCase))
         {
-            "apps.narrowed" => State with { NarrowedPerAppPermissions = msg.Enabled },
-            "apps.shared-memory" => State with { SharedAssistantMemory = msg.Enabled },
-            "apps.ask-destructive" => State with { AskBeforeDestructive = msg.Enabled },
-            "artcraft.direct-save" => State with { ArtCraftDirectDiskSave = msg.Enabled },
-            "artcraft.sync-theme" => State with { ArtCraftSyncTheme = msg.Enabled },
-            "artcraft.mesh-collab" => State with { ArtCraftMeshCollab = msg.Enabled },
-            "artcraft.file-assoc" => State with { ArtCraftFileAssociations = msg.Enabled },
-            "files.lease-downloads" => State with { LeaseDownloadsFolder = msg.Enabled },
-            "files.mount-gdrive" => State with { MountGoogleDrive = msg.Enabled },
-            "voice.auto-transcribe" => State with { AutoTranscribeCalls = msg.Enabled },
-            "voice.noise-suppression" => State with { NoiseSuppression = msg.Enabled },
-            "voice.natural-tts" => State with { NaturalTtsReplies = msg.Enabled },
-            "voice.caramel2-mlx" => State with { Caramel2MlxEnabled = msg.Enabled },
-            "people.room-safe-ai" => State with { AllowRoomSafeAi = msg.Enabled },
-            "people.require-2fa" => State with { Require2FaForMesh = msg.Enabled },
-            "notifications.banners" => State with { DesktopBanners = msg.Enabled },
-            "notifications.quiet-hours" => State with { QuietHours = msg.Enabled },
-            "notifications.sounds" => State with { SoundEffects = msg.Enabled },
-            "keyboard.command-center" => State with { HotkeyCommandCenter = msg.Enabled },
-            "keyboard.new-chat" => State with { HotkeyNewChat = msg.Enabled },
-            "keyboard.settings" => State with { HotkeySettings = msg.Enabled },
-            _ => State,
-        };
+            if (leaseBroker is not null && IsAttached)
+            {
+                var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                var downloads = string.IsNullOrWhiteSpace(userProfile) ? null : Path.Combine(userProfile, "Downloads");
+                if (!string.IsNullOrWhiteSpace(downloads))
+                {
+                    try
+                    {
+                        if (msg.Enabled && Directory.Exists(downloads))
+                        {
+                            await leaseBroker.AllowRootAsync(Id.Brain, downloads);
+                        }
+                        else if (!msg.Enabled)
+                        {
+                            await leaseBroker.RevokeRootAsync(Id.Brain, downloads);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        await Show(State with
+                        {
+                            LastActionOk = false,
+                            StatusMessage = $"Could not update Downloads folder lease: {ex.Message}",
+                        });
+                        return;
+                    }
+                }
+            }
+
+            await Show(State with
+            {
+                LeaseDownloadsFolder = msg.Enabled,
+                LastActionOk = true,
+                StatusMessage = $"Updated {msg.Flag}.",
+            });
+            return;
+        }
+
         if (string.Equals(msg.Flag, "voice.caramel2-mlx", StringComparison.OrdinalIgnoreCase))
         {
             await TryBindVoiceRoleAsync(ModelRole.Speak, msg.Enabled ? "caramel-2" : "kokoro-82m");
+            await Show(State with
+            {
+                Caramel2MlxEnabled = msg.Enabled,
+                LastActionOk = true,
+                StatusMessage = $"Updated {msg.Flag}.",
+            });
         }
-
-        await Show(next with { LastActionOk = true, StatusMessage = $"Updated {msg.Flag}." });
     }
 
     [On]
     public Task On(TriggerDangerActionSignal msg) => msg.Action switch
     {
         "export" => On(new ExportEncryptedBackupSignal()),
-        "reset-cache" => Show(State with { LastActionOk = true, StatusMessage = "Local brain vector cache reset scheduled." }),
-        "delete-workspace" => Show(State with { LastActionOk = false, StatusMessage = "Workspace deletion requires owner confirmation in Danger Zone." }),
+        "reset-cache" => SettingsCapabilities.ResetBrainCache
+            ? Show(State with { LastActionOk = true, StatusMessage = "Local brain vector cache reset scheduled." })
+            : Show(State with { LastActionOk = false, StatusMessage = "Local brain cache reset is not available in this build." }),
+        "delete-workspace" => SettingsCapabilities.DeleteWorkspace
+            ? Show(State with { LastActionOk = false, StatusMessage = "Workspace deletion requires owner confirmation in Danger Zone." })
+            : Show(State with { LastActionOk = false, StatusMessage = "Workspace deletion is not available in this build." }),
         _ => Task.CompletedTask,
     };
 
@@ -591,6 +598,15 @@ internal sealed class SettingsScreen(
     public Task On(OpenPgAdminSignal msg)
     {
         _ = msg;
+        if (!SettingsCapabilities.OpenPgAdmin)
+        {
+            return Show(State with
+            {
+                LastActionOk = false,
+                StatusMessage = "pgAdmin integration is not available in this build.",
+            });
+        }
+
         var pgAdminUrl = configuration?["IntoChatOS:Dev:PgAdminUrl"] ?? "http://127.0.0.1:5050";
         return Show(State with
         {
@@ -602,6 +618,15 @@ internal sealed class SettingsScreen(
     [On]
     public Task On(ImportSqliteToDataStudioSignal msg)
     {
+        if (!SettingsCapabilities.ImportSqliteToDataStudio)
+        {
+            return Show(State with
+            {
+                LastActionOk = false,
+                StatusMessage = "DataStudio SQLite import is not available in this build.",
+            });
+        }
+
         var source = string.IsNullOrWhiteSpace(msg.SourcePath) ? "*.sqlite" : msg.SourcePath.Trim();
         var summary = $"DataStudio read-only SQLite import ready for {source} via sqlite/sqlite provider.";
         return Show(State with
@@ -697,6 +722,15 @@ internal sealed class SettingsScreen(
     [On]
     public Task On(SetVoiceVadSensitivitySignal msg)
     {
+        if (!SettingsCapabilities.VoiceVadSensitivity)
+        {
+            return Show(State with
+            {
+                LastActionOk = false,
+                StatusMessage = "Silero VAD sensitivity adjustment is not available in this build.",
+            });
+        }
+
         var clamped = Math.Clamp(msg.Value, 0, 100);
         return Show(State with { VadSensitivity = clamped, LastActionOk = true, StatusMessage = $"Silero VAD v5 sensitivity set to {clamped:0}%." });
     }

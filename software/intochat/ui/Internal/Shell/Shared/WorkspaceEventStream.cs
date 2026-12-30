@@ -8,6 +8,7 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Storage.Signals;
 using IntoChat.Sdk.UI.Signals;
 using Microsoft.AspNetCore.Builder;
@@ -16,6 +17,12 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 namespace IntoChat.Software.UI.Internal.Shell.Shared;
+
+internal sealed record AppearanceChangedEvent(
+    string ThemeMode,
+    string StylePreset,
+    string Density,
+    bool ReducedMotion);
 
 internal static class WorkspaceEventStream
 {
@@ -145,6 +152,24 @@ internal static class WorkspaceEventStream
                     var id = Interlocked.Increment(ref seq);
                     await channel.Writer.WriteAsync(
                         new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.CompanionChanged), eventType: "companion-changed")
+                        {
+                            EventId = id.ToString(CultureInfo.InvariantCulture),
+                        },
+                        ct).ConfigureAwait(false);
+                }
+            }),
+            PumpAsync(async () =>
+            {
+                await foreach (var signal in openBrain.On<UserSettingsChanged>(NeuronTarget.All, ct))
+                {
+                    var payload = new AppearanceChangedEvent(
+                        ThemeMode: AppearanceSettingsMapping.Id(AppearanceSettingsMapping.Mode(signal.ThemeMode)),
+                        StylePreset: SettingChoices.NormalizeStylePreset(signal.StylePreset),
+                        Density: string.IsNullOrWhiteSpace(signal.Density) ? "comfortable" : signal.Density.Trim().ToLowerInvariant(),
+                        ReducedMotion: signal.ReducedMotion);
+                    var id = Interlocked.Increment(ref seq);
+                    await channel.Writer.WriteAsync(
+                        new SseItem<string>(JsonSerializer.Serialize(payload, UiShellJsonContext.Default.AppearanceChangedEvent), eventType: "appearance-changed")
                         {
                             EventId = id.ToString(CultureInfo.InvariantCulture),
                         },

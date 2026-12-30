@@ -116,6 +116,42 @@ final class IcThemeController extends ChangeNotifier {
   IcDensityMode get density => _density;
   bool get reducedMotion => _reducedMotion;
 
+  static IcThemeMode parseMode(String? raw) =>
+      switch (raw?.trim().toLowerCase()) {
+        'light' => IcThemeMode.light,
+        'dark' => IcThemeMode.dark,
+        _ => IcThemeMode.auto,
+      };
+
+  void applyAppearance({
+    String? themeMode,
+    String? stylePreset,
+    String? density,
+    bool? reducedMotion,
+  }) {
+    if (themeMode != null && themeMode.trim().isNotEmpty) {
+      setMode(parseMode(themeMode));
+    }
+    if (stylePreset != null && stylePreset.trim().isNotEmpty) {
+      setPreset(stylePreset);
+    }
+    if (density != null && density.trim().isNotEmpty) {
+      setDensity(density);
+    }
+    if (reducedMotion != null) {
+      setReducedMotion(reducedMotion);
+    }
+  }
+
+  void applyAppearanceFromMap(Map<String, dynamic> map) => applyAppearance(
+    themeMode: map['themeMode']?.toString(),
+    stylePreset: map['stylePreset']?.toString(),
+    density: map['density']?.toString(),
+    reducedMotion: map['reducedMotion'] is bool
+        ? map['reducedMotion'] as bool
+        : null,
+  );
+
   void setMode(IcThemeMode next) {
     if (_mode == next) return;
     _mode = next;
