@@ -266,6 +266,42 @@ void main() {
         final tImg = await tRec.endRecording().toImage(tw, th);
         await _saveImage(tImg, 'ino_themes_sheet.png');
         tImg.dispose();
+
+        // 3b. all_mascots_themes_sheet.png (all 10 mascots across 4 V8 themes)
+        const aCell = 150.0;
+        final aw = (aCell * mascots.length).toInt();
+        final ah = (aCell * inoThemes.length).toInt();
+        final aRec = ui.PictureRecorder();
+        final aCanvas = ui.Canvas(aRec);
+        for (var r = 0; r < inoThemes.length; r++) {
+          final (_, theme) = inoThemes[r];
+          final y0 = r * aCell;
+          aCanvas.drawRect(
+            Rect.fromLTWH(0, y0, aw.toDouble(), aCell),
+            Paint()..color = theme.colors.canvas,
+          );
+          final del = IcLottie.buildThemeDelegates(
+            theme,
+            adaptThemeColors: true,
+          );
+          for (var c = 0; c < mascots.length; c++) {
+            final id = mascots[c];
+            final mComp = await _loadDotLottie(
+              'assets/lottie/mascots/$id/$id.lottie',
+            );
+            final (s, e) = IcLottie.resolveMarkerRange(mComp, 'idle');
+            final x0 = c * aCell;
+            final d = LottieDrawable(mComp, delegates: del)
+              ..setProgress((s + (e - s) * 0.15).clamp(0.0, 1.0));
+            d.draw(
+              aCanvas,
+              Rect.fromLTWH(x0 + 6, y0 + 6, aCell - 12, aCell - 12),
+            );
+          }
+        }
+        final aImg = await aRec.endRecording().toImage(aw, ah);
+        await _saveImage(aImg, 'all_mascots_themes_sheet.png');
+        aImg.dispose();
       });
 
       // 4. Full Step 1 Onboarding screenshots (Light & Dark)

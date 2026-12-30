@@ -37,10 +37,13 @@ internal sealed record OnboardingState(
     [property: Id(13)] bool ShowFloatingCompanion = true,
     [property: Id(14)] bool AgreementsRejected = false,
     [property: Id(15)] string FileAccessScope = "full-local",
-    [property: Id(16)] string[]? SelectedFolders = null)
+    [property: Id(16)] string[]? SelectedFolders = null,
+    [property: Id(17)] string? ErrorMessage = null,
+    [property: Id(18)] string? ActiveSetupPath = null,
+    [property: Id(19)] bool HardwareProbeFailed = false)
 {
     public OnboardingState()
-        : this(false, "Probing hardware…", "", "", null, false, null, 1, "ino", "Ino", "Owner", "local", false, true, false, "full-local", null) { }
+        : this(false, "Probing hardware…", "", "", null, false, null, 1, "ino", "Ino", "Owner", "local", false, true, false, "full-local", null, null, null, false) { }
 }
 
 [Signal("onboarding.select-model")]
@@ -90,6 +93,18 @@ public sealed record OnboardingFinish() : Signal;
 
 [Signal("onboarding.skip")]
 public sealed record OnboardingSkip() : Signal;
+
+[Signal("onboarding.retry-hardware-probe")]
+public sealed record RetryHardwareProbe() : Signal;
+
+[Signal("onboarding.retry-setup")]
+public sealed record RetryOnboardingSetup() : Signal;
+
+[Signal("onboarding.cloud-provider-saved")]
+public sealed record CloudProviderSavedSignal(string ProviderId = "", string SecretName = "") : Signal;
+
+[Signal("onboarding.dismiss-error")]
+public sealed record DismissOnboardingError() : Signal;
 
 [GrainType("app.onboarding")]
 [Screen("app.onboarding", Title = "Welcome to IntoChat", Icon = "sparkles", Category = "System", Role = WindowRole.Workspace, Width = 1040, Height = 720)]
@@ -267,31 +282,65 @@ internal sealed partial class OnboardingScreen(
                     ? State.RecommendedModelId.Trim()
                     : OfficialModelCatalog.CuratedDownloads.FirstOrDefault()?.Id.Value ?? string.Empty;
 
-        if (IsAttached && selected.Length > 0)
+        if (selected.Length == 0)
         {
-            try
+            await Show(State with
             {
-                await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey))
-                    .EnsureInstalledAsync(new ModelId(selected), promoteRoleWhenReady: true);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                LogOnboardingWarning(_logger, "start local model provisioning", ex);
-            }
+                IsStarting = false,
+                Completed = false,
+                ActiveSetupPath = "local_download",
+                ErrorMessage = "Select a local model before starting installation.",
+                StatusMessage = null,
+            });
+            return;
         }
-
-        IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "local_download"));
-        IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "local_download"));
-        await MarkUserSettingsOnboardingCompletedAsync();
 
         await Show(State with
         {
             SelectedModelId = selected,
             IsStarting = true,
+            Completed = false,
+            ActiveSetupPath = "local_download",
+            ErrorMessage = null,
+            StatusMessage = $"Starting private local AI ({selected})…",
+        });
+
+        try
+        {
+            if (IsAttached)
+            {
+                await ResolveContract<IModelProvisioner>(new NeuronId(Id.Brain, IModelProvisioner.TypeName, IModelProvisioner.DefaultKey))
+                    .EnsureInstalledAsync(new ModelId(selected), promoteRoleWhenReady: true);
+            }
+
+            await MarkUserSettingsOnboardingCompletedAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogOnboardingWarning(_logger, "start local model provisioning", ex);
+            await Show(State with
+            {
+                SelectedModelId = selected,
+                IsStarting = false,
+                Completed = false,
+                ActiveSetupPath = "local_download",
+                ErrorMessage = FormatSetupError($"Could not install local model ({selected}).", ex),
+                StatusMessage = null,
+            });
+            return;
+        }
+
+        IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "local_download"));
+        IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "local_download"));
+
+        await Show(State with
+        {
+            SelectedModelId = selected,
+            IsStarting = false,
             Completed = true,
-            StatusMessage = selected.Length > 0
-                ? $"Starting private local AI ({selected})…"
-                : "Starting private local AI…",
+            ActiveSetupPath = "local_download",
+            ErrorMessage = null,
+            StatusMessage = $"Private local AI ready ({selected}).",
         });
     }
 
@@ -302,32 +351,66 @@ internal sealed partial class OnboardingScreen(
             ? msg.ModelId.Trim()
             : State.DetectedExternalModels?.FirstOrDefault() ?? string.Empty;
 
-        if (IsAttached && modelId.Length > 0)
+        if (modelId.Length == 0)
         {
-            try
+            await Show(State with
+            {
+                IsStarting = false,
+                Completed = false,
+                ActiveSetupPath = "existing_runtime",
+                ErrorMessage = "No detected local model is available to bind.",
+                StatusMessage = null,
+            });
+            return;
+        }
+
+        await Show(State with
+        {
+            SelectedModelId = modelId,
+            IsStarting = true,
+            Completed = false,
+            ActiveSetupPath = "existing_runtime",
+            ErrorMessage = null,
+            StatusMessage = $"Binding existing local model ({modelId})…",
+        });
+
+        try
+        {
+            if (IsAttached)
             {
                 var registry = ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey));
                 await registry.BindRoleAsync(ModelRole.Medium, new ModelId(modelId));
                 await registry.SelectRouterModelAsync(modelId);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+
+            await MarkUserSettingsOnboardingCompletedAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogOnboardingWarning(_logger, "bind detected local model", ex);
+            await Show(State with
             {
-                LogOnboardingWarning(_logger, "start local model provisioning", ex);
-            }
+                SelectedModelId = modelId,
+                IsStarting = false,
+                Completed = false,
+                ActiveSetupPath = "existing_runtime",
+                ErrorMessage = FormatSetupError($"Could not bind local model ({modelId}).", ex),
+                StatusMessage = null,
+            });
+            return;
         }
 
         IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "existing_runtime"));
         IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "existing_runtime"));
-        await MarkUserSettingsOnboardingCompletedAsync();
 
         await Show(State with
         {
             SelectedModelId = modelId,
             IsStarting = false,
             Completed = true,
-            StatusMessage = modelId.Length > 0
-                ? $"Using existing local model ({modelId})."
-                : "Using existing local runtime.",
+            ActiveSetupPath = "existing_runtime",
+            ErrorMessage = null,
+            StatusMessage = $"Using existing local model ({modelId}).",
         });
     }
 
@@ -336,30 +419,69 @@ internal sealed partial class OnboardingScreen(
     {
         _ = msg;
 
-        if (IsAttached)
+        IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "cloud_byok"));
+
+        await Show(State with
         {
-            try
+            IsStarting = false,
+            Completed = false,
+            ActiveSetupPath = "cloud_byok",
+            ErrorMessage = null,
+            StatusMessage = "Save a cloud provider API key in PIN-Vault to complete setup.",
+        });
+    }
+
+    [On]
+    public async Task On(CloudProviderSavedSignal msg)
+    {
+        var providerLabel = string.IsNullOrWhiteSpace(msg.ProviderId)
+            ? "cloud provider"
+            : msg.ProviderId.Trim();
+
+        try
+        {
+            await MarkUserSettingsOnboardingCompletedAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogOnboardingWarning(_logger, "complete cloud onboarding after PIN-Vault save", ex);
+            await Show(State with
             {
-                await ResolveContract<ISecureVaultWindowScreen>(new NeuronId(Id.Brain, "app.vault-prompt", "default"))
-                    .Dispatch(ScreenCommands.Sends(new OpenVaultPromptSignal(Section: "settings/vault")));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                LogOnboardingWarning(_logger, "start local model provisioning", ex);
-            }
+                IsStarting = false,
+                Completed = false,
+                ActiveSetupPath = "cloud_byok",
+                ErrorMessage = FormatSetupError("Saved key in PIN-Vault, but could not persist onboarding completion.", ex),
+                StatusMessage = null,
+            });
+            return;
         }
 
         IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "cloud_byok"));
         IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "cloud_byok"));
-        await MarkUserSettingsOnboardingCompletedAsync();
 
         await Show(State with
         {
             IsStarting = false,
             Completed = true,
-            StatusMessage = "Opened PIN-Vault for Cloud / BYOK setup.",
+            ActiveSetupPath = "cloud_byok",
+            ErrorMessage = null,
+            StatusMessage = $"Connected {providerLabel} via PIN-Vault.",
         });
     }
+
+    [On]
+    public Task On(RetryHardwareProbe _)
+        => HydrateFromRuntimeAsync(CancellationToken.None);
+
+    [On]
+    public Task On(RetryOnboardingSetup _)
+        => string.Equals(State.ActiveSetupPath, "existing_runtime", StringComparison.OrdinalIgnoreCase)
+            ? On(new UseDetectedLocalModel(State.SelectedModelId))
+            : On(new StartLocalOnboarding(State.SelectedModelId));
+
+    [On]
+    public Task On(DismissOnboardingError _)
+        => Show(State with { ErrorMessage = null });
 
     [On]
     public async Task On(OnboardingFinish _)
@@ -368,14 +490,30 @@ internal sealed partial class OnboardingScreen(
         var companionName = string.IsNullOrWhiteSpace(State.CompanionName) ? mascot.DefaultName : State.CompanionName.Trim();
         var ownerName = string.IsNullOrWhiteSpace(State.OwnerName) ? "Owner" : State.OwnerName.Trim();
 
-        await PersistIdentityAndCompanionAsync(mascot.Id, companionName, ownerName, State.ShowFloatingCompanion);
-        await MarkUserSettingsOnboardingCompletedAsync();
-        await PublishOnboardingCompleteAsync();
+        try
+        {
+            await PersistIdentityAndCompanionAsync(mascot.Id, companionName, ownerName, State.ShowFloatingCompanion);
+            await MarkUserSettingsOnboardingCompletedAsync();
+            await PublishOnboardingCompleteAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogOnboardingWarning(_logger, "finish onboarding", ex);
+            await Show(State with
+            {
+                IsStarting = false,
+                Completed = false,
+                ErrorMessage = FormatSetupError("Could not finish onboarding.", ex),
+            });
+            return;
+        }
 
         IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "wizard_finish"));
         await Show(State with
         {
+            IsStarting = false,
             Completed = true,
+            ErrorMessage = null,
             StatusMessage = $"{companionName} is ready.",
         });
     }
@@ -383,9 +521,24 @@ internal sealed partial class OnboardingScreen(
     [On]
     public async Task On(OnboardingSkip _)
     {
-        await MarkUserSettingsOnboardingCompletedAsync();
-        await PublishOnboardingCompleteAsync();
-        await Show(State with { Completed = true, StatusMessage = "Onboarding skipped." });
+        try
+        {
+            await MarkUserSettingsOnboardingCompletedAsync();
+            await PublishOnboardingCompleteAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogOnboardingWarning(_logger, "skip onboarding", ex);
+            await Show(State with
+            {
+                IsStarting = false,
+                Completed = false,
+                ErrorMessage = FormatSetupError("Could not skip onboarding.", ex),
+            });
+            return;
+        }
+
+        await Show(State with { IsStarting = false, Completed = true, ErrorMessage = null, StatusMessage = "Onboarding skipped." });
     }
 
     private async Task SyncCompanionPreviewAsync(string mascotId, bool enabled)
@@ -398,8 +551,7 @@ internal sealed partial class OnboardingScreen(
         try
         {
             var companion = ResolveContract<ICompanion>(new NeuronId(Id.Brain, "os.companion", ICompanion.DefaultKey));
-            await companion.SelectMascot(mascotId);
-            await companion.SetEnabled(enabled);
+            await companion.Configure(mascotId, enabled);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -451,16 +603,12 @@ internal sealed partial class OnboardingScreen(
             return;
         }
 
-        try
-        {
-            await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey))
-                .SetOnboardingCompleted(true);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _ = ex;
-        }
+        await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey))
+            .SetOnboardingCompleted(true);
     }
+
+    internal const string HardwareProbeFallbackSummary =
+        "Hardware detection unavailable. Select a model manually or retry.";
 
     private async Task HydrateFromRuntimeAsync(CancellationToken ct)
     {
@@ -480,13 +628,19 @@ internal sealed partial class OnboardingScreen(
             next = next with
             {
                 HardwareSummary = $"{ramGb:0.#} GB RAM · {accels} · Tier {hw.RecommendedTier}",
+                HardwareProbeFailed = false,
                 RecommendedModelId = recommended,
                 SelectedModelId = string.IsNullOrWhiteSpace(next.SelectedModelId) ? recommended : next.SelectedModelId,
             };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _ = ex;
+            LogOnboardingWarning(_logger, "probe hardware capabilities", ex);
+            next = next with
+            {
+                HardwareSummary = HardwareProbeFallbackSummary,
+                HardwareProbeFailed = true,
+            };
         }
 
         try
@@ -503,13 +657,21 @@ internal sealed partial class OnboardingScreen(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _ = ex;
+            LogOnboardingWarning(_logger, "detect local runtimes", ex);
         }
 
         if (next != State)
         {
             await Show(next);
         }
+    }
+
+    private static string FormatSetupError(string prefix, Exception ex)
+    {
+        var detail = (ex.Message ?? string.Empty).Trim();
+        return detail.Length == 0
+            ? $"{prefix} Your setup is not complete yet."
+            : $"{prefix} {detail} Your setup is not complete yet.";
     }
 
     internal static string RecommendForHardware(HardwareCapabilityProfile hw)

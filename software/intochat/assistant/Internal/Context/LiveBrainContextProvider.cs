@@ -9,43 +9,44 @@ using Microsoft.Agents.AI;
 namespace IntoChat.Software.Assistant.Internal.Context;
 
 /// <summary>
-/// Plane-B MAF <see cref="AIContextProvider"/> that reads live owning grains in &lt; 2 ms:
-/// <see cref="IAgentDirectory"/> (identity &amp; specialist definition), <see cref="IUserSettings"/>
-/// (owner display name &amp; locale), <see cref="IAgentContext"/> (security posture &amp; UI focus),
-/// and a compact live pulse (active model route, active downloads, active background runs).
+/// Stateless, reusable Plane-B MAF <see cref="AIContextProvider"/> that reads live owning grains in &lt; 2 ms:
+/// <see cref="IAgentDirectory"/>, <see cref="IUserSettings"/>, <see cref="IAgentContext"/>, and live pulse.
+/// Per-session routing metadata is stored in <see cref="AgentSession.StateBag"/> (zero mutable instance fields).
 /// </summary>
-internal sealed class LiveBrainContextProvider(
-    INeuronProxies? neuronProxies,
-    BrainId brain,
-    string? requestedAgentHandle,
-    ProviderRouterSnapshotDto? routerSnapshot = null) : AIContextProvider
+internal sealed class LiveBrainContextProvider(INeuronProxies? neuronProxies) : AIContextProvider
 {
     public const string StateKey = "intochat.context.live-brain";
+    public const string BrainKey = "intochat.context.live-brain.brain";
+    public const string HandleKey = "intochat.context.live-brain.handle";
+    public const string RouteSummaryKey = "intochat.context.live-brain.route";
 
-    private static readonly string[] s_stateKeys = [StateKey];
-
-    private AIContext? _cached;
-    private AgentDefinition? _resolvedDefinition;
+    private static readonly string[] s_stateKeys = [StateKey, BrainKey, HandleKey, RouteSummaryKey];
 
     public override IReadOnlyList<string> StateKeys => s_stateKeys;
 
-    public AgentDefinition ResolvedDefinition => _resolvedDefinition ?? new AgentDefinition { Handle = IAgentDirectory.PrimaryAgentHandle, DisplayName = "Ino" };
-
-    public string ResolvedAssistantName =>
-        string.IsNullOrWhiteSpace(ResolvedDefinition.DisplayName)
-        || string.Equals(ResolvedDefinition.DisplayName.Trim(), ChatDefaults.DefaultAgentId, StringComparison.OrdinalIgnoreCase)
-            ? "Ino"
-            : ResolvedDefinition.DisplayName.Trim();
-
-    public bool IsStoppedByOwner { get; private set; }
-
-    public async Task<AgentDefinition> ResolveDefinitionAsync(CancellationToken ct = default)
+    public static void BindTurnContext(
+        AgentSession session,
+        BrainId brain,
+        string? requestedAgentHandle,
+        string? activeRouteSummary)
     {
-        if (_resolvedDefinition is not null)
-        {
-            return _resolvedDefinition;
-        }
+        ArgumentNullException.ThrowIfNull(session);
+        session.StateBag.SetValue(BrainKey, brain.Value, AgentAbstractionsJsonUtilities.DefaultOptions);
+        session.StateBag.SetValue(HandleKey, requestedAgentHandle ?? string.Empty, AgentAbstractionsJsonUtilities.DefaultOptions);
+        session.StateBag.SetValue(RouteSummaryKey, activeRouteSummary ?? string.Empty, AgentAbstractionsJsonUtilities.DefaultOptions);
+    }
 
+    public static string NormalizeAssistantName(AgentDefinition def)
+        => string.IsNullOrWhiteSpace(def.DisplayName)
+           || string.Equals(def.DisplayName.Trim(), ChatDefaults.DefaultAgentId, StringComparison.OrdinalIgnoreCase)
+            ? "Ino"
+            : def.DisplayName.Trim();
+
+    public async Task<AgentDefinition> ResolveDefinitionAsync(
+        BrainId brain,
+        string? requestedAgentHandle,
+        CancellationToken ct = default)
+    {
         var fallback = new AgentDefinition
         {
             Handle = IAgentDirectory.PrimaryAgentHandle,
@@ -55,7 +56,7 @@ internal sealed class LiveBrainContextProvider(
 
         if (neuronProxies is null)
         {
-            return _resolvedDefinition = fallback;
+            return fallback;
         }
 
         try
@@ -68,7 +69,7 @@ internal sealed class LiveBrainContextProvider(
             var def = await dir.GetAsync(handle, ct) ?? await dir.GetPrimaryAsync(ct);
             if (def is not null && !string.IsNullOrWhiteSpace(def.DisplayName))
             {
-                return _resolvedDefinition = def;
+                return def;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -76,19 +77,26 @@ internal sealed class LiveBrainContextProvider(
             _ = ex;
         }
 
-        return _resolvedDefinition = fallback;
+        return fallback;
     }
 
     protected override async ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,
         CancellationToken cancellationToken = default)
     {
-        if (_cached is not null)
+        var session = context.Session;
+        if (session is null
+            || !session.StateBag.TryGetValue<string>(BrainKey, out var brainValue, AgentAbstractionsJsonUtilities.DefaultOptions)
+            || string.IsNullOrWhiteSpace(brainValue))
         {
-            return _cached;
+            return new AIContext();
         }
 
-        var def = await ResolveDefinitionAsync(cancellationToken);
+        var brain = new BrainId(brainValue);
+        _ = session.StateBag.TryGetValue<string>(HandleKey, out var requestedAgentHandle, AgentAbstractionsJsonUtilities.DefaultOptions);
+        _ = session.StateBag.TryGetValue<string>(RouteSummaryKey, out var activeRouteSummary, AgentAbstractionsJsonUtilities.DefaultOptions);
+
+        var def = await ResolveDefinitionAsync(brain, requestedAgentHandle, cancellationToken);
         string? userName = null;
         string? language = null;
         string? uiFocus = null;
@@ -111,16 +119,6 @@ internal sealed class LiveBrainContextProvider(
                     return (u, l);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return (null, null); }
-            }
-
-            async Task<bool> ReadStoppedAsync()
-            {
-                try
-                {
-                    var snap = await neuronProxies.Get<IAgentContext>(new NeuronId(brain, "agent-context", SecurityPosture.Key)).Read();
-                    return snap.Entries.Any(SecurityPosture.IsOwnerStop);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return false; }
             }
 
             async Task<string?> ReadFocusAsync()
@@ -155,20 +153,18 @@ internal sealed class LiveBrainContextProvider(
             }
 
             var settingsTask = ReadSettingsAsync();
-            var stoppedTask = ReadStoppedAsync();
             var focusTask = ReadFocusAsync();
             var transfersTask = ReadTransfersAsync();
             var runsTask = ReadRunsAsync();
-            await Task.WhenAll(settingsTask, stoppedTask, focusTask, transfersTask, runsTask);
+            await Task.WhenAll(settingsTask, focusTask, transfersTask, runsTask);
 
             (userName, language) = settingsTask.Result;
-            IsStoppedByOwner = stoppedTask.Result;
             uiFocus = focusTask.Result;
             activeTransfers = transfersTask.Result;
             activeRuns = runsTask.Result;
         }
 
-        var name = ResolvedAssistantName;
+        var name = NormalizeAssistantName(def);
         var ownerClause = userName is not null ? $"{userName}'s" : "the user's";
         var tone = string.IsNullOrWhiteSpace(def.Tone) ? "warm, clear, and concise" : def.Tone.Trim();
         var languageClause = language is not null ? $" Respond in {language} unless the user writes in another language." : string.Empty;
@@ -187,9 +183,9 @@ internal sealed class LiveBrainContextProvider(
         }
 
         var pulse = new List<string>();
-        if (!string.IsNullOrWhiteSpace(routerSnapshot?.ActiveRouteSummary))
+        if (!string.IsNullOrWhiteSpace(activeRouteSummary))
         {
-            pulse.Add($"Active model: {routerSnapshot.ActiveRouteSummary}");
+            pulse.Add($"Active model: {activeRouteSummary}");
         }
 
         if (activeTransfers > 0)
@@ -212,6 +208,6 @@ internal sealed class LiveBrainContextProvider(
             lines.Add($"Live status: {string.Join(" | ", pulse)}.");
         }
 
-        return _cached = new AIContext { Instructions = string.Join("\n", lines) };
+        return new AIContext { Instructions = string.Join("\n", lines) };
     }
 }
