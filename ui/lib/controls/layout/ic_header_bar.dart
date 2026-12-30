@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'package:intochat_os_flutter_shell/controls/display/ic_heading.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 /// 52px conversation & window header bar (DESIGN.md §4.2).
@@ -34,11 +35,12 @@ final class IcHeaderBar extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
+                IcHeading(
+                  text: title,
+                  level: 1,
+                  style: t.type.h3,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: t.type.h3,
                 ),
                 if (subtitle != null && subtitle!.isNotEmpty)
                   Text(

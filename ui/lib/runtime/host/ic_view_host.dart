@@ -432,22 +432,10 @@ final class IcViewHost extends StatelessWidget {
         tone: n.tone,
         icon: n.icon,
       ),
-      HeadingUiNode n => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 2,
-        children: [
-          Text(
-            n.value,
-            style: switch (n.level) {
-              1 => t.type.h1,
-              3 => t.type.h3,
-              _ => t.type.h2,
-            },
-          ),
-          if (n.subtitle != null && n.subtitle!.isNotEmpty)
-            Text(n.subtitle!, style: t.type.bodyMuted),
-        ],
+      HeadingUiNode n => IcHeading(
+        text: n.value,
+        level: n.level >= 1 && n.level <= 6 ? n.level : 2,
+        subtitle: n.subtitle,
       ),
       TextUiNode n => Text(
         n.value,

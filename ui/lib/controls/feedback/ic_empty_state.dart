@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'package:intochat_os_flutter_shell/controls/display/ic_heading.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
@@ -43,8 +44,9 @@ final class IcEmptyState extends StatelessWidget {
             ),
             child: IcIcon(name: icon!, size: 18, color: t.colors.inkMuted),
           ),
-        Text(
-          title,
+        IcHeading(
+          text: title,
+          level: framed ? 3 : 1,
           textAlign: TextAlign.center,
           style: framed ? t.type.bodyStrong : t.type.h1,
         ),
