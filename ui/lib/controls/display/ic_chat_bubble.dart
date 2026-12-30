@@ -154,7 +154,7 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
   }
 
   void _copy() {
-    final payload = widget.copyText ?? widget.text;
+    final payload = widget.copyText ?? widget.errorText ?? widget.text;
     if (payload.isEmpty) return;
     unawaited(Clipboard.setData(ClipboardData(text: payload)));
     setState(() => _copied = true);
@@ -212,12 +212,20 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
           ),
         for (final item in widget.content) item,
         if (widget.text.isNotEmpty) IcMarkdown(text: widget.text),
+        if (widget.actions.isNotEmpty)
+          Wrap(
+            spacing: t.space.p8,
+            runSpacing: t.space.p6,
+            children: widget.actions,
+          ),
         if ((widget.copyText != null && widget.copyText!.isNotEmpty) ||
+            (widget.errorText != null && widget.errorText!.isNotEmpty) ||
             (widget.modelLabel != null && widget.modelLabel!.isNotEmpty))
           Row(
             spacing: t.space.p12,
             children: [
-              if (widget.copyText != null && widget.copyText!.isNotEmpty)
+              if ((widget.copyText != null && widget.copyText!.isNotEmpty) ||
+                  (widget.errorText != null && widget.errorText!.isNotEmpty))
                 _buildCopyButton(t),
               if (widget.modelLabel != null && widget.modelLabel!.isNotEmpty)
                 Flexible(
@@ -484,9 +492,10 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
   }
 
   Widget _buildCopyButton(IcThemeData t) {
+    final isErrorCopy = widget.failed && widget.role.toLowerCase() != 'user';
     return NakedButton(
       onPressed: _copy,
-      semanticLabel: 'Copy message',
+      semanticLabel: isErrorCopy ? 'Copy error details' : 'Copy message',
       builder: (_, state, _) => Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 4,
@@ -501,7 +510,7 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
                 : t.colors.inkMuted,
           ),
           Text(
-            _copied ? 'Copied' : 'Copy',
+            _copied ? 'Copied' : (isErrorCopy ? 'Copy details' : 'Copy'),
             style: t.type.caption.copyWith(
               color: _copied
                   ? t.colors.done

@@ -38,6 +38,9 @@ public interface IConversation : INeuron, IAgentTurnSink
     Task StopActiveTurnAsync(CancellationToken ct = default);
 
     [Shared]
+    Task RetryTurnAsync(string? failedEntryId = null, CancellationToken ct = default);
+
+    [Shared]
     Task AnswerCardAsync(string cardId, bool approved, IReadOnlyDictionary<string, string>? editedFields = null, CancellationToken ct = default);
 
     [Shared]

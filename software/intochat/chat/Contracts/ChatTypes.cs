@@ -78,6 +78,9 @@ public sealed record ChatMessageDto(
     [Id(17)] public int? ThinkingDurationMs { get; init; }
     [Id(18)] public ChatContentBlockDto[]? Blocks { get; init; }
     [Id(19)] public string? ReasoningProtectedData { get; init; }
+    [Id(20)] public string? ErrorCode { get; init; }
+    [Id(21)] public string? ErrorDetail { get; init; }
+    [Id(22)] public bool IsError { get; init; }
 }
 
 [GenerateSerializer, Alias("chat.thread-summary")]

@@ -3,9 +3,11 @@ using System.ClientModel;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Anthropic.Exceptions;
 using IntoChat.Telemetry;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.AI;
@@ -29,6 +31,8 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 
 namespace IntoChat.Software.Assistant.Internal;
 
@@ -346,10 +350,10 @@ internal sealed partial class TurnPipeline(
         {
             if (sink is not null && replyId is not null)
             {
-                await sink.FailReplyAsync(replyId, ex.Message, ct);
+                await sink.FailReplyAsync(replyId, ClassifyFailure(ex), ct);
             }
 
-            return new AiAskResult(string.Empty, Error: "no_provider_configured");
+            return new AiAskResult(string.Empty, Error: AgentTurnErrorCodes.NoProviderConfigured);
         }
         catch (Exception ex) when (ex is not OperationCanceledException && TryExtractQuotaNotice(ex, out var quotaNotice))
         {
@@ -359,20 +363,164 @@ internal sealed partial class TurnPipeline(
                 await sink.StreamEventAsync(
                     new AgentTurnStreamEvent(replyId, AgentTurnEventKind.QuotaUpdated, Quota: quotaNotice),
                     ct);
-                await sink.FailReplyAsync(replyId, ComputeQuotaParser.SerializeMarker(quotaNotice!), ct);
+                var failure = new AgentTurnFailure(
+                    Code: AgentTurnErrorCodes.ProviderBillingLimit,
+                    UserMessage: ComputeQuotaParser.FormatUserMessage(quotaNotice!),
+                    TechnicalDetail: string.IsNullOrWhiteSpace(ex.Message)
+                        ? ComputeQuotaParser.SerializeMarker(quotaNotice!)
+                        : ex.Message);
+                await sink.FailReplyAsync(replyId, failure, ct);
             }
 
             return new AiAskResult(string.Empty, Error: quotaNotice!.ErrorCode ?? "quota_exceeded");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             if (sink is not null && replyId is not null)
             {
-                await sink.FailReplyAsync(replyId, ex.Message, ct);
+                await sink.FailReplyAsync(replyId, ClassifyFailure(ex), ct);
             }
 
             throw;
         }
+    }
+
+    internal static AgentTurnFailure ClassifyFailure(Exception ex)
+    {
+        ArgumentNullException.ThrowIfNull(ex);
+        var detail = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message;
+
+        if (ContainsException<NoProviderConfiguredException>(ex))
+        {
+            return new AgentTurnFailure(
+                Code: AgentTurnErrorCodes.NoProviderConfigured,
+                UserMessage: "No AI model provider is configured yet. Open Settings to connect an API key or select a local model.",
+                TechnicalDetail: detail);
+        }
+
+        if (ContainsException<ComputeQuotaExceededException>(ex))
+        {
+            return new AgentTurnFailure(
+                Code: AgentTurnErrorCodes.ProviderBillingLimit,
+                UserMessage: "Your AI provider billing or usage limit has been reached. Open Settings to check billing or switch models.",
+                TechnicalDetail: detail);
+        }
+
+        if (TryGetHttpStatusCode(ex, out var statusCode))
+        {
+            if (statusCode is 401 or 403)
+            {
+                return new AgentTurnFailure(
+                    Code: AgentTurnErrorCodes.ProviderAuthFailed,
+                    UserMessage: "Your AI provider rejected the configured API key or permissions. Open Settings to update your credentials or switch models.",
+                    TechnicalDetail: detail);
+            }
+
+            if (statusCode == 402)
+            {
+                return new AgentTurnFailure(
+                    Code: AgentTurnErrorCodes.ProviderBillingLimit,
+                    UserMessage: "Your AI provider reported a billing or credit limit. Open Settings to check your provider account or switch models.",
+                    TechnicalDetail: detail);
+            }
+
+            if (statusCode == 429)
+            {
+                return new AgentTurnFailure(
+                    Code: AgentTurnErrorCodes.ProviderRateLimited,
+                    UserMessage: "The AI provider is rate-limiting requests right now. Retry in a moment or switch to another model.",
+                    TechnicalDetail: detail);
+            }
+
+            if (statusCode is >= 500 and <= 599)
+            {
+                return new AgentTurnFailure(
+                    Code: AgentTurnErrorCodes.ProviderUnavailable,
+                    UserMessage: "The AI provider is temporarily unavailable. Retry in a moment or switch to another model.",
+                    TechnicalDetail: detail);
+            }
+        }
+
+        if (ContainsException<TimeoutException>(ex)
+            || ContainsException<TimeoutRejectedException>(ex)
+            || ContainsException<TaskCanceledException>(ex))
+        {
+            return new AgentTurnFailure(
+                Code: AgentTurnErrorCodes.TurnTimedOut,
+                UserMessage: "The response timed out before finishing. Check whether it completed, retry, or switch models.",
+                TechnicalDetail: detail);
+        }
+
+        if (ContainsException<HttpRequestException>(ex)
+            || ContainsException<SocketException>(ex)
+            || ContainsException<BrokenCircuitException>(ex))
+        {
+            return new AgentTurnFailure(
+                Code: AgentTurnErrorCodes.ProviderUnavailable,
+                UserMessage: "Could not reach the AI provider. Check your connection, retry, or switch to another model.",
+                TechnicalDetail: detail);
+        }
+
+        return new AgentTurnFailure(
+            Code: AgentTurnErrorCodes.UnknownError,
+            UserMessage: "Couldn't complete the reply due to an unexpected error. Retry or switch to another model.",
+            TechnicalDetail: detail);
+    }
+
+    private static bool ContainsException<TException>(Exception root) where TException : Exception
+    {
+        for (var cur = root; cur is not null; cur = cur.InnerException)
+        {
+            if (cur is TException)
+            {
+                return true;
+            }
+
+            if (cur is AggregateException agg)
+            {
+                foreach (var inner in agg.InnerExceptions)
+                {
+                    if (ContainsException<TException>(inner))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryGetHttpStatusCode(Exception root, out int statusCode)
+    {
+        for (var cur = root; cur is not null; cur = cur.InnerException)
+        {
+            switch (cur)
+            {
+                case ClientResultException clientEx when clientEx.Status > 0:
+                    statusCode = clientEx.Status;
+                    return true;
+                case AnthropicApiException anthropicEx when (int)anthropicEx.StatusCode > 0:
+                    statusCode = (int)anthropicEx.StatusCode;
+                    return true;
+                case HttpRequestException httpEx when httpEx.StatusCode is { } code:
+                    statusCode = (int)code;
+                    return true;
+                case AggregateException agg:
+                    foreach (var inner in agg.InnerExceptions)
+                    {
+                        if (TryGetHttpStatusCode(inner, out statusCode))
+                        {
+                            return true;
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        statusCode = 0;
+        return false;
     }
 
     internal static bool TryExtractQuotaNotice(Exception ex, out ComputeQuotaNotice? notice)
