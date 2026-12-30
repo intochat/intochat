@@ -11,6 +11,7 @@ import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
 import 'package:intochat_os_flutter_shell/shell/companion_stage_bridge.dart';
+import 'package:intochat_os_flutter_shell/shell/companion_stage_controller.dart';
 import 'package:intochat_os_flutter_shell/shell/floating_companion_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
 import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
@@ -58,15 +59,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   bool _onboardingActive = false;
   String _activeMascot = 'ino';
   StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
-  final ValueNotifier<bool> _orbDockedLocally = ValueNotifier<bool>(true);
-  Timer? _dockFallbackTimer;
-  Timer? _stepOutDelayTimer;
-  Offset? _lastStageAnchor;
-  double? _lastStageHaloSize;
-  bool _lastStageReducedMotion = false;
-  bool _orbActuallyFloating = false;
-  String? _lastStageKey;
-  String? _lastStageMascot;
+  late final CompanionStageController _companionStage;
 
   bool get _isOrb =>
       widget.isCompanionOrbOverride ?? IntoChatOSHostEnv.isCompanionOrbWindow;
@@ -90,9 +83,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _themeController = widget.themeController ?? IcThemeController();
     _screenRepo = KernelScreenRepository(_client);
     _callMedia = CallMediaController(client: _client);
+    _companionStage = CompanionStageController(_windows);
 
     _windows.listenHostCommands(_handleHostCommand);
-    _windows.listenCompanionDocked(_handleCompanionOrbDocked);
+    _windows.listenCompanionDocked(_companionStage.handleOrbDocked);
     if (!_isOrb) {
       unawaited(_bootstrapSession());
       if (_windowApp?.trim().toLowerCase() == 'calls') {
@@ -133,27 +127,17 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (mounted && _onboardingActive) {
       setState(() => _onboardingActive = false);
     }
-    _stepOutDelayTimer?.cancel();
-    _stepOutDelayTimer = null;
-    _lastStageAnchor = null;
-    _lastStageKey = null;
+    _companionStage.resetStage();
     final projection = await _client.fetchDesktopProjection();
     if (mounted && projection.tiles.isNotEmpty) {
       setState(() => _desktopTiles = projection.tiles);
     }
     _activeMascot = projection.companionMascotId;
     _orbVisible = projection.companionOrbEnabled;
-    _orbActuallyFloating = _orbVisible;
-    unawaited(_windows.setMascot(_activeMascot));
-    unawaited(_windows.setCompanionOrbVisible(_orbVisible));
-  }
-
-  void _handleCompanionOrbDocked() {
-    _dockFallbackTimer?.cancel();
-    _dockFallbackTimer = null;
-    if (!_orbDockedLocally.value) {
-      _orbDockedLocally.value = true;
-    }
+    _companionStage.syncExternalState(
+      mascotId: _activeMascot,
+      enabled: _orbVisible,
+    );
   }
 
   void _syncStageAnchor({
@@ -165,107 +149,20 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     required bool reducedMotion,
     String? statusLabel,
   }) {
-    _lastStageAnchor = haloCenterLogical;
-    _lastStageHaloSize = haloSize;
-    _lastStageReducedMotion = reducedMotion;
     _activeMascot = mascotId;
-
-    final isPageSwitch = _lastStageKey != stageKey;
-    _lastStageKey = stageKey;
-
-    if (dockedExternally == _orbActuallyFloating) {
-      _stepOutDelayTimer?.cancel();
-      _stepOutDelayTimer = null;
-      if (_lastStageMascot != mascotId) {
-        _lastStageMascot = mascotId;
-        if (_orbActuallyFloating) {
-          unawaited(_windows.setMascot(mascotId));
-        }
-      }
-      return;
-    }
-
-    _lastStageMascot = mascotId;
-    _stepOutDelayTimer?.cancel();
-    _stepOutDelayTimer = null;
-    _dockFallbackTimer?.cancel();
-    _dockFallbackTimer = null;
-
-    if (dockedExternally) {
-      final delay = reducedMotion
-          ? Duration.zero
-          : (isPageSwitch ? const Duration(milliseconds: 320) : Duration.zero);
-
-      void fireStepOut() {
-        if (!mounted) return;
-        _orbActuallyFloating = true;
-        _orbVisible = true;
-        _orbDockedLocally.value = false;
-        final anchor = _lastStageAnchor ?? haloCenterLogical;
-        unawaited(
-          _windows.transitionCompanionOrb(
-            dockedExternal: true,
-            mascot: mascotId,
-            anchorLogicalX: anchor.dx,
-            anchorLogicalY: anchor.dy,
-            anchorSize: _lastStageHaloSize ?? haloSize,
-            reducedMotion: _lastStageReducedMotion,
-            statusLabel: statusLabel,
-          ),
-        );
-      }
-
-      if (delay == Duration.zero) {
-        fireStepOut();
-      } else {
-        // Hold live mascot visible inside the Step 5 halo during the 320 ms anticipation beat.
-        _orbDockedLocally.value = true;
-        _stepOutDelayTimer = Timer(delay, fireStepOut);
-      }
-    } else {
-      // Only reached when transitioning from actually-floating -> docked (Step 5 -> Step 4 or toggle OFF).
-      _orbActuallyFloating = false;
-      _orbVisible = false;
-      final delay = reducedMotion
-          ? Duration.zero
-          : (isPageSwitch ? const Duration(milliseconds: 220) : Duration.zero);
-
-      if (reducedMotion) {
-        _orbDockedLocally.value = true;
-      } else {
-        _orbDockedLocally.value = false;
-        _dockFallbackTimer = Timer(
-          Duration(milliseconds: delay.inMilliseconds + 720),
-          _handleCompanionOrbDocked,
-        );
-      }
-
-      void fireFlyBack() {
-        if (!mounted) return;
-        final anchor = _lastStageAnchor ?? haloCenterLogical;
-        unawaited(
-          _windows.transitionCompanionOrb(
-            dockedExternal: false,
-            mascot: mascotId,
-            anchorLogicalX: anchor.dx,
-            anchorLogicalY: anchor.dy,
-            anchorSize: _lastStageHaloSize ?? haloSize,
-            reducedMotion: _lastStageReducedMotion,
-          ),
-        );
-      }
-
-      if (delay == Duration.zero) {
-        fireFlyBack();
-      } else {
-        _stepOutDelayTimer = Timer(delay, fireFlyBack);
-      }
-    }
-  }
-
-  void _unregisterStageAnchor() {
-    _lastStageAnchor = null;
-    _lastStageHaloSize = null;
+    _companionStage.syncStageAnchor(
+      stageKey: stageKey,
+      mascotId: mascotId,
+      dockedExternally: dockedExternally,
+      haloCenterLogical: haloCenterLogical,
+      haloSize: haloSize,
+      reducedMotion: reducedMotion,
+      statusLabel: statusLabel,
+      onStateChanged: (mascot, visible) {
+        _activeMascot = mascot;
+        _orbVisible = visible;
+      },
+    );
   }
 
   void _handleWorkspaceEvent(Map<String, dynamic> ev) {
@@ -284,9 +181,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         _activeMascot = nextMascot;
         _orbVisible = nextEnabled;
         if (!_onboardingActive) {
-          _orbActuallyFloating = nextEnabled;
-          unawaited(_windows.setMascot(nextMascot));
-          unawaited(_windows.setCompanionOrbVisible(nextEnabled));
+          _companionStage.syncExternalState(
+            mascotId: nextMascot,
+            enabled: nextEnabled,
+          );
         }
       }
       return;
@@ -367,9 +265,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   @override
   void dispose() {
-    _stepOutDelayTimer?.cancel();
-    _dockFallbackTimer?.cancel();
-    _orbDockedLocally.dispose();
+    _companionStage.dispose();
     unawaited(_workspaceEventsSub?.cancel());
     if (widget.kernelClient == null) unawaited(_client.dispose());
     if (widget.themeController == null) _themeController.dispose();
@@ -645,8 +541,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       transparentCanvas: _isOrb || _isConsole || _isTray,
       home: CompanionStageBridge(
         onSyncStageAnchor: _syncStageAnchor,
-        onUnregisterStageAnchor: _unregisterStageAnchor,
-        orbDockedLocally: _orbDockedLocally,
+        onUnregisterStageAnchor: _companionStage.unregisterStageAnchor,
+        orbDockedLocally: _companionStage.orbDockedLocally,
         child: home,
       ),
     );
