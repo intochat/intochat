@@ -48,10 +48,12 @@ final class CallDockActionUiModel {
     this.label,
     this.tone = 'neutral',
     this.command,
+    this.intent,
   });
   final String key, icon, tooltip, tone;
   final String? label;
   final Object? command;
+  final Object? intent;
 }
 
 final class GraphNodeItemUiModel {

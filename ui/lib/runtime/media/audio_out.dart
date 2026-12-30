@@ -7,6 +7,7 @@ import 'package:audioplayers/audioplayers.dart';
 
 abstract interface class AudioOut {
   Future<void> start(int sampleRate);
+  Future<void> setOutputDevice(String? deviceLabel);
   void push(Uint8List pcm16);
   void flush();
   Future<void> stop();
@@ -19,6 +20,9 @@ final class NoopAudioOut implements AudioOut {
   Future<void> start(int sampleRate) async {}
 
   @override
+  Future<void> setOutputDevice(String? deviceLabel) async {}
+
+  @override
   void push(Uint8List pcm16) {}
 
   @override
@@ -28,17 +32,25 @@ final class NoopAudioOut implements AudioOut {
   Future<void> stop() async {}
 }
 
+typedef AudioOutputDeviceSelector = Future<void> Function(String deviceLabel);
+
 final class AudioPlayersAudioOut implements AudioOut {
+  AudioPlayersAudioOut({this.selectOutputDevice});
+
   static const int _minBatchMs = 180;
 
+  final AudioOutputDeviceSelector? selectOutputDevice;
   AudioPlayer? _player;
   StreamSubscription<void>? _completeSub;
   int _sampleRate = 24000;
   int _generation = 0;
   bool _playing = false;
+  String? _outputDeviceLabel;
   final BytesBuilder _pending = BytesBuilder(copy: false);
   final Queue<Uint8List> _queue = Queue<Uint8List>();
   Timer? _flushTimer;
+
+  String? get selectedOutputDevice => _outputDeviceLabel;
 
   int get _minBatchBytes => (_sampleRate * 2 * _minBatchMs) ~/ 1000;
 
@@ -54,9 +66,27 @@ final class AudioPlayersAudioOut implements AudioOut {
         unawaited(_drainNext(_generation));
       });
       _player = player;
+      final preferred = _outputDeviceLabel;
+      if (preferred != null && preferred.isNotEmpty) {
+        await setOutputDevice(preferred);
+      }
     } catch (_) {
       _player = null;
     }
+  }
+
+  @override
+  Future<void> setOutputDevice(String? deviceLabel) async {
+    final normalized = deviceLabel?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      _outputDeviceLabel = null;
+      return;
+    }
+    final selector = selectOutputDevice;
+    if (selector != null) {
+      await selector(normalized);
+    }
+    _outputDeviceLabel = normalized;
   }
 
   @override

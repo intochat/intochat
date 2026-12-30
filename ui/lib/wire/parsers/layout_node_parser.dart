@@ -264,6 +264,7 @@ abstract final class UiV5NodeParser {
                   label: _strOrNull(a['label']),
                   tone: _str(a['tone'], 'neutral'),
                   command: UiCommand.fromJson(a['command']),
+                  intent: UiIntent.fromJson(a['intent']),
                 ),
           ],
         ),

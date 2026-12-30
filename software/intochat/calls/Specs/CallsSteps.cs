@@ -155,12 +155,15 @@ public sealed class CallsSteps : IAsyncDisposable
         Assert.Contains("\"kind\":\"callDock\"", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains(copyLabel, _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("\"key\":\"btn:mic\"", _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains("\"key\":\"btn:audio-devices\"", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("\"key\":\"btn:video\"", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("\"key\":\"btn:share\"", _lastScreenJson, StringComparison.Ordinal);
-        Assert.Contains("\"key\":\"btn:record\"", _lastScreenJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"key\":\"btn:record\"", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("\"key\":\"btn:copy-link\"", _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains("\"intentKind\":\"Copy\"", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("\"key\":\"btn:end\"", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("popover:audio-devices", _lastScreenJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"key\":\"btn:toggle-mute\"", _lastScreenJson, StringComparison.Ordinal);
         Assert.True(Interlocked.Read(ref _activeRoomsMetric) >= 1, "Expected intochat.calls.active_rooms >= 1.");
     }
 

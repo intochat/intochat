@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/call_media_controller.dart';
+import 'package:intochat_os_flutter_shell/runtime/media/call_video_tile.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
@@ -267,6 +268,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   void dispose() {
     _companionStage.dispose();
     unawaited(_workspaceEventsSub?.cancel());
+    unawaited(_callMedia.dispose());
     if (widget.kernelClient == null) unawaited(_client.dispose());
     if (widget.themeController == null) _themeController.dispose();
     super.dispose();
@@ -539,11 +541,14 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       title: IntoChatOSHostEnv.cliWindowTitle ?? 'IntoChat',
       themeController: _themeController,
       transparentCanvas: _isOrb || _isConsole || _isTray,
-      home: CompanionStageBridge(
-        onSyncStageAnchor: _syncStageAnchor,
-        onUnregisterStageAnchor: _companionStage.unregisterStageAnchor,
-        orbDockedLocally: _companionStage.orbDockedLocally,
-        child: home,
+      home: CallVideoTrackScope(
+        videoTracks: _callMedia.videoTracks,
+        child: CompanionStageBridge(
+          onSyncStageAnchor: _syncStageAnchor,
+          onUnregisterStageAnchor: _companionStage.unregisterStageAnchor,
+          orbDockedLocally: _companionStage.orbDockedLocally,
+          child: home,
+        ),
       ),
     );
   }
