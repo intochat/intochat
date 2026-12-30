@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using IntoChat.Capabilities.Identity;
 using IntoChat.OS.Supervisor.Updates;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Updates;
@@ -20,7 +21,8 @@ internal static class AppUpdaterHosting
     public static IEndpointRouteBuilder MapAppUpdaterEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        var group = endpoints.MapGroup("/api/os/updates").AllowAnonymous();
+        var group = endpoints.MapGroup("/api/os/updates")
+            .RequireAuthorization(IntoChatAuthSchemes.Policy);
 
         _ = group.MapGet("/status", static async (IAppUpdater updater, CancellationToken ct) =>
             Results.Json(await updater.GetStatusAsync(ct).ConfigureAwait(false), AppUpdateJsonContext.Default.AppUpdateStatus));

@@ -50,18 +50,22 @@ echo "    Installed version: $INSTALLED_VER (expected $VER_N)"
 echo "==> 4. Launching ${TAG_N} headlessly to verify live GitHub auto-update to ${VER_NEXT}"
 export INTOCHAT_HOME="$WORK_DIR/home"
 export INTOCHAT_UPDATE_CHECK_DELAY_MS=1000
+VERIFY_USER="verify-updater"
+VERIFY_PASS="$(openssl rand -hex 24)"
+export IntoChatOS__Auth__Username="$VERIFY_USER"
+export IntoChatOS__Auth__Password="$VERIFY_PASS"
 "$APP_BIN" --headless --urls=http://127.0.0.1:5399 &
 APP_PID=$!
 
 for _ in $(seq 1 60); do
-  if curl -fsS http://127.0.0.1:5399/api/os/updates/status | grep -q '"phase":"readyToApply"'; then
+  if curl -fsS -u "${VERIFY_USER}:${VERIFY_PASS}" http://127.0.0.1:5399/api/os/updates/status | grep -q '"phase":"readyToApply"'; then
     echo "    Update ${VER_NEXT} downloaded from GitHub and ReadyToApply!"
     break
   fi
   sleep 2
 done
 
-curl -fsS -X POST -H 'content-type: application/json' -d '{"restart":true}' http://127.0.0.1:5399/api/os/updates/apply
+curl -fsS -u "${VERIFY_USER}:${VERIFY_PASS}" -X POST -H 'content-type: application/json' -d '{"restart":true}' http://127.0.0.1:5399/api/os/updates/apply
 sleep 8
 
 UPDATED_VER="$("$APP_BIN" --version)"
