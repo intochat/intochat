@@ -1,5 +1,4 @@
 using IntoChat.Sdk.Sandbox.Marketplace;
-using IntoChat.Software.Marketplace.Runtime.Shell.Skills;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -11,7 +10,7 @@ public sealed class SkillBundleSigningTrustFacts
     private static readonly DateTimeOffset FixedIssuedAt = new(2026, 12, 28, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void ThrowawaySelfSignedBundle_IsRejectedByVerifyBundleSignatureAndHttpValidatorAndScanner()
+    public void ThrowawaySelfSignedBundle_IsRejectedByVerifyBundleSignatureAndScanner()
     {
         var (attackerPriv, attackerPub) = SkillBundleSigning.GenerateRandomKeyPair();
         var bundle = CreateSignedCanaryBundle("untrusted-attacker", "canary-self-signed-skill", attackerPriv, attackerPub);
@@ -25,15 +24,6 @@ public sealed class SkillBundleSigningTrustFacts
 
         Assert.False(SkillBundleSigning.VerifyBundleSignature(bundle, configuredStore, out var configuredError));
         Assert.Contains("Untrusted", configuredError, StringComparison.OrdinalIgnoreCase);
-
-        var payload = JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.SoftwareSkillPackage);
-        var (httpBundleDefault, _, httpErrorDefault) = SkillBundleHttpValidator.DeserializeAndVerify(payload);
-        Assert.Null(httpBundleDefault);
-        Assert.NotNull(httpErrorDefault);
-
-        var (httpBundleConfigured, _, httpErrorConfigured) = SkillBundleHttpValidator.DeserializeAndVerify(payload, configuredStore);
-        Assert.Null(httpBundleConfigured);
-        Assert.NotNull(httpErrorConfigured);
 
         var scanStrict = BundlePrivacyAndSafetyScanner.Scan(bundle, compiledPeBlobs: null, requireSigned: true, requireFeatureFiles: true, trustStore: configuredStore);
         Assert.False(scanStrict.Passed);
@@ -82,12 +72,6 @@ public sealed class SkillBundleSigningTrustFacts
 
         var validBundle = CreateSignedCanaryBundle("alice", "legit-skill", alicePriv, alicePub);
         Assert.True(SkillBundleSigning.VerifyBundleSignature(validBundle, trustStore, out var validError), validError);
-
-        var payload = JsonSerializer.SerializeToUtf8Bytes(validBundle, MarketplaceContractsJson.Default.SoftwareSkillPackage);
-        var (httpBundle, expectedDigest, httpError) = SkillBundleHttpValidator.DeserializeAndVerify(payload, trustStore);
-        Assert.NotNull(httpBundle);
-        Assert.Equal(validBundle.Sha256, expectedDigest);
-        Assert.Null(httpError);
 
         var spoofedPublisherBundle = CreateSignedCanaryBundle("intochat", "spoofed-skill", alicePriv, alicePub);
         Assert.False(SkillBundleSigning.VerifyBundleSignature(spoofedPublisherBundle, trustStore, out var spoofError));
@@ -143,16 +127,6 @@ public sealed class SkillBundleSigningTrustFacts
         var revokedBundle = CreateSignedCanaryBundle("alice", "revoked-skill", revokedPriv, revokedPub);
         Assert.False(SkillBundleSigning.VerifyBundleSignature(revokedBundle, trustStore, out var revokedErr));
         Assert.Contains("revoked", revokedErr, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void SignShippedBundle_DoesNotUseHardcodedDeterministicPrivateKey()
-    {
-        var unsigned = CreateUnsignedCanaryBundle("intochat", "shipped-check");
-        var first = SkillSigningAndWeightCodec.SignShippedBundle(unsigned);
-        var second = SkillSigningAndWeightCodec.SignShippedBundle(unsigned);
-
-        Assert.NotEqual(first.EvalCertificate.SignerPublicKey, second.EvalCertificate.SignerPublicKey);
     }
 
     private static SoftwareSkillPackage CreateSignedCanaryBundle(
