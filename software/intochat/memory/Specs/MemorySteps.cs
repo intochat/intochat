@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Sdk.Memory;
@@ -9,7 +8,6 @@ using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Memory.Contracts;
 using IntoChat.Software.Memory.Internal;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -29,9 +27,7 @@ public sealed class MemorySteps : IAsyncDisposable
     private MemoryHit[]? _lastHits;
     private Exception? _lastException;
     private string? _inspectorMemoryId;
-    private long _memoryForgetsCount;
-    private long _memoryRecallsCount;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     private IMemory Memory => _harness!.Get<IMemory>();
 
@@ -127,31 +123,8 @@ public sealed class MemorySteps : IAsyncDisposable
     [Given(@"an episodic memory ""(.*)"" exists with a valid StorageRef")]
     public async Task GivenEpisodicMemoryExists(string title)
     {
-        _memoryForgetsCount = 0;
-        _memoryRecallsCount = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName
-                    && (instrument.Name == "intochat.memory.forgets" || instrument.Name == "intochat.memory.recalls"))
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.memory.forgets")
-            {
-                Interlocked.Add(ref _memoryForgetsCount, measurement);
-            }
-            else if (instrument.Name == "intochat.memory.recalls")
-            {
-                Interlocked.Add(ref _memoryRecallsCount, measurement);
-            }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.memory.forgets", "intochat.memory.recalls");
 
         var uri = "storage://gdrive/Preferences/hotkeys.md";
         _mount!.Put(uri, title);
@@ -179,10 +152,8 @@ public sealed class MemorySteps : IAsyncDisposable
     {
         var hits = await Memory.SearchAsync(new MemoryQuery("Prefers Ctrl + / hotkey", MemoryScope.Brain));
         Assert.DoesNotContain(hits, h => string.Equals(h.MemoryId, _inspectorMemoryId, StringComparison.OrdinalIgnoreCase));
-        Assert.True(Interlocked.Read(ref _memoryForgetsCount) >= 1, "Expected intochat.memory.forgets >= 1.");
-        Assert.True(Interlocked.Read(ref _memoryRecallsCount) >= 1, "Expected intochat.memory.recalls >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetLongSum("intochat.memory.forgets") >= 1, "Expected intochat.memory.forgets >= 1.");
+        Assert.True(_meterCollector!.GetLongSum("intochat.memory.recalls") >= 1, "Expected intochat.memory.recalls >= 1.");
     }
 
     [Given(@"""(.*)"" remembers secret fact ""(.*)"" in scope ""(.*)""")]
@@ -257,6 +228,9 @@ public sealed class MemorySteps : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

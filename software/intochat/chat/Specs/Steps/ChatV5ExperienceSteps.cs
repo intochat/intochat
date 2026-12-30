@@ -1,10 +1,9 @@
-using System.Diagnostics.Metrics;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Software.Chat.Internal;
-using IntoChat.Telemetry;
+using IntoChat.Testing;
 using Reqnroll;
 using Xunit;
 
@@ -15,9 +14,7 @@ public sealed class ChatV5ExperienceSteps(ChatWorld world) : IDisposable
 {
     private ChatScreen? _screen;
     private string _viewJson = string.Empty;
-    private MeterListener? _listener;
-    private long _messagesSent;
-    private long _cardsRendered;
+    private TestMeterCollector? _meterCollector;
 
     [Given("a fresh chat workspace for the owner")]
     public Task GivenAFreshChatWorkspaceForTheOwner() => world.BootAsync();
@@ -63,30 +60,8 @@ public sealed class ChatV5ExperienceSteps(ChatWorld world) : IDisposable
     [When("an assistant reply streams TaskProgressUpdated and completes with a GridCraft hyperlink and ChartCard")]
     public async Task WhenAnAssistantReplyStreamsProgressAndCards()
     {
-        _messagesSent = 0;
-        _cardsRendered = 0;
-        _listener = new MeterListener
-        {
-            InstrumentPublished = static (instrument, meterListener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName)
-                {
-                    meterListener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.chat.messages.sent")
-            {
-                Interlocked.Add(ref _messagesSent, measurement);
-            }
-            else if (instrument.Name == "intochat.chat.cards.rendered")
-            {
-                Interlocked.Add(ref _cardsRendered, measurement);
-            }
-        });
-        _listener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.chat.messages.sent", "intochat.chat.cards.rendered");
 
         var thread = await world.History.CreateAssistantThreadAsync("Book1.xlsx Q4 Forecast", "ino");
         world.ActiveThread = thread;
@@ -133,13 +108,13 @@ public sealed class ChatV5ExperienceSteps(ChatWorld world) : IDisposable
     {
         Assert.Equal("intochat.chat.messages.sent", sentCounter);
         Assert.Equal("intochat.chat.cards.rendered", cardsCounter);
-        Assert.True(Volatile.Read(ref _messagesSent) >= 1, $"Expected {sentCounter} >= 1");
-        Assert.True(Volatile.Read(ref _cardsRendered) >= 1, $"Expected {cardsCounter} >= 1");
+        Assert.True(_meterCollector!.GetLongSum(sentCounter) >= 1, $"Expected {sentCounter} >= 1");
+        Assert.True(_meterCollector!.GetLongSum(cardsCounter) >= 1, $"Expected {cardsCounter} >= 1");
     }
 
     public void Dispose()
     {
-        _listener?.Dispose();
-        _listener = null;
+        _meterCollector?.Dispose();
+        _meterCollector = null;
     }
 }

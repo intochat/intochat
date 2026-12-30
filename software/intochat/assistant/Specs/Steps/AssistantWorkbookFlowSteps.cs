@@ -1,6 +1,5 @@
-using System.Diagnostics.Metrics;
 using IntoChat.Sdk.AI;
-using IntoChat.Telemetry;
+using IntoChat.Testing;
 using Reqnroll;
 using Xunit;
 
@@ -10,8 +9,7 @@ namespace IntoChat.Software.Assistant.Specs.Steps;
 public sealed class AssistantWorkbookFlowSteps(AssistantWorld world) : IDisposable
 {
     private ProviderRouterSnapshotDto? _snapshot;
-    private MeterListener? _listener;
-    private long _routerSelections;
+    private TestMeterCollector? _meterCollector;
 
     [Given("the Assistant runtime is booted")]
     public Task GivenTheAssistantRuntimeIsBooted() => world.BootAsync();
@@ -51,25 +49,8 @@ public sealed class AssistantWorkbookFlowSteps(AssistantWorld world) : IDisposab
     [When("the owner selects {string} in ModelCatalog")]
     public async Task WhenTheOwnerSelectsModel(string modelId)
     {
-        _routerSelections = 0;
-        _listener = new MeterListener
-        {
-            InstrumentPublished = static (instrument, meterListener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName)
-                {
-                    meterListener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.ai.router.selected_provider")
-            {
-                Interlocked.Add(ref _routerSelections, measurement);
-            }
-        });
-        _listener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.ai.router.selected_provider");
 
         _snapshot = await world.Models.SelectRouterModelAsync(modelId);
     }
@@ -80,12 +61,12 @@ public sealed class AssistantWorkbookFlowSteps(AssistantWorld world) : IDisposab
         Assert.Equal("intochat.ai.router.selected_provider", metricName);
         Assert.NotNull(_snapshot);
         Assert.Equal(expectedModelId, _snapshot!.SelectedModelId);
-        Assert.True(Volatile.Read(ref _routerSelections) >= 1, $"Expected {metricName} >= 1");
+        Assert.True(_meterCollector!.GetLongSum(metricName) >= 1, $"Expected {metricName} >= 1");
     }
 
     public void Dispose()
     {
-        _listener?.Dispose();
-        _listener = null;
+        _meterCollector?.Dispose();
+        _meterCollector = null;
     }
 }

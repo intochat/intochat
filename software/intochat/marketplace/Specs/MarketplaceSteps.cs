@@ -1,4 +1,3 @@
-using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Invocation;
 using IntoChat.Sdk.AI.Knowledge;
@@ -10,7 +9,7 @@ using IntoChat.Software.Marketplace.Contracts.Marketplace;
 using IntoChat.Software.Marketplace.Internal;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.UI;
-using IntoChat.Telemetry;
+using IntoChat.Testing;
 using Reqnroll;
 using Xunit;
 
@@ -26,33 +25,12 @@ public sealed class MarketplaceSteps : IDisposable
     private InMemoryPersistentState<MarketplaceScreenState>? _screenState;
     private MarketplaceScreen? _screen;
     private string? _lastRenderedJson;
-    private readonly MeterListener _meterListener;
-    private long _tabViews;
-    private long _installs;
-    private long _safetyScans;
+    private readonly TestMeterCollector _metrics = new(
+        "intochat.marketplace.tab_views",
+        "intochat.marketplace.installs",
+        "intochat.marketplace.safety_scans");
 
-    public MarketplaceSteps()
-    {
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName)
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.marketplace.tab_views") { Interlocked.Add(ref _tabViews, measurement); }
-            else if (instrument.Name == "intochat.marketplace.installs") { Interlocked.Add(ref _installs, measurement); }
-            else if (instrument.Name == "intochat.marketplace.safety_scans") { Interlocked.Add(ref _safetyScans, measurement); }
-        });
-        _meterListener.Start();
-    }
-
-    public void Dispose() => _meterListener.Dispose();
+    public void Dispose() => _metrics.Dispose();
 
     [Given("the Marketplace software package descriptor")]
     public void GivenDescriptor() => _descriptor = MarketplacePackage.Descriptor;
@@ -188,7 +166,7 @@ public sealed class MarketplaceSteps : IDisposable
         }
         Assert.Contains("assets/brands/artcraft/gridcraft.png", _lastRenderedJson, StringComparison.Ordinal);
         Assert.Contains("assets/icons/brands/github.png", _lastRenderedJson, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _tabViews) >= 1);
+        Assert.True(_metrics.GetLongSum("intochat.marketplace.tab_views") >= 1);
     }
 
     [Then("the rendered view contains 0 CodeBlock nodes and 0 MasterDetail nodes")]
@@ -234,7 +212,7 @@ public sealed class MarketplaceSteps : IDisposable
         _lastRenderedJson = SerializeView();
         Assert.Contains($"\"key\":\"card:{packageId}\"", _lastRenderedJson, StringComparison.Ordinal);
         Assert.Contains(status, _lastRenderedJson, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _installs) >= 1);
+        Assert.True(_metrics.GetLongSum("intochat.marketplace.installs") >= 1);
     }
 
     [When("the owner submits an unsafe link {string}")]
@@ -251,7 +229,7 @@ public sealed class MarketplaceSteps : IDisposable
         Assert.NotNull(_lastRenderedJson);
         Assert.Contains("\"key\":\"modal:install-link\"", _lastRenderedJson, StringComparison.Ordinal);
         Assert.Contains("Only signed https://", _lastRenderedJson, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _safetyScans) >= 1);
+        Assert.True(_metrics.GetLongSum("intochat.marketplace.safety_scans") >= 1);
     }
 
     [When("the owner submits a signed link {string}")]
@@ -259,7 +237,7 @@ public sealed class MarketplaceSteps : IDisposable
     {
         await _screen!.On(new MarketplaceSubmitLink(url));
         _lastRenderedJson = SerializeView();
-        Assert.True(Interlocked.Read(ref _safetyScans) >= 2);
+        Assert.True(_metrics.GetLongSum("intochat.marketplace.safety_scans") >= 2);
     }
 
     private string SerializeView()

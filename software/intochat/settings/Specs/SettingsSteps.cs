@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Sdk.Secrets;
@@ -9,7 +8,6 @@ using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
 using IntoChat.Software.Settings.Contracts;
 using IntoChat.Software.Settings.Internal;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -139,18 +137,7 @@ public sealed class SettingsSteps : IAsyncDisposable
         Assert.Equal(All9Sections[^1], last);
         var screen = _host!.Brain.Get<ISettingsScreen>("default");
         _navigatedRawViews.Clear();
-        long viewedCount = 0;
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = static (instrument, l) =>
-        {
-            if (instrument.Meter.Name == IntoChatTelemetry.ServiceName
-                && instrument.Name == "intochat.settings.section_viewed")
-            {
-                l.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((_, measurement, _, _) => Interlocked.Add(ref viewedCount, measurement));
-        listener.Start();
+        using var metrics = new TestMeterCollector("intochat.settings.section_viewed");
 
         foreach (var section in All9Sections)
         {
@@ -160,7 +147,8 @@ public sealed class SettingsSteps : IAsyncDisposable
             _navigatedRawViews.Add(view.View.GetRawText());
         }
 
-        Assert.True(Volatile.Read(ref viewedCount) >= 9, $"Expected >= 9 section_viewed metrics, got {viewedCount}.");
+        var viewedCount = metrics.GetLongSum("intochat.settings.section_viewed");
+        Assert.True(viewedCount >= 9, $"Expected >= 9 section_viewed metrics, got {viewedCount}.");
     }
 
     [Then("{string} remains mounted with sidebar width {int} on every section")]

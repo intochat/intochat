@@ -3,12 +3,24 @@ namespace IntoChat.Host.Execution;
 public static class LivePathEnvironmentRefresher
 {
     public static IReadOnlyList<string> CollectLiveSearchDirectories(params ReadOnlySpan<string?> extraSearchDirectories)
+        => CollectLiveSearchDirectories(getEnvironmentVariable: null, extraSearchDirectories);
+
+    public static IReadOnlyList<string> CollectLiveSearchDirectories(
+        Func<string, string?>? getEnvironmentVariable,
+        params ReadOnlySpan<string?> extraSearchDirectories)
     {
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var seen = new HashSet<string>(comparer);
         var dirs = new List<string>();
-        AddPathList(Environment.GetEnvironmentVariable("PATH"), seen, dirs, requireExisting: true);
-        AddPlatformTargetPaths(seen, dirs);
+        var pathValue = getEnvironmentVariable is not null
+            ? getEnvironmentVariable("PATH")
+            : Environment.GetEnvironmentVariable("PATH");
+        AddPathList(pathValue, seen, dirs, requireExisting: true);
+        if (getEnvironmentVariable is null)
+        {
+            AddPlatformTargetPaths(seen, dirs);
+        }
+
         AddWellKnownToolDirectories(seen, dirs);
         foreach (var extra in extraSearchDirectories)
         {
@@ -21,22 +33,34 @@ public static class LivePathEnvironmentRefresher
     public static void RefreshChildPath(
         IDictionary<string, string?> environment,
         params ReadOnlySpan<string?> extraSearchDirectories)
+        => RefreshChildPath(environment, getEnvironmentVariable: null, extraSearchDirectories);
+
+    public static void RefreshChildPath(
+        IDictionary<string, string?> environment,
+        Func<string, string?>? getEnvironmentVariable,
+        params ReadOnlySpan<string?> extraSearchDirectories)
     {
         ArgumentNullException.ThrowIfNull(environment);
         var pathKey = FindPathKey(environment.Keys);
         _ = environment.TryGetValue(pathKey, out var existingPath);
-        environment[pathKey] = BuildMergedPathValue(existingPath, extraSearchDirectories);
+        environment[pathKey] = BuildMergedPathValue(existingPath, getEnvironmentVariable, extraSearchDirectories);
     }
 
     public static string BuildMergedPathValue(
         string? existingPath,
+        params ReadOnlySpan<string?> extraSearchDirectories)
+        => BuildMergedPathValue(existingPath, getEnvironmentVariable: null, extraSearchDirectories);
+
+    public static string BuildMergedPathValue(
+        string? existingPath,
+        Func<string, string?>? getEnvironmentVariable,
         params ReadOnlySpan<string?> extraSearchDirectories)
     {
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var seen = new HashSet<string>(comparer);
         var dirs = new List<string>();
         AddPathList(existingPath, seen, dirs, requireExisting: false);
-        foreach (var dir in CollectLiveSearchDirectories(extraSearchDirectories))
+        foreach (var dir in CollectLiveSearchDirectories(getEnvironmentVariable, extraSearchDirectories))
         {
             AddDirectory(dir, seen, dirs, requireExisting: false);
         }

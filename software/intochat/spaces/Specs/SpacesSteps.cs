@@ -8,9 +8,7 @@ using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.UI;
 using IntoChat.Software.Spaces.Internal;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
-using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 using Reqnroll;
@@ -30,8 +28,7 @@ public sealed class SpacesSteps : IAsyncDisposable
     private CrystallizedSkillDto? _crystallized;
     private SpacesScreen? _screen;
     private string _lastViewJson = string.Empty;
-    private long _spacesMessagesCount;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     private ISpace Space => _harness!.Get<ISpace>(SpaceKey);
 
@@ -136,25 +133,8 @@ public sealed class SpacesSteps : IAsyncDisposable
     public async Task GivenOwnerOpensSpacesInChannel(string screenAlias, string channelId)
     {
         Assert.Equal("app.spaces", screenAlias);
-        _spacesMessagesCount = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.spaces.messages")
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.spaces.messages")
-            {
-                Interlocked.Add(ref _spacesMessagesCount, measurement);
-            }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.spaces.messages");
 
         _harness = await SoftwareTestHarness<SpacesSoftware>.StartAsync(
             SoftwareRuntimeMode.InMemory,
@@ -181,9 +161,7 @@ public sealed class SpacesSteps : IAsyncDisposable
         Assert.Contains("intochat://space/join?space=", normalized, StringComparison.Ordinal);
         Assert.Contains("&sig=", normalized, StringComparison.Ordinal);
         Assert.Contains("IC-24H-", normalized, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _spacesMessagesCount) >= 1, "Expected intochat.spaces.messages >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetLongSum("intochat.spaces.messages") >= 1, "Expected intochat.spaces.messages >= 1.");
     }
 
     [Then(@"Room Assistant authority in ""(.*)"" is strictly SharedRoomOnly")]
@@ -219,6 +197,9 @@ public sealed class SpacesSteps : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

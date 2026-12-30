@@ -1,4 +1,3 @@
-using System.Diagnostics.Metrics;
 using System.Text;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Cloud.Mesh;
@@ -8,7 +7,7 @@ using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 using IntoChat.Software.Mesh.Runtime.Mesh.Transport;
-using IntoChat.Telemetry;
+using IntoChat.Testing;
 using Reqnroll;
 using Xunit;
 
@@ -24,9 +23,7 @@ public sealed class IrohNatTraversalAndRelayFallbackSteps : IDisposable
     private IrohMeshTransport? _transportA;
     private IrohMeshTransport? _transportB;
     private BrainEnvelope? _sentEnvelope;
-    private MeterListener? _meterListener;
-    private int _pathCount;
-    private int _rttSamples;
+    private TestMeterCollector? _metrics;
     private string? _decryptedMlsMessage;
     private byte[]? _secretA;
     private byte[]? _secretB;
@@ -81,34 +78,10 @@ public sealed class IrohNatTraversalAndRelayFallbackSteps : IDisposable
     [When("Peer A sends a signed BrainEnvelope to Peer B by NodeId")]
     public async Task WhenPeerASendsBrainEnvelope()
     {
-        _pathCount = 0;
-        _rttSamples = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName
-                    && (instrument.Name == "intochat.mesh.connection_path" || instrument.Name == "intochat.mesh.quic_rtt_ms"))
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((inst, val, _, _) =>
-        {
-            if (inst.Name == "intochat.mesh.connection_path")
-            {
-                Interlocked.Add(ref _pathCount, (int)val);
-            }
-        });
-        _meterListener.SetMeasurementEventCallback<double>((inst, _, _, _) =>
-        {
-            if (inst.Name == "intochat.mesh.quic_rtt_ms")
-            {
-                Interlocked.Increment(ref _rttSamples);
-            }
-        });
-        _meterListener.Start();
+        _metrics?.Dispose();
+        _metrics = new TestMeterCollector(
+            "intochat.mesh.connection_path",
+            "intochat.mesh.quic_rtt_ms");
 
         _sentEnvelope = new BrainEnvelope(
             From: new BrainId("peer-a"),
@@ -138,10 +111,11 @@ public sealed class IrohNatTraversalAndRelayFallbackSteps : IDisposable
     [Then("telemetry records intochat.mesh.connection_path and intochat.mesh.quic_rtt_ms")]
     public void ThenTelemetryRecordsConnectionPathAndRtt()
     {
-        Assert.True(Volatile.Read(ref _pathCount) >= 1, "Expected intochat.mesh.connection_path >= 1.");
-        Assert.True(Volatile.Read(ref _rttSamples) >= 1, "Expected intochat.mesh.quic_rtt_ms >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.NotNull(_metrics);
+        Assert.True(_metrics!.GetLongSum("intochat.mesh.connection_path") >= 1, "Expected intochat.mesh.connection_path >= 1.");
+        Assert.True(_metrics.GetCount("intochat.mesh.quic_rtt_ms") >= 1, "Expected intochat.mesh.quic_rtt_ms >= 1.");
+        _metrics.Dispose();
+        _metrics = null;
     }
 
     [When("Peer A and Peer B establish an OpenMLS group and transfer a BLAKE3 blob")]
@@ -216,7 +190,8 @@ public sealed class IrohNatTraversalAndRelayFallbackSteps : IDisposable
 
     public void Dispose()
     {
-        _meterListener?.Dispose();
+        _metrics?.Dispose();
+        _metrics = null;
         _nodeA?.Dispose();
         _nodeB?.Dispose();
         _trustA?.Dispose();

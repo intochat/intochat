@@ -1,4 +1,3 @@
-using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -6,7 +5,7 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices;
 using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Software.Assistant.Internal.Provisioning;
-using IntoChat.Telemetry;
+using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Reqnroll;
@@ -30,40 +29,10 @@ public sealed class Day0HydrationAndMemoryGovernorSteps : IAsyncDisposable
 
     private LocalMemoryGovernor? _governor;
     private bool _qwen8bUnloaded;
-    private readonly MeterListener _meterListener;
-    private long _downloadBytesMetric;
-    private long _sha256VerifiedMetric;
-    private long _governorEvictionsMetric;
-
-    public Day0HydrationAndMemoryGovernorSteps()
-    {
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (string.Equals(instrument.Meter.Name, IntoChatTelemetry.Meter.Name, StringComparison.Ordinal))
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            switch (instrument.Name)
-            {
-                case "intochat.provisioner.download_bytes":
-                    Interlocked.Add(ref _downloadBytesMetric, measurement);
-                    break;
-                case "intochat.provisioner.sha256_verified":
-                    Interlocked.Add(ref _sha256VerifiedMetric, measurement);
-                    break;
-                case "intochat.memory_governor.evictions":
-                    Interlocked.Add(ref _governorEvictionsMetric, measurement);
-                    break;
-            }
-        });
-        _meterListener.Start();
-    }
+    private readonly TestMeterCollector _meterCollector = new(
+        "intochat.provisioner.download_bytes",
+        "intochat.provisioner.sha256_verified",
+        "intochat.memory_governor.evictions");
 
     [Given("a deterministic 256 KiB model artifact served by a resumable HTTP Range server")]
     public void GivenDeterministicArtifactAndRangeServer()
@@ -147,8 +116,8 @@ public sealed class Day0HydrationAndMemoryGovernorSteps : IAsyncDisposable
         Assert.True(File.Exists(finalFile));
         Assert.Equal(_artifactBytes.Length, new FileInfo(finalFile).Length);
         Assert.True(await ResumableCasDownloader.VerifySha256Async(finalFile, _artifactSha256, CancellationToken.None));
-        Assert.True(Volatile.Read(ref _downloadBytesMetric) > 0, "Expected non-zero intochat.provisioner.download.bytes metric.");
-        Assert.True(Volatile.Read(ref _sha256VerifiedMetric) >= 1, "Expected intochat.provisioner.sha256_verified >= 1.");
+        Assert.True(_meterCollector.GetLongSum("intochat.provisioner.download_bytes") > 0, "Expected non-zero intochat.provisioner.download.bytes metric.");
+        Assert.True(_meterCollector.GetLongSum("intochat.provisioner.sha256_verified") >= 1, "Expected intochat.provisioner.sha256_verified >= 1.");
     }
 
     [Given("a 16GB VRAM machine with {string} currently loaded")]
@@ -184,12 +153,12 @@ public sealed class Day0HydrationAndMemoryGovernorSteps : IAsyncDisposable
         Assert.Single(_governor!.LoadedModels);
         Assert.Equal(activeModel, _governor.LoadedModels[0].Value);
         Assert.True(_governor.ActiveAllocatedVramBytes <= _governor.UsableVramBytes);
-        Assert.True(Volatile.Read(ref _governorEvictionsMetric) >= 1, "Expected intochat.ai.memory_governor.evictions >= 1.");
+        Assert.True(_meterCollector.GetLongSum("intochat.memory_governor.evictions") >= 1, "Expected intochat.ai.memory_governor.evictions >= 1.");
     }
 
     public async ValueTask DisposeAsync()
     {
-        _meterListener.Dispose();
+        _meterCollector.Dispose();
         if (_governor is not null)
         {
             await _governor.DisposeAsync();

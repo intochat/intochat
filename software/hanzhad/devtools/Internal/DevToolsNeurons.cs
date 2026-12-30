@@ -19,9 +19,15 @@ internal sealed class CiRunnerPoolState
     [Id(0)] public int RunsTriggered { get; set; }
 }
 
+internal interface IDevContainerEnvironmentProvider
+{
+    IReadOnlyDictionary<string, string> GetEnvironmentVariables();
+}
+
 [GrainType(IDevContainerPool.TypeName)]
 internal sealed class DevContainerPool(
-    [PersistentState("devtools-devcontainers", "brain-state")] IPersistentState<DevContainerPoolState> state)
+    [PersistentState("devtools-devcontainers", "brain-state")] IPersistentState<DevContainerPoolState> state,
+    IDevContainerEnvironmentProvider? environmentProvider = null)
     : Neuron<DevContainerPoolState>(state), IDevContainerPool
 {
     private static readonly string[] SensitiveKeyMarkers =
@@ -80,19 +86,34 @@ internal sealed class DevContainerPool(
         }
 
         psi.Environment.Clear();
-        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+        if (environmentProvider is not null)
         {
-            if (entry.Key is not string key || entry.Value is not string val)
+            foreach (var (key, val) in environmentProvider.GetEnvironmentVariables())
             {
-                continue;
-            }
+                if (IsSensitiveKey(key))
+                {
+                    continue;
+                }
 
-            if (IsSensitiveKey(key))
+                psi.Environment[key] = val;
+            }
+        }
+        else
+        {
+            foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
             {
-                continue;
-            }
+                if (entry.Key is not string key || entry.Value is not string val)
+                {
+                    continue;
+                }
 
-            psi.Environment[key] = val;
+                if (IsSensitiveKey(key))
+                {
+                    continue;
+                }
+
+                psi.Environment[key] = val;
+            }
         }
 
         using var process = Process.Start(psi)

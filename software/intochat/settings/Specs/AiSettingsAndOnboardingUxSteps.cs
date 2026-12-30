@@ -1,10 +1,8 @@
-using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
 using IntoChat.Software.Settings.Internal;
 using IntoChat.Software.Settings.Internal.Panes;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Reqnroll;
 using Xunit;
@@ -84,18 +82,7 @@ public sealed class AiSettingsAndOnboardingUxSteps : IAsyncDisposable
     [Then(@"the owner can bind {string} to Medium \(IMediumModel\)")]
     public async Task ThenOwnerCanBindModelToMedium(string modelId)
     {
-        long roleChangedCount = 0;
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = static (instrument, l) =>
-        {
-            if (instrument.Meter.Name == IntoChatTelemetry.ServiceName
-                && instrument.Name == "intochat.settings.ai_role_changed")
-            {
-                l.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((_, measurement, _, _) => Interlocked.Add(ref roleChangedCount, measurement));
-        listener.Start();
+        using var metrics = new TestMeterCollector("intochat.settings.ai_role_changed");
 
         var screen = _host!.Brain.Get<ISettingsScreen>("default");
         var args = JsonDocument.Parse($$"""{"tier":"medium","value":"{{modelId}}"}""").RootElement.Clone();
@@ -108,7 +95,7 @@ public sealed class AiSettingsAndOnboardingUxSteps : IAsyncDisposable
         Assert.Contains("segmented:routing-profile", raw, StringComparison.Ordinal);
         Assert.Contains("meter:vram", raw, StringComparison.Ordinal);
         Assert.Contains("meter:cpu-perception", raw, StringComparison.Ordinal);
-        Assert.True(Volatile.Read(ref roleChangedCount) >= 1, "Expected intochat.settings.ai_role_changed >= 1.");
+        Assert.True(metrics.GetLongSum("intochat.settings.ai_role_changed") >= 1, "Expected intochat.settings.ai_role_changed >= 1.");
     }
 
     [When("the owner selects {string} for STT and {string} for TTS and clicks {string}")]

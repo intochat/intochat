@@ -8,11 +8,9 @@ using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Tools.Work;
 using IntoChat.Sdk.UI;
 using IntoChat.Software.Tasks.Internal;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using Orleans.Runtime;
 using Reqnroll;
 using Xunit;
@@ -27,8 +25,7 @@ public sealed class TasksSteps : IAsyncDisposable
     private string? _taskId;
     private UnauthorizedAccessException? _lastException;
     private FakeOrchestrator? _orchestrator;
-    private long _tasksCreatedCount;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     private ITasks Board => _harness!.Get<ITasks>(ITasks.DefaultKey);
 
@@ -108,25 +105,8 @@ public sealed class TasksSteps : IAsyncDisposable
     [When(@"the owner adds task ""(.*)"" with tag ""(.*)"", switches to ""(.*)"", opens its drawer, and clicks ""Delegate to Assistant""")]
     public async Task WhenOwnerAddsTaskSwitchesToKanbanAndDelegates(string title, string tag, string viewMode)
     {
-        _tasksCreatedCount = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.tasks.created")
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.tasks.created")
-            {
-                Interlocked.Add(ref _tasksCreatedCount, measurement);
-            }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.tasks.created");
 
         _orchestrator = new FakeOrchestrator();
         _harness = await SoftwareTestHarness<TasksSoftware>.StartAsync(
@@ -149,9 +129,7 @@ public sealed class TasksSteps : IAsyncDisposable
     {
         Assert.NotNull(_orchestrator);
         Assert.Contains(_orchestrator!.SpawnedGoals, g => g.Contains(expectedGoal, StringComparison.Ordinal));
-        Assert.True(Interlocked.Read(ref _tasksCreatedCount) >= 1, "Expected intochat.tasks.created >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetLongSum("intochat.tasks.created") >= 1, "Expected intochat.tasks.created >= 1.");
     }
 
     private sealed class FakeOrchestrator : IOrchestrator
@@ -210,6 +188,9 @@ public sealed class TasksSteps : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

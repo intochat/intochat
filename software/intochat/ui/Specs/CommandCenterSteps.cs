@@ -1,9 +1,7 @@
-using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.UI.Internal.Shell;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Reqnroll;
 using Xunit;
@@ -15,34 +13,16 @@ public sealed class CommandCenterSteps : IAsyncDisposable
 {
     private SoftwareTestHarness<UiHostPackage>? _harness;
     private IScreen? _screen;
-    private MeterListener? _listener;
-    private long _queryCount;
+    private TestMeterCollector? _metrics;
     private string _lastViewJson = string.Empty;
 
     [Given("the owner opens Command Center in {string} mode")]
     public async Task GivenTheOwnerOpensCommandCenter(string modeName)
     {
         var mode = Enum.Parse<SoftwareRuntimeMode>(modeName, ignoreCase: true);
-        _queryCount = 0;
 
-        _listener = new MeterListener
-        {
-            InstrumentPublished = static (instrument, meterListener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName)
-                {
-                    meterListener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.ui.command_center.queries")
-            {
-                Interlocked.Add(ref _queryCount, measurement);
-            }
-        });
-        _listener.Start();
+        _metrics?.Dispose();
+        _metrics = new TestMeterCollector("intochat.ui.command_center.queries");
 
         _harness = await SoftwareTestHarness<UiHostPackage>.StartAsync(mode, defaultBrain: "alice");
         var screenId = new NeuronId(new BrainId("alice"), "app.console", "main");
@@ -105,7 +85,9 @@ public sealed class CommandCenterSteps : IAsyncDisposable
     public void ThenCommandCenterTelemetryCounterIsAtLeast1(string counterName)
     {
         Assert.Equal("intochat.ui.command_center.queries", counterName);
-        Assert.True(Volatile.Read(ref _queryCount) >= 1, $"Expected {counterName} >= 1, got {_queryCount}");
+        Assert.NotNull(_metrics);
+        var queryCount = _metrics!.GetLongSum(counterName);
+        Assert.True(queryCount >= 1, $"Expected {counterName} >= 1, got {queryCount}");
     }
 
     [Then("the Command Center renders {string} titled {string} without hardcoded Ino")]
@@ -124,8 +106,8 @@ public sealed class CommandCenterSteps : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _listener?.Dispose();
-        _listener = null;
+        _metrics?.Dispose();
+        _metrics = null;
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

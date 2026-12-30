@@ -1,12 +1,10 @@
 using IntoChat.Software.Markdraw.Contracts;
 using IntoChat.Software.Markdraw.Internal;
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Sdk.UI;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -20,8 +18,7 @@ public sealed class MarkdrawSteps : IAsyncDisposable
     private SoftwareTestHarness<MarkdrawSoftware>? _harness;
     private readonly InMemoryStorageMount _cloudStorage = new("cloud");
     private MarkdrawScreen? _screen;
-    private long _revisionsCount;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     [When(@"""(.*)"" upserts nodes ""(.*)"" and ""(.*)"" on board ""(.*)"" and connects ""(.*)"" -> ""(.*)"" labeled ""(.*)""")]
     public async Task WhenUpsertsAndConnects(
@@ -80,25 +77,8 @@ public sealed class MarkdrawSteps : IAsyncDisposable
     public async Task GivenMarkdrawIsAtRevision(string screenAlias, int revision)
     {
         Assert.Equal("app.markdraw", screenAlias);
-        _revisionsCount = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.markdraw.revisions")
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.markdraw.revisions")
-            {
-                Interlocked.Add(ref _revisionsCount, measurement);
-            }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.markdraw.revisions");
 
         _harness = await SoftwareTestHarness<MarkdrawSoftware>.StartAsync(
             SoftwareRuntimeMode.InMemory,
@@ -133,13 +113,14 @@ public sealed class MarkdrawSteps : IAsyncDisposable
         using var args = JsonDocument.Parse("{\"boardId\":\"arch-v1\",\"title\":\"Core Kernel\"}");
         var toolResult = await contributor.InvokeAsync(new BrainId("owner"), MarkdrawToolContributor.ComposeToolName, args.RootElement);
         Assert.Contains("<svg", toolResult.Replace("\\u003C", "<", StringComparison.OrdinalIgnoreCase), StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _revisionsCount) >= 1, "Expected intochat.markdraw.revisions >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetLongSum("intochat.markdraw.revisions") >= 1, "Expected intochat.markdraw.revisions >= 1.");
     }
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

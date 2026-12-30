@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -8,7 +6,7 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Software.Assistant.Internal;
 using IntoChat.Software.Assistant.Internal.Providers;
-using IntoChat.Telemetry;
+using IntoChat.Testing;
 using Microsoft.Extensions.AI;
 using Reqnroll;
 using Xunit;
@@ -21,7 +19,7 @@ internal sealed partial class GuardrailTestJsonContext : JsonSerializerContext;
 internal sealed record SampleClassification(string Category, int Priority);
 
 [Binding]
-public sealed class LocalRuntimeGuardrailsSteps
+public sealed class LocalRuntimeGuardrailsSteps : IDisposable
 {
     private CapturingChatClient? _capturingClient;
     private IChatClient? _contextFloorClient;
@@ -29,7 +27,7 @@ public sealed class LocalRuntimeGuardrailsSteps
     private IChatClient? _guardedClient;
     private string _visibleText = string.Empty;
     private string _reasoningText = string.Empty;
-    private readonly ConcurrentDictionary<string, long> _observedInstruments = new(StringComparer.Ordinal);
+    private TestMeterCollector? _meterCollector;
 
     [Given("a local Ollama chat client wrapped in OllamaContextFloorChatClient")]
     public void GivenOllamaClientWrappedInContextFloor()
@@ -140,20 +138,10 @@ public sealed class LocalRuntimeGuardrailsSteps
     [When("a streaming turn succeeds after one transient HttpRequestException")]
     public async Task WhenStreamingTurnSucceedsAfterTransientFailure()
     {
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, meterListener) =>
-        {
-            if (instrument.Meter.Name == IntoChatTelemetry.ServiceName
-                || instrument.Name.StartsWith("gen_ai.", StringComparison.Ordinal))
-            {
-                meterListener.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-            _observedInstruments.AddOrUpdate(instrument.Name, measurement, (_, prev) => prev + measurement));
-        listener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
-            _observedInstruments.AddOrUpdate(instrument.Name, 1, (_, prev) => prev + 1));
-        listener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector(
+            ["intochat.ai.context_floor_applied", "intochat.ai.reasoning_tags_stripped", "gen_ai.client.operation.duration"],
+            meterName: null);
 
         var visible = new StringBuilder();
         var reasoning = new StringBuilder();
@@ -187,9 +175,15 @@ public sealed class LocalRuntimeGuardrailsSteps
     [Then("telemetry counters for context floor, reasoning tags stripped, and gen_ai duration are recorded")]
     public void ThenTelemetryCountersAreRecorded()
     {
-        Assert.True(_observedInstruments.TryGetValue("intochat.ai.context_floor_applied", out var floorCount) && floorCount > 0);
-        Assert.True(_observedInstruments.TryGetValue("intochat.ai.reasoning_tags_stripped", out var strippedCount) && strippedCount > 0);
-        Assert.True(_observedInstruments.TryGetValue("gen_ai.client.operation.duration", out var genAiCount) && genAiCount > 0);
+        Assert.True(_meterCollector!.GetLongSum("intochat.ai.context_floor_applied") > 0);
+        Assert.True(_meterCollector!.GetLongSum("intochat.ai.reasoning_tags_stripped") > 0);
+        Assert.True(_meterCollector!.GetCount("gen_ai.client.operation.duration") > 0);
+    }
+
+    public void Dispose()
+    {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
     }
 
     [Then("llama-server launch arguments include flash attention, q8_0 KV cache, and context >= 16384")]

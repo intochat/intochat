@@ -10,6 +10,8 @@ public sealed partial record HostProcessRequest(string FileName, IReadOnlyList<s
 
     public string? WorkingDirectory { get; init; }
 
+    public IReadOnlyDictionary<string, string>? BaseEnvironment { get; init; }
+
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
 
     public IReadOnlyList<string> RemoveVariables { get; init; } = [];

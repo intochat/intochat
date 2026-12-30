@@ -1,11 +1,9 @@
-using System.Diagnostics.Metrics;
 using IntoChat.Access;
 using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.UI;
 using IntoChat.Software.Mesh.Contracts;
 using IntoChat.Software.Mesh.Internal;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,8 +22,7 @@ public sealed class MeshSteps : IAsyncDisposable
     private MeshReplicationReport? _report;
     private DeltaEnvelope[]? _pulled;
     private string _lastScreenJson = string.Empty;
-    private int _gpuMetricSamples;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     private IMesh Mesh => _harness!.Get<IMesh>(IMesh.DefaultKey);
 
@@ -134,22 +131,8 @@ public sealed class MeshSteps : IAsyncDisposable
     public async Task WhenOwnerOpensMeshAndClicksPairDevice(string screenAlias)
     {
         Assert.Equal("app.mesh", screenAlias);
-        _gpuMetricSamples = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.mesh.gpu_tok_per_sec")
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
-        {
-            if (instrument.Name == "intochat.mesh.gpu_tok_per_sec") { Interlocked.Increment(ref _gpuMetricSamples); }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.mesh.gpu_tok_per_sec");
 
         using var scope = EnterOwnerCaller();
         var screen = (MeshDevicesScreen)_harness!.Get<IMeshDevicesScreen>("default");
@@ -165,9 +148,7 @@ public sealed class MeshSteps : IAsyncDisposable
         Assert.Contains("intochat://mesh/pair?", _lastScreenJson, StringComparison.Ordinal);
         Assert.Contains("Friends on Mesh", _lastScreenJson, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("tok/s", _lastScreenJson, StringComparison.Ordinal);
-        Assert.True(Volatile.Read(ref _gpuMetricSamples) >= 1, "Expected intochat.mesh.gpu_tok_per_sec >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetCount("intochat.mesh.gpu_tok_per_sec") >= 1, "Expected intochat.mesh.gpu_tok_per_sec >= 1.");
     }
 
     private IDisposable EnterOwnerCaller()
@@ -175,6 +156,9 @@ public sealed class MeshSteps : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();

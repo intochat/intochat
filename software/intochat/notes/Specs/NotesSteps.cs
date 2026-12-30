@@ -11,9 +11,7 @@ using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.UI;
 using IntoChat.Software.Notes.Internal;
-using IntoChat.Telemetry;
 using IntoChat.Testing;
-using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reqnroll;
@@ -30,8 +28,7 @@ public sealed class NotesSteps : IAsyncDisposable
     private RecordingOutcome? _lastOutcome;
     private INotesScreen? _screen;
     private string _lastViewJson = string.Empty;
-    private long _notesSavedCount;
-    private MeterListener? _meterListener;
+    private TestMeterCollector? _meterCollector;
 
     private INotesRecorder Recorder => _harness!.Get<INotesRecorder>();
 
@@ -129,25 +126,8 @@ public sealed class NotesSteps : IAsyncDisposable
     public async Task GivenOwnerOpensNotesScreen(string screenAlias)
     {
         Assert.Equal("app.notes", screenAlias);
-        _notesSavedCount = 0;
-        _meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.notes.saved")
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            if (instrument.Name == "intochat.notes.saved")
-            {
-                Interlocked.Add(ref _notesSavedCount, measurement);
-            }
-        });
-        _meterListener.Start();
+        _meterCollector?.Dispose();
+        _meterCollector = new TestMeterCollector("intochat.notes.saved");
 
         _harness = await SoftwareTestHarness<NotesSoftware>.StartAsync(
             SoftwareRuntimeMode.InMemory,
@@ -175,13 +155,14 @@ public sealed class NotesSteps : IAsyncDisposable
         Assert.Contains(expectedTitle, _lastViewJson, StringComparison.Ordinal);
         Assert.Contains(expectedColor, _lastViewJson, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(expectedSlashItem, _lastViewJson, StringComparison.Ordinal);
-        Assert.True(Interlocked.Read(ref _notesSavedCount) >= 1, "Expected intochat.notes.saved >= 1.");
-        _meterListener?.Dispose();
-        _meterListener = null;
+        Assert.True(_meterCollector!.GetLongSum("intochat.notes.saved") >= 1, "Expected intochat.notes.saved >= 1.");
     }
 
     public async ValueTask DisposeAsync()
     {
+        _meterCollector?.Dispose();
+        _meterCollector = null;
+
         if (_harness is not null)
         {
             await _harness.DisposeAsync();
