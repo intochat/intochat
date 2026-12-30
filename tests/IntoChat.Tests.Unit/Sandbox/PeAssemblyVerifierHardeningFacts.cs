@@ -1,3 +1,4 @@
+using IntoChat.Sandbox;
 using IntoChat.Sdk.Sandbox;
 using Xunit;
 
@@ -14,6 +15,7 @@ public sealed class PeAssemblyVerifierHardeningFacts
     {
         Assert.True(PeAssemblyVerifier.IsRestrictedContractName(assemblyName));
         Assert.False(PeAssemblyVerifier.IsAssemblyAllowed(assemblyName));
+        Assert.False(BehaviorAlc.IsAssemblyAdmitted(assemblyName));
     }
 
     [Fact]

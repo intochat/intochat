@@ -1,3 +1,4 @@
+using IntoChat.Sandbox;
 using IntoChat.Sdk.Sandbox;
 
 namespace IntoChat.Tests.Unit.Sandbox;
@@ -41,7 +42,11 @@ public sealed class SandboxAdmittedReferencesFacts
     [InlineData("Microsoft.Build", false)]
     [InlineData("Something.Else", false)]
     [InlineData("", false)]
+    [InlineData("   ", false)]
     [InlineData(null, false)]
     public void TheAdmissionPolicyAdmitsContractsAndSafeAssembliesAndForbidsImplementationsAndHosts(string? assemblyName, bool admitted)
-        => Assert.Equal(admitted, PeAssemblyVerifier.IsAssemblyAllowed(assemblyName));
+    {
+        Assert.Equal(admitted, PeAssemblyVerifier.IsAssemblyAllowed(assemblyName));
+        Assert.Equal(admitted, BehaviorAlc.IsAssemblyAdmitted(assemblyName));
+    }
 }
