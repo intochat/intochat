@@ -12,6 +12,7 @@ using IntoChat.Identity.Accounts;
 using IntoChat.Sdk.Identity;
 using IntoChat.Boot.Contracts;
 using IntoChat.Sdk.Cloud.Boot;
+using Npgsql;
 
 namespace IntoChat.Tests.Support;
 
@@ -133,13 +134,15 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
             var (fileName, extraArgs, workingDirectory) = !string.IsNullOrWhiteSpace(executableOverride)
                 ? (executableOverride, Array.Empty<string>(), Path.GetDirectoryName(executableOverride) ?? AppContext.BaseDirectory)
                 : ResolveKernelExecutable();
+            var postgresConnectionString = await TryProvisionTestDatabaseAsync(home, options, cancellationToken).ConfigureAwait(false);
             var startInfo = BuildStartInfo(
                 fileName,
                 extraArgs,
                 workingDirectory,
                 home,
                 ports,
-                options);
+                options,
+                postgresConnectionString);
 
             var stopwatch = Stopwatch.StartNew();
             process = new Process
@@ -457,7 +460,8 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         string workingDirectory,
         TestHome home,
         PortLease ports,
-        KernelProcessOptions options)
+        KernelProcessOptions options,
+        string? postgresConnectionString)
     {
         var psi = new ProcessStartInfo
         {
@@ -534,7 +538,55 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(postgresConnectionString))
+        {
+            psi.Environment["IntoChatOS__Software__postgres__postgres__ConnectionString"] = postgresConnectionString;
+        }
+
         return psi;
+    }
+
+    private static async Task<string?> TryProvisionTestDatabaseAsync(
+        TestHome home,
+        KernelProcessOptions options,
+        CancellationToken ct)
+    {
+        if (options.ExtraConfiguration is not null
+            && options.ExtraConfiguration.Keys.Any(static k =>
+                string.Equals(k, "IntoChatOS:Software:postgres:postgres:ConnectionString", StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        var baseConnStr = Environment.GetEnvironmentVariable("INTOCHATOS_POSTGRES_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnStr))
+        {
+            return null;
+        }
+
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(home.Path)));
+        var dbName = $"intochat_e2e_{hash[..12]}";
+
+        await using (var conn = new NpgsqlConnection(baseConnStr))
+        {
+            await conn.OpenAsync(ct).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"CREATE DATABASE \"{dbName}\";";
+            try
+            {
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+            catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P04", StringComparison.Ordinal))
+            {
+                // Database already exists for this durable TestHome (expected across silo restarts).
+            }
+        }
+
+        var builder = new NpgsqlConnectionStringBuilder(baseConnStr)
+        {
+            Database = dbName,
+        };
+        return builder.ConnectionString;
     }
 
     private static string ToEnvKey(string configurationKey)

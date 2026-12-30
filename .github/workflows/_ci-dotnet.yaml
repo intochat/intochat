@@ -257,7 +257,7 @@ jobs:
         run: cargo build --release --manifest-path native/intochat_net/Cargo.toml
       - name: Build & Test (Software Specs Tier — MTP)
         run: |
-          dotnet build IntoChat.slnx -c Release -p:DebugType=none -p:IntoChatOSNightly=false -p:IntoChatOSOnlyTier=Software
+          dotnet build IntoChat.slnx -c Release -p:DebugType=none -p:IntoChatOSNightly=false
           cp native/intochat_net/target/release/libintochat_net.so artifacts/bin/IntoChat.Software.Mesh/release/libintochat_net.so
           dotnet test --solution IntoChat.slnx -c Release --no-build \
             -p:DebugType=none -p:IntoChatOSNightly=false -p:IntoChatOSOnlyTier=Software
