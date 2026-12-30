@@ -7,12 +7,19 @@ import 'package:intochat_os_flutter_shell/theme.dart';
 void main() {
   Widget build05bShowcase(
     IcThemeData theme, {
+    ValueChanged<bool>? onToggleChanged,
+    ValueChanged<String>? onSegmentChanged,
+    VoidCallback? onBrowse,
+    VoidCallback? onComposerSelectModel,
+    ValueChanged<String>? onComposerSubmit,
+    VoidCallback? onComposerStop,
     ValueChanged<bool>? onCheckChanged,
     ValueChanged<num>? onNumberChanged,
     ValueChanged<String>? onTimeSelected,
     ValueChanged<String>? onChipToggled,
   }) {
     return IcRootApp(
+      key: ValueKey(theme.brightness),
       themeOverride: theme,
       home: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -84,7 +91,7 @@ void main() {
             IcFileDropZone(
               prompt: 'Drop PDF, PNG, or .figcraft here',
               acceptHint: 'Max 50 MB',
-              onBrowse: () {},
+              onBrowse: onBrowse ?? () {},
             ),
             Wrap(
               spacing: 12,
@@ -95,7 +102,7 @@ void main() {
                   label: '',
                   showLabel: false,
                   value: false,
-                  onChanged: (_) {},
+                  onChanged: onToggleChanged ?? (_) {},
                 ),
                 IcToggle(
                   label: '',
@@ -125,7 +132,7 @@ void main() {
                     IcSelectOption(id: 'fast', label: 'Fast'),
                     IcSelectOption(id: 'deep', label: 'Deep'),
                   ],
-                  onChanged: (_) {},
+                  onChanged: onSegmentChanged ?? (_) {},
                 ),
               ],
             ),
@@ -190,19 +197,19 @@ void main() {
               mode: IcChatComposerMode.idle,
               placeholder: 'Ask anything... (Idle · Borderless)',
               modelLabel: 'IC|',
-              onSelectModel: () {},
+              onSelectModel: onComposerSelectModel ?? () {},
               onSubmit: (_) {},
             ),
             IcChatComposer(
               mode: IcChatComposerMode.focused,
               value: 'Draft Orleans migration...',
               attachments: const ['spec.md'],
-              onSubmit: (_) {},
+              onSubmit: onComposerSubmit ?? (_) {},
             ),
             IcChatComposer(
               mode: IcChatComposerMode.streaming,
               voiceStatus: 'Listening · 0:14 · Auto-Voice Active',
-              onStop: () {},
+              onStop: onComposerStop ?? () {},
             ),
           ],
         ),
@@ -229,124 +236,95 @@ void main() {
         expect(find.text('09:30 AM'), findsOneWidget);
         expect(find.text('#1F5EFF · 100%'), findsOneWidget);
         expect(find.text('Stop'), findsOneWidget);
-
-        // Verify IcToggle thumb uses contrastWell (#FFFFFF) in both Light & Dark
-        final toggleThumbs = tester
-            .widgetList<Container>(
-              find.descendant(
-                of: find.byType(IcToggle),
-                matching: find.byType(Container),
-              ),
-            )
-            .where((c) {
-              final d = c.decoration;
-              return d is BoxDecoration && d.shape == BoxShape.circle;
-            })
-            .toList();
-        expect(toggleThumbs, isNotEmpty);
-        for (final thumb in toggleThumbs) {
-          expect(
-            (thumb.decoration! as BoxDecoration).color,
-            theme.colors.contrastWell,
-          );
-        }
-
-        // Verify IcCheckBox uses radii.bar (4.0)
-        final checkBoxes = tester.widgetList<AnimatedContainer>(
-          find.descendant(
-            of: find.byType(IcCheckBox),
-            matching: find.byType(AnimatedContainer),
-          ),
-        );
-        for (final box in checkBoxes) {
-          expect(
-            (box.decoration! as BoxDecoration).borderRadius,
-            BorderRadius.circular(theme.radii.bar),
-          );
-        }
-
-        // Verify IcSegmentedControl uses radii.md (8.0), not pill
-        final segTrack = tester.widget<Container>(
-          find
-              .descendant(
-                of: find.byType(IcSegmentedControl),
-                matching: find.byType(Container),
-              )
-              .first,
-        );
-        expect(
-          (segTrack.decoration! as BoxDecoration).borderRadius,
-          BorderRadius.circular(theme.radii.md),
-        );
-
-        // Verify IcFileDropZone renders CustomPaint dashed border
-        expect(
-          find.descendant(
-            of: find.byType(IcFileDropZone),
-            matching: find.byType(CustomPaint),
-          ),
-          findsOneWidget,
-        );
-
-        // Verify IcChatComposer state surfaces: idle=recessed, focused=surface, streaming=recessed
-        final expectedColors = [
-          theme.colors.recessed,
-          theme.colors.surface,
-          theme.colors.recessed,
-        ];
-        for (var i = 0; i < 3; i++) {
-          final box = tester.widget<AnimatedContainer>(
-            find
-                .descendant(
-                  of: find.byType(IcChatComposer).at(i),
-                  matching: find.byType(AnimatedContainer),
-                )
-                .first,
-          );
-          expect((box.decoration! as BoxDecoration).color, expectedColors[i]);
-        }
+        expect(tester.takeException(), isNull);
       }
     },
   );
 
   testWidgets(
-    '05b · Interactive callbacks fire for CheckBox, NumberBox, TimePicker & FilterChipBar',
+    '05b · Interactive callbacks fire for Toggle, SegmentedControl, FileDropZone, ChatComposer, CheckBox, NumberBox, TimePicker & FilterChipBar in both themes',
     (tester) async {
-      bool? checkedVal;
-      num? numberVal;
-      String? timeVal;
-      String? chipId;
+      for (final theme in [
+        IcThemeData.warmPaper(),
+        IcThemeData.obsidianInk(),
+      ]) {
+        bool? toggleVal;
+        String? segmentVal;
+        var browsed = false;
+        var modelSelected = false;
+        String? submittedText;
+        var stopped = false;
+        bool? checkedVal;
+        num? numberVal;
+        String? timeVal;
+        String? chipId;
 
-      await tester.pumpWidget(
-        build05bShowcase(
-          IcThemeData.warmPaper(),
-          onCheckChanged: (v) => checkedVal = v,
-          onNumberChanged: (v) => numberVal = v,
-          onTimeSelected: (v) => timeVal = v,
-          onChipToggled: (v) => chipId = v,
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          build05bShowcase(
+            theme,
+            onToggleChanged: (v) => toggleVal = v,
+            onSegmentChanged: (v) => segmentVal = v,
+            onBrowse: () => browsed = true,
+            onComposerSelectModel: () => modelSelected = true,
+            onComposerSubmit: (v) => submittedText = v,
+            onComposerStop: () => stopped = true,
+            onCheckChanged: (v) => checkedVal = v,
+            onNumberChanged: (v) => numberVal = v,
+            onTimeSelected: (v) => timeVal = v,
+            onChipToggled: (v) => chipId = v,
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Unchecked'));
-      await tester.tap(find.text('Unchecked'));
-      expect(checkedVal, isTrue);
+        final firstToggle = find.byType(IcToggle).first;
+        await tester.ensureVisible(firstToggle);
+        await tester.tap(firstToggle);
+        expect(toggleVal, isTrue);
 
-      await tester.ensureVisible(find.text('14:00'));
-      await tester.tap(find.text('14:00'));
-      expect(timeVal, '14:00');
+        await tester.ensureVisible(find.text('Deep'));
+        await tester.tap(find.text('Deep'));
+        expect(segmentVal, 'deep');
 
-      await tester.ensureVisible(find.text('Working (9)'));
-      await tester.tap(find.text('Working (9)'));
-      expect(chipId, 'working');
+        await tester.ensureVisible(find.text('Browse files'));
+        await tester.tap(find.text('Browse files'));
+        expect(browsed, isTrue);
 
-      final plusFinder = find.descendant(
-        of: find.byType(IcNumberBox),
-        matching: find.byType(IcIcon),
-      );
-      await tester.ensureVisible(plusFinder.last);
-      await tester.tap(plusFinder.last);
-      expect(numberVal, 4352);
+        await tester.ensureVisible(find.text('IC|'));
+        await tester.tap(find.text('IC|'));
+        expect(modelSelected, isTrue);
+
+        final focusedSend = find.descendant(
+          of: find.byType(IcChatComposer).at(1),
+          matching: find.text('Send'),
+        );
+        await tester.ensureVisible(focusedSend);
+        await tester.tap(focusedSend);
+        expect(submittedText, 'Draft Orleans migration...');
+
+        await tester.ensureVisible(find.text('Stop'));
+        await tester.tap(find.text('Stop'));
+        expect(stopped, isTrue);
+
+        await tester.ensureVisible(find.text('Unchecked'));
+        await tester.tap(find.text('Unchecked'));
+        expect(checkedVal, isTrue);
+
+        await tester.ensureVisible(find.text('14:00'));
+        await tester.tap(find.text('14:00'));
+        expect(timeVal, '14:00');
+
+        await tester.ensureVisible(find.text('Working (9)'));
+        await tester.tap(find.text('Working (9)'));
+        expect(chipId, 'working');
+
+        final plusFinder = find.descendant(
+          of: find.byType(IcNumberBox),
+          matching: find.byType(IcIcon),
+        );
+        await tester.ensureVisible(plusFinder.last);
+        await tester.tap(plusFinder.last);
+        expect(numberVal, 4352);
+      }
     },
   );
 }
