@@ -1,0 +1,12 @@
+pre-commit:
+  parallel: true
+  commands:
+    dotnet-format-whitespace:
+      glob: "*.cs"
+      run: dotnet format whitespace IntoChat.slnx --include {staged_files} --verify-no-changes --no-restore --verbosity minimal
+    dart-format:
+      root: "ui/"
+      glob: "*.dart"
+      run: dart format --output=none --set-exit-if-changed {staged_files}
+    verify-gates:
+      run: pwsh eng/verify-gates.ps1 -Phase 0 -SkipBuilds

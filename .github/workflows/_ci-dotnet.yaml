@@ -44,6 +44,8 @@ jobs:
           exit $status
       - name: Format check
         run: dotnet format whitespace IntoChat.slnx --verify-no-changes --no-restore --verbosity minimal
+      - name: Verify Phase 0 static gates
+        run: pwsh eng/verify-gates.ps1 -Phase 0 -SkipBuilds
 
   build:
     name: build
@@ -62,10 +64,12 @@ jobs:
       - name: Build native intochat_net shared library
         run: cargo build --release --manifest-path native/intochat_net/Cargo.toml
       - name: Restore, build solution & verify OpenAPI contract
+        env:
+          PACKAGING: ${{ inputs.packaging }}
         run: |
           dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true -p:IntoChatOSProductionOnly=true
           opt_flag=""
-          if [ "${{ inputs.packaging }}" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
+          if [ "$PACKAGING" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
             opt_flag="-p:Optimize=false"
           fi
           dotnet build IntoChat.slnx -c Release --no-restore $opt_flag -p:DebugType=none -p:IntoChatOSProductionOnly=true -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true -p:IntoChatOSNightly=false
@@ -79,8 +83,10 @@ jobs:
           done
           dotnet run eng/openapi.cs -- --skip-build --configuration Release
       - name: Pack packages (full on master/packaging, template-only on PRs)
+        env:
+          PACKAGING: ${{ inputs.packaging }}
         run: |
-          if [ "${{ inputs.packaging }}" = "true" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
+          if [ "$PACKAGING" = "true" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
             dotnet pack IntoChat.slnx -c Release --no-build -o artifacts/packages -p:DebugType=none -p:IncludeSymbols=false -p:IntoChatOSNightly=false
           else
             for pkg in DigitalBrain DigitalBrain.Engine DigitalBrain.Testing DigitalBrain.Runtime.Orleans; do
@@ -176,22 +182,59 @@ jobs:
     timeout-minutes: 15
     env:
       INTOCHATOS__KERNEL_BINARY: ${{ github.workspace }}/artifacts/bin/IntoChat.Kernel/release/IntoChat.Kernel
+      INTOCHATOS_POSTGRES_TEST_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=intochat-test-password;Database=intochat
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: intochat-test-password
+          POSTGRES_USER: postgres
+          POSTGRES_DB: intochat
+        ports: [5432:5432]
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@v7
+      - name: Resolve Aspire version
+        id: aspire-version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's:.*<AspireVersion>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</AspireVersion>.*:\1:p' Directory.Packages.props | tr -d '\r' | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "::error::Failed to parse <AspireVersion> from Directory.Packages.props"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache Aspire DCP
         id: cache-dcp
         uses: actions/cache@v6
         with:
           path: ~/.aspire/bundle/dcp
-          key: aspire-dcp-linux-x64-17.0.2
+          key: aspire-dcp-linux-x64-${{ steps.aspire-version.outputs.version }}
+      - name: Setup .NET for Aspire DCP restore
+        if: steps.cache-dcp.outputs.cache-hit != 'true'
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
       - name: Provision Aspire DCP
         if: steps.cache-dcp.outputs.cache-hit != 'true'
+        env:
+          ASPIRE_VERSION: ${{ steps.aspire-version.outputs.version }}
         run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          cat > "$tmp_dir/dcp.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>netstandard2.0</TargetFramework></PropertyGroup>
+            <ItemGroup><PackageReference Include="Aspire.Hosting.Orchestration.linux-x64" Version="${ASPIRE_VERSION}" /></ItemGroup>
+          </Project>
+          EOF
+          dotnet restore "$tmp_dir/dcp.csproj" --configfile "$PWD/nuget.config" --packages "$tmp_dir/pkgs" -v quiet
+          pkg_ver="$(printf '%s' "$ASPIRE_VERSION" | tr '[:upper:]' '[:lower:]')"
+          tools_dir="$tmp_dir/pkgs/aspire.hosting.orchestration.linux-x64/${pkg_ver}/tools"
           mkdir -p ~/.aspire/bundle/dcp
-          curl -sSL https://api.nuget.org/v3-flatcontainer/aspire.hosting.orchestration.linux-x64/17.0.2/aspire.hosting.orchestration.linux-x64.17.0.2.nupkg -o /tmp/dcp.zip
-          unzip -q -o -j /tmp/dcp.zip "tools/*" -d ~/.aspire/bundle/dcp/
+          cp -f "$tools_dir/dcp" "$tools_dir/dcptun_c" ~/.aspire/bundle/dcp/
           chmod +x ~/.aspire/bundle/dcp/dcp ~/.aspire/bundle/dcp/dcptun_c
-          rm -f /tmp/dcp.zip
       - uses: ./.github/actions/run-mtp-tests
         with:
           artifact: compiled-artifacts

@@ -87,8 +87,10 @@ runs:
       if: inputs.flutter == 'true'
       shell: bash
       working-directory: ui
+      env:
+        FLUTTER_FLAG: ${{ inputs.flutter-flag }}
       run: |
-        if [ -n "${{ inputs.flutter-flag }}" ]; then
-          flutter config ${{ inputs.flutter-flag }}
+        if [ -n "$FLUTTER_FLAG" ]; then
+          flutter config "$FLUTTER_FLAG"
         fi
         flutter pub get --enforce-lockfile

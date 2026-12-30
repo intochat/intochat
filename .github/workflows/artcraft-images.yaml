@@ -15,8 +15,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 jobs:
   suite:
@@ -24,6 +22,10 @@ jobs:
     if: hashFiles('software/artcraft/**/craft-mcp.Dockerfile') != ''
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
@@ -81,6 +83,9 @@ jobs:
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     if: vars.AZURE_STORAGE_ACCOUNT != ''
     timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Log in to Azure
         if: env.AZURE_CLIENT_ID != ''
@@ -99,8 +104,14 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq brotli
           mkdir -p /tmp/artcraft-web
-          STUDIOS="photocraft:0.21.0 filmcraft:0.18.0 vectorcraft:0.22.0 lightcraft:0.19.0 effectcraft:0.22.0 designcraft:0.18.0 pdfcraft:0.19.0 wordcraft:0.16.0 soundcraft:0.18.0 deckcraft:0.16.0 cadcraft:0.18.0 gridcraft:0.17.0 figcraft:0.16.0 texturecraft:0.4.0 materialcraft:0.2.0"
-          printf '%s\n' ${STUDIOS} | xargs -P "$(nproc)" -I{} bash -euo pipefail -c '
+          STUDIOS=(
+            photocraft:0.21.0 filmcraft:0.18.0 vectorcraft:0.22.0 lightcraft:0.19.0
+            effectcraft:0.22.0 designcraft:0.18.0 pdfcraft:0.19.0 wordcraft:0.16.0
+            soundcraft:0.18.0 deckcraft:0.16.0 cadcraft:0.18.0 gridcraft:0.17.0
+            figcraft:0.16.0 texturecraft:0.4.0 materialcraft:0.2.0
+          )
+          # shellcheck disable=SC2016
+          printf '%s\n' "${STUDIOS[@]}" | xargs -P "$(nproc)" -I{} bash -euo pipefail -c '
             entry="$1"
             APP="${entry%%:*}"
             VER="${entry##*:}"
