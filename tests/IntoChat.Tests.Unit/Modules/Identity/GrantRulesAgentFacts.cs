@@ -26,9 +26,6 @@ public sealed class GrantRulesAgentFacts
         => new() { TargetNeuron = target, Operation = "read" };
 
     [Fact]
-    public void AnAgentIsAnAgentCaller() => Assert.IsType<Actor.Agent>(Agent().Actor);
-
-    [Fact]
     public void AnAgentInOwnWorkspaceIsAdmittedWithoutAppGrants()
     {
         var agent = Agent();

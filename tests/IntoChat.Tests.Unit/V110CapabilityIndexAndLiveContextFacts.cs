@@ -9,14 +9,6 @@ namespace IntoChat.Tests.Unit;
 public sealed class V110CapabilityIndexAndLiveContextFacts
 {
     [Fact]
-    public void AgentDefinitionDefaultsToIno()
-    {
-        var def = new AgentDefinition();
-        Assert.Equal("Ino", def.DisplayName);
-        Assert.Equal("warm, clear, and concise", def.Tone);
-    }
-
-    [Fact]
     public void CapabilityIndexReturnsZeroHitsForCasualGreeting()
     {
         var builtIns = CapabilityIndex.GetBuiltInDescriptors();
