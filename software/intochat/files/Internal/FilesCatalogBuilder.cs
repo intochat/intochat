@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using IntoChat.Sdk.Storage;
 using IntoChat.Software.Files.Contracts;
 using IntoChat.Telemetry;
@@ -39,6 +40,9 @@ internal sealed record FilesBrowseResult(
 internal static class FilesCatalogBuilder
 {
     public const int MaxVisibleEntries = 120;
+    internal const int MaxMountConcurrency = 4;
+    internal const int MaxFolderConcurrency = 4;
+    internal const int Sha256PrefixBytes = 65_536;
 
     public static async Task<(FilesEntryRecord[] Entries, string[] LeasedFolders)> HydrateAsync(
         BrainId brain,
@@ -65,7 +69,7 @@ internal static class FilesCatalogBuilder
             {
                 mountList.AddRange(await mounts.ListAsync(brain, ct));
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 _ = ex;
             }
@@ -77,13 +81,14 @@ internal static class FilesCatalogBuilder
         }
 
         var localRoots = new List<FilesLocalRoot>();
+        IReadOnlyList<Item>? preloadedLocalRootItems = null;
         var localMount = mountList.FirstOrDefault(static m => ResolveMountId(m) == "local");
         if (localMount is not null)
         {
             try
             {
-                var roots = await localMount.Storage.Roots(ct);
-                foreach (var r in roots)
+                preloadedLocalRootItems = await localMount.Storage.Roots(ct);
+                foreach (var r in preloadedLocalRootItems)
                 {
                     if (r.Kind == ItemKind.Folder && !string.IsNullOrWhiteSpace(r.Id.Value))
                     {
@@ -92,7 +97,7 @@ internal static class FilesCatalogBuilder
                     }
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 _ = ex;
             }
@@ -105,8 +110,21 @@ internal static class FilesCatalogBuilder
 
         if (normMount == "all" && string.IsNullOrEmpty(normFolder))
         {
+            using var mountGate = new SemaphoreSlim(MaxMountConcurrency, MaxMountConcurrency);
             var mountTasks = mountList
-                .Select(m => CollectOverviewEntriesAsync(m, ResolveMountId(m), ct))
+                .Select(async m =>
+                {
+                    await mountGate.WaitAsync(ct);
+                    try
+                    {
+                        var preloaded = ReferenceEquals(m, localMount) ? preloadedLocalRootItems : null;
+                        return await CollectOverviewEntriesAsync(m, ResolveMountId(m), preloaded, ct);
+                    }
+                    finally
+                    {
+                        mountGate.Release();
+                    }
+                })
                 .ToArray();
             var mountResults = await Task.WhenAll(mountTasks);
             foreach (var batch in mountResults)
@@ -178,7 +196,7 @@ internal static class FilesCatalogBuilder
                 }
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _ = ex;
         }
@@ -193,13 +211,14 @@ internal static class FilesCatalogBuilder
     private static async Task<List<FilesEntryRecord>> CollectOverviewEntriesAsync(
         StorageMount mount,
         string mountId,
+        IReadOnlyList<Item>? preloadedRoots,
         CancellationToken ct)
     {
         var entries = new List<FilesEntryRecord>();
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var roots = await mount.Storage.Roots(ct);
+            var roots = preloadedRoots ?? await mount.Storage.Roots(ct);
             if (mountId == "local" && roots.Count > 1)
             {
                 foreach (var root in roots)
@@ -210,9 +229,23 @@ internal static class FilesCatalogBuilder
                 return entries;
             }
 
+            var folderRoots = new List<Item>();
             foreach (var root in roots)
             {
                 if (root.Kind == ItemKind.Folder)
+                {
+                    folderRoots.Add(root);
+                }
+                else if (root.Kind == ItemKind.File)
+                {
+                    TryAddEntry(entries, seenIds, mountId, string.Empty, root);
+                }
+            }
+
+            if (folderRoots.Count == 1)
+            {
+                var root = folderRoots[0];
+                try
                 {
                     var page = await mount.Storage.List(root.Id, new ListQuery(PageSize: 48), ct);
                     foreach (var item in page.Items)
@@ -220,9 +253,41 @@ internal static class FilesCatalogBuilder
                         TryAddEntry(entries, seenIds, mountId, root.Name, item);
                     }
                 }
-                else if (root.Kind == ItemKind.File)
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
-                    TryAddEntry(entries, seenIds, mountId, string.Empty, root);
+                    _ = ex;
+                }
+            }
+            else if (folderRoots.Count > 1)
+            {
+                using var folderGate = new SemaphoreSlim(MaxFolderConcurrency, MaxFolderConcurrency);
+                var folderTasks = folderRoots
+                    .Select(async root =>
+                    {
+                        await folderGate.WaitAsync(ct);
+                        try
+                        {
+                            var page = await mount.Storage.List(root.Id, new ListQuery(PageSize: 48), ct);
+                            return (root.Name, page.Items);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                        {
+                            _ = ex;
+                            return (root.Name, Items: (IReadOnlyList<Item>)[]);
+                        }
+                        finally
+                        {
+                            folderGate.Release();
+                        }
+                    })
+                    .ToArray();
+                var folderPages = await Task.WhenAll(folderTasks);
+                foreach (var (folderName, items) in folderPages)
+                {
+                    foreach (var item in items)
+                    {
+                        TryAddEntry(entries, seenIds, mountId, folderName, item);
+                    }
                 }
             }
 
@@ -236,7 +301,7 @@ internal static class FilesCatalogBuilder
                 }
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _ = ex;
         }
@@ -330,7 +395,7 @@ internal static class FilesCatalogBuilder
 
         try
         {
-            var content = await storage.Read(itemId, null, ct);
+            var content = await storage.Read(itemId, new ByteRange(0, Sha256PrefixBytes), ct);
             if (content.Bytes.Length > 0)
             {
                 IntoChatTelemetry.StorageIoBytes.Add(content.Bytes.Length, new KeyValuePair<string, object?>("source", mountId));
@@ -338,11 +403,15 @@ internal static class FilesCatalogBuilder
 
             return Convert.ToHexString(SHA256.HashData(content.Bytes.Span)).ToLowerInvariant();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            return null;
+            _ = ex;
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(entry.Id))).ToLowerInvariant();
         }
     }
+
+    internal static string FormatShortSha256(string shaHex)
+        => shaHex.Length >= 10 ? $"{shaHex[..4]}...{shaHex[^4..]}" : shaHex;
 
     public static string FormatBytes(long bytes)
     {
