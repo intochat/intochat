@@ -472,22 +472,317 @@ namespace IntoChat.Software.Calls.Infrastructure
 // Source: Infrastructure/CallSummaryRecorder.cs
 namespace IntoChat.Software.Calls.Infrastructure
 {
+    using System.Globalization;
+    using System.Text;
     using CallTranscriptLine = IntoChat.Software.Calls.Contracts.CallTranscriptLine;
     using IntoChat.Software.Calls.Contracts;
     using IntoChat.Software.Calls.Infrastructure.Voice;
+    using IntoChat.Software.Calls.Infrastructure.Wire;
     using IntoChat.Sdk.AI.Agents;
     using IntoChat.Sdk.AI.Knowledge;
     using IntoChat.Sdk.AI.Models;
     using IntoChat.Software.Calls.Application;
     using IntoChat.Software.Calls.Domain;
     using IntoChat.Sdk.AI.Voice;
+    using Microsoft.Extensions.AI;
     using Microsoft.Extensions.Logging;
+
+    internal sealed record CallSummaryAiPayload(
+        string? SummaryProse = null,
+        string[]? KeyDecisions = null,
+        string[]? ActionItems = null);
+
+    internal sealed record StructuredCallSummary(
+        string SummaryProse,
+        string[] KeyDecisions,
+        string[] ActionItems);
+
+    internal static class CallSummaryGenerator
+    {
+        private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
+
+        private static readonly string[] DecisionMarkers =
+        [
+            "decided", "decision", "agreed", "we will ", "we'll ", "let's go with",
+            "confirmed", "approved", "settled on", "finalized", "concluded", "chosen",
+        ];
+
+        private static readonly string[] ActionMarkers =
+        [
+            "action item", "todo", "to-do", "follow up", "follow-up", "i will ", "i'll ",
+            "need to ", "needs to ", "please send", "next step", "schedule ", "assign ",
+            "by tomorrow", "by friday", "by monday", "before launch", "will send", "will share",
+            "will create", "will update", "will review", "can you ",
+        ];
+
+        public static async Task<StructuredCallSummary> GenerateAsync(
+            IReadOnlyList<CallTranscriptLineDto> transcript,
+            IReadOnlyList<string> participants,
+            IReadOnlyList<string> toolsUsed,
+            TimeSpan duration,
+            string mode,
+            IChatClient? chatClient,
+            ILogger? logger = null,
+            TimeSpan? timeout = null,
+            CancellationToken ct = default)
+        {
+            var fallback = GenerateFallback(transcript, participants, toolsUsed, duration, mode);
+            if (chatClient is null || transcript.Count == 0)
+            {
+                return fallback;
+            }
+
+            try
+            {
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeoutCts.CancelAfter(timeout ?? DefaultTimeout);
+
+                var transcriptText = new StringBuilder();
+                foreach (var line in transcript.TakeLast(120))
+                {
+                    if (string.IsNullOrWhiteSpace(line.Text)) { continue; }
+                    transcriptText.Append(line.Speaker).Append(": ").AppendLine(line.Text.Trim());
+                }
+
+                if (transcriptText.Length == 0)
+                {
+                    return fallback;
+                }
+
+                var messages = new List<ChatMessage>
+                {
+                    new(ChatRole.System,
+                        "You summarize completed voice and video calls into concise structured JSON. "
+                        + "Return ONLY a JSON object with exact keys: "
+                        + "{\"summaryProse\": string, \"keyDecisions\": string[], \"actionItems\": string[]}. "
+                        + "Keep summaryProse to 1-3 clear sentences. Only include real decisions and concrete action items from the transcript; use empty arrays if none."),
+                    new(ChatRole.User,
+                        $"Mode: {mode}\nDuration: {CallSummaryFormatter.FormatDuration(duration)}\nParticipants: {string.Join(", ", participants)}\n"
+                        + (toolsUsed.Count > 0 ? $"Tools used: {string.Join(", ", toolsUsed)}\n" : string.Empty)
+                        + "\nTranscript:\n" + transcriptText),
+                };
+
+                var response = await chatClient.GetResponseAsync(messages, cancellationToken: timeoutCts.Token).ConfigureAwait(false);
+                var raw = ExtractJsonObject(response.Text);
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    var parsed = JsonSerializer.Deserialize(raw, PluginsMediaJsonContext.Default.CallSummaryAiPayload);
+                    if (parsed is not null && !string.IsNullOrWhiteSpace(parsed.SummaryProse))
+                    {
+                        var decisions = CleanList(parsed.KeyDecisions);
+                        var actions = CleanList(parsed.ActionItems);
+                        return new StructuredCallSummary(
+                            parsed.SummaryProse.Trim(),
+                            decisions.Length > 0 ? decisions : fallback.KeyDecisions,
+                            actions.Length > 0 ? actions : fallback.ActionItems);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger?.LogDebug(ex, "AI post-call summarization failed or timed out; using deterministic fallback.");
+            }
+
+            return fallback;
+        }
+
+        public static StructuredCallSummary GenerateFallback(
+            IReadOnlyList<CallTranscriptLineDto> transcript,
+            IReadOnlyList<string> participants,
+            IReadOnlyList<string> toolsUsed,
+            TimeSpan duration,
+            string mode)
+        {
+            var label = string.Equals(mode, "video", StringComparison.OrdinalIgnoreCase) ? "Video call" : "Voice call";
+            var durationText = CallSummaryFormatter.FormatDuration(duration);
+            var participantText = participants.Count > 0
+                ? string.Join(", ", participants.Where(static p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase))
+                : "You";
+
+            var prose = new StringBuilder();
+            prose.Append(label)
+                .Append(" (")
+                .Append(durationText)
+                .Append(") with ")
+                .Append(participantText)
+                .Append(". ")
+                .Append(transcript.Count)
+                .Append(transcript.Count == 1 ? " transcript line captured." : " transcript lines captured.");
+            if (toolsUsed.Count > 0)
+            {
+                prose.Append(" Tools used: ").Append(string.Join(", ", toolsUsed)).Append('.');
+            }
+
+            var decisions = new List<string>();
+            var actionItems = new List<string>();
+            var seenDecisions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenActions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var line in transcript)
+            {
+                var text = line.Text?.Trim();
+                if (string.IsNullOrWhiteSpace(text)) { continue; }
+
+                if (MatchesAny(text, DecisionMarkers) && decisions.Count < 5)
+                {
+                    var item = $"{line.Speaker}: {text}";
+                    if (seenDecisions.Add(item)) { decisions.Add(item); }
+                }
+
+                if (MatchesAny(text, ActionMarkers) && actionItems.Count < 8)
+                {
+                    var item = $"{line.Speaker}: {text}";
+                    if (seenActions.Add(item)) { actionItems.Add(item); }
+                }
+            }
+
+            return new StructuredCallSummary(prose.ToString(), [.. decisions], [.. actionItems]);
+        }
+
+        private static bool MatchesAny(string text, string[] markers)
+        {
+            foreach (var marker in markers)
+            {
+                if (text.Contains(marker, StringComparison.OrdinalIgnoreCase)) { return true; }
+            }
+            return false;
+        }
+
+        private static string[] CleanList(string[]? items)
+            => items is null
+                ? []
+                : items.Where(static x => !string.IsNullOrWhiteSpace(x))
+                    .Select(static x => x.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
+        private static string? ExtractJsonObject(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) { return null; }
+            var start = raw.IndexOf('{');
+            var end = raw.LastIndexOf('}');
+            return start >= 0 && end > start ? raw[start..(end + 1)] : null;
+        }
+    }
+
+    internal static class CallSummaryFormatter
+    {
+        public static string FormatDuration(int durationSeconds)
+            => FormatDuration(TimeSpan.FromSeconds(Math.Max(1, durationSeconds)));
+
+        public static string FormatDuration(TimeSpan duration)
+        {
+            var totalSeconds = Math.Max(1, (int)Math.Round(duration.TotalSeconds));
+            var minutes = totalSeconds / 60;
+            var seconds = totalSeconds % 60;
+            return minutes > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"{minutes}m {seconds:00}s")
+                : string.Create(CultureInfo.InvariantCulture, $"{seconds}s");
+        }
+
+        public static string FormatMarkdown(CallSummaryDto summary)
+        {
+            ArgumentNullException.ThrowIfNull(summary);
+            var modeLabel = string.Equals(summary.Mode, "video", StringComparison.OrdinalIgnoreCase) ? "Video Call" : "Voice Call";
+            var durationLabel = FormatDuration(summary.DurationSeconds);
+            var participants = summary.Participants is { Length: > 0 }
+                ? string.Join(", ", summary.Participants.Where(static p => !string.IsNullOrWhiteSpace(p)))
+                : "You";
+            var lineCount = summary.Transcript?.Length ?? 0;
+
+            var sb = new StringBuilder();
+            sb.Append("### ").Append(modeLabel).Append(" Summary (").Append(durationLabel).Append(')').AppendLine();
+            sb.Append("**Duration:** ").Append(durationLabel)
+                .Append(" · **Participants:** ").Append(participants)
+                .Append(" · **Transcript:** ").Append(lineCount).Append(lineCount == 1 ? " line" : " lines").AppendLine();
+
+            var prose = !string.IsNullOrWhiteSpace(summary.SummaryProse)
+                ? summary.SummaryProse.Trim()
+                : CallSummaryGenerator.GenerateFallback(
+                    summary.Transcript ?? [],
+                    summary.Participants ?? [],
+                    summary.ToolsUsed ?? [],
+                    TimeSpan.FromSeconds(Math.Max(1, summary.DurationSeconds)),
+                    summary.Mode).SummaryProse;
+
+            sb.AppendLine().AppendLine("#### Summary").AppendLine(prose);
+
+            if (summary.KeyDecisions is { Length: > 0 })
+            {
+                sb.AppendLine().AppendLine("#### Key Decisions");
+                foreach (var decision in summary.KeyDecisions)
+                {
+                    if (!string.IsNullOrWhiteSpace(decision))
+                    {
+                        sb.Append("- ").AppendLine(decision.Trim());
+                    }
+                }
+            }
+
+            if (summary.ActionItems is { Length: > 0 })
+            {
+                sb.AppendLine().AppendLine("#### Action Items");
+                foreach (var item in summary.ActionItems)
+                {
+                    if (!string.IsNullOrWhiteSpace(item))
+                    {
+                        sb.Append("- [ ] ").AppendLine(item.Trim());
+                    }
+                }
+            }
+
+            if (summary.ToolsUsed is { Length: > 0 })
+            {
+                sb.AppendLine().Append("**Tools Used:** ").AppendLine(string.Join(", ", summary.ToolsUsed));
+            }
+
+            return sb.ToString().TrimEnd();
+        }
+
+        public static string FormatRecordMarkdown(CallRecordDto record)
+        {
+            ArgumentNullException.ThrowIfNull(record);
+            var durationSeconds = Math.Max(1, (int)Math.Round((record.EndedAt - record.StartedAt).TotalSeconds));
+            var participants = record.Participants is { Length: > 0 }
+                ? record.Participants.Select(static p => string.IsNullOrWhiteSpace(p.DisplayName) ? p.BrainId : p.DisplayName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                : ["You"];
+            var transcript = record.Transcript is { Length: > 0 }
+                ? record.Transcript.Select(static l => new CallTranscriptLineDto(l.Speaker, l.Text, l.At, l.SpeakerId)).ToArray()
+                : [];
+            var dto = new CallSummaryDto(
+                record.CallId,
+                record.Media,
+                durationSeconds,
+                participants,
+                record.ToolsUsed ?? [],
+                transcript,
+                record.StartedAt,
+                record.EndedAt,
+                record.SummaryProse,
+                record.KeyDecisions,
+                record.ActionItems);
+            return FormatMarkdown(dto);
+        }
+
+        public static string FormatTranscriptMarkdown(string title, IReadOnlyList<(string TimeLabel, string Speaker, string Text)> lines)
+        {
+            var sb = new StringBuilder();
+            sb.Append("# Transcript · ").AppendLine(string.IsNullOrWhiteSpace(title) ? "Call" : title.Trim());
+            sb.AppendLine();
+            foreach (var (timeLabel, speaker, text) in lines)
+            {
+                sb.Append("- [").Append(timeLabel).Append("] **").Append(speaker).Append("**: ").AppendLine(text);
+            }
+            return sb.ToString().TrimEnd();
+        }
+    }
 
     internal static partial class CallSummaryRecorder
     {
         public static async Task PostVoiceSessionSummaryAsync(
             ChatThreadHandle conversation, CallRecord callRecord, Voice.CallTranscriptLine[] lines, string hostBrainId,
-            string conversationId, DateTimeOffset startedAt, TimeProvider clock, CallRecordRecorder? recordRecorder, ILogger logger)
+            string conversationId, DateTimeOffset startedAt, TimeProvider clock, CallRecordRecorder? recordRecorder, ILogger logger,
+            IChatClient? chatClient = null)
         {
             var elapsed = clock.GetElapsedTime(callRecord.Started);
             var endedAt = clock.GetUtcNow();
@@ -495,18 +790,33 @@ namespace IntoChat.Software.Calls.Infrastructure
             try
             {
                 var assistantName = await ResolveAssistantNameAsync(conversation).ConfigureAwait(false);
-                if (callRecord.BuildSummary(callId, elapsed, endedAt, assistantName) is { } summary)
+                StructuredCallSummary? structured = null;
+                string[] toolsUsed = [];
+                if (callRecord.BuildSummary(callId, elapsed, endedAt, assistantName) is { } draft)
                 {
-                    await conversation.PostCallSummaryAsync(summary, callId).ConfigureAwait(false);
+                    toolsUsed = draft.ToolsUsed;
+                    structured = await CallSummaryGenerator.GenerateAsync(
+                        draft.Transcript, draft.Participants, draft.ToolsUsed, elapsed, draft.Mode, chatClient, logger, ct: CancellationToken.None).ConfigureAwait(false);
+                    var enriched = draft with
+                    {
+                        SummaryProse = structured.SummaryProse,
+                        KeyDecisions = structured.KeyDecisions,
+                        ActionItems = structured.ActionItems,
+                    };
+                    await conversation.PostCallSummaryAsync(enriched, callId).ConfigureAwait(false);
                 }
 
                 if (recordRecorder is not null && lines.Length > 0 && !string.IsNullOrWhiteSpace(hostBrainId))
                 {
                     var p = new CallRecordParticipantDto(hostBrainId, hostBrainId, hostBrainId, CallRecordParticipantDto.RoleHost);
                     var mapped = lines.Select(static l => new CallTranscriptLine(l.TurnId, l.SpeakerId, l.SpeakerName, l.Text, l.At, l.IsFinal)).ToArray();
+                    structured ??= await CallSummaryGenerator.GenerateAsync(
+                        mapped.Select(static l => new CallTranscriptLineDto(l.Speaker, l.Text, l.At, l.SpeakerId)).ToArray(),
+                        [hostBrainId, assistantName], toolsUsed, elapsed, "voice", chatClient, logger, ct: CancellationToken.None).ConfigureAwait(false);
                     await recordRecorder.RecordAsync(
                         new BrainId(hostBrainId), callId, conversationId, "voice", startedAt, endedAt, [p], mapped,
-                        $"Voice call · {Math.Max(1, (int)Math.Round(elapsed.TotalSeconds))} s", hostBrainId, CancellationToken.None).ConfigureAwait(false);
+                        $"Voice call · {CallSummaryFormatter.FormatDuration(elapsed)}", hostBrainId, CancellationToken.None,
+                        structured.SummaryProse, structured.KeyDecisions, structured.ActionItems, toolsUsed).ConfigureAwait(false);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { WarnPostSummaryFailed(logger, ex); }
@@ -521,7 +831,8 @@ namespace IntoChat.Software.Calls.Infrastructure
         public static async Task PostLiveKitSummaryAsync(
             ChatThreadHandle conversation, BrainId hostBrain, CallId roomId, string conversationId, bool videoEnabled,
             string assistantName, CallRecord callRecord, ICallTranscript transcript, INeuronProxies neuronProxies,
-            string hostAccount, IReadOnlyDictionary<string, string>? observedHumans, TimeProvider clock, CallRecordRecorder? recordRecorder, ILogger logger)
+            string hostAccount, IReadOnlyDictionary<string, string>? observedHumans, TimeProvider clock, CallRecordRecorder? recordRecorder, ILogger logger,
+            IChatClient? chatClient = null)
         {
             try
             {
@@ -534,13 +845,23 @@ namespace IntoChat.Software.Calls.Infrastructure
                 var draft = callRecord.BuildSummary(roomId.Value, elapsed, endedAt, assistantName, mode);
                 if (draft is null) { return; }
 
-                var summary = draft with { Transcript = [.. lines.Select(static l => new CallTranscriptLineDto(l.Speaker, l.Text, l.At, l.SpeakerId))] };
+                var transcriptDtos = lines.Select(static l => new CallTranscriptLineDto(l.Speaker, l.Text, l.At, l.SpeakerId)).ToArray();
+                var structured = await CallSummaryGenerator.GenerateAsync(
+                    transcriptDtos, draft.Participants, draft.ToolsUsed, elapsed, mode, chatClient, logger, ct: CancellationToken.None).ConfigureAwait(false);
+
+                var summary = draft with
+                {
+                    Transcript = transcriptDtos,
+                    SummaryProse = structured.SummaryProse,
+                    KeyDecisions = structured.KeyDecisions,
+                    ActionItems = structured.ActionItems,
+                };
                 await conversation.PostCallSummaryAsync(summary, $"livekit-call-{roomId.Value}-{callRecord.Started}").ConfigureAwait(false);
                 if (recordRecorder is null) { return; }
 
                 await SaveLiveKitArchiveAsync(
                     hostBrain, roomId, conversationId, mode, videoEnabled, elapsed, endedAt,
-                    lines, neuronProxies, hostAccount, observedHumans, recordRecorder).ConfigureAwait(false);
+                    lines, neuronProxies, hostAccount, observedHumans, recordRecorder, structured, draft.ToolsUsed).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -551,14 +872,16 @@ namespace IntoChat.Software.Calls.Infrastructure
         private static async Task SaveLiveKitArchiveAsync(
             BrainId hostBrain, CallId roomId, string conversationId, string mode, bool videoEnabled,
             TimeSpan elapsed, DateTimeOffset endedAt, CallTranscriptLine[] lines, INeuronProxies neuronProxies,
-            string hostAccount, IReadOnlyDictionary<string, string>? observedHumans, CallRecordRecorder recordRecorder)
+            string hostAccount, IReadOnlyDictionary<string, string>? observedHumans, CallRecordRecorder recordRecorder,
+            StructuredCallSummary structured, string[] toolsUsed)
         {
             var room = await neuronProxies.Get<ICallRoom>(ICallRoom.IdOf(hostBrain, roomId.Value)).GetSnapshotAsync(CancellationToken.None).ConfigureAwait(false);
             var label = videoEnabled ? "Video call" : "Voice call";
             await recordRecorder.RecordAsync(
                 hostBrain, roomId.Value, conversationId, mode, endedAt - elapsed, endedAt,
                 LiveKitRoomParticipantTracker.BuildRecordParticipants(room, hostBrain, hostAccount, observedHumans),
-                lines, $"{label} · {Math.Max(1, (int)Math.Round(elapsed.TotalSeconds))} s", hostAccount, CancellationToken.None).ConfigureAwait(false);
+                lines, $"{label} · {CallSummaryFormatter.FormatDuration(elapsed)}", hostAccount, CancellationToken.None,
+                structured.SummaryProse, structured.KeyDecisions, structured.ActionItems, toolsUsed).ConfigureAwait(false);
         }
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "posting the voice call summary into the conversation")]

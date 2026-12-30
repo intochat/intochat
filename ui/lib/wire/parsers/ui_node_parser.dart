@@ -215,6 +215,7 @@ abstract final class UiNodeParser {
         tone: _str(json['tone'], 'neutral'),
         mono: json['mono'] == true,
         tabular: json['tabular'] == true,
+        selectable: json['selectable'] == true,
         size: json['size'] is num ? (json['size'] as num).toDouble() : null,
         role: _strOrNull(json['role']),
       ),

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using IntoChat.Invocation;
+using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Memory;
@@ -12,6 +13,7 @@ using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Infrastructure;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
@@ -45,6 +47,8 @@ internal sealed record CallsScreenState(
     [Id(14)] public long MlsEpoch { get; init; } = 1;
     [Id(15)] public string SasFingerprint { get; init; } = "";
     [Id(16)] public bool SFrameInspectorOpen { get; init; } = false;
+    [Id(17)] public string TranscriptSearchQuery { get; init; } = "";
+    [Id(18)] public string ReviewCallId { get; init; } = "";
 
     public CallsScreenState()
         : this(
@@ -127,6 +131,24 @@ public sealed record CallsRotateSFrameEpoch : Signal;
 [GenerateSerializer, Alias("calls.screen.switch-transport"), Signal("calls.screen.switch-transport")]
 public sealed record CallsSwitchTransportMode([property: Id(0)] string? Mode = null) : Signal;
 
+[GenerateSerializer, Alias("calls.screen.set-transcript-search"), Signal("calls.screen.set-transcript-search")]
+public sealed record CallsSetTranscriptSearch([property: Id(0)] string? Value = null) : Signal;
+
+[GenerateSerializer, Alias("calls.screen.open-archive"), Signal("calls.screen.open-archive")]
+public sealed record CallsOpenArchivedCall([property: Id(0)] string? Value = null) : Signal;
+
+[GenerateSerializer, Alias("calls.screen.close-review"), Signal("calls.screen.close-review")]
+public sealed record CallsCloseReview : Signal;
+
+[GenerateSerializer, Alias("calls.screen.refresh-archive"), Signal("calls.screen.refresh-archive")]
+public sealed record CallsRefreshArchive : Signal;
+
+[GenerateSerializer, Alias("calls.screen.export-transcript"), Signal("calls.screen.export-transcript")]
+public sealed record CallsExportTranscript([property: Id(0)] string? Value = null) : Signal;
+
+[GenerateSerializer, Alias("calls.screen.send-followup"), Signal("calls.screen.send-followup")]
+public sealed record CallsSendFollowUp([property: Id(0)] string? Value = null) : Signal;
+
 internal sealed record CallsMediaSyncPayload(
     string? Phase = null,
     string? AgentPhase = null,
@@ -168,6 +190,9 @@ internal sealed class CallsScreen(
     private string[] _remoteParticipants = [];
     private string[] _availableMics = ["System Default"];
     private string[] _availableSpeakers = ["System Default"];
+    private DateTimeOffset? _callStartedAt;
+    private CallArchiveItem[] _recentCalls = [];
+    private CallRecordDto? _reviewCall;
 
     static CallsScreen()
     {
@@ -192,6 +217,8 @@ internal sealed class CallsScreen(
         _liveError = null;
         _liveQuota = null;
         _remoteParticipants = [];
+        _callStartedAt = null;
+        await LoadRecentCallsAsync();
         if (!string.IsNullOrWhiteSpace(State.ActiveRoomId))
         {
             await ShowEphemeral(State with { ActiveRoomId = "", Status = "Ready", StatusBanner = null, DevicePickerOpen = false });
@@ -279,12 +306,20 @@ internal sealed class CallsScreen(
         };
 
         Node stageCenter;
-        if (!inCall)
+        if (!inCall && _reviewCall is { } review)
+        {
+            stageCenter = RenderCallReviewStage(review, s);
+        }
+        else if (!inCall)
         {
             var lobbyItems = new List<Node>();
             if (!string.IsNullOrWhiteSpace(_liveError))
             {
                 lobbyItems.Add(RenderCallErrorBanner("calls-lobby", s));
+            }
+            else if (!string.IsNullOrWhiteSpace(s.StatusBanner))
+            {
+                lobbyItems.Add(new Banner("banner:calls-lobby-status", s.StatusBanner, Tone: UiTone.Info));
             }
 
             lobbyItems.Add(new Panel(
@@ -303,6 +338,8 @@ internal sealed class CallsScreen(
                             new TextBox("textbox:room-id", "Room or Invite", Value: s.DraftRoomId, Placeholder: "Enter room name or invite code...", LiveChange: true).Sends(new CallsSetRoomDraft()),
                             new Button("btn:join-room", "Join Room", Command: Sends(new CallsScreenJoinRoom(string.IsNullOrWhiteSpace(s.DraftRoomId) ? "huddle" : s.DraftRoomId)), Icon: "users", Variant: ButtonVariant.Secondary))),
                 ]));
+
+            lobbyItems.Add(RenderRecentCallsPanel());
 
             stageCenter = new ScrollViewer(
                 "scroll:calls-lobby",
@@ -441,6 +478,20 @@ internal sealed class CallsScreen(
             Bottom: inCall ? dockWithPopover : null);
 
         var lines = s.TranscriptLines is { Length: > 0 } existing ? existing : DefaultTranscript;
+        var searchQuery = s.TranscriptSearchQuery?.Trim() ?? string.Empty;
+        var filteredLines = string.IsNullOrWhiteSpace(searchQuery)
+            ? lines
+            : lines.Where(l =>
+                l.Text.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+                || l.Speaker.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        var transcriptTitle = string.IsNullOrWhiteSpace(s.ActiveRoomId) ? "Live Call" : s.ActiveRoomId;
+        var transcriptMarkdown = lines.Length > 0
+            ? CallSummaryFormatter.FormatTranscriptMarkdown(
+                transcriptTitle,
+                lines.Select(static l => (l.TimeLabel, l.Speaker, l.Text)).ToArray())
+            : string.Empty;
+
         var transcriptHeader = new Column(
             [
                 new Row(
@@ -452,9 +503,38 @@ internal sealed class CallsScreen(
                     Gap = Space.Sm,
                     Justify = "between",
                 },
-                new StatusPill(
-                    s.LiveTranscriptionEnabled ? StatusKind.Done : StatusKind.Idle,
-                    s.LiveTranscriptionEnabled ? "Default ON · Recording" : "Paused"),
+                new Row(
+                    [
+                        new StatusPill(
+                            s.LiveTranscriptionEnabled ? StatusKind.Done : StatusKind.Idle,
+                            s.LiveTranscriptionEnabled ? "Default ON · Recording" : "Paused"),
+                        Layout.HStack(
+                            Space.Xs,
+                            new Button(
+                                "btn:copy-transcript",
+                                "Copy Transcript",
+                                Intent: new Intent(IntentKind.Copy, transcriptMarkdown),
+                                Enabled: lines.Length > 0,
+                                Icon: "copy",
+                                Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm),
+                            new Button(
+                                "btn:export-transcript",
+                                "Export",
+                                Command: Sends(new CallsExportTranscript()),
+                                Enabled: lines.Length > 0,
+                                Icon: "download",
+                                Variant: ButtonVariant.Ghost).WithSize(ControlSize.Sm)),
+                    ])
+                {
+                    Gap = Space.Sm,
+                    Justify = "between",
+                },
+                new TextBox(
+                    "textbox:transcript-search",
+                    "Search captions",
+                    Value: s.TranscriptSearchQuery ?? string.Empty,
+                    Placeholder: "Filter captions by keyword or speaker...",
+                    LiveChange: true).Sends(new CallsSetTranscriptSearch()),
             ])
         {
             Gap = Space.Xs,
@@ -466,20 +546,39 @@ internal sealed class CallsScreen(
         {
             transcriptItems.Add(new Text("Start a voice call to see real-time captions indexed into Brain Memory.") { Tone = "muted" });
         }
+        else if (filteredLines.Length == 0)
+        {
+            transcriptItems.Add(new Text($"No captions match \"{searchQuery}\".") { Tone = "muted" });
+        }
         else
         {
-            foreach (var entry in lines)
+            for (var i = 0; i < filteredLines.Length; i++)
             {
+                var entry = filteredLines[i];
+                var lineCopyText = $"[{entry.TimeLabel}] {entry.Speaker}: {entry.Text}";
                 transcriptItems.Add(new Panel(
-                    $"tx:{entry.TimeLabel}:{entry.Speaker}:{entry.Text.GetHashCode()}",
+                    $"tx:{i}:{entry.TimeLabel}:{entry.Speaker}:{entry.Text.GetHashCode()}",
                     [
                         Layout.VStack(
                             Space.Xs,
-                            Layout.HStack(
-                                Space.Xs,
-                                new Badge(entry.Speaker, string.Equals(entry.Speaker, "Assistant", StringComparison.OrdinalIgnoreCase) ? "success" : "info"),
-                                new Text(entry.TimeLabel) { Tone = "muted", Tabular = true }),
-                            new Text(entry.Text)),
+                            new Row(
+                                [
+                                    Layout.HStack(
+                                        Space.Xs,
+                                        new Badge(entry.Speaker, string.Equals(entry.Speaker, "Assistant", StringComparison.OrdinalIgnoreCase) ? "success" : "info"),
+                                        new Text(entry.TimeLabel) { Tone = "muted", Tabular = true }),
+                                    new IconButton(
+                                        $"btn:copy-caption:{i}",
+                                        "copy",
+                                        "Copy caption",
+                                        Intent: new Intent(IntentKind.Copy, lineCopyText),
+                                        Variant: ButtonVariant.Ghost),
+                                ])
+                            {
+                                Gap = Space.Xs,
+                                Justify = "between",
+                            },
+                            new Text(entry.Text) { Selectable = true }),
                     ],
                     Surface: "subtle",
                     Padding: 12));
@@ -489,7 +588,11 @@ internal sealed class CallsScreen(
         var trailingPane = new DockPanel(
             "panel:live-transcript",
             Top: transcriptHeader,
-            Center: new ScrollViewer("scroll:live-transcript", Layout.VStack(Space.Sm, [.. transcriptItems]), Padding: Space.Md));
+            Center: new ScrollViewer(
+                "scroll:live-transcript",
+                Layout.VStack(Space.Sm, [.. transcriptItems]),
+                Padding: Space.Md,
+                StickToBottom: true));
 
         return new View(
             "Calls",
@@ -510,6 +613,8 @@ internal sealed class CallsScreen(
         _liveError = null;
         _liveQuota = null;
         _remoteParticipants = [];
+        _reviewCall = null;
+        _callStartedAt = Clock.GetUtcNow();
         IntoChatTelemetry.CallsActiveRooms.Add(1, new KeyValuePair<string, object?>("room", "assistant"));
         if (IsAttached)
         {
@@ -523,6 +628,9 @@ internal sealed class CallsScreen(
             Status = "Connecting",
             StatusBanner = null,
             TransportMode = "direct_voice",
+            TranscriptLines = [],
+            TranscriptSearchQuery = "",
+            ReviewCallId = "",
         });
     }
 
@@ -538,6 +646,8 @@ internal sealed class CallsScreen(
         _phase = "connecting";
         _liveError = null;
         _liveQuota = null;
+        _reviewCall = null;
+        _callStartedAt = Clock.GetUtcNow();
         IntoChatTelemetry.CallsActiveRooms.Add(1, new KeyValuePair<string, object?>("room", roomId));
         if (IsAttached)
         {
@@ -551,6 +661,9 @@ internal sealed class CallsScreen(
             DraftRoomId = roomId,
             Status = $"Connected · {roomId}",
             StatusBanner = $"Joined room '{roomId}'.",
+            TranscriptLines = [],
+            TranscriptSearchQuery = "",
+            ReviewCallId = "",
         });
     }
 
@@ -593,19 +706,177 @@ internal sealed class CallsScreen(
     public async Task On(CallsLeaveRoom _)
     {
         var prevRoom = State.ActiveRoomId;
+        var prevLines = State.TranscriptLines is { Length: > 0 } existing ? existing : DefaultTranscript;
+        var prevParticipants = _remoteParticipants;
+        var endedAt = Clock.GetUtcNow();
+        var startedAt = _callStartedAt ?? endedAt.AddSeconds(-1);
+        var wasVideo = !State.CameraOff;
+
         _phase = "idle";
         _agentPhase = "listening";
         _activeEngine = "";
         _liveError = null;
         _liveQuota = null;
         _remoteParticipants = [];
+        _callStartedAt = null;
+
         if (IsAttached && !string.IsNullOrWhiteSpace(prevRoom))
         {
             var room = ResolveContract<ICallRoom>(ICallRoom.IdOf(Id.Brain, prevRoom));
             await room.LeaveAsync(Id.Brain.Value);
         }
 
-        await ShowEphemeral(State with { ActiveRoomId = "", Status = "Ready", ScreenSharing = false, Recording = false, CameraOff = true, StatusBanner = null });
+        CallRecordDto? reviewRecord = null;
+        if (!string.IsNullOrWhiteSpace(prevRoom))
+        {
+            reviewRecord = await BuildOrLoadPostCallRecordAsync(prevRoom, startedAt, endedAt, wasVideo, prevParticipants, prevLines);
+            _reviewCall = reviewRecord;
+            await LoadRecentCallsAsync();
+        }
+
+        await ShowEphemeral(State with
+        {
+            ActiveRoomId = "",
+            Status = "Ready",
+            ScreenSharing = false,
+            Recording = false,
+            CameraOff = true,
+            StatusBanner = null,
+            ReviewCallId = reviewRecord?.CallId ?? string.Empty,
+        });
+    }
+
+    [On]
+    public Task On(CallsSetTranscriptSearch msg)
+        => ShowEphemeral(State with { TranscriptSearchQuery = msg.Value ?? string.Empty });
+
+    [On]
+    public async Task On(CallsOpenArchivedCall msg)
+    {
+        var callId = msg.Value?.Trim();
+        if (string.IsNullOrWhiteSpace(callId)) { return; }
+
+        CallRecordDto? record = null;
+        if (IsAttached)
+        {
+            var archive = ResolveContract<ICallArchive>(ICallArchive.IdOf(Id.Brain));
+            record = await archive.ReadAsync(callId);
+        }
+        else if (_reviewCall is not null && string.Equals(_reviewCall.CallId, callId, StringComparison.Ordinal))
+        {
+            record = _reviewCall;
+        }
+
+        if (record is null)
+        {
+            await ShowEphemeral(State with { StatusBanner = $"Archived call '{callId}' was not found." });
+            return;
+        }
+
+        _reviewCall = record;
+        await ShowEphemeral(State with
+        {
+            ReviewCallId = record.CallId,
+            StatusBanner = null,
+        });
+    }
+
+    [On]
+    public async Task On(CallsCloseReview _)
+    {
+        _reviewCall = null;
+        await LoadRecentCallsAsync();
+        await ShowEphemeral(State with
+        {
+            ReviewCallId = "",
+            StatusBanner = null,
+        });
+    }
+
+    [On]
+    public async Task On(CallsRefreshArchive _)
+    {
+        await LoadRecentCallsAsync();
+        await ShowEphemeral(State with { StatusBanner = null });
+    }
+
+    [On]
+    public async Task On(CallsExportTranscript msg)
+    {
+        var requestedId = msg.Value?.Trim();
+        var record = !string.IsNullOrWhiteSpace(requestedId) && _reviewCall is not null && string.Equals(_reviewCall.CallId, requestedId, StringComparison.Ordinal)
+            ? _reviewCall
+            : string.IsNullOrWhiteSpace(State.ActiveRoomId) ? _reviewCall : null;
+
+        string callId;
+        string exportMarkdown;
+        int lineCount;
+        if (record is not null)
+        {
+            callId = record.CallId;
+            lineCount = record.Transcript.Length;
+            var lines = record.Transcript
+                .Select(static l => (l.At.ToString("HH:mm", CultureInfo.InvariantCulture), l.Speaker, l.Text))
+                .ToArray();
+            exportMarkdown = CallSummaryFormatter.FormatRecordMarkdown(record)
+                + "\n\n"
+                + CallSummaryFormatter.FormatTranscriptMarkdown(callId, lines);
+        }
+        else
+        {
+            callId = string.IsNullOrWhiteSpace(State.ActiveRoomId) ? "live-call" : State.ActiveRoomId;
+            var liveLines = State.TranscriptLines is { Length: > 0 } existing ? existing : DefaultTranscript;
+            lineCount = liveLines.Length;
+            exportMarkdown = CallSummaryFormatter.FormatTranscriptMarkdown(
+                callId,
+                liveLines.Select(static l => (l.TimeLabel, l.Speaker, l.Text)).ToArray());
+        }
+
+        var now = Clock.GetUtcNow();
+        var uri = $"storage://local/calls/{callId}/transcript-export.md";
+        var episode = new EpisodeCaptured(
+            IntoChat.Sdk.Memory.MemoryScope.Brain,
+            "intochat/calls",
+            uri,
+            $"Call Export · {callId}",
+            exportMarkdown,
+            [new StorageRef(new StorageUri(uri), MediaType: "text/markdown")],
+            now);
+
+        await ShowEphemeral(State with { StatusBanner = $"Exported transcript for '{callId}' ({lineCount} {(lineCount == 1 ? "line" : "lines")})." }, episode);
+        if (Services.GetService<IGrainSignalSink>() is { } sink)
+        {
+            await sink.PublishAsync(Id, episode, ephemeral: false);
+        }
+    }
+
+    [On]
+    public async Task On(CallsSendFollowUp msg)
+    {
+        var record = _reviewCall;
+        if (record is null && !string.IsNullOrWhiteSpace(msg.Value) && IsAttached)
+        {
+            var archive = ResolveContract<ICallArchive>(ICallArchive.IdOf(Id.Brain));
+            record = await archive.ReadAsync(msg.Value.Trim());
+        }
+
+        if (record is null)
+        {
+            await ShowEphemeral(State with { StatusBanner = "No completed call selected to send follow-up." });
+            return;
+        }
+
+        var markdown = CallSummaryFormatter.FormatRecordMarkdown(record);
+        if (IsAttached)
+        {
+            var conversationId = string.IsNullOrWhiteSpace(record.ConversationId) ? ChatDefaults.MainThreadId : record.ConversationId;
+            var thread = ResolveContract<IAgentTurnSink>(ChatDefaults.ThreadId(Id.Brain, conversationId));
+            var replyId = await thread.BeginReplyAsync("calls");
+            await thread.StreamDeltaAsync(replyId, markdown);
+            await thread.CompleteReplyAsync(replyId);
+        }
+
+        await ShowEphemeral(State with { StatusBanner = "Sent follow-up notes to chat." });
     }
 
     [On]
@@ -850,6 +1121,311 @@ internal sealed class CallsScreen(
                 Intent: new Intent(IntentKind.OpenSettings, "voice"),
                 Icon: "settings",
                 Variant: ButtonVariant.Secondary));
+    }
+
+    private Node RenderRecentCallsPanel()
+    {
+        var items = new List<Node>
+        {
+            new Row(
+                [
+                    new Heading("Recent Calls", Level: 3, Subtitle: "Open any archived call to review its summary, decisions, action items, and transcript."),
+                    new Button("btn:refresh-archive", "Refresh", Command: Sends(new CallsRefreshArchive()), Icon: "refresh-cw", Variant: ButtonVariant.Ghost).WithSize(ControlSize.Sm),
+                ])
+            {
+                Gap = Space.Sm,
+                Justify = "between",
+            },
+        };
+
+        if (_recentCalls.Length == 0)
+        {
+            items.Add(new Text("No archived calls yet. Completed voice and group calls appear here automatically.") { Tone = "muted" });
+        }
+        else
+        {
+            foreach (var item in _recentCalls)
+            {
+                var duration = CallSummaryFormatter.FormatDuration(item.EndedAt - item.StartedAt);
+                var participants = item.Participants is { Length: > 0 }
+                    ? string.Join(", ", item.Participants)
+                    : "You";
+                var dateLabel = item.EndedAt.ToString("MMM dd · HH:mm", CultureInfo.InvariantCulture);
+                items.Add(new ListItem(
+                    Key: $"archive:{item.CallId}",
+                    Title: string.IsNullOrWhiteSpace(item.Summary) ? item.CallId : item.Summary!,
+                    Subtitle: $"{dateLabel} · {duration} · {participants}",
+                    Icon: string.Equals(item.Media, "video", StringComparison.OrdinalIgnoreCase) ? "video" : "phone",
+                    TrailingBadge: $"{item.LineCount} {(item.LineCount == 1 ? "line" : "lines")}",
+                    OnSelect: Sends(new CallsOpenArchivedCall(item.CallId))));
+            }
+        }
+
+        return new Panel("panel:recent-calls", [Layout.VStack(Space.Sm, [.. items])]);
+    }
+
+    private Node RenderCallReviewStage(CallRecordDto review, CallsScreenState s)
+    {
+        var duration = CallSummaryFormatter.FormatDuration(review.EndedAt - review.StartedAt);
+        var participants = review.Participants is { Length: > 0 }
+            ? review.Participants.Select(static p => string.IsNullOrWhiteSpace(p.DisplayName) ? p.BrainId : p.DisplayName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            : ["You"];
+        var reviewMarkdown = CallSummaryFormatter.FormatRecordMarkdown(review);
+        var reviewTranscriptMarkdown = review.Transcript.Length > 0
+            ? CallSummaryFormatter.FormatTranscriptMarkdown(
+                review.CallId,
+                review.Transcript.Select(static l => (l.At.ToString("HH:mm", CultureInfo.InvariantCulture), l.Speaker, l.Text)).ToArray())
+            : string.Empty;
+
+        var searchQuery = s.TranscriptSearchQuery?.Trim() ?? string.Empty;
+        var filteredTranscript = string.IsNullOrWhiteSpace(searchQuery)
+            ? review.Transcript
+            : review.Transcript.Where(l =>
+                l.Text.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+                || l.Speaker.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        var prose = !string.IsNullOrWhiteSpace(review.SummaryProse)
+            ? review.SummaryProse!
+            : !string.IsNullOrWhiteSpace(review.Summary)
+                ? review.Summary!
+                : $"Completed call ({duration}) with {string.Join(", ", participants)}.";
+
+        var summaryChildren = new List<Node>
+        {
+            new Heading("Summary", Level: 3),
+            new Text(prose) { Selectable = true },
+        };
+
+        if (review.KeyDecisions is { Length: > 0 })
+        {
+            summaryChildren.Add(new Divider("Key Decisions"));
+            foreach (var decision in review.KeyDecisions)
+            {
+                if (!string.IsNullOrWhiteSpace(decision))
+                {
+                    summaryChildren.Add(new Text($"• {decision.Trim()}") { Selectable = true });
+                }
+            }
+        }
+
+        if (review.ActionItems is { Length: > 0 })
+        {
+            summaryChildren.Add(new Divider("Action Items"));
+            foreach (var action in review.ActionItems)
+            {
+                if (!string.IsNullOrWhiteSpace(action))
+                {
+                    summaryChildren.Add(Layout.HStack(
+                        Space.Xs,
+                        new Badge("Action", "info", Icon: "check-square"),
+                        new Text(action.Trim()) { Selectable = true }));
+                }
+            }
+        }
+
+        if (review.ToolsUsed is { Length: > 0 })
+        {
+            summaryChildren.Add(new Divider("Tools Used"));
+            summaryChildren.Add(Layout.HStack(
+                Space.Xs,
+                [.. review.ToolsUsed.Select(static t => (Node)new Badge(t, "info"))]));
+        }
+
+        var transcriptNodes = new List<Node>
+        {
+            new Row(
+                [
+                    new Heading($"Transcript ({review.Transcript.Length})", Level: 3),
+                    new Button(
+                        "btn:copy-review-transcript",
+                        "Copy Transcript",
+                        Intent: new Intent(IntentKind.Copy, reviewTranscriptMarkdown),
+                        Enabled: review.Transcript.Length > 0,
+                        Icon: "copy",
+                        Variant: ButtonVariant.Ghost).WithSize(ControlSize.Sm),
+                ])
+            {
+                Gap = Space.Sm,
+                Justify = "between",
+            },
+            new TextBox(
+                "textbox:review-transcript-search",
+                "Search archived transcript",
+                Value: s.TranscriptSearchQuery ?? string.Empty,
+                Placeholder: "Filter transcript by keyword or speaker...",
+                LiveChange: true).Sends(new CallsSetTranscriptSearch()),
+        };
+
+        if (review.Transcript.Length == 0)
+        {
+            transcriptNodes.Add(new Text("No transcript lines were captured during this call.") { Tone = "muted" });
+        }
+        else if (filteredTranscript.Length == 0)
+        {
+            transcriptNodes.Add(new Text($"No transcript lines match \"{searchQuery}\".") { Tone = "muted" });
+        }
+        else
+        {
+            for (var i = 0; i < filteredTranscript.Length; i++)
+            {
+                var line = filteredTranscript[i];
+                var timeLabel = line.At.ToString("HH:mm", CultureInfo.InvariantCulture);
+                transcriptNodes.Add(new Panel(
+                    $"review-tx:{i}:{timeLabel}:{line.Speaker}:{line.Text.GetHashCode()}",
+                    [
+                        Layout.VStack(
+                            Space.Xs,
+                            Layout.HStack(
+                                Space.Xs,
+                                new Badge(line.Speaker, string.Equals(line.Speaker, "Assistant", StringComparison.OrdinalIgnoreCase) || string.Equals(line.Speaker, "Ino", StringComparison.OrdinalIgnoreCase) ? "success" : "info"),
+                                new Text(timeLabel) { Tone = "muted", Tabular = true }),
+                            new Text(line.Text) { Selectable = true }),
+                    ],
+                    Surface: "subtle",
+                    Padding: 10));
+            }
+        }
+
+        var reviewBlocks = new List<Node>();
+        if (!string.IsNullOrWhiteSpace(s.StatusBanner))
+        {
+            reviewBlocks.Add(new Banner("banner:calls-review-status", s.StatusBanner, Tone: UiTone.Success));
+        }
+
+        reviewBlocks.Add(new Panel(
+            "panel:call-review",
+            [
+                Layout.VStack(
+                    Space.Md,
+                    new Row(
+                        [
+                            new Button("btn:close-review", "Back to Lobby", Command: Sends(new CallsCloseReview()), Icon: "arrow-left", Variant: ButtonVariant.Ghost).WithSize(ControlSize.Sm),
+                            Layout.HStack(
+                                Space.Xs,
+                                [
+                                    new Badge(duration, "info"),
+                                    .. participants.Select(static p => (Node)new Badge(p, "neutral")),
+                                ]),
+                        ])
+                    {
+                        Gap = Space.Sm,
+                        Justify = "between",
+                    },
+                    new Heading(
+                        string.IsNullOrWhiteSpace(review.Summary) ? $"Call · {review.CallId}" : review.Summary!,
+                        Level: 2,
+                        Subtitle: $"{review.StartedAt.ToString("MMM dd, yyyy · HH:mm", CultureInfo.InvariantCulture)} · {review.Transcript.Length} {(review.Transcript.Length == 1 ? "line" : "lines")}"),
+                    Layout.HStack(
+                        Space.Sm,
+                        new Button("btn:copy-summary", "Copy Markdown", Intent: new Intent(IntentKind.Copy, reviewMarkdown), Icon: "copy", Variant: ButtonVariant.Primary),
+                        new Button("btn:export-review-transcript", "Export Transcript", Command: Sends(new CallsExportTranscript(review.CallId)), Icon: "download", Variant: ButtonVariant.Secondary),
+                        new Button("btn:send-followup", "Send Follow-up to Chat", Command: Sends(new CallsSendFollowUp(review.CallId)), Icon: "send", Variant: ButtonVariant.Secondary))),
+            ]));
+
+        reviewBlocks.Add(new Panel("panel:call-review-summary", [Layout.VStack(Space.Sm, [.. summaryChildren])]));
+        reviewBlocks.Add(new Panel("panel:call-review-transcript", [Layout.VStack(Space.Sm, [.. transcriptNodes])]));
+
+        return new ScrollViewer(
+            "scroll:calls-review",
+            Layout.VStack(Space.Md, [.. reviewBlocks]),
+            MaxContentWidth: 740,
+            Padding: Space.Lg);
+    }
+
+    private async Task LoadRecentCallsAsync()
+    {
+        if (!IsAttached) { return; }
+        try
+        {
+            var archive = ResolveContract<ICallArchive>(ICallArchive.IdOf(Id.Brain));
+            _recentCalls = await archive.ListAsync(20);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or TimeoutException)
+        {
+            // Keep existing list if archive is unavailable in isolated unit tests.
+        }
+    }
+
+    private async Task<CallRecordDto> BuildOrLoadPostCallRecordAsync(
+        string roomId,
+        DateTimeOffset startedAt,
+        DateTimeOffset endedAt,
+        bool wasVideo,
+        string[] remoteParticipants,
+        CallScreenTranscriptEntry[] capturedLines)
+    {
+        if (IsAttached)
+        {
+            try
+            {
+                var archive = ResolveContract<ICallArchive>(ICallArchive.IdOf(Id.Brain));
+                if (await archive.ReadAsync(roomId) is { } existingRecord)
+                {
+                    return existingRecord;
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or TimeoutException)
+            {
+                // Fall back to building the post-call record from captured session state.
+            }
+        }
+
+        var mode = wasVideo ? "video" : "voice";
+        var elapsed = endedAt > startedAt ? endedAt - startedAt : TimeSpan.FromSeconds(1);
+        var durationLabel = CallSummaryFormatter.FormatDuration(elapsed);
+        var hostBrain = IsAttached ? Id.Brain.Value : "owner";
+        var participants = new List<CallRecordParticipantDto>
+        {
+            new(hostBrain, hostBrain, "You", CallRecordParticipantDto.RoleHost),
+            new("assistant", null, "Assistant", CallRecordParticipantDto.RoleParticipant),
+        };
+        foreach (var peer in remoteParticipants)
+        {
+            if (!string.IsNullOrWhiteSpace(peer))
+            {
+                participants.Add(new(peer.Trim(), peer.Trim(), peer.Trim(), CallRecordParticipantDto.RoleParticipant));
+            }
+        }
+
+        var transcriptLines = capturedLines
+            .Select((l, idx) => new CallTranscriptLine($"turn-{idx + 1}", l.Speaker, l.Speaker, l.Text, endedAt, true))
+            .ToArray();
+        var transcriptDtos = transcriptLines
+            .Select(static l => new CallTranscriptLineDto(l.Speaker, l.Text, l.At, l.SpeakerId))
+            .ToArray();
+        var participantNames = participants.Select(static p => p.DisplayName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var structured = CallSummaryGenerator.GenerateFallback(transcriptDtos, participantNames, [], elapsed, mode);
+
+        var label = wasVideo ? "Video call" : "Voice call";
+        var record = new CallRecordDto(
+            CallId: roomId,
+            HostBrain: hostBrain,
+            ConversationId: string.Equals(roomId, "assistant", StringComparison.OrdinalIgnoreCase) ? ChatDefaults.MainThreadId : roomId,
+            StartedAt: startedAt,
+            EndedAt: endedAt,
+            Media: mode,
+            Participants: [.. participants],
+            Transcript: transcriptLines,
+            Summary: $"{label} · {durationLabel}",
+            SummaryProse: structured.SummaryProse,
+            KeyDecisions: structured.KeyDecisions,
+            ActionItems: structured.ActionItems,
+            ToolsUsed: []);
+
+        if (IsAttached && transcriptLines.Length > 0)
+        {
+            try
+            {
+                var archive = ResolveContract<ICallArchive>(ICallArchive.IdOf(Id.Brain));
+                await archive.SaveHostedAsync(record, []);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or TimeoutException)
+            {
+                // Best-effort archive save when leaving from CallsScreen.
+            }
+        }
+
+        return record;
     }
 }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
@@ -43,6 +44,8 @@ final class NeuronWindowScreen extends StatefulWidget {
 
 final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
   late ScreenViewModel _vm;
+  String? _copyConfirmation;
+  Timer? _copyBannerTimer;
 
   String get _normApp {
     final lower = widget.appId.trim().toLowerCase();
@@ -92,8 +95,25 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
 
   @override
   void dispose() {
+    _copyBannerTimer?.cancel();
     _vm.dispose();
     super.dispose();
+  }
+
+  void _handleIntent(UiIntent intent) {
+    if (intent.kind.toLowerCase() == 'copy' &&
+        (intent.arg?.isNotEmpty ?? false)) {
+      _copyBannerTimer?.cancel();
+      if (mounted) {
+        setState(() => _copyConfirmation = 'Copied to clipboard');
+      }
+      _copyBannerTimer = Timer(const Duration(milliseconds: 2400), () {
+        if (mounted) {
+          setState(() => _copyConfirmation = null);
+        }
+      });
+    }
+    widget.onIntent?.call(intent);
   }
 
   Widget _buildWebHeader(IcThemeData t, String displayTitle) => Container(
@@ -189,7 +209,7 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
           parentAppId: _normApp,
           repository: widget.repository,
           refreshEpoch: _vm.refreshEpoch,
-          onIntent: widget.onIntent,
+          onIntent: _handleIntent,
           onDispatch: (cmd) {
             unawaited(_vm.dispatch(cmd));
             widget.onCommandDispatched?.call(_normApp, cmd);
@@ -243,33 +263,43 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
                 ),
         );
         final actionError = _vm.actionError;
-        if (actionError == null) {
+        final copyNotice = _copyConfirmation;
+        if (actionError == null && copyNotice == null) {
           return content;
         }
-        final friendlyActionError = FriendlyErrorFormatter.format(
-          actionError,
-          action: 'complete that action',
-        );
+        final friendlyActionError = actionError != null
+            ? FriendlyErrorFormatter.format(
+                actionError,
+                action: 'complete that action',
+              )
+            : null;
         return Stack(
           fit: StackFit.expand,
           children: [
             content,
-            Positioned(
-              top: 12,
-              left: 16,
-              right: 16,
-              child: IcErrorBanner(
-                title: 'Action failed',
-                summary: friendlyActionError.summary,
-                technicalDetails: friendlyActionError.technicalDetails,
-                statusCode: friendlyActionError.statusCode,
-                retryable: friendlyActionError.retryable,
-                onRetry: _vm.failedCommand != null
-                    ? () => unawaited(_vm.retryFailedAction())
-                    : null,
-                onDismiss: _vm.clearActionError,
+            if (friendlyActionError != null)
+              Positioned(
+                top: 12,
+                left: 16,
+                right: 16,
+                child: IcErrorBanner(
+                  title: 'Action failed',
+                  summary: friendlyActionError.summary,
+                  technicalDetails: friendlyActionError.technicalDetails,
+                  statusCode: friendlyActionError.statusCode,
+                  retryable: friendlyActionError.retryable,
+                  onRetry: _vm.failedCommand != null
+                      ? () => unawaited(_vm.retryFailedAction())
+                      : null,
+                  onDismiss: _vm.clearActionError,
+                ),
               ),
-            ),
+            if (copyNotice != null)
+              Positioned(
+                bottom: 16,
+                right: 16,
+                child: IcStatusPill(label: copyNotice, tone: IcStatusTone.done),
+              ),
           ],
         );
       },

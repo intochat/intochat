@@ -19,7 +19,9 @@ namespace IntoChat.Software.Calls.Infrastructure
     using IntoChat.Sdk.AI.Voice;
     using IntoChat.Sdk.AI.Devices.Voice;
     using LiveKit.Rtc;
+    using Microsoft.Extensions.AI;
     using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Logging;
     using CallParticipant = IntoChat.Software.Calls.Domain.Participant;
 
@@ -35,8 +37,10 @@ namespace IntoChat.Software.Calls.Infrastructure
         object? identity = null,
         CallRecordRecorder? recordRecorder = null,
         object? surface = null,
-        IVoiceActivityDetector? vad = null) : IInoCallAgentHost, IAsyncDisposable
+        IVoiceActivityDetector? vad = null,
+        [FromKeyedServices("intochat.assistant")] IChatClient? assistantChat = null) : IInoCallAgentHost, IAsyncDisposable
     {
+        internal IChatClient? SummaryChatClient => assistantChat;
         private string DefaultAgentId => ChatDefaults.DefaultAgentId;
         internal string EventTopic => $"{DefaultAgentId}.call.events";
         internal string ControlTopic => $"{DefaultAgentId}.call.control";
@@ -1250,7 +1254,8 @@ namespace IntoChat.Software.Calls.Infrastructure
                 var hostAccount = _sessionCaller?.For?.Account ?? hostBrain.Value;
                 await CallSummaryRecorder.PostLiveKitSummaryAsync(
                     conv, hostBrain, roomId, conversationId, videoEnabled, host.AgentDisplayName,
-                    callRecord, transcript, neuronProxies, hostAccount, tracker.ObservedHumans, clock, recordRecorder, logger).ConfigureAwait(false);
+                    callRecord, transcript, neuronProxies, hostAccount, tracker.ObservedHumans, clock, recordRecorder, logger,
+                    host.SummaryChatClient).ConfigureAwait(false);
             }
 
             await DisposeResourcesAsync().ConfigureAwait(false);

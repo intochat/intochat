@@ -644,5 +644,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Wire
     [JsonSerializable(typeof(TalkTicketResponse))]
     [JsonSerializable(typeof(TranscriptionResponse))]
     [JsonSerializable(typeof(SpeechRequest))]
+    [JsonSerializable(typeof(IntoChat.Software.Calls.Infrastructure.CallSummaryAiPayload))]
     internal sealed partial class PluginsMediaJsonContext : JsonSerializerContext;
 }

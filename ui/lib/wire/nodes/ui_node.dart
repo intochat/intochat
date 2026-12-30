@@ -312,11 +312,12 @@ final class TextUiNode extends UiCoreNode {
     this.tone = 'neutral',
     this.mono = false,
     this.tabular = false,
+    this.selectable = false,
     this.size,
     this.role,
   });
   final String value, tone;
-  final bool mono, tabular;
+  final bool mono, tabular, selectable;
   final double? size;
   final String? role;
 }

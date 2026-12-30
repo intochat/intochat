@@ -79,6 +79,7 @@ abstract final class IcV5ViewHost {
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
       maxContentWidth: n.maxContentWidth,
       padding: n.padding,
+      stickToBottom: n.stickToBottom,
       child: child(n.child),
     ),
     ExpanderUiNode n => IcExpander(

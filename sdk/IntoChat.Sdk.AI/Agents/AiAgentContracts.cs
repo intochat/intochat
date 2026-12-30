@@ -237,7 +237,10 @@ namespace IntoChat.Sdk.AI.Agents
         [property: Id(4)] string[] ToolsUsed,
         [property: Id(5)] CallTranscriptLineDto[] Transcript,
         [property: Id(6)] DateTimeOffset StartedAt,
-        [property: Id(7)] DateTimeOffset EndedAt);
+        [property: Id(7)] DateTimeOffset EndedAt,
+        [property: Id(8), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SummaryProse = null,
+        [property: Id(9), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? KeyDecisions = null,
+        [property: Id(10), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? ActionItems = null);
 
     public static class ChatDefaults
     {

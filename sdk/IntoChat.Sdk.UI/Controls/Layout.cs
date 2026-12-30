@@ -198,7 +198,8 @@ public sealed record ScrollViewer(
     string Key,
     Node Child,
     double? MaxContentWidth = null,
-    double Padding = 0) : Node;
+    double Padding = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool StickToBottom = false) : Node;
 
 public sealed record Expander(
     string Key,
