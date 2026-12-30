@@ -228,9 +228,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       final cfg = ev['config'];
       if (cfg is Map) {
         final rawMascot = cfg['mascotId']?.toString().trim().toLowerCase();
-        final nextMascot =
-            (rawMascot != null && rawMascot.isNotEmpty) ? rawMascot : _activeMascot;
-        final nextEnabled = cfg['enabled'] is bool ? cfg['enabled'] as bool : _orbVisible;
+        final nextMascot = (rawMascot != null && rawMascot.isNotEmpty)
+            ? rawMascot
+            : _activeMascot;
+        final nextEnabled = cfg['enabled'] is bool
+            ? cfg['enabled'] as bool
+            : _orbVisible;
         _activeMascot = nextMascot;
         _orbVisible = nextEnabled;
         if (_onboardingActive && _lastStageAnchor != null) {

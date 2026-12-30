@@ -220,18 +220,19 @@ void main() {
         IcRootApp(
           themeController: IcThemeController(),
           home: CompanionStageBridge(
-            onSyncStageAnchor: ({
-              required mascotId,
-              required dockedExternally,
-              required haloCenterLogical,
-              required haloSize,
-              required reducedMotion,
-              statusLabel,
-            }) {
-              syncedMascot = mascotId;
-              syncedDocked = dockedExternally;
-              syncedCenter = haloCenterLogical;
-            },
+            onSyncStageAnchor:
+                ({
+                  required mascotId,
+                  required dockedExternally,
+                  required haloCenterLogical,
+                  required haloSize,
+                  required reducedMotion,
+                  statusLabel,
+                }) {
+                  syncedMascot = mascotId;
+                  syncedDocked = dockedExternally;
+                  syncedCenter = haloCenterLogical;
+                },
             onUnregisterStageAnchor: () {},
             orbDockedLocally: dockedLocally,
             child: Center(

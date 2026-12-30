@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
-import 'package:intochat_os_flutter_shell/shell/companion_stage_bridge.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_companion_stage_bridge.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
@@ -123,7 +123,9 @@ final class _IcMascotStageState extends State<IcMascotStage> {
       if (bridge == null) return;
       final renderObj = _haloKey.currentContext?.findRenderObject();
       if (renderObj is! RenderBox || !renderObj.hasSize) return;
-      final center = renderObj.localToGlobal(renderObj.size.center(Offset.zero));
+      final center = renderObj.localToGlobal(
+        renderObj.size.center(Offset.zero),
+      );
       final t = IcTheme.of(context);
       final reduced = t.motion.micro == Duration.zero;
       bridge.onSyncStageAnchor(
@@ -160,7 +162,11 @@ final class _IcMascotStageState extends State<IcMascotStage> {
     );
   }
 
-  Widget _buildHaloFrame(IcThemeData t, double size, {required bool showPortal}) {
+  Widget _buildHaloFrame(
+    IcThemeData t,
+    double size, {
+    required bool showPortal,
+  }) {
     final effectiveDuration = t.motion.micro == Duration.zero
         ? Duration.zero
         : const Duration(milliseconds: 180);
@@ -170,7 +176,7 @@ final class _IcMascotStageState extends State<IcMascotStage> {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(t.radii.pill),
         color: t.colors.accent.withValues(alpha: 0.08),
         border: Border.all(
           color: t.colors.accent.withValues(alpha: 0.72),
@@ -198,7 +204,9 @@ final class _IcMascotStageState extends State<IcMascotStage> {
     );
 
     final portalRing = Semantics(
-      label: widget.dockedCaption ?? '${widget.activeMascotId} is floating on your desktop',
+      label:
+          widget.dockedCaption ??
+          '${widget.activeMascotId} is floating on your desktop',
       child: SizedBox(
         key: const ValueKey('mascot-halo:portal'),
         width: size,
@@ -210,7 +218,7 @@ final class _IcMascotStageState extends State<IcMascotStage> {
               width: size,
               height: size,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
+                borderRadius: BorderRadius.circular(t.radii.pill),
                 color: t.colors.accent.withValues(alpha: 0.04),
               ),
             ),
@@ -255,7 +263,7 @@ final class _IcMascotStageState extends State<IcMascotStage> {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
+            borderRadius: BorderRadius.circular(t.radii.pill),
             color: t.colors.surface,
             border: Border.all(color: t.colors.border),
           ),
@@ -289,7 +297,8 @@ final class _IcMascotStageState extends State<IcMascotStage> {
                 'Previous mascot',
                 widget.onPrev!,
               ),
-            if (widget.prevLottieAsset != null && widget.prevLottieAsset!.isNotEmpty)
+            if (widget.prevLottieAsset != null &&
+                widget.prevLottieAsset!.isNotEmpty)
               GestureDetector(
                 onTap: widget.onPrev,
                 child: MouseRegion(
@@ -305,7 +314,9 @@ final class _IcMascotStageState extends State<IcMascotStage> {
                         asset: widget.prevLottieAsset!,
                         markerName: 'idle',
                         adaptThemeColors: widget.adaptThemeColors,
-                        colorPalette: IcLottie.parseColorPalette(widget.colorPalette),
+                        colorPalette: IcLottie.parseColorPalette(
+                          widget.colorPalette,
+                        ),
                         width: 52,
                         height: 52,
                       ),
@@ -314,7 +325,8 @@ final class _IcMascotStageState extends State<IcMascotStage> {
                 ),
               ),
             _buildHalo(t, widget.haloSize),
-            if (widget.nextLottieAsset != null && widget.nextLottieAsset!.isNotEmpty)
+            if (widget.nextLottieAsset != null &&
+                widget.nextLottieAsset!.isNotEmpty)
               GestureDetector(
                 onTap: widget.onNext,
                 child: MouseRegion(
@@ -330,7 +342,9 @@ final class _IcMascotStageState extends State<IcMascotStage> {
                         asset: widget.nextLottieAsset!,
                         markerName: 'idle',
                         adaptThemeColors: widget.adaptThemeColors,
-                        colorPalette: IcLottie.parseColorPalette(widget.colorPalette),
+                        colorPalette: IcLottie.parseColorPalette(
+                          widget.colorPalette,
+                        ),
                         width: 52,
                         height: 52,
                       ),
@@ -361,13 +375,17 @@ final class _IcMascotStageState extends State<IcMascotStage> {
                     color: i == widget.activeIndex
                         ? t.colors.accent
                         : t.colors.borderStrong,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(t.radii.pill),
                   ),
                 ),
             ],
           ),
         if (activeCaption != null && activeCaption.isNotEmpty)
-          Text(activeCaption, style: t.type.caption, textAlign: TextAlign.center),
+          Text(
+            activeCaption,
+            style: t.type.caption,
+            textAlign: TextAlign.center,
+          ),
       ],
     );
   }
@@ -379,7 +397,7 @@ final class _IcMascotStageState extends State<IcMascotStage> {
         color: node.highlight
             ? t.colors.accent.withValues(alpha: 0.08)
             : t.colors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(t.radii.button),
         border: Border.all(
           color: node.highlight ? t.colors.accent : t.colors.border,
           width: node.highlight ? 1.5 : 1,

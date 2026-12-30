@@ -84,53 +84,54 @@ void main() {
     },
   );
 
-  testWidgets('IcFileGridCard renders folder and file cards with zero overflow', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(920, 620);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
+  testWidgets(
+    'IcFileGridCard renders folder and file cards with zero overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(920, 620);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
 
-    final node = UiNode.parse({
-      'kind': 'grid',
-      'columns': 2,
-      'gap': 12,
-      'children': [
-        {
-          'kind': 'fileGridCard',
-          'key': 'grid-card:design',
-          'name': 'design',
-          'isFolder': true,
-          'sourceBadge': 'Local · This PC',
-          'metaLabel': 'Folder',
-        },
-        {
-          'kind': 'fileGridCard',
-          'key': 'grid-card:intochat',
-          'name': 'IntoChat.figcraft',
-          'isFolder': false,
-          'iconAsset': 'assets/brands/artcraft/figcraft.png',
-          'sourceBadge': 'Local · design',
-          'metaLabel': '10.4 MB',
-          'selected': true,
-        },
-      ],
-    });
+      final node = UiNode.parse({
+        'kind': 'grid',
+        'columns': 2,
+        'gap': 12,
+        'children': [
+          {
+            'kind': 'fileGridCard',
+            'key': 'grid-card:design',
+            'name': 'design',
+            'isFolder': true,
+            'sourceBadge': 'Local · This PC',
+            'metaLabel': 'Folder',
+          },
+          {
+            'kind': 'fileGridCard',
+            'key': 'grid-card:intochat',
+            'name': 'IntoChat.figcraft',
+            'isFolder': false,
+            'iconAsset': 'assets/brands/artcraft/figcraft.png',
+            'sourceBadge': 'Local · design',
+            'metaLabel': '10.4 MB',
+            'selected': true,
+          },
+        ],
+      });
 
-    await tester.pumpWidget(
-      IcRootApp(
-        themeController: IcThemeController(),
-        home: SizedBox.expand(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: IcViewHost(node: node, onDispatch: (_) {}),
+      await tester.pumpWidget(
+        IcRootApp(
+          themeController: IcThemeController(),
+          home: SizedBox.expand(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: IcViewHost(node: node, onDispatch: (_) {}),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    expect(tester.takeException(), isNull);
-    expect(find.byType(IcFileGridCard), findsNWidgets(2));
-  });
+      expect(tester.takeException(), isNull);
+      expect(find.byType(IcFileGridCard), findsNWidgets(2));
+    },
+  );
 }

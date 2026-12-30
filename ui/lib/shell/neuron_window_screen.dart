@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
-import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/ic_banner.dart';
 import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_error_banner.dart';
+import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/ic_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
@@ -165,9 +165,13 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
       listenable: _vm,
       builder: (ctx, _) {
         if (_vm.error != null) {
+          final friendly = FriendlyErrorFormatter.format(
+            _vm.error!,
+            action: 'load $_normApp',
+          );
           return IcEmptyState(
             title: 'Could not load $_normApp',
-            body: _vm.error.toString(),
+            body: friendly.summary,
             actions: [
               IcButton(
                 label: 'Try again',
@@ -242,6 +246,10 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
         if (actionError == null) {
           return content;
         }
+        final friendlyActionError = FriendlyErrorFormatter.format(
+          actionError,
+          action: 'complete that action',
+        );
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -250,19 +258,14 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
               top: 12,
               left: 16,
               right: 16,
-              child: IcBanner(
+              child: IcErrorBanner(
                 title: 'Action failed',
-                message: actionError.toString(),
-                tone: IcStatusTone.fault,
-                action: _vm.failedCommand != null
-                    ? IcButton(
-                        key: const ValueKey('friendly-error-retry'),
-                        label: 'Try again',
-                        icon: 'refresh-cw',
-                        tone: IcButtonTone.secondary,
-                        size: IcControlSize.sm,
-                        onPressed: () => unawaited(_vm.retryFailedAction()),
-                      )
+                summary: friendlyActionError.summary,
+                technicalDetails: friendlyActionError.technicalDetails,
+                statusCode: friendlyActionError.statusCode,
+                retryable: friendlyActionError.retryable,
+                onRetry: _vm.failedCommand != null
+                    ? () => unawaited(_vm.retryFailedAction())
                     : null,
                 onDismiss: _vm.clearActionError,
               ),

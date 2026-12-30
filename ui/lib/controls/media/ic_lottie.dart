@@ -290,7 +290,10 @@ final class _IcLottieState extends State<IcLottie>
       if (!mounted || gen != _playbackGen || _composition == null) return;
       final loopName = widget.loopMarkerName?.trim();
       if (loopName == null || loopName.isEmpty) return;
-      final (lStart, lEnd) = IcLottie.resolveMarkerRange(_composition!, loopName);
+      final (lStart, lEnd) = IcLottie.resolveMarkerRange(
+        _composition!,
+        loopName,
+      );
       final lPeriod = _segmentPeriod(_composition!, lStart, lEnd);
       _controller.repeat(min: lStart, max: lEnd, period: lPeriod);
     });
@@ -334,7 +337,8 @@ final class _IcLottieState extends State<IcLottie>
           if (dotlottie == null || dotlottie.animations.isEmpty) {
             return fallback();
           }
-          final rawAnim = (widget.markerName != null &&
+          final rawAnim =
+              (widget.markerName != null &&
                   dotlottie.animations.containsKey(widget.markerName))
               ? dotlottie.animations[widget.markerName]!
               : dotlottie.animations.values.first;

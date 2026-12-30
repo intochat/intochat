@@ -76,7 +76,7 @@ final class IcStepFlow extends StatelessWidget {
                     color: step == total
                         ? t.colors.done.withValues(alpha: 0.14)
                         : t.colors.recessed,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(t.radii.pill),
                     border: Border.all(
                       color: step == total
                           ? t.colors.done.withValues(alpha: 0.35)
@@ -133,7 +133,8 @@ final class IcStepFlow extends StatelessWidget {
               children: [
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: backAction ??
+                  child:
+                      backAction ??
                       (footerNote != null && footerNote!.isNotEmpty
                           ? Text(footerNote!, style: t.type.caption)
                           : const SizedBox.shrink()),
@@ -153,7 +154,7 @@ final class IcStepFlow extends StatelessWidget {
                               : i < step
                               ? t.colors.accent.withValues(alpha: 0.45)
                               : t.colors.borderStrong,
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: BorderRadius.circular(t.radii.pill),
                         ),
                       ),
                   ],

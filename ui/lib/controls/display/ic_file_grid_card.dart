@@ -61,10 +61,7 @@ final class _IcFileGridCardState extends State<IcFileGridCard> {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(t.radii.card),
-            border: Border.all(
-              color: border,
-              width: widget.selected ? 1.5 : 1,
-            ),
+            border: Border.all(color: border, width: widget.selected ? 1.5 : 1),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -128,7 +125,7 @@ final class _IcFileGridCardState extends State<IcFileGridCard> {
                         ),
                         decoration: BoxDecoration(
                           color: t.colors.recessed,
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: BorderRadius.circular(t.radii.pill),
                         ),
                         child: Text(
                           widget.sourceBadge!,

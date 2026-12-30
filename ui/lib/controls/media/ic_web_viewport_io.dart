@@ -5,8 +5,8 @@ import 'package:webview_windows/webview_windows.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_error_boundary_card.dart';
 
 Widget buildPlatformWebViewport({
   required String title,
@@ -34,7 +34,7 @@ final class _WindowsWebView2ViewportState
     extends State<_WindowsWebView2Viewport> {
   final WebviewController _controller = WebviewController();
   bool _ready = false;
-  String? _error;
+  String? _errorDetails;
 
   @override
   void initState() {
@@ -63,11 +63,11 @@ final class _WindowsWebView2ViewportState
       if (!mounted) return;
       setState(() {
         _ready = true;
-        _error = null;
+        _errorDetails = null;
       });
     } catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.toString());
+      setState(() => _errorDetails = '$err');
     }
   }
 
@@ -79,25 +79,14 @@ final class _WindowsWebView2ViewportState
 
   @override
   Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
-    if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.all(t.space.p16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: t.space.p8,
-            children: [
-              Text(widget.title, style: t.type.h3),
-              Text(widget.url, style: t.type.caption),
-              IcButton(
-                label: 'Reload',
-                size: IcControlSize.sm,
-                onPressed: widget.onReload,
-              ),
-            ],
-          ),
-        ),
+    if (_errorDetails != null) {
+      return IcErrorBoundaryCard(
+        title: 'Could not open ${widget.title}',
+        summary:
+            "Couldn't open ${widget.title}. Check that the page is available and try again.",
+        technicalDetails: _errorDetails,
+        retryLabel: 'Reload',
+        onRetry: widget.onReload,
       );
     }
     if (!_ready) {

@@ -42,10 +42,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(controller.selection.isCollapsed, isFalse);
-      expect(
-        controller.selection.textInside(controller.text),
-        'Owner',
-      );
+      expect(controller.selection.textInside(controller.text), 'Owner');
     },
   );
 }

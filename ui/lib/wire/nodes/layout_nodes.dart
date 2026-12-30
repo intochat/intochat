@@ -219,7 +219,11 @@ final class MascotStageUiNode extends UiV5LayoutNode {
   });
 
   final String key, activeMascotId, lottieAsset;
-  final String? stateMarker, caption, prevLottieAsset, nextLottieAsset, dockedCaption;
+  final String? stateMarker,
+      caption,
+      prevLottieAsset,
+      nextLottieAsset,
+      dockedCaption;
   final double haloSize;
   final int totalItems, activeIndex;
   final UiCommand? onPrev, onNext;

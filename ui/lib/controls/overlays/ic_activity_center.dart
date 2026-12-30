@@ -78,7 +78,7 @@ final class IcActivityCenterPill extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: state.isHovered ? t.colors.overlayHover : t.colors.recessed,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(t.radii.pill),
           border: Border.all(
             color: hasRunning
                 ? t.colors.accent.withValues(alpha: 0.45)

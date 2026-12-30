@@ -101,10 +101,7 @@ final class _ArtCraftIframeEmbedState extends State<_ArtCraftIframeEmbed> {
       },
       openDocumentPath: (path) async {
         _iframe?.contentWindow?.postMessage(
-          {
-            'type': '${widget.studioId}:open-path',
-            'path': path,
-          }.jsify(),
+          {'type': '${widget.studioId}:open-path', 'path': path}.jsify(),
           '*'.toJS,
         );
       },

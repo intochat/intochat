@@ -6,6 +6,7 @@ import 'package:naked_ui/naked_ui.dart';
 
 import 'package:intochat_os_flutter_shell/controls/display/ic_brand_icon.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_markdown.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_live_status.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_editable_text.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
@@ -175,7 +176,7 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: t.colors.surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(t.radii.card),
             border: Border.all(color: t.colors.border),
           ),
           child: Text(
@@ -269,7 +270,7 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
                     color: widget.failed
                         ? t.colors.faultSoft
                         : t.colors.bubbleMine,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(t.radii.bubble),
                     border: widget.failed
                         ? Border.all(color: t.colors.fault)
                         : null,
@@ -301,7 +302,9 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: t.colors.surface,
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(
+                                    t.radii.button,
+                                  ),
                                   border: Border.all(color: t.colors.border),
                                 ),
                                 child: Text(
@@ -331,8 +334,7 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
                   style: t.type.caption.copyWith(color: t.colors.inkMuted),
                 ),
               if (widget.failed)
-                Semantics(
-                  liveRegion: true,
+                IcLiveStatus(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: t.space.p6,
@@ -377,7 +379,7 @@ final class _IcChatBubbleState extends State<IcChatBubble> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: t.colors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(t.radii.card),
         border: Border.all(color: t.colors.accent),
       ),
       child: Column(

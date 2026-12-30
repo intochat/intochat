@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:webview_windows/webview_windows.dart';
 
+import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
@@ -152,7 +153,11 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
       });
     } catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.toString());
+      final friendly = FriendlyErrorFormatter.format(
+        err,
+        action: 'open ${widget.studioId}',
+      );
+      setState(() => _error = friendly.summary);
     }
   }
 

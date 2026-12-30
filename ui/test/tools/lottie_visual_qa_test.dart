@@ -21,7 +21,10 @@ Future<LottieComposition> _loadDotLottie(String path) async {
   final raw = File(path).readAsBytesSync();
   final archive = ZipDecoder().decodeBytes(raw);
   final animFile = archive.files.firstWhere(
-    (f) => f.isFile && f.name.endsWith('.json') && f.name.startsWith('animations/'),
+    (f) =>
+        f.isFile &&
+        f.name.endsWith('.json') &&
+        f.name.startsWith('animations/'),
   );
   final bytes = IcLottie.normalizeLottieBytes(
     (animFile.content as List<int>).toUint8List(),
@@ -33,12 +36,19 @@ extension _ToUint8List on List<int> {
   Uint8List toUint8List() => Uint8List.fromList(this);
 }
 
-void _drawLabel(ui.Canvas canvas, String text, double x, double y, Color color) {
-  final pb = ui.ParagraphBuilder(
-    ui.ParagraphStyle(fontSize: 12, fontWeight: ui.FontWeight.w600),
-  )
-    ..pushStyle(ui.TextStyle(color: color))
-    ..addText(text);
+void _drawLabel(
+  ui.Canvas canvas,
+  String text,
+  double x,
+  double y,
+  Color color,
+) {
+  final pb =
+      ui.ParagraphBuilder(
+          ui.ParagraphStyle(fontSize: 12, fontWeight: ui.FontWeight.w600),
+        )
+        ..pushStyle(ui.TextStyle(color: color))
+        ..addText(text);
   final p = pb.build()..layout(const ui.ParagraphConstraints(width: 220));
   canvas.drawParagraph(p, Offset(x, y));
 }
@@ -70,9 +80,14 @@ void main() {
 
       // 1. welcome_intochat_sheet.png
       await tester.runAsync(() async {
-        final comp = await _loadDotLottie('assets/lottie/welcome_intochat.lottie');
+        final comp = await _loadDotLottie(
+          'assets/lottie/welcome_intochat.lottie',
+        );
         final (iStart, iEnd) = IcLottie.resolveMarkerRange(comp, 'intro');
-        final (bStart, bEnd) = IcLottie.resolveMarkerRange(comp, 'cursor_blink');
+        final (bStart, bEnd) = IcLottie.resolveMarkerRange(
+          comp,
+          'cursor_blink',
+        );
         final samples = <(String, double)>[
           ('intro 0%', iStart),
           ('intro 25%', iStart + (iEnd - iStart) * 0.25),
@@ -104,14 +119,26 @@ void main() {
             Rect.fromLTWH(0, y0, totalW.toDouble(), cellH),
             Paint()..color = theme.colors.canvas,
           );
-          final delegates = IcLottie.buildThemeDelegates(theme, adaptThemeColors: true);
+          final delegates = IcLottie.buildThemeDelegates(
+            theme,
+            adaptThemeColors: true,
+          );
           for (var c = 0; c < samples.length; c++) {
             final (label, progress) = samples[c];
             final x0 = c * cellW;
-            _drawLabel(canvas, '$themeName · $label', x0 + 6, y0 + 4, theme.colors.inkMuted);
+            _drawLabel(
+              canvas,
+              '$themeName · $label',
+              x0 + 6,
+              y0 + 4,
+              theme.colors.inkMuted,
+            );
             final drawable = LottieDrawable(comp, delegates: delegates)
               ..setProgress(progress.clamp(0.0, 1.0));
-            drawable.draw(canvas, Rect.fromLTWH(x0 + 8, y0 + 22, cellW - 16, 48));
+            drawable.draw(
+              canvas,
+              Rect.fromLTWH(x0 + 8, y0 + 22, cellW - 16, 48),
+            );
           }
         }
         final img = await recorder.endRecording().toImage(totalW, totalH);
@@ -120,11 +147,21 @@ void main() {
 
         // 2. All 10 mascot contact sheets + transparent 256x256 hero icons
         const mascots = [
-          'ino', 'sizzy', 'yasya', 'ember', 'mochi',
-          'nyx', 'pip', 'bramble', 'kumo', 'vex',
+          'ino',
+          'sizzy',
+          'yasya',
+          'ember',
+          'mochi',
+          'nyx',
+          'pip',
+          'bramble',
+          'kumo',
+          'vex',
         ];
         for (final id in mascots) {
-          final mComp = await _loadDotLottie('assets/lottie/mascots/$id/$id.lottie');
+          final mComp = await _loadDotLottie(
+            'assets/lottie/mascots/$id/$id.lottie',
+          );
           final markerNames = mComp.markers.map((m) => m.name).toList();
           final cells = <(String, double)>[];
           for (final name in markerNames) {
@@ -148,14 +185,20 @@ void main() {
               Rect.fromLTWH(0, y0, w.toDouble(), mCell),
               Paint()..color = theme.colors.canvas,
             );
-            final delegates = IcLottie.buildThemeDelegates(theme, adaptThemeColors: true);
+            final delegates = IcLottie.buildThemeDelegates(
+              theme,
+              adaptThemeColors: true,
+            );
             for (var c = 0; c < cells.length; c++) {
               final (label, p) = cells[c];
               final x0 = c * mCell;
               _drawLabel(mCanvas, label, x0 + 6, y0 + 4, theme.colors.inkMuted);
               final d = LottieDrawable(mComp, delegates: delegates)
                 ..setProgress(p.clamp(0.0, 1.0));
-              d.draw(mCanvas, Rect.fromLTWH(x0 + 10, y0 + 22, mCell - 20, mCell - 26));
+              d.draw(
+                mCanvas,
+                Rect.fromLTWH(x0 + 10, y0 + 22, mCell - 20, mCell - 26),
+              );
             }
           }
           final mImg = await mRec.endRecording().toImage(w, h);
@@ -175,7 +218,9 @@ void main() {
         }
 
         // 3. ino_themes_sheet.png (4 runtime palettes)
-        final inoComp = await _loadDotLottie('assets/lottie/mascots/ino/ino.lottie');
+        final inoComp = await _loadDotLottie(
+          'assets/lottie/mascots/ino/ino.lottie',
+        );
         const inoStates = ['idle', 'happy', 'thinking', 'excited', 'error'];
         final inoThemes = <(String, IcThemeData)>[
           ('WarmPaper', lightTheme),
@@ -195,15 +240,27 @@ void main() {
             Rect.fromLTWH(0, y0, tw.toDouble(), tCell),
             Paint()..color = theme.colors.canvas,
           );
-          final delegates = IcLottie.buildThemeDelegates(theme, adaptThemeColors: true);
+          final delegates = IcLottie.buildThemeDelegates(
+            theme,
+            adaptThemeColors: true,
+          );
           for (var c = 0; c < inoStates.length; c++) {
             final st = inoStates[c];
             final (s, e) = IcLottie.resolveMarkerRange(inoComp, st);
             final x0 = c * tCell;
-            _drawLabel(tCanvas, '$tName · $st', x0 + 6, y0 + 4, theme.colors.inkMuted);
+            _drawLabel(
+              tCanvas,
+              '$tName · $st',
+              x0 + 6,
+              y0 + 4,
+              theme.colors.inkMuted,
+            );
             final d = LottieDrawable(inoComp, delegates: delegates)
               ..setProgress((s + (e - s) * 0.45).clamp(0.0, 1.0));
-            d.draw(tCanvas, Rect.fromLTWH(x0 + 10, y0 + 22, tCell - 20, tCell - 26));
+            d.draw(
+              tCanvas,
+              Rect.fromLTWH(x0 + 10, y0 + 22, tCell - 20, tCell - 26),
+            );
           }
         }
         final tImg = await tRec.endRecording().toImage(tw, th);

@@ -70,7 +70,7 @@ final class _IcFileEntryRowState extends State<IcFileEntryRow> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(t.radii.button),
             border: Border.all(color: border),
           ),
           child: Row(
@@ -115,7 +115,7 @@ final class _IcFileEntryRowState extends State<IcFileEntryRow> {
                     ),
                     decoration: BoxDecoration(
                       color: t.colors.recessed,
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(t.radii.pill),
                     ),
                     child: Text(
                       widget.sourceBadge!,

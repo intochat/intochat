@@ -165,7 +165,11 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
       if (mounted) setState(() => _pickerRequest = null);
       if (req.mode == 'save' && req.saveId.isNotEmpty) {
         unawaited(
-          _embedController.completeSaveTarget(req.saveId, null, cancelled: true),
+          _embedController.completeSaveTarget(
+            req.saveId,
+            null,
+            cancelled: true,
+          ),
         );
       } else if (req.reqId.isNotEmpty) {
         unawaited(
@@ -323,9 +327,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
     final svc = widget.windowService ?? DesktopWindowService();
     final ext = _defaultExtForStudio(_studio);
     final chosen = await svc.pickSaveFile(
-      suggestedName: suggestedName.isNotEmpty
-          ? suggestedName
-          : 'Untitled.$ext',
+      suggestedName: suggestedName.isNotEmpty ? suggestedName : 'Untitled.$ext',
       defaultExt: ext,
       filterName: '$_title Documents (*.$ext)',
       filterSpec: '*.$ext',
@@ -366,7 +368,9 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
     for (final p in files) {
       await _ensureLocalFolderLease(p);
     }
-    final activeReqId = reqId.isNotEmpty ? reqId : (_pickerRequest?.reqId ?? '');
+    final activeReqId = reqId.isNotEmpty
+        ? reqId
+        : (_pickerRequest?.reqId ?? '');
     if (mounted) setState(() => _pickerRequest = null);
     if (activeReqId.isNotEmpty) {
       await _embedController.completeFsOpen(activeReqId, files);

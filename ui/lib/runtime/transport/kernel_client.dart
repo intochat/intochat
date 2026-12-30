@@ -419,8 +419,9 @@ final class KernelClient {
       if (decoded is! Map) return empty;
       final onboardingRequired = decoded['onboardingRequired'] == true;
       final rawMascot = decoded['companionMascotId']?.toString().trim();
-      final companionMascotId =
-          (rawMascot != null && rawMascot.isNotEmpty) ? rawMascot.toLowerCase() : 'ino';
+      final companionMascotId = (rawMascot != null && rawMascot.isNotEmpty)
+          ? rawMascot.toLowerCase()
+          : 'ino';
       final companionOrbEnabled = decoded['companionOrbEnabled'] is bool
           ? decoded['companionOrbEnabled'] as bool
           : true;

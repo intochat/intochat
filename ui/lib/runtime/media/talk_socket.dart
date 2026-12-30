@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
+
 import 'talk_ws_io.dart' if (dart.library.js_interop) 'talk_ws_web.dart';
 
 sealed class TalkSocketEvent {
@@ -47,7 +49,17 @@ final class WsTalkSocket implements TalkSocket {
     _sub = _channel.stream.listen(
       _onData,
       onError: (Object err) {
-        if (!_events.isClosed) _events.add(TalkErrorSocketEvent('$err'));
+        if (!_events.isClosed) {
+          _events.add(
+            TalkErrorSocketEvent(
+              FriendlyErrorFormatter.format(
+                err,
+                action: 'keep the voice session connected',
+                nothingChanged: false,
+              ).summary,
+            ),
+          );
+        }
       },
       onDone: () {
         unawaited(_events.close());
