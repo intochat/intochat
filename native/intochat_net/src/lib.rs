@@ -1,3 +1,6 @@
+// All `pub extern "C" fn` entry points validate raw pointers for null before dereferencing.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 pub mod blobs;
 pub mod iroh_node;
 pub mod mls;

@@ -22,7 +22,7 @@ pub extern "C" fn ic_net_blob_put(
         map.insert(hash_hex.clone(), bytes.clone());
     }
     let store = node.blob_store.clone();
-    let _ = node.runtime.block_on(async move {
+    node.runtime.block_on(async move {
         let _ = store.add_slice(bytes).await;
     });
 
@@ -103,8 +103,12 @@ mod tests {
 
     #[test]
     fn two_iroh_nodes_transfer_blake3_verified_blob() {
-        let seed_a = CString::new("3333333333333333333333333333333333333333333333333333333333333333").unwrap();
-        let seed_b = CString::new("4444444444444444444444444444444444444444444444444444444444444444").unwrap();
+        let seed_a =
+            CString::new("3333333333333333333333333333333333333333333333333333333333333333")
+                .unwrap();
+        let seed_b =
+            CString::new("4444444444444444444444444444444444444444444444444444444444444444")
+                .unwrap();
         let relay = CString::new("loopback").unwrap();
 
         let node_a = ic_net_node_start(seed_a.as_ptr(), relay.as_ptr());

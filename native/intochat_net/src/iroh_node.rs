@@ -205,11 +205,7 @@ pub extern "C" fn ic_net_node_start(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ic_net_node_id(
-    node: *const IcNetNode,
-    out_buf: *mut u8,
-    out_cap: i32,
-) -> i32 {
+pub extern "C" fn ic_net_node_id(node: *const IcNetNode, out_buf: *mut u8, out_cap: i32) -> i32 {
     if node.is_null() {
         return -1;
     }
@@ -353,7 +349,7 @@ pub extern "C" fn ic_net_node_stop(node: *mut IcNetNode) {
     let IcNetNode {
         runtime, router, ..
     } = *unsafe { Box::from_raw(node) };
-    let _ = runtime.block_on(async move {
+    runtime.block_on(async move {
         let _ = router.shutdown().await;
     });
 }
@@ -365,8 +361,12 @@ mod tests {
 
     #[test]
     fn two_iroh_nodes_exchange_envelope_over_loopback_quic() {
-        let seed_a = CString::new("1111111111111111111111111111111111111111111111111111111111111111").unwrap();
-        let seed_b = CString::new("2222222222222222222222222222222222222222222222222222222222222222").unwrap();
+        let seed_a =
+            CString::new("1111111111111111111111111111111111111111111111111111111111111111")
+                .unwrap();
+        let seed_b =
+            CString::new("2222222222222222222222222222222222222222222222222222222222222222")
+                .unwrap();
         let relay = CString::new("loopback").unwrap();
 
         let node_a = ic_net_node_start(seed_a.as_ptr(), relay.as_ptr());
