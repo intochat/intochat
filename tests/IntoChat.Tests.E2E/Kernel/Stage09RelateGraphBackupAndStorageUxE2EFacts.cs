@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using IntoChat.Tests.E2E.Desktop;
+using IntoChat.Tests.E2E.Support;
 using IntoChat.Tests.Support;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -18,17 +19,19 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
         var ct = TestContext.Current.CancellationToken;
         await using var otlp = await OtlpZeroErrorCollector.StartAsync(ct);
 
-        var pgPort = GetFreeTcpPort();
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var pgContainer = $"intochat-e2e-s09-pg18-{suffix}";
-        var cs = $"Host=127.0.0.1;Port={pgPort};Database=intochat_s09;Username=postgres;Password=intochat_s09_pw";
         using var durableHome = new TestHome();
 
         try
         {
-            await RunDockerAsync(
-                $"run --rm -d --name {pgContainer} -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=intochat_s09_pw -e POSTGRES_DB=intochat_s09 -p 127.0.0.1:{pgPort}:5432 postgres:18.6",
+            var pgPort = await PortBindRetry.StartDockerWithPortRetryAsync(
+                pgContainer,
+                port => $"run --rm -d --name {pgContainer} -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=intochat_s09_pw -e POSTGRES_DB=intochat_s09 -p 127.0.0.1:{port}:5432 postgres:18.6",
+                RunDockerAsync,
+                TryStopDockerContainerAsync,
                 ct);
+            var cs = $"Host=127.0.0.1;Port={pgPort};Database=intochat_s09;Username=postgres;Password=intochat_s09_pw";
             await WaitForPostgresReadyAsync(cs, ct);
 
             var extraConfig = new Dictionary<string, string?>
@@ -215,13 +218,6 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
                 try { Directory.Delete(screenshotDir, recursive: true); } catch (IOException) { }
             }
         }
-    }
-
-    private static int GetFreeTcpPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static async Task RunDockerAsync(string args, CancellationToken ct)
