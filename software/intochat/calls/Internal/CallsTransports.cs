@@ -350,12 +350,22 @@ namespace IntoChat.Software.Calls.Infrastructure
 // Source: Infrastructure/MeshDirectCallSignalBroker.cs
 namespace IntoChat.Software.Calls.Infrastructure
 {
-    using IntoChat.Software.Calls.Infrastructure.Wire;
+    using System.Buffers.Text;
     using System.Collections.Concurrent;
+    using System.Security.Cryptography;
     using IntoChat.Sdk.AI.Media;
+    using IntoChat.Sdk.Identity;
+    using IntoChat.Sdk.Identity.Access;
+    using IntoChat.Sdk.Identity.Http;
+    using IntoChat.Sdk.Identity.Mesh;
+    using IntoChat.Software.Calls.Contracts;
+    using IntoChat.Software.Calls.Domain;
+    using IntoChat.Software.Calls.Infrastructure.Wire;
+    using IntoChat.Software.Calls.Presentation;
     using Microsoft.AspNetCore.Builder;
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.Routing;
+    using Microsoft.Extensions.DependencyInjection;
 
     internal sealed record MeshWebRtcSignalEnvelope(
         string CallId,
@@ -368,6 +378,7 @@ namespace IntoChat.Software.Calls.Infrastructure
     internal sealed class MeshDirectCallSignalBroker(TimeProvider? clock = null)
     {
         private const int MaxSignalsPerCall = 128;
+        private const string MeshGrantHeaderAlias = "X-Mesh-Grant";
         private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
         private readonly ConcurrentDictionary<string, ConcurrentQueue<MeshWebRtcSignalEnvelope>> _mailboxes = new(StringComparer.Ordinal);
@@ -410,25 +421,219 @@ namespace IntoChat.Software.Calls.Infrastructure
 
         public static void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
-            endpoints.MapPost("/mesh/v1/calls/{callId}/signal", async (
-                string callId, HttpContext http, MeshDirectCallSignalBroker broker, CancellationToken ct) =>
+            endpoints.MapPost(
+                "/mesh/v1/calls/{callId}/signal",
+                (string callId, HttpContext http, MeshDirectCallSignalBroker broker, CancellationToken ct)
+                    => HandlePostSignalAsync(callId, http, broker, ct))
+                .AllowAnonymous()
+                .WithMetadata(OptionalSessionMetadata.Instance);
+
+            endpoints.MapGet(
+                "/mesh/v1/calls/{callId}/signal/{peerId}",
+                (string callId, string peerId, HttpContext http, MeshDirectCallSignalBroker broker, CancellationToken ct)
+                    => HandleGetSignalsAsync(callId, peerId, http, broker, ct))
+                .AllowAnonymous()
+                .WithMetadata(OptionalSessionMetadata.Instance);
+        }
+
+        internal static async Task<IResult> HandlePostSignalAsync(
+            string callId, HttpContext http, MeshDirectCallSignalBroker broker, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(callId)) { return Results.BadRequest(); }
+            if (!TryAuthenticateSignalPeer(http, broker._clock, out var peer, out var authDenial)) { return authDenial!; }
+            if (await AuthorizeCallParticipantAsync(http, callId.Trim(), peer!, ct).ConfigureAwait(false) is { } callDenial)
             {
-                var body = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.MeshWebRtcSignalEnvelope, ct).ConfigureAwait(false);
-                if (body is null || string.IsNullOrWhiteSpace(body.ToPeerId) || string.IsNullOrWhiteSpace(body.Kind))
+                return callDenial;
+            }
+
+            MeshWebRtcSignalEnvelope? body;
+            try
+            {
+                body = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.MeshWebRtcSignalEnvelope, ct).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest();
+            }
+
+            if (body is null || string.IsNullOrWhiteSpace(body.ToPeerId) || string.IsNullOrWhiteSpace(body.Kind))
+            {
+                return Results.BadRequest();
+            }
+
+            if (!string.IsNullOrWhiteSpace(body.FromPeerId)
+                && !string.Equals(body.FromPeerId.Trim(), peer!.CanonicalPeerId, StringComparison.Ordinal))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            broker.PostSignal(body with { CallId = callId.Trim(), FromPeerId = peer!.CanonicalPeerId });
+            return Results.Accepted();
+        }
+
+        internal static async Task<IResult> HandleGetSignalsAsync(
+            string callId, string peerId, HttpContext http, MeshDirectCallSignalBroker broker, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(callId) || string.IsNullOrWhiteSpace(peerId)) { return Results.BadRequest(); }
+            if (!TryAuthenticateSignalPeer(http, broker._clock, out var peer, out var authDenial)) { return authDenial!; }
+            if (!string.Equals(peerId.Trim(), peer!.CanonicalPeerId, StringComparison.Ordinal))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            if (await AuthorizeCallParticipantAsync(http, callId.Trim(), peer, ct).ConfigureAwait(false) is { } callDenial)
+            {
+                return callDenial;
+            }
+
+            var pending = broker.DrainSignals(callId.Trim(), peer.CanonicalPeerId);
+            return Results.Json(pending, PluginsMediaJsonContext.Default.MeshWebRtcSignalEnvelopeArray);
+        }
+
+        private sealed record AuthenticatedSignalPeer(
+            string CanonicalPeerId,
+            Caller Caller,
+            BrainId DefaultHostBrain);
+
+        private static bool TryAuthenticateSignalPeer(
+            HttpContext http,
+            TimeProvider fallbackClock,
+            out AuthenticatedSignalPeer? peer,
+            out IResult? denial)
+        {
+            peer = null;
+            var caller = http.RequestServices is not null ? http.GetStampedCaller() : null;
+            if (caller is not null)
+            {
+                if (GuestSurface.Is(caller))
                 {
-                    return Results.BadRequest();
+                    denial = Results.StatusCode(StatusCodes.Status403Forbidden);
+                    return false;
                 }
 
-                broker.PostSignal(body with { CallId = callId });
-                return Results.Accepted();
-            });
+                peer = new AuthenticatedSignalPeer(caller.Brain.Value, caller, caller.Brain);
+                denial = null;
+                return true;
+            }
 
-            endpoints.MapGet("/mesh/v1/calls/{callId}/signal/{peerId}", (
-                string callId, string peerId, MeshDirectCallSignalBroker broker) =>
+            var verifier = http.RequestServices?.GetService<CapabilityGrantVerifier>();
+            if (verifier is null || http.Connection.ClientCertificate is null)
             {
-                var pending = broker.DrainSignals(callId, peerId);
-                return Results.Json(pending, PluginsMediaJsonContext.Default.MeshWebRtcSignalEnvelopeArray);
-            });
+                denial = Results.Unauthorized();
+                return false;
+            }
+
+            var clock = http.RequestServices?.GetService<TimeProvider>() ?? fallbackClock;
+            var peerSpki = PinnedPeerCertificateTools.ExtractVerifiedP256Spki(http.Connection.ClientCertificate, clock.GetUtcNow());
+            if (peerSpki.Length == 0)
+            {
+                denial = Results.Unauthorized();
+                return false;
+            }
+
+            var grant = DecodeMeshGrantHeader(http.Request.Headers);
+            var decision = verifier.Verify(grant, peerSpki, MeshScopes.EnvelopeRelay, projectedStorageBytes: 0);
+            if (!decision.Allowed)
+            {
+                denial = decision.Failure switch
+                {
+                    CapabilityGrantFailure.RateLimited => Results.StatusCode(StatusCodes.Status429TooManyRequests),
+                    CapabilityGrantFailure.StorageQuotaExceeded => Results.StatusCode(StatusCodes.Status413PayloadTooLarge),
+                    CapabilityGrantFailure.MalformedGrant => Results.Unauthorized(),
+                    _ => Results.StatusCode(StatusCodes.Status403Forbidden),
+                };
+                return false;
+            }
+
+            var verifiedPeerId = CryptographicOperations.FixedTimeEquals(peerSpki, grant!.SubjectPublicKeySpki)
+                ? grant.SubjectPeerId
+                : grant.IssuerBrainId;
+            if (string.IsNullOrWhiteSpace(verifiedPeerId) || !BrainId.IsValid(verifiedPeerId))
+            {
+                denial = Results.StatusCode(StatusCodes.Status403Forbidden);
+                return false;
+            }
+
+            var defaultHostBrain = BrainId.IsValid(grant.IssuerBrainId)
+                ? new BrainId(grant.IssuerBrainId)
+                : new BrainId(verifiedPeerId);
+            peer = new AuthenticatedSignalPeer(
+                verifiedPeerId,
+                Caller.OfPerson(new BrainId(verifiedPeerId), verifiedPeerId),
+                defaultHostBrain);
+            denial = null;
+            return true;
+        }
+
+        private static PeerCapabilityGrant? DecodeMeshGrantHeader(IHeaderDictionary headers)
+        {
+            var primary = headers[MeshGrantHeaders.GrantHeaderName].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(primary))
+            {
+                return MeshGrantHeaders.DecodeGrantHeader(primary) ?? DecodeBase64UrlGrant(primary);
+            }
+
+            var alias = headers[MeshGrantHeaderAlias].FirstOrDefault();
+            return string.IsNullOrWhiteSpace(alias)
+                ? null
+                : DecodeBase64UrlGrant(alias) ?? MeshGrantHeaders.DecodeGrantHeader(alias);
+        }
+
+        private static PeerCapabilityGrant? DecodeBase64UrlGrant(string encoded)
+        {
+            try
+            {
+                var json = Base64Url.DecodeFromChars(encoded.Trim());
+                return JsonSerializer.Deserialize(json, MeshGrantJsonContext.Default.PeerCapabilityGrant);
+            }
+            catch (Exception ex) when (ex is FormatException or JsonException or ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        private static async Task<IResult?> AuthorizeCallParticipantAsync(
+            HttpContext http,
+            string callId,
+            AuthenticatedSignalPeer peer,
+            CancellationToken ct)
+        {
+            if (!CallTargetResolver.TryResolveHostBrain(http.Request.Query["hostBrain"].FirstOrDefault(), peer.DefaultHostBrain, out var hostBrain))
+            {
+                return CallsEndpoints.BadError("Invalid hostBrain.");
+            }
+
+            var brains = http.RequestServices?.GetService<INeuronProxies>();
+            if (brains is null)
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            CallRoomSnapshot? snapshot;
+            try
+            {
+                snapshot = await brains.Get<ICallRoom>(ICallRoom.IdOf(hostBrain, callId)).GetSnapshotAsync(ct).ConfigureAwait(false);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return CallsEndpoints.Forbidden(ex);
+            }
+
+            if (snapshot is null)
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var authority = http.RequestServices?.GetService<CallAuthority>() ?? new CallAuthority();
+            try
+            {
+                _ = await authority.RequireAsync(snapshot, hostBrain, peer.Caller, CallAct.Signal, inviteCode: null, ct).ConfigureAwait(false);
+                return null;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return CallsEndpoints.Forbidden(ex);
+            }
         }
     }
 }
