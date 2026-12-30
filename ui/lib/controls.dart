@@ -34,6 +34,7 @@ export 'controls/feedback/ic_progress_ring.dart';
 export 'controls/feedback/ic_toast.dart';
 export 'controls/inputs/ic_chat_composer.dart';
 export 'controls/inputs/ic_check_box.dart';
+export 'controls/inputs/ic_editable_text.dart';
 export 'controls/inputs/ic_color_picker.dart';
 export 'controls/inputs/ic_date_picker.dart';
 export 'controls/inputs/ic_file_drop_zone.dart';

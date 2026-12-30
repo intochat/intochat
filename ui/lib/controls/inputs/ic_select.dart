@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_editable_text.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
@@ -148,7 +149,7 @@ final class _IcSelectState extends State<IcSelect> {
                                                 ),
                                               ),
                                             ),
-                                          EditableText(
+                                          IcEditableText(
                                             controller: _searchController,
                                             focusNode: _searchFocus,
                                             autofocus: true,

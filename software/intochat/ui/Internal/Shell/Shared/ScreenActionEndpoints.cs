@@ -1,20 +1,21 @@
-using IntoChat.Sdk.Sandbox.Signals;
-using IntoChat.Software.UI.Internal.Shell.Screens;
-using IntoChat.Sdk.UI;
-using IntoChat.Software.UI.Contracts;
-using IntoChat.Sdk.UI.Screens;
 using IntoChat.Access;
+using IntoChat.Host.Kernel;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Sdk.Sandbox.Hosting;
-using IntoChat.Sdk.Sandbox.Host;
-using IntoChat.Sdk.Sandbox.Install;
-using IntoChat.Sdk.UI.Signals;
-using IntoChat.Host.Kernel;
+using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Orleans.Runtime;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Sandbox.Signals;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Software.UI.Contracts;
 using IntoChat.Software.UI.Internal;
+using IntoChat.Software.UI.Internal.Shell.Screens;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using Polly;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
@@ -22,7 +23,7 @@ using HostSafeRelativePath = IntoChat.Sdk.Storage.SafeRelativePath;
 
 namespace IntoChat.Software.UI.Internal.Shell.Shared;
 
-internal static partial class AppUiEndpoints
+internal static partial class ScreenActionEndpoints
 {
     private static readonly ResiliencePipeline ChildReadTransientPipeline = new ResiliencePipelineBuilder
     {
@@ -37,7 +38,15 @@ internal static partial class AppUiEndpoints
     })
     .Build();
 
-    internal sealed record ActRequest(string? Neuron, string? Target, string? Signal, JsonElement? Args = null, string? Value = null);
+    internal static void Map(RouteGroupBuilder brainRoutes)
+    {
+        brainRoutes.MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain,
+            [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
+            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<IResourceGrantStore> grantStores,
+            [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
+            => Act(input, brain, OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
+                loggerFactory.CreateLogger(typeof(ScreenActionEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault()));
+    }
 
     internal static async Task<IResult> Act(
         ActRequest input, INeuronProxies brain, string scope, CancellationToken ct, Caller? caller,
@@ -48,7 +57,7 @@ internal static partial class AppUiEndpoints
         if (caller?.For?.Principal is not { Length: > 0 }) { throw new UnauthorizedAccessException("Only a signed-in person acts on a screen."); }
         if (string.IsNullOrWhiteSpace(input.Neuron) || string.IsNullOrWhiteSpace(input.Target) || string.IsNullOrWhiteSpace(input.Signal))
         {
-            return ErrorJson(StatusCodes.Status400BadRequest, "An act names its neuron, target and signal.");
+            return UiEndpointResponses.ErrorJson(StatusCodes.Status400BadRequest, "An act names its neuron, target and signal.");
         }
 
         if (!TryPrepareActArgs(input, out var args, out var argsError)) { return argsError!; }
@@ -69,7 +78,7 @@ internal static partial class AppUiEndpoints
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\\', StringComparison.Ordinal) || path.StartsWith("./", StringComparison.Ordinal)
             || !HostSafeRelativePath.TryParse(path, out _))
         {
-            return ErrorJson(StatusCodes.Status400BadRequest, "A child path is one or more keys separated by '/'.");
+            return UiEndpointResponses.ErrorJson(StatusCodes.Status400BadRequest, "A child path is one or more keys separated by '/'.");
         }
 
         var (screenId, neuron, resolutionError) = await ResolveReadChildTargetAsync(
@@ -91,7 +100,7 @@ internal static partial class AppUiEndpoints
         catch (ArgumentException error)
         {
             args = null;
-            errorResult = ErrorJson(StatusCodes.Status400BadRequest, error.Message);
+            errorResult = UiEndpointResponses.ErrorJson(StatusCodes.Status400BadRequest, error.Message);
             return false;
         }
     }
@@ -104,15 +113,15 @@ internal static partial class AppUiEndpoints
             || ScreenViewResolver.ScreenAlias(scope, input.Neuron!) is not null;
         if (!isOwnScreen)
         {
-            var guestTarget = TryParseForeignScreenAddress(scope, input.Neuron!, out var targetBrain, out var screenType, out var screenKey)
-                ? await ResolveGuestShareableScreenAsync(caller, targetBrain, screenType, screenKey, requireEditor: true, hostedNeurons, ct, grants)
+            var guestTarget = UiEndpointResponses.TryParseForeignScreenAddress(scope, input.Neuron!, out var targetBrain, out var screenType, out var screenKey)
+                ? await UiEndpointResponses.ResolveGuestShareableScreenAsync(caller, targetBrain, screenType, screenKey, requireEditor: true, hostedNeurons, ct, grants)
                 : throw new UnauthorizedAccessException($"{input.Neuron} is not a screen of this brain.");
             return (guestTarget, false, null);
         }
 
         var resolved = await ScreenViewResolver.ResolveAsync(new BrainId(scope), input.Neuron!, resolver, hosted, ct, hostedNeurons);
         if (resolved is { Kind: ScreenResolutionKind.Confirmation }) { throw new UnauthorizedAccessException("A confirmation is answered on its own route, not by a command."); }
-        if (resolved is { Kind: ScreenResolutionKind.NotLoaded }) { return (default, false, ErrorJson(StatusCodes.Status409Conflict, $"{input.Neuron} is not loaded.", "NotLoaded")); }
+        if (resolved is { Kind: ScreenResolutionKind.NotLoaded }) { return (default, false, UiEndpointResponses.ErrorJson(StatusCodes.Status409Conflict, $"{input.Neuron} is not loaded.", "NotLoaded")); }
         if (resolved?.ScreenId is not { } ownScreenId) { throw new UnauthorizedAccessException($"{input.Neuron} is not a screen of this brain."); }
         return (ownScreenId, resolved.IsAgentApp, null);
     }
@@ -139,13 +148,13 @@ internal static partial class AppUiEndpoints
             {
                 await AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key).WaitAsync(ct);
             }
-            return OkJson(new ActDeliveredResponse(true), UiShellJsonContext.Default.ActDeliveredResponse);
+            return UiEndpointResponses.OkJson(new ActDeliveredResponse(true), UiShellJsonContext.Default.ActDeliveredResponse);
         }
-        catch (ActivationRefusedException refused) { return ErrorJson(StatusCodes.Status409Conflict, $"{input.Target} of {input.Neuron} refused the command.", refused.Reason); }
+        catch (ActivationRefusedException refused) { return UiEndpointResponses.ErrorJson(StatusCodes.Status409Conflict, $"{input.Target} of {input.Neuron} refused the command.", refused.Reason); }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
-            if (logger is not null) { LogActFailed(logger, error, SanitizeLogValue(input.Signal), SanitizeLogValue(input.Target), SanitizeLogValue(input.Neuron)); }
-            return ErrorJson(StatusCodes.Status422UnprocessableEntity, error.Message, "HandlerFailed");
+            if (logger is not null) { LogActFailed(logger, error, UiEndpointResponses.SanitizeLogValue(input.Signal), UiEndpointResponses.SanitizeLogValue(input.Target), UiEndpointResponses.SanitizeLogValue(input.Neuron)); }
+            return UiEndpointResponses.ErrorJson(StatusCodes.Status422UnprocessableEntity, error.Message, "HandlerFailed");
         }
     }
 
@@ -155,7 +164,7 @@ internal static partial class AppUiEndpoints
     {
         if (caller.Brain != brainId)
         {
-            var guestId = await ResolveGuestShareableScreenAsync(caller, brainId, name, "default", requireEditor: false, hostedNeurons, ct, grants);
+            var guestId = await UiEndpointResponses.ResolveGuestShareableScreenAsync(caller, brainId, name, "default", requireEditor: false, hostedNeurons, ct, grants);
             return (guestId, guestId.ToString(), null);
         }
         if (!HostAppRef.TryOf(brainId, name, out var appRef) || !ScreenViewResolver.OwnsUi(scope, appRef.ViewKey))
@@ -169,7 +178,7 @@ internal static partial class AppUiEndpoints
         if (resolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } resolvedId }) { return (resolvedId, neuron, null); }
         if (resolved is { Kind: ScreenResolutionKind.NotLoaded } || (ScreenViewResolver.AppOf(scope, neuron) is { } appKey && !(hosted?.IsHostLoaded(appKey) ?? true)))
         {
-            return (default, neuron, ErrorJson(StatusCodes.Status409Conflict, $"{neuron} is not loaded.", "NotLoaded"));
+            return (default, neuron, UiEndpointResponses.ErrorJson(StatusCodes.Status409Conflict, $"{neuron} is not loaded.", "NotLoaded"));
         }
         return (new NeuronId(brainId, alias, "default"), neuron, null);
     }
@@ -181,22 +190,22 @@ internal static partial class AppUiEndpoints
         {
             var view = await ChildReadTransientPipeline.ExecuteAsync(
                 async token => await brain.Get<IScreen>(screenId).ReadChild(path).WaitAsync(token), ct);
-            return OkJson(ChildKeys.Screen(view), UiShellJsonContext.Default.PublishedView);
+            return UiEndpointResponses.OkJson(ChildKeys.Screen(view), UiShellJsonContext.Default.PublishedView);
         }
         catch (ActivationRefusedException refused) when (refused.Reason == ActivationRefusedException.UnknownChild)
         {
-            return ErrorJson(StatusCodes.Status404NotFound, $"{neuron} shows no child '{path}'.", refused.Reason);
+            return UiEndpointResponses.ErrorJson(StatusCodes.Status404NotFound, $"{neuron} shows no child '{path}'.", refused.Reason);
         }
-        catch (ActivationRefusedException refused) { return ErrorJson(StatusCodes.Status409Conflict, $"{path} of {neuron} refused the read.", refused.Reason); }
+        catch (ActivationRefusedException refused) { return UiEndpointResponses.ErrorJson(StatusCodes.Status409Conflict, $"{path} of {neuron} refused the read.", refused.Reason); }
         catch (Exception error) when (error is TimeoutException)
         {
             if (logger is not null) { LogChildTransientFailure(logger, error, path, neuron); }
-            return ErrorJson(StatusCodes.Status503ServiceUnavailable, "The component is temporarily unavailable. Refresh before retrying.", "TransientUnavailable");
+            return UiEndpointResponses.ErrorJson(StatusCodes.Status503ServiceUnavailable, "The component is temporarily unavailable. Refresh before retrying.", "TransientUnavailable");
         }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
             if (logger is not null) { LogChildReadFailed(logger, error, path, neuron); }
-            return ErrorJson(StatusCodes.Status422UnprocessableEntity, error.Message, "HandlerFailed");
+            return UiEndpointResponses.ErrorJson(StatusCodes.Status422UnprocessableEntity, error.Message, "HandlerFailed");
         }
     }
 

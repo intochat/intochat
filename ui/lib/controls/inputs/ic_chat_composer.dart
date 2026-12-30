@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_editable_text.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_brand_icon.dart';
 import 'package:intochat_os_flutter_shell/controls/overlays/ic_provider_model_picker.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
@@ -262,7 +263,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                               )
                             : const SizedBox.shrink(),
                       ),
-                      EditableText(
+                      IcEditableText(
                         controller: _controller,
                         focusNode: _focus,
                         maxLines: 5,

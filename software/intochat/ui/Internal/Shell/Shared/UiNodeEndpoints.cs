@@ -1,32 +1,49 @@
-using IntoChat.Software.UI.Internal.Shell.Screens;
-using IntoChat.Software.UI.Internal.Shell.Views;
-using IntoChat.Sdk.Tools.Diagnostics;
-using IntoChat.Sdk.UI;
-using IntoChat.Software.UI.Contracts;
-using IntoChat.Software.UI.Contracts;
 using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Host.Kernel;
+using IntoChat.Invocation;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Orleans.Runtime;
+using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools.Confirmation;
-using IntoChat.Contracts;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Sandbox;
-using IntoChat.Sdk.Sandbox.Software;
-using IntoChat.Sdk.Tools;
-using IntoChat.Host.Kernel;
-using IntoChat.Sdk.Orleans.Runtime;
-using IntoChat.Software.UI.Internal;
+using IntoChat.Sdk.Tools.Diagnostics;
+using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Internal;
+using IntoChat.Software.UI.Internal.Shell.Screens;
+using IntoChat.Software.UI.Internal.Shell.Views;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.Software.UI.Internal.Shell.Shared;
 
-internal static partial class AppUiEndpoints
+internal static class UiNodeEndpoints
 {
+    internal static void Map(RouteGroupBuilder apps)
+    {
+        apps.MapPost("/connect", async ([FromServices] IEnumerable<IUiRootProvider> providers, CancellationToken ct) =>
+        {
+            var provider = providers.SingleOrDefault();
+            return UiEndpointResponses.OkJson(
+                new ConnectResponse(provider is null ? null : await provider.Connect(ct), provider?.ActivationApp, provider?.ShellMode),
+                UiShellJsonContext.Default.ConnectResponse);
+        });
+        apps.MapGet("/node", (HttpContext http, string kind, string name, INeuronProxies brain,
+            [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
+            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<IResourceGrantStore> grantStores,
+            [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
+            => ReadNode(kind, name, brain, OrleansCallerAmbient.CurrentBrainId(), ct, loggerFactory.CreateLogger(typeof(UiNodeEndpoints)),
+                hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault()));
+    }
+
     internal static async Task<IResult> ReadNode(
         string kind, string name, INeuronProxies brain, string scope, CancellationToken ct,
         ILogger? logger = null, IHostedAppTypes? hosted = null, Caller? caller = null,
@@ -35,7 +52,7 @@ internal static partial class AppUiEndpoints
         if (kind == UIVocabulary.ConfirmationType)
         {
             if (name != IConfirmations.Key(scope)) { throw new UnauthorizedAccessException(); }
-            return OkJson(ConfirmationView.Render(await brain.Get<IConfirmations>(PlainNeuronContracts.IdOf(typeof(IConfirmations), name)).Pending().WaitAsync(ct), caller, scope), UiShellJsonContext.Default.View);
+            return UiEndpointResponses.OkJson(ConfirmationView.Render(await brain.Get<IConfirmations>(PlainNeuronContracts.IdOf(typeof(IConfirmations), name)).Pending().WaitAsync(ct), caller, scope), UiShellJsonContext.Default.View);
         }
 
         var unit = kind is UIVocabulary.ViewType or "viewport" ? ScreenViewResolver.UnitAlias(scope, name) : null;
@@ -49,7 +66,7 @@ internal static partial class AppUiEndpoints
         {
             UIVocabulary.ViewType => await ReadViewNodeAsync(name, unit, brain, brainId, scope, logger, hosted, resolver, hostedNeurons, ct),
             "viewport" => await ReadViewportNodeAsync(name, unit, brain, brainId, scope, logger, hosted, resolver, hostedNeurons, ct),
-            UIVocabulary.WebBrowserType => OkJson(await brain.Get<IWebBrowser>(PlainNeuronContracts.IdOf(typeof(IWebBrowser), name)).Read().WaitAsync(ct), UiShellJsonContext.Default.WebBrowserView),
+            UIVocabulary.WebBrowserType => UiEndpointResponses.OkJson(await brain.Get<IWebBrowser>(PlainNeuronContracts.IdOf(typeof(IWebBrowser), name)).Read().WaitAsync(ct), UiShellJsonContext.Default.WebBrowserView),
             _ => throw new ArgumentException("Unknown app UI kind."),
         };
     }
@@ -62,9 +79,9 @@ internal static partial class AppUiEndpoints
         {
             var unitView = await ScreenViewResolver.ReadUnitViewAsync(brain, brainId, unit, logger, ct);
             var failing = unitView is null ? null : await brain.Get<IDebuggerReads>(IDebuggerReads.Key(scope)).Failing(unit).WaitAsync(ct);
-            return OkJson(
+            return UiEndpointResponses.OkJson(
                 new UnitViewportResponse(unitView?.Generation ?? 0L, null,
-                    unitView is null ? null : new ViewRef(UIVocabulary.ViewType, new NeuronId(brainId, unit, unit).FullKey()), UnitError(unitView, failing)),
+                    unitView is null ? null : new ViewRef(UIVocabulary.ViewType, new NeuronId(brainId, unit, unit).FullKey()), UiEndpointResponses.UnitError(unitView, failing)),
                 UiShellJsonContext.Default.UnitViewportResponse);
         }
 
@@ -88,20 +105,20 @@ internal static partial class AppUiEndpoints
                 var directResolved = await ScreenViewResolver.ResolveAsync(brainId, directViewName, resolver, hosted, ct, hostedNeurons);
                 if (directResolved is { Kind: ScreenResolutionKind.NotLoaded })
                 {
-                    return OkJson(new EmptyViewportResponse(viewport.Revision, null, null), UiShellJsonContext.Default.EmptyViewportResponse);
+                    return UiEndpointResponses.OkJson(new EmptyViewportResponse(viewport.Revision, null, null), UiShellJsonContext.Default.EmptyViewportResponse);
                 }
                 if (directResolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } directScreenId }
                     && await ScreenViewResolver.TryReadScreenAsync(brain, directScreenId, logger, "Published screen view could not be read.", ct, hostedNeurons) is { } published)
                 {
-                    return OkJson(new UnitViewportResponse(published.Generation, null, new ViewRef(UIVocabulary.ViewType, directViewName), null), UiShellJsonContext.Default.UnitViewportResponse);
+                    return UiEndpointResponses.OkJson(new UnitViewportResponse(published.Generation, null, new ViewRef(UIVocabulary.ViewType, directViewName), null), UiShellJsonContext.Default.UnitViewportResponse);
                 }
             }
             if (await brain.Get<IView>(PlainNeuronContracts.IdOf(typeof(IView), directViewName)).Read().WaitAsync(ct) is { } directView)
             {
-                return OkJson(new UnitViewportResponse(directView.Generation, null, new ViewRef(UIVocabulary.ViewType, directViewName), null), UiShellJsonContext.Default.UnitViewportResponse);
+                return UiEndpointResponses.OkJson(new UnitViewportResponse(directView.Generation, null, new ViewRef(UIVocabulary.ViewType, directViewName), null), UiShellJsonContext.Default.UnitViewportResponse);
             }
         }
-        return OkJson(new EmptyViewportResponse(viewport.Revision, null, null), UiShellJsonContext.Default.EmptyViewportResponse);
+        return UiEndpointResponses.OkJson(new EmptyViewportResponse(viewport.Revision, null, null), UiShellJsonContext.Default.EmptyViewportResponse);
     }
 
     private static async Task<IResult> ReadTargetedViewportAsync(
@@ -115,24 +132,24 @@ internal static partial class AppUiEndpoints
             var resolved = await ScreenViewResolver.ResolveAsync(brainId, appName, resolver, hosted, ct, hostedNeurons);
             if (resolved is { Kind: ScreenResolutionKind.NotLoaded })
             {
-                return OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, null, "This app is not available in this runtime."), UiShellJsonContext.Default.TargetedViewportResponse);
+                return UiEndpointResponses.OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, null, "This app is not available in this runtime."), UiShellJsonContext.Default.TargetedViewportResponse);
             }
             if (resolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } screenId }
                 && await ScreenViewResolver.TryReadScreenAsync(brain, screenId, logger, "Screen view could not be read.", ct, hostedNeurons) is not null)
             {
-                return OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, new ViewRef(UIVocabulary.ViewType, HostAppRef.Of(brainId, appName).ViewKey), null), UiShellJsonContext.Default.TargetedViewportResponse);
+                return UiEndpointResponses.OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, new ViewRef(UIVocabulary.ViewType, HostAppRef.Of(brainId, appName).ViewKey), null), UiShellJsonContext.Default.TargetedViewportResponse);
             }
             if (appRef != default && await brain.Get<IView>(PlainNeuronContracts.IdOf(typeof(IView), appRef.ViewKey)).Read().WaitAsync(ct) is not null)
             {
-                return OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, new ViewRef(UIVocabulary.ViewType, appRef.ViewKey), null), UiShellJsonContext.Default.TargetedViewportResponse);
+                return UiEndpointResponses.OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, new ViewRef(UIVocabulary.ViewType, appRef.ViewKey), null), UiShellJsonContext.Default.TargetedViewportResponse);
             }
             if (resolved is not { Kind: ScreenResolutionKind.Screen, IsAgentApp: false }
                 && await ScreenViewResolver.TryReadUnitReaderAsync(brain, brainId, appName, logger, "Unit view could not be read for viewport.", ct) is not null)
             {
-                return OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, new ViewRef(UIVocabulary.ViewType, new NeuronId(brainId, "unit", appName).FullKey()), null), UiShellJsonContext.Default.TargetedViewportResponse);
+                return UiEndpointResponses.OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, new ViewRef(UIVocabulary.ViewType, new NeuronId(brainId, "unit", appName).FullKey()), null), UiShellJsonContext.Default.TargetedViewportResponse);
             }
         }
-        return OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, null, "This app has not published this view."), UiShellJsonContext.Default.TargetedViewportResponse);
+        return UiEndpointResponses.OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, null, "This app has not published this view."), UiShellJsonContext.Default.TargetedViewportResponse);
     }
 
     private static async Task<IResult> ReadViewNodeAsync(
@@ -141,22 +158,22 @@ internal static partial class AppUiEndpoints
     {
         if (unit is not null)
         {
-            return OkJson(ChildKeys.Hide(await ScreenViewResolver.ReadUnitViewAsync(brain, brainId, unit, logger, ct)), UiShellJsonContext.Default.PublishedView);
+            return UiEndpointResponses.OkJson(ChildKeys.Hide(await ScreenViewResolver.ReadUnitViewAsync(brain, brainId, unit, logger, ct)), UiShellJsonContext.Default.PublishedView);
         }
         if (ScreenViewResolver.ScreenAlias(scope, name) is { } screenAlias)
         {
             var resolved = await ScreenViewResolver.ResolveAsync(brainId, name, resolver, hosted, ct, hostedNeurons);
-            if (resolved is { Kind: ScreenResolutionKind.NotLoaded }) { return OkJson(null, UiShellJsonContext.Default.PublishedView); }
+            if (resolved is { Kind: ScreenResolutionKind.NotLoaded }) { return UiEndpointResponses.OkJson(null, UiShellJsonContext.Default.PublishedView); }
             if (resolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } viewScreenId })
             {
                 if (await ScreenViewResolver.TryReadScreenAsync(brain, viewScreenId, logger, "Screen view could not be read.", ct, hostedNeurons) is { } published)
                 {
-                    return OkJson(ChildKeys.Screen(published), UiShellJsonContext.Default.PublishedView);
+                    return UiEndpointResponses.OkJson(ChildKeys.Screen(published), UiShellJsonContext.Default.PublishedView);
                 }
             }
             else if (await brain.Get<IView>(PlainNeuronContracts.IdOf(typeof(IView), name)).Read().WaitAsync(ct) is { } directAppView)
             {
-                return OkJson(ChildKeys.Hide(directAppView), UiShellJsonContext.Default.PublishedView);
+                return UiEndpointResponses.OkJson(ChildKeys.Hide(directAppView), UiShellJsonContext.Default.PublishedView);
             }
 
             if (resolved is not { Kind: ScreenResolutionKind.Screen, IsAgentApp: false })
@@ -164,11 +181,11 @@ internal static partial class AppUiEndpoints
                 var candidateUnit = screenAlias.StartsWith("app.", StringComparison.Ordinal) ? screenAlias["app.".Length..] : screenAlias;
                 if (await ScreenViewResolver.TryReadUnitReaderAsync(brain, brainId, candidateUnit, logger, "Unit view fallback could not be read.", ct) is { } unitFallback)
                 {
-                    return OkJson(ChildKeys.Hide(unitFallback), UiShellJsonContext.Default.PublishedView);
+                    return UiEndpointResponses.OkJson(ChildKeys.Hide(unitFallback), UiShellJsonContext.Default.PublishedView);
                 }
             }
         }
-        return OkJson(ChildKeys.Hide(await brain.Get<IView>(PlainNeuronContracts.IdOf(typeof(IView), name)).Read().WaitAsync(ct)), UiShellJsonContext.Default.PublishedView);
+        return UiEndpointResponses.OkJson(ChildKeys.Hide(await brain.Get<IView>(PlainNeuronContracts.IdOf(typeof(IView), name)).Read().WaitAsync(ct)), UiShellJsonContext.Default.PublishedView);
     }
 
     private static async Task<IResult> ReadForeignShareableNodeAsync(
@@ -176,12 +193,12 @@ internal static partial class AppUiEndpoints
         IHostedNeuronTypes? hostedNeurons, IResourceGrantStore? grants, CancellationToken ct)
     {
         if (!string.Equals(kind, UIVocabulary.ViewType, StringComparison.Ordinal)
-            || !TryParseForeignScreenAddress(scope, name, out var foreignBrain, out var foreignType, out var foreignKey))
+            || !UiEndpointResponses.TryParseForeignScreenAddress(scope, name, out var foreignBrain, out var foreignType, out var foreignKey))
         {
             throw new UnauthorizedAccessException("The UI belongs to another brain.");
         }
 
-        var guestScreenId = await ResolveGuestShareableScreenAsync(caller, foreignBrain, foreignType, foreignKey, false, hostedNeurons, ct, grants);
-        return OkJson(ChildKeys.Screen(await brain.Get<IScreen>(guestScreenId).Read().WaitAsync(ct)), UiShellJsonContext.Default.PublishedView);
+        var guestScreenId = await UiEndpointResponses.ResolveGuestShareableScreenAsync(caller, foreignBrain, foreignType, foreignKey, false, hostedNeurons, ct, grants);
+        return UiEndpointResponses.OkJson(ChildKeys.Screen(await brain.Get<IScreen>(guestScreenId).Read().WaitAsync(ct)), UiShellJsonContext.Default.PublishedView);
     }
 }

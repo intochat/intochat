@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_editable_text.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
@@ -165,11 +166,12 @@ final class _IcTextBoxState extends State<IcTextBox> {
                       )
                     : const SizedBox.shrink(),
               ),
-              EditableText(
+              IcEditableText(
                 controller: _controller,
                 focusNode: _focusNode,
                 autofocus: widget.autofocus,
                 readOnly: !widget.enabled,
+                enabled: widget.enabled,
                 obscureText: isSecret && !_revealed,
                 maxLines: isMultiline ? (widget.maxLines ?? 5) : 1,
                 minLines: 1,
@@ -228,9 +230,7 @@ final class _IcTextBoxState extends State<IcTextBox> {
               widget.label!,
               style: t.type.caption.copyWith(color: t.colors.ink),
             ),
-          GestureDetector(
-            onTap: widget.enabled ? _focusNode.requestFocus : null,
-            child: AnimatedContainer(
+          AnimatedContainer(
               duration: t.motion.micro,
               constraints: isMultiline
                   ? const BoxConstraints(minHeight: 52)
@@ -270,7 +270,6 @@ final class _IcTextBoxState extends State<IcTextBox> {
                     )
                   : editorRow,
             ),
-          ),
           if (hasError || (widget.helper != null && widget.helper!.isNotEmpty))
             hasError
                 ? Text(

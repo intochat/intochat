@@ -1,35 +1,23 @@
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Software.UI.Internal.Shell.Screens;
-using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Theme;
-using IntoChat.Sdk.UI.Controls;
-using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.Sandbox.Hosting;
-using IntoChat.Contracts;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Sandbox;
-using IntoChat.Sdk.Sandbox.Software;
-using IntoChat.Sdk.Tools;
-using IntoChat.Host.Kernel;
-using IntoChat.Sdk.Orleans.Runtime;
-using IntoChat.Invocation;
 using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Host.Kernel;
+using IntoChat.Invocation;
+using IntoChat.Rules;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Identity.Http;
-using IntoChat.Sdk.Identity.Keys;
-using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.Orleans.Runtime;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.UI.Contracts;
 using IntoChat.Software.UI.Internal;
-using IntoChat.Rules;
-using IntoChat.Sdk.Sandbox.Rules;
-using IntoChat.Sdk.Sandbox.Host;
-using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Software.UI.Internal.Shell.Screens;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -41,12 +29,9 @@ using HostUnitAlias = IntoChat.Sdk.Sandbox.Primitives.UnitAlias;
 
 namespace IntoChat.Software.UI.Internal.Shell.Shared;
 
-internal static partial class AppUiEndpoints
+internal static partial class ScreenViewEndpoints
 {
-    internal sealed record RequestBody(string? Operation, string? Input);
-    internal sealed record UiRequestAcceptedResponse(string Id);
-
-    private static void MapScreens(IEndpointRouteBuilder apps)
+    internal static void Map(RouteGroupBuilder apps)
     {
         apps.MapGet("/{name}/view", (
             string name,
@@ -55,9 +40,9 @@ internal static partial class AppUiEndpoints
             [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
             [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons,
             [FromServices] ILoggerFactory loggerFactory,
-            CancellationToken ct) => RespondUiAsync(() => ReadViewAsync(
-                name, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct,
-                hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), loggerFactory.CreateLogger(typeof(AppUiEndpoints)))));
+            CancellationToken ct) => UiEndpointResponses.RespondUiAsync(() => ReadViewAsync(
+                name, brain, OrleansCallerAmbient.CurrentBrainId(), ct,
+                hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), loggerFactory.CreateLogger(typeof(ScreenViewEndpoints)))));
 
         apps.MapGet("/{name}/events", (
             HttpContext http,
@@ -71,10 +56,10 @@ internal static partial class AppUiEndpoints
             CancellationToken ct) => TypedResults.ServerSentEvents(
                 StreamScreenEventsAsync(
                     name, childPath: null, brain, grains,
-                    IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(),
+                    OrleansCallerAmbient.CurrentBrainId(),
                     http.Request.Headers["Last-Event-ID"].ToString(),
                     hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(),
-                    loggerFactory.CreateLogger(typeof(AppUiEndpoints)), ct)));
+                    loggerFactory.CreateLogger(typeof(ScreenViewEndpoints)), ct)));
 
         apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain,
             [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
@@ -87,14 +72,14 @@ internal static partial class AppUiEndpoints
                 return Task.FromResult<IResult>(TypedResults.ServerSentEvents(
                     StreamScreenEventsAsync(
                         name, childPath: childOnly, brain, http.RequestServices.GetRequiredService<IGrainFactory>(),
-                        IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(),
+                        OrleansCallerAmbient.CurrentBrainId(),
                         http.Request.Headers["Last-Event-ID"].ToString(),
                         hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(),
-                        loggerFactory.CreateLogger(typeof(AppUiEndpoints)), ct)));
+                        loggerFactory.CreateLogger(typeof(ScreenViewEndpoints)), ct)));
             }
 
-            return ReadChild(name, path, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
-                loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault());
+            return ScreenActionEndpoints.ReadChild(name, path, brain, OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
+                loggerFactory.CreateLogger(typeof(ScreenActionEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault());
         });
 
         apps.MapPost("/{name}/request", (
@@ -105,8 +90,8 @@ internal static partial class AppUiEndpoints
             [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
             [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons,
             [FromServices] ILoggerFactory loggerFactory,
-            CancellationToken ct) => RespondUiAsync(() => DispatchRequestAsync(
-                name, request, brain, hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), ct)));
+            CancellationToken ct) => UiEndpointResponses.RespondUiAsync(() => DispatchRequestAsync(
+                name, request, brain, hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), loggerFactory.CreateLogger(typeof(ScreenViewEndpoints)), ct)));
     }
 
     private static async Task<IResult> DispatchRequestAsync(
@@ -121,7 +106,7 @@ internal static partial class AppUiEndpoints
     {
         var operation = request?.Operation ?? "ask";
         var input = string.IsNullOrWhiteSpace(request?.Input) ? "{}" : request.Input;
-        var scope = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId();
+        var scope = OrleansCallerAmbient.CurrentBrainId();
         var location = $"/brains/{scope}/apps/{name}";
         try
         {
@@ -208,20 +193,20 @@ internal static partial class AppUiEndpoints
         if (resolved is { Kind: ScreenResolutionKind.Unit })
         {
             var unitView = await ScreenViewResolver.ReadUnitViewAsync(brain, brainId, trimmed, logger, ct).ConfigureAwait(false);
-            return unitView is null ? null : OkJson(ChildKeys.Hide(unitView), UiShellJsonContext.Default.PublishedView);
+            return unitView is null ? null : UiEndpointResponses.OkJson(ChildKeys.Hide(unitView), UiShellJsonContext.Default.PublishedView);
         }
         if (resolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } screenId })
         {
             var (pub, failure) = await ScreenViewResolver.TryReadScreenOutcomeAsync(brain, screenId, logger, "Screen view could not be read.", ct, hostedNeurons).ConfigureAwait(false);
-            if (pub is not null) { return OkJson(ChildKeys.Screen(pub), UiShellJsonContext.Default.PublishedView); }
+            if (pub is not null) { return UiEndpointResponses.OkJson(ChildKeys.Screen(pub), UiShellJsonContext.Default.PublishedView); }
             return failure is not null
-                ? ErrorJson(StatusCodes.Status500InternalServerError, failure.Message, "ScreenRenderFailed")
+                ? UiEndpointResponses.ErrorJson(StatusCodes.Status500InternalServerError, failure.Message, "ScreenRenderFailed")
                 : null;
         }
         if (resolved is { Kind: ScreenResolutionKind.View, ScreenId: { } viewId })
         {
             var direct = await TryReadDirectViewAsync(brain, viewId, logger, ct).ConfigureAwait(false);
-            return direct is null ? null : OkJson(ChildKeys.Hide(direct), UiShellJsonContext.Default.PublishedView);
+            return direct is null ? null : UiEndpointResponses.OkJson(ChildKeys.Hide(direct), UiShellJsonContext.Default.PublishedView);
         }
         return null;
     }
@@ -231,12 +216,12 @@ internal static partial class AppUiEndpoints
         if ((resolver is null || resolved is not { Kind: ScreenResolutionKind.Screen, IsAgentApp: false }) && HostUnitAlias.TryParse(trimmed, out _))
         {
             var unitFallback = await ScreenViewResolver.TryReadUnitReaderAsync(brain, brainId, trimmed, logger, "Unit view fallback could not be read.", ct).ConfigureAwait(false);
-            if (unitFallback is not null) { return OkJson(ChildKeys.Hide(unitFallback), UiShellJsonContext.Default.PublishedView); }
+            if (unitFallback is not null) { return UiEndpointResponses.OkJson(ChildKeys.Hide(unitFallback), UiShellJsonContext.Default.PublishedView); }
         }
         if (HostAppRef.TryOf(brainId, trimmed, out var appRef))
         {
             var fallbackView = await TryReadDirectViewAsync(brain, appRef.ViewKey, logger, ct).ConfigureAwait(false);
-            if (fallbackView is not null) { return OkJson(ChildKeys.Hide(fallbackView), UiShellJsonContext.Default.PublishedView); }
+            if (fallbackView is not null) { return UiEndpointResponses.OkJson(ChildKeys.Hide(fallbackView), UiShellJsonContext.Default.PublishedView); }
         }
         return null;
     }

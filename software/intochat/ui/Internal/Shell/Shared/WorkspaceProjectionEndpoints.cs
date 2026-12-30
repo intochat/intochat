@@ -1,31 +1,36 @@
-using System.Globalization;
-using System.Net.ServerSentEvents;
-using System.Runtime.CompilerServices;
-using System.Text.Json;
-using System.Threading.Channels;
-using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Sdk.Storage.Signals;
-using IntoChat.Software.UI.Internal.Shell;
-using IntoChat.Sdk.Settings;
-using IntoChat.Sdk.Sandbox.Catalog;
-using IntoChat.Sdk.UI.Signals;
-using IntoChat.Software.UI.Contracts;
 using System.Diagnostics;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Catalog;
+using IntoChat.Sdk.Settings;
 using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Internal.Shell;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.Software.UI.Internal.Shell.Shared;
 
-internal static partial class AppUiEndpoints
+internal static partial class WorkspaceProjectionEndpoints
 {
+    internal static void Map(RouteGroupBuilder brainRoutes)
+    {
+        brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain,
+            [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
+            => ReadDesktopProjection(brain, OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(WorkspaceProjectionEndpoints))))
+            .WithMetadata(GuestSurface.Door.Instance);
+        brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
+            => ExecuteWorkspaceCommand(input, brain, OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http)));
+        brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)
+            => ReadComputeSummary(brain, OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http)));
+    }
+
     internal static async Task<IResult> ReadComputeSummary(
         INeuronProxies brain, string scope, CancellationToken ct, Caller? caller)
     {
@@ -34,7 +39,7 @@ internal static partial class AppUiEndpoints
 
         var state = await brain.Get<ICompute>(new NeuronId(new BrainId(scope), "ui.compute", "compute")).Read().WaitAsync(ct);
         var balance = Math.Max(0L, state.MonthlyBudgetMicros - state.SpentMicros);
-        return OkJson(new ComputeSummaryResponse(balance, state.SpentMicros, state.Rows ?? []), UiShellJsonContext.Default.ComputeSummaryResponse);
+        return UiEndpointResponses.OkJson(new ComputeSummaryResponse(balance, state.SpentMicros, state.Rows ?? []), UiShellJsonContext.Default.ComputeSummaryResponse);
     }
 
     internal static async Task<IResult> ReadDesktopProjection(
@@ -48,7 +53,7 @@ internal static partial class AppUiEndpoints
         var tiles = await ReadOptionalTilesAsync(brain, brainId, logger, ct);
         var ws = await ReadOptionalWorkspaceAsync(brain, brainId, logger, ct);
         var (stylePreset, barLayout, settings) = await ReadOptionalStyleAsync(brain, brainId, logger, ct);
-        var (companionMascotId, companionOrbEnabled) = await ReadOptionalCompanionAsync(brain, brainId, settings, logger, ct);
+        var (companionMascotId, companionOrbEnabled) = await CompanionEndpoints.ReadOptionalCompanionAsync(brain, brainId, settings, logger, ct);
         var windows = ProjectWindows(ws, tiles, scope, brainId);
         var pins = ProjectPins(ws);
 
@@ -57,125 +62,9 @@ internal static partial class AppUiEndpoints
         var reducedMotion = string.Equals(appearance?.Motion, "reduced", StringComparison.OrdinalIgnoreCase);
         var onboardingRequired = settings is not null && !settings.OnboardingCompleted;
 
-        return OkJson(
+        return UiEndpointResponses.OkJson(
             new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, CompanionMascotId: companionMascotId, CompanionOrbEnabled: companionOrbEnabled, Density: density, ReducedMotion: reducedMotion, OnboardingRequired: onboardingRequired),
             UiShellJsonContext.Default.DesktopShellProjection);
-    }
-
-    internal static async IAsyncEnumerable<SseItem<string>> StreamWorkspaceEventsAsync(
-        IIntoChatOSBrains brains,
-        string scope,
-        TimeProvider clock,
-        [EnumeratorCancellation] CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(brains);
-        ArgumentException.ThrowIfNullOrWhiteSpace(scope);
-
-        var channel = Channel.CreateBounded<SseItem<string>>(new BoundedChannelOptions(32)
-        {
-            FullMode = BoundedChannelFullMode.DropOldest,
-            SingleReader = true,
-            SingleWriter = false,
-        });
-
-        var openBrain = brains.Open(scope);
-        long seq = 0;
-
-        static async Task PumpAsync(Func<Task> body)
-        {
-            try { await body().ConfigureAwait(false); }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { _ = ex; }
-        }
-
-        var tasks = new[]
-        {
-            PumpAsync(async () =>
-            {
-                string? lastKey = null;
-                var lastAt = DateTimeOffset.MinValue;
-                await foreach (var signal in openBrain.On<WindowOpenRequested>(NeuronTarget.All, ct))
-                {
-                    if (string.IsNullOrWhiteSpace(signal.AppId)) { continue; }
-                    var now = clock.GetUtcNow();
-                    var dedupeKey = $"{signal.AppId.Trim()}|{signal.DocumentPath?.Trim() ?? string.Empty}";
-                    if (string.Equals(dedupeKey, lastKey, StringComparison.OrdinalIgnoreCase)
-                        && (now - lastAt) < TimeSpan.FromMilliseconds(500))
-                    {
-                        continue;
-                    }
-
-                    lastKey = dedupeKey;
-                    lastAt = now;
-                    var id = Interlocked.Increment(ref seq);
-                    await channel.Writer.WriteAsync(
-                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.WindowOpenRequested), eventType: "window-open")
-                        {
-                            EventId = id.ToString(CultureInfo.InvariantCulture),
-                        },
-                        ct).ConfigureAwait(false);
-                }
-            }),
-            PumpAsync(async () =>
-            {
-                await foreach (var signal in openBrain.On<FilesSelected>(NeuronTarget.All, ct))
-                {
-                    var id = Interlocked.Increment(ref seq);
-                    await channel.Writer.WriteAsync(
-                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.FilesSelected), eventType: "files-selected")
-                        {
-                            EventId = id.ToString(CultureInfo.InvariantCulture),
-                        },
-                        ct).ConfigureAwait(false);
-                }
-            }),
-            PumpAsync(async () =>
-            {
-                await foreach (var signal in openBrain.On<SaveTargetSelected>(NeuronTarget.All, ct))
-                {
-                    var id = Interlocked.Increment(ref seq);
-                    await channel.Writer.WriteAsync(
-                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.SaveTargetSelected), eventType: "save-target-selected")
-                        {
-                            EventId = id.ToString(CultureInfo.InvariantCulture),
-                        },
-                        ct).ConfigureAwait(false);
-                }
-            }),
-            PumpAsync(async () =>
-            {
-                await foreach (var signal in openBrain.On<FileSelectionCancelled>(NeuronTarget.All, ct))
-                {
-                    var id = Interlocked.Increment(ref seq);
-                    await channel.Writer.WriteAsync(
-                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.FileSelectionCancelled), eventType: "file-selection-cancelled")
-                        {
-                            EventId = id.ToString(CultureInfo.InvariantCulture),
-                        },
-                        ct).ConfigureAwait(false);
-                }
-            }),
-            PumpAsync(async () =>
-            {
-                await foreach (var signal in openBrain.On<RequestNativeFileDialog>(NeuronTarget.All, ct))
-                {
-                    var id = Interlocked.Increment(ref seq);
-                    await channel.Writer.WriteAsync(
-                        new SseItem<string>(JsonSerializer.Serialize(signal, UiShellJsonContext.Default.RequestNativeFileDialog), eventType: "native-file-dialog-requested")
-                        {
-                            EventId = id.ToString(CultureInfo.InvariantCulture),
-                        },
-                        ct).ConfigureAwait(false);
-                }
-            }),
-        };
-
-        _ = Task.WhenAll(tasks).ContinueWith(static (_, state) => ((ChannelWriter<SseItem<string>>)state!).TryComplete(), channel.Writer, TaskScheduler.Default);
-
-        await foreach (var item in channel.Reader.ReadAllAsync(ct))
-        {
-            yield return item;
-        }
     }
 
     internal static async Task<IResult> ExecuteWorkspaceCommand(
@@ -192,13 +81,13 @@ internal static partial class AppUiEndpoints
         {
             return await ExecuteWorkspaceRetryLoopAsync(ws, brainId, input, op, ct);
         }
-        catch (RevisionConflictException error) { return ErrorJson(StatusCodes.Status409Conflict, error.Message, "RevisionConflict"); }
-        catch (InvalidOperationException error) { return ErrorJson(StatusCodes.Status409Conflict, error.Message, "InvalidWorkspaceOperation"); }
-        catch (KeyNotFoundException) { return ErrorJson(StatusCodes.Status404NotFound, "The requested workspace item was not found."); }
-        catch (ArgumentException error) { return ErrorJson(StatusCodes.Status400BadRequest, error.Message); }
+        catch (RevisionConflictException error) { return UiEndpointResponses.ErrorJson(StatusCodes.Status409Conflict, error.Message, "RevisionConflict"); }
+        catch (InvalidOperationException error) { return UiEndpointResponses.ErrorJson(StatusCodes.Status409Conflict, error.Message, "InvalidWorkspaceOperation"); }
+        catch (KeyNotFoundException) { return UiEndpointResponses.ErrorJson(StatusCodes.Status404NotFound, "The requested workspace item was not found."); }
+        catch (ArgumentException error) { return UiEndpointResponses.ErrorJson(StatusCodes.Status400BadRequest, error.Message); }
         catch (Exception error) when (error is TimeoutException)
         {
-            return ErrorJson(StatusCodes.Status503ServiceUnavailable, "The workspace operation timed out. Refresh before retrying.", "TransientUnavailable");
+            return UiEndpointResponses.ErrorJson(StatusCodes.Status503ServiceUnavailable, "The workspace operation timed out. Refresh before retrying.", "TransientUnavailable");
         }
     }
 
@@ -210,7 +99,7 @@ internal static partial class AppUiEndpoints
             try
             {
                 var state = await DispatchWorkspaceOpAsync(ws, brainId, input, op, ct);
-                return OkJson(state, UiShellJsonContext.Default.WorkspaceState);
+                return UiEndpointResponses.OkJson(state, UiShellJsonContext.Default.WorkspaceState);
             }
             catch (RevisionConflictException) when (attempt < 2)
             {
@@ -372,7 +261,4 @@ internal static partial class AppUiEndpoints
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional IUserSettings unavailable when projecting shell.")]
     private static partial void LogSettingsUnavailable(ILogger logger, Exception ex);
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional ICompanion unavailable when projecting shell.")]
-    private static partial void LogCompanionUnavailable(ILogger logger, Exception ex);
 }
