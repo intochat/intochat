@@ -62,6 +62,11 @@ public interface ICapabilityGrantTrustPolicy
     long GetMinimumRevocationEpoch(string issuerBrainId);
 }
 
+public interface IAsyncCapabilityGrantTrustPolicy : ICapabilityGrantTrustPolicy
+{
+    Task EnsureHydratedAsync(string? brainId, CancellationToken ct = default);
+}
+
 public sealed class DenyAllCapabilityGrantTrustPolicy : ICapabilityGrantTrustPolicy
 {
     public static DenyAllCapabilityGrantTrustPolicy Instance { get; } = new();
@@ -152,6 +157,28 @@ public sealed class CapabilityGrantVerifier(
             return CapabilityGrantDecision.Deny(CapabilityGrantFailure.MalformedGrant);
         }
         if (!MatchesAuthenticatedPeer(grant, authenticatedPeerSpki)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.PeerCertificateMismatch); }
+        if (!_trustPolicy.IsTrustedGrantIssuer(grant.IssuerBrainId, grant.IssuerPublicKeySpki))
+        {
+            return CapabilityGrantDecision.Deny(CapabilityGrantFailure.UntrustedIssuer);
+        }
+        if (!CapabilityGrantCodec.VerifySignature(grant)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.InvalidSignature); }
+        return CheckLimitsAndQuota(grant, requiredScope, projectedStorageBytes, consumeRateBudget);
+    }
+
+    public async ValueTask<CapabilityGrantDecision> VerifyAsync(
+        PeerCapabilityGrant? grant, ReadOnlyMemory<byte> authenticatedPeerSpki, string requiredScope,
+        long projectedStorageBytes = 0, bool consumeRateBudget = true, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(requiredScope);
+        if (!CapabilityGrantCodec.HasValidShapeAndKeys(grant) || grant!.ExpiresAtUtc <= grant.IssuedAtUtc)
+        {
+            return CapabilityGrantDecision.Deny(CapabilityGrantFailure.MalformedGrant);
+        }
+        if (!MatchesAuthenticatedPeer(grant, authenticatedPeerSpki.Span)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.PeerCertificateMismatch); }
+        if (_trustPolicy is IAsyncCapabilityGrantTrustPolicy asyncTrustPolicy)
+        {
+            await asyncTrustPolicy.EnsureHydratedAsync(grant.IssuerBrainId, ct).ConfigureAwait(false);
+        }
         if (!_trustPolicy.IsTrustedGrantIssuer(grant.IssuerBrainId, grant.IssuerPublicKeySpki))
         {
             return CapabilityGrantDecision.Deny(CapabilityGrantFailure.UntrustedIssuer);
