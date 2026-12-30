@@ -17,6 +17,7 @@ class AppDelegate: FlutterAppDelegate {
   private var spawnedWindows: [String: Process] = [:]
   private var orbProcess: Process?
   private var consoleProcess: Process?
+  private var orbAnimTimer: DispatchSourceTimer?
   private var isTerminating = false
 
   private var isConsoleWindow: Bool {
@@ -504,6 +505,8 @@ class AppDelegate: FlutterAppDelegate {
 
     DispatchQueue.main.async { [weak self] in
       guard let self = self else { return }
+      self.orbAnimTimer?.cancel()
+      self.orbAnimTimer = nil
       if mode == "hideDirect" {
         window.orderOut(nil)
         return
@@ -515,41 +518,68 @@ class AppDelegate: FlutterAppDelegate {
         window.orderFrontRegardless()
         return
       }
+      if mode == "flyBack" && !window.isVisible {
+        DistributedNotificationCenter.default().postNotificationName(
+          Self.hostCommandNotification,
+          object: "companionOrbDocked",
+          userInfo: nil,
+          deliverImmediately: true
+        )
+        return
+      }
+
+      let runParabolicFlight = { (fromPt: NSPoint, toPt: NSPoint, onComplete: @escaping () -> Void) in
+        if durationSec <= 0 {
+          window.setFrameOrigin(toPt)
+          onComplete()
+          return
+        }
+        let startTime = CACurrentMediaTime()
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(10))
+        timer.setEventHandler { [weak self] in
+          let t = min(max((CACurrentMediaTime() - startTime) / durationSec, 0.0), 1.0)
+          let inv = 1.0 - t
+          let eased = 1.0 - (inv * inv * inv * inv * inv)
+          let arcY = sin(Double.pi * t) * 16.0
+          let curX = Double(fromPt.x) + (Double(toPt.x) - Double(fromPt.x)) * eased
+          let curY = Double(fromPt.y) + (Double(toPt.y) - Double(fromPt.y)) * eased + arcY
+          window.setFrameOrigin(NSPoint(x: curX, y: curY))
+          if t >= 1.0 {
+            self?.orbAnimTimer?.cancel()
+            self?.orbAnimTimer = nil
+            onComplete()
+          }
+        }
+        self.orbAnimTimer = timer
+        timer.resume()
+      }
 
       if mode == "stepOut" {
         self.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
           "persona": mascot, "state": "takeoff", "activeToolLabel": statusLabel
         ])
-        window.setFrameOrigin(NSPoint(x: startX, y: startY))
+        let fromPt = NSPoint(x: startX, y: startY)
+        let toPt = NSPoint(x: endX, y: endY)
+        window.setFrameOrigin(fromPt)
         window.orderFrontRegardless()
-        let target = NSPoint(x: endX, y: endY)
-        if durationSec <= 0 {
-          window.setFrameOrigin(target)
-          self.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
-            "persona": mascot, "state": "idle", "activeToolLabel": statusLabel
+        runParabolicFlight(fromPt, toPt) { [weak self] in
+          self?.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
+            "persona": mascot, "state": "happy", "activeToolLabel": statusLabel
           ])
-        } else {
-          NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = durationSec
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            window.animator().setFrameOrigin(target)
-          }, completionHandler: { [weak self] in
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { [weak self] in
             self?.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
-              "persona": mascot, "state": "happy", "activeToolLabel": statusLabel
+              "persona": mascot, "state": "idle", "activeToolLabel": ""
             ])
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-              self?.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
-                "persona": mascot, "state": "idle", "activeToolLabel": ""
-              ])
-            }
-          })
+          }
         }
       } else if mode == "flyBack" {
         self.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
           "persona": mascot, "state": "land", "activeToolLabel": ""
         ])
-        let target = NSPoint(x: endX, y: endY)
-        let finishDock = {
+        let fromPt = window.frame.origin
+        let toPt = NSPoint(x: endX, y: endY)
+        runParabolicFlight(fromPt, toPt) {
           window.orderOut(nil)
           DistributedNotificationCenter.default().postNotificationName(
             Self.hostCommandNotification,
@@ -557,15 +587,6 @@ class AppDelegate: FlutterAppDelegate {
             userInfo: nil,
             deliverImmediately: true
           )
-        }
-        if durationSec <= 0 {
-          finishDock()
-        } else {
-          NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = durationSec
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            window.animator().setFrameOrigin(target)
-          }, completionHandler: finishDock)
         }
       }
     }
@@ -615,7 +636,7 @@ class AppDelegate: FlutterAppDelegate {
     )
     let screenPt = mainWin.convertPoint(toScreen: localPt)
     let startX = screenPt.x - orbW / 2
-    let startY = screenPt.y - orbH / 2
+    let startY = screenPt.y - 97.0
     let visible = (mainWin.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
     var dockX = mainWin.frame.maxX + gap
@@ -634,7 +655,7 @@ class AppDelegate: FlutterAppDelegate {
       "mode": dockedExternal ? "stepOut" : "flyBack",
       "mascot": mascot,
       "statusLabel": statusLabel,
-      "durationMs": reducedMotion ? 0 : (dockedExternal ? 320 : 280),
+      "durationMs": reducedMotion ? 0 : (dockedExternal ? 480 : 420),
       "startX": Double(startX),
       "startY": Double(startY),
       "endX": Double(dockedExternal ? dockX : startX),

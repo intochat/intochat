@@ -108,6 +108,7 @@ class FlutterWindow : public Win32Window {
   bool SendOrbTransition(const OrbTransitionPacket& packet);
   void StartOrbAnimation(const OrbTransitionPacket& packet);
   void StepOrbAnimation();
+  void ReleaseOrbTimerPeriod();
   void PushOrbStateToDart(const std::string& persona,
                           const std::string& state,
                           const std::string& tool_label);
@@ -149,10 +150,13 @@ class FlutterWindow : public Win32Window {
   std::optional<OrbTransitionPacket> pending_orb_transition_;
   int pending_orb_retries_ = 0;
 
-  // Active 60 Hz spring glide state (orb window).
+  // Active 100 Hz parabolic hop glide state (orb window).
   bool orb_anim_active_ = false;
   OrbTransitionPacket orb_anim_packet_{};
-  ULONGLONG orb_anim_start_tick_ = 0;
+  LARGE_INTEGER orb_anim_qpc_freq_{};
+  LARGE_INTEGER orb_anim_qpc_start_{};
+  bool orb_timer_period_active_ = false;
+  double orb_anim_arc_px_ = 0.0;
   std::string orb_settle_mascot_ = "ino";
   std::string orb_settle_label_;
 };
