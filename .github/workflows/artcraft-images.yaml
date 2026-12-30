@@ -28,7 +28,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: docker/login-action@v4
+      - name: Check ArtCraft MCP Dockerfile exists
+        id: check_dockerfile
+        run: |
+          if [ -f software/artcraft/docker/craft-mcp.Dockerfile ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping ArtCraft MCP suite image build: software/artcraft/docker/craft-mcp.Dockerfile not found." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - if: steps.check_dockerfile.outputs.exists == 'true'
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -53,7 +64,7 @@ jobs:
           echo "acr_server=${acr_server}" >> "$GITHUB_OUTPUT"
 
       - name: Log in to Azure Container Registry
-        if: steps.acr.outputs.acr_name != '' && env.AZURE_CLIENT_ID != ''
+        if: steps.check_dockerfile.outputs.exists == 'true' && steps.acr.outputs.acr_name != '' && env.AZURE_CLIENT_ID != ''
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
         uses: azure/login@v3
@@ -63,13 +74,14 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Authenticate Docker to ACR
-        if: steps.acr.outputs.acr_name != '' && env.AZURE_CLIENT_ID != ''
+        if: steps.check_dockerfile.outputs.exists == 'true' && steps.acr.outputs.acr_name != '' && env.AZURE_CLIENT_ID != ''
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           ACR_NAME: ${{ steps.acr.outputs.acr_name }}
         run: az acr login --name "${ACR_NAME}"
 
       - name: Build and push unified ArtCraft MCP suite image when tag is absent
+        if: steps.check_dockerfile.outputs.exists == 'true'
         env:
           IMAGE: ghcr.io/intochat/os-artcraft-mcp
           ACR_NAME: ${{ steps.acr.outputs.acr_name }}
