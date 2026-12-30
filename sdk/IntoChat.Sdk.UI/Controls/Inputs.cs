@@ -826,7 +826,11 @@ public sealed record ChatComposer : InputControl
         Command? OnDismissPopover = null,
         double? MaxWidth = 760,
         int DraftRevision = 0,
-        Command? OnEditLast = null)
+        Command? OnEditLast = null,
+        Command? OnRemoveAttachment = null,
+        string? VoiceError = null,
+        Command? OnDismissVoiceError = null,
+        bool VoiceActive = false)
         : base(Key)
     {
         this.Mode = Mode;
@@ -849,6 +853,10 @@ public sealed record ChatComposer : InputControl
         this.MaxWidth = MaxWidth;
         this.DraftRevision = DraftRevision;
         this.OnEditLast = OnEditLast;
+        this.OnRemoveAttachment = OnRemoveAttachment;
+        this.VoiceError = VoiceError;
+        this.OnDismissVoiceError = OnDismissVoiceError;
+        this.VoiceActive = VoiceActive;
     }
 
     public string Mode { get; init; }
@@ -903,6 +911,18 @@ public sealed record ChatComposer : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnEditLast { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnRemoveAttachment { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? VoiceError { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnDismissVoiceError { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool VoiceActive { get; init; }
+
     public bool Equals(ChatComposer? other) =>
         other is not null
         && base.Equals(other)
@@ -912,10 +932,14 @@ public sealed record ChatComposer : InputControl
         && Placeholder == other.Placeholder
         && ModelLabel == other.ModelLabel
         && VoiceStatus == other.VoiceStatus
+        && VoiceError == other.VoiceError
+        && VoiceActive == other.VoiceActive
         && Equals(OnSubmit, other.OnSubmit)
         && Equals(OnStop, other.OnStop)
         && Equals(OnAttach, other.OnAttach)
+        && Equals(OnRemoveAttachment, other.OnRemoveAttachment)
         && Equals(OnSelectModel, other.OnSelectModel)
+        && Equals(OnDismissVoiceError, other.OnDismissVoiceError)
         && Equals(OnEditLast, other.OnEditLast)
         && SequenceHash.Equal(Attachments, other.Attachments);
 
@@ -929,10 +953,14 @@ public sealed record ChatComposer : InputControl
         hash.Add(Placeholder);
         hash.Add(ModelLabel);
         hash.Add(VoiceStatus);
+        hash.Add(VoiceError);
+        hash.Add(VoiceActive);
         hash.Add(OnSubmit);
         hash.Add(OnStop);
         hash.Add(OnAttach);
+        hash.Add(OnRemoveAttachment);
         hash.Add(OnSelectModel);
+        hash.Add(OnDismissVoiceError);
         hash.Add(Attachments is null ? 0 : SequenceHash.Of(Attachments));
         return hash.ToHashCode();
     }

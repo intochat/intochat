@@ -16,10 +16,13 @@ public sealed class ChatEditDeleteWireFacts
         Assert.Equal(b1.GetHashCode(), b2.GetHashCode());
         Assert.NotEqual(b1, b3);
 
-        var c1 = new ChatComposer("c1", Mode: "idle", DraftRevision: 2);
-        var c2 = new ChatComposer("c1", Mode: "idle", DraftRevision: 2);
-        var c3 = new ChatComposer("c1", Mode: "idle", DraftRevision: 3);
+        var c1 = new ChatComposer("c1", Mode: "idle", DraftRevision: 2, VoiceActive: true, VoiceError: "Mic unavailable");
+        var c2 = new ChatComposer("c1", Mode: "idle", DraftRevision: 2, VoiceActive: true, VoiceError: "Mic unavailable");
+        var c3 = new ChatComposer("c1", Mode: "idle", DraftRevision: 3, VoiceActive: true, VoiceError: "Mic unavailable");
+        var c4 = c1 with { VoiceActive = false };
         Assert.Equal(c1, c2);
+        Assert.Equal(c1.GetHashCode(), c2.GetHashCode());
         Assert.NotEqual(c1, c3);
+        Assert.NotEqual(c1, c4);
     }
 }

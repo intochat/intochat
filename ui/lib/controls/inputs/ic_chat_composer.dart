@@ -23,11 +23,15 @@ final class IcChatComposer extends StatefulWidget {
     this.brandAsset,
     this.attachments = const [],
     this.voiceStatus,
+    this.voiceError,
+    this.voiceActive = false,
     this.onSubmit,
     this.onStop,
     this.onAttach,
+    this.onRemoveAttachment,
     this.onSelectModel,
     this.onVoice,
+    this.onDismissVoiceError,
     this.popoverContent,
     this.popoverOpen = false,
     this.onDismissPopover,
@@ -43,11 +47,15 @@ final class IcChatComposer extends StatefulWidget {
   final String? brandAsset;
   final List<String> attachments;
   final String? voiceStatus;
+  final String? voiceError;
+  final bool voiceActive;
   final ValueChanged<String>? onSubmit;
   final VoidCallback? onStop;
   final VoidCallback? onAttach;
+  final ValueChanged<String>? onRemoveAttachment;
   final VoidCallback? onSelectModel;
   final VoidCallback? onVoice;
+  final VoidCallback? onDismissVoiceError;
   final Widget? popoverContent;
   final bool popoverOpen;
   final VoidCallback? onDismissPopover;
@@ -141,6 +149,16 @@ final class _IcChatComposerState extends State<IcChatComposer> {
     super.dispose();
   }
 
+  static String _attachmentLabel(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return trimmed;
+    final parts = trimmed.split(RegExp(r'[/\\]'));
+    for (var i = parts.length - 1; i >= 0; i--) {
+      if (parts[i].isNotEmpty) return parts[i];
+    }
+    return trimmed;
+  }
+
   void _submit() {
     final text = _controller.text.trim();
     if ((text.isEmpty && widget.attachments.isEmpty) ||
@@ -185,51 +203,114 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                 runSpacing: t.space.p6,
                 children: [
                   for (final att in widget.attachments)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: t.colors.surface,
-                        borderRadius: BorderRadius.circular(t.radii.sm),
-                        border: Border.all(color: t.colors.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 4,
-                        children: [
-                          IcIcon(
-                            name: 'paperclip',
-                            size: 12,
-                            color: t.colors.inkMuted,
+                    Builder(
+                      builder: (_) {
+                        final label = _attachmentLabel(att);
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
                           ),
-                          Text(att, style: t.type.caption),
-                        ],
-                      ),
+                          decoration: BoxDecoration(
+                            color: t.colors.surface,
+                            borderRadius: BorderRadius.circular(t.radii.sm),
+                            border: Border.all(color: t.colors.border),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 4,
+                            children: [
+                              IcIcon(
+                                name: 'paperclip',
+                                size: 12,
+                                color: t.colors.inkMuted,
+                              ),
+                              Text(label, style: t.type.caption),
+                              if (widget.onRemoveAttachment != null)
+                                NakedButton(
+                                  onPressed: () =>
+                                      widget.onRemoveAttachment!(att),
+                                  semanticLabel: 'Remove $label',
+                                  tooltip: 'Remove $label',
+                                  builder: (_, state, _) => Padding(
+                                    padding: const EdgeInsets.only(left: 2),
+                                    child: IcIcon(
+                                      name: 'x',
+                                      size: 12,
+                                      color: state.isHovered
+                                          ? t.colors.ink
+                                          : t.colors.inkMuted,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                 ],
+              ),
+            if (widget.voiceError != null && widget.voiceError!.isNotEmpty)
+              Builder(
+                builder: (_) {
+                  final (bg, fg, _) = t.colors.toneColors(IcStatusTone.fault);
+                  return Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: t.space.p10,
+                      vertical: t.space.p6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(t.radii.sm),
+                      border: Border.all(color: fg.withValues(alpha: 0.4)),
+                    ),
+                    child: Row(
+                      spacing: t.space.p8,
+                      children: [
+                        IcIcon(name: 'circle-alert', size: 14, color: fg),
+                        Expanded(
+                          child: Text(
+                            widget.voiceError!,
+                            style: t.type.caption.copyWith(color: t.colors.ink),
+                          ),
+                        ),
+                        if (widget.onDismissVoiceError != null)
+                          IcButton(
+                            label: 'Dismiss',
+                            tone: IcButtonTone.ghost,
+                            size: IcControlSize.sm,
+                            onPressed: widget.onDismissVoiceError,
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
             if (widget.voiceStatus != null && widget.voiceStatus!.isNotEmpty)
-              Row(
-                spacing: t.space.p6,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: t.colors.accent,
-                      shape: BoxShape.circle,
+              widget.voiceActive
+                  ? Row(
+                      spacing: t.space.p6,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: t.colors.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        Text(
+                          widget.voiceStatus!,
+                          style: t.type.captionStrong.copyWith(
+                            color: t.colors.accent,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Text(
+                      widget.voiceStatus!,
+                      style: t.type.caption.copyWith(color: t.colors.inkMuted),
                     ),
-                  ),
-                  Text(
-                    widget.voiceStatus!,
-                    style: t.type.captionStrong.copyWith(
-                      color: t.colors.accent,
-                    ),
-                  ),
-                ],
-              ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               spacing: t.space.p8,
@@ -317,7 +398,12 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                 if (widget.onVoice != null)
                   IcIconButton(
                     icon: 'mic',
-                    tooltip: 'Dictate prompt',
+                    tooltip: widget.voiceActive
+                        ? 'Stop dictation'
+                        : 'Dictate prompt',
+                    tone: widget.voiceActive
+                        ? IcButtonTone.danger
+                        : IcButtonTone.ghost,
                     size: 28,
                     onPressed: widget.onVoice,
                   ),

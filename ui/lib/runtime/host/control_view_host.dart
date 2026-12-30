@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:file_selector/file_selector.dart' as file_selector;
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls.dart';
@@ -5,7 +8,40 @@ import 'package:intochat_os_flutter_shell/controls/overlays/ic_hover_hint.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/layout_view_host.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
+typedef AttachmentFilePicker = Future<List<String>> Function();
+
 abstract final class IcV8ViewHost {
+  static AttachmentFilePicker attachmentFilePicker =
+      _defaultAttachmentFilePicker;
+
+  static Future<List<String>> _defaultAttachmentFilePicker() async {
+    final files = await file_selector.openFiles();
+    return [
+      for (final file in files)
+        if (file.path.trim().isNotEmpty)
+          file.path.trim()
+        else if (file.name.trim().isNotEmpty)
+          file.name.trim(),
+    ];
+  }
+
+  static Future<void> _pickAndDispatchAttachments(
+    UiCommand onAttach,
+    void Function(UiCommand command) onDispatch,
+  ) async {
+    try {
+      final paths = await attachmentFilePicker();
+      for (final raw in paths) {
+        final path = raw.trim();
+        if (path.isNotEmpty) {
+          onDispatch(onAttach.withValue(path));
+        }
+      }
+    } catch (_) {
+      // Leave composer state unchanged if the native file dialog fails.
+    }
+  }
+
   static Widget build({
     required UiV8ControlNode node,
     required UiNodeBuilder child,
@@ -327,6 +363,8 @@ abstract final class IcV8ViewHost {
               brandAsset: n.brandAsset,
               attachments: n.attachments,
               voiceStatus: n.voiceStatus,
+              voiceError: n.voiceError,
+              voiceActive: n.voiceActive,
               onSubmit: n.enabled && n.onSubmit != null
                   ? (text) => onDispatch(n.onSubmit!.withValue(text))
                   : null,
@@ -334,13 +372,21 @@ abstract final class IcV8ViewHost {
                   ? () => onDispatch(n.onStop!)
                   : null,
               onAttach: n.enabled && n.onAttach != null
-                  ? () => onDispatch(n.onAttach!)
+                  ? () => unawaited(
+                      _pickAndDispatchAttachments(n.onAttach!, onDispatch),
+                    )
+                  : null,
+              onRemoveAttachment: n.enabled && n.onRemoveAttachment != null
+                  ? (path) => onDispatch(n.onRemoveAttachment!.withValue(path))
                   : null,
               onSelectModel: n.enabled && n.onSelectModel != null
                   ? () => onDispatch(n.onSelectModel!)
                   : null,
               onVoice: n.enabled && n.onVoice != null
                   ? () => onDispatch(n.onVoice!)
+                  : null,
+              onDismissVoiceError: n.onDismissVoiceError != null
+                  ? () => onDispatch(n.onDismissVoiceError!)
                   : null,
               popoverContent: n.popoverContent != null
                   ? child(n.popoverContent!)
