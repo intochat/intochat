@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,7 +8,10 @@ using IntoChat.Sdk.AI.Devices;
 using IntoChat.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -230,13 +232,12 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
         private readonly TaskCompletionSource _firstChunkDelivered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _releaseFirstConnection = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        private ResumableRangeArtifactServer(WebApplication app, Uri baseAddress)
+        private ResumableRangeArtifactServer(WebApplication app)
         {
             _app = app;
-            BaseAddress = baseAddress;
         }
 
-        public Uri BaseAddress { get; }
+        public Uri BaseAddress { get; private set; } = null!;
         public Task FirstChunkDelivered => _firstChunkDelivered.Task;
         public bool ObservedRangeResume { get; private set; }
         public long ObservedRangeFrom { get; private set; }
@@ -245,12 +246,11 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
 
         public static async Task<ResumableRangeArtifactServer> StartAsync(byte[] payload, int cutoffBytes, CancellationToken ct)
         {
-            var port = GetFreePort();
             var builder = WebApplication.CreateSlimBuilder();
             builder.Logging.ClearProviders();
-            builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
             var app = builder.Build();
-            var server = new ResumableRangeArtifactServer(app, new Uri($"http://127.0.0.1:{port}"));
+            var server = new ResumableRangeArtifactServer(app);
 
             app.MapGet("/artifacts/{commit}/{file}", async http =>
             {
@@ -289,6 +289,11 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
             });
 
             await app.StartAsync(ct);
+            var address = app.Services.GetRequiredService<IServer>()
+                .Features.Get<IServerAddressesFeature>()!
+                .Addresses
+                .First();
+            server.BaseAddress = new Uri(address, UriKind.Absolute);
             return server;
         }
 
@@ -297,13 +302,6 @@ public sealed class Stage05HydrationAndProvisionerE2EFacts
             _releaseFirstConnection.TrySetResult();
             await _app.StopAsync();
             await _app.DisposeAsync();
-        }
-
-        private static int GetFreePort()
-        {
-            using var listener = new TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
-            return ((IPEndPoint)listener.LocalEndpoint).Port;
         }
     }
 }

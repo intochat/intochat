@@ -17,6 +17,8 @@ using IntoChat.Host.Configuration;
 using IntoChat.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Yarp.ReverseProxy.Configuration;
@@ -321,14 +323,15 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
 
     public static async Task<SovereignYarpKernelCluster> StartAsync(string stagingRoot, CancellationToken ct)
     {
-        var gatewayPort = SovereignKernelTestHost.ReserveLoopbackPort();
-        var portA = SovereignKernelTestHost.ReserveLoopbackPort();
-        var portB = SovereignKernelTestHost.ReserveLoopbackPort();
+        var portsA = PortReservation.ReservePair();
+        var portsB = PortReservation.ReservePair();
+        var portA = portsA.HttpPort;
+        var portB = portsB.HttpPort;
 
         var replicas = new Dictionary<string, ReplicaSlot>(StringComparer.Ordinal)
         {
-            ["os-a"] = new("os-a", portA, new TestHome("ic-osa-"), PortReservation.ReservePair()),
-            ["os-b"] = new("os-b", portB, new TestHome("ic-osb-"), PortReservation.ReservePair()),
+            ["os-a"] = new("os-a", portA, new TestHome("ic-osa-"), portsA),
+            ["os-b"] = new("os-b", portB, new TestHome("ic-osb-"), portsB),
         };
 
         WebApplication? gateway = null;
@@ -339,8 +342,12 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
                 await StartReplicaProcessAsync(stagingRoot, slot, awaitReady: true, ct).ConfigureAwait(false);
             }
 
-            gateway = await StartYarpGatewayAsync(gatewayPort, portA, portB, ct).ConfigureAwait(false);
-            var gatewayUri = new Uri($"http://127.0.0.1:{gatewayPort}");
+            gateway = await StartYarpGatewayAsync(portA, portB, ct).ConfigureAwait(false);
+            var gatewayAddress = gateway.Services.GetRequiredService<IServer>()
+                .Features.Get<IServerAddressesFeature>()!
+                .Addresses
+                .First();
+            var gatewayUri = new Uri(gatewayAddress, UriKind.Absolute);
 
             using var probe = new HttpClient { BaseAddress = gatewayUri, Timeout = TimeSpan.FromSeconds(3) };
             await AsyncWait.EventuallyAsync(
@@ -480,6 +487,7 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
         psi.Environment[TopologyContext.SiloPortKey.Replace(":", "__", StringComparison.Ordinal)] = slot.OrleansPorts.SiloPort.ToString(CultureInfo.InvariantCulture);
         psi.Environment[TopologyContext.GatewayPortKey.Replace(":", "__", StringComparison.Ordinal)] = slot.OrleansPorts.GatewayPort.ToString(CultureInfo.InvariantCulture);
 
+        slot.OrleansPorts.ReleaseForBind();
         var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start replica '{slot.Name}'.");
         proc.OutputDataReceived += (_, _) => { };
         proc.ErrorDataReceived += (_, _) => { };
@@ -514,11 +522,11 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
         }
     }
 
-    private static async Task<WebApplication> StartYarpGatewayAsync(int gatewayPort, int portA, int portB, CancellationToken ct)
+    private static async Task<WebApplication> StartYarpGatewayAsync(int portA, int portB, CancellationToken ct)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls($"http://127.0.0.1:{gatewayPort}");
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
 
         var healthCheck = new HealthCheckConfig
         {

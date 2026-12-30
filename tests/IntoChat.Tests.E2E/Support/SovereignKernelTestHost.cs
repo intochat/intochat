@@ -254,13 +254,6 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         Console.WriteLine(line);
     }
 
-    public static int ReserveLoopbackPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
     public static string? FindBuiltAotKernelExecutable(string repoRoot)
     {
         var candidates = new[]
