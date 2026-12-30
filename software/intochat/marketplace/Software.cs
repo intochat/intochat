@@ -31,6 +31,7 @@ using IntoChat.Sdk.UI;
 using IntoChat.Sdk.Sandbox.Wire;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Tools;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -103,6 +104,8 @@ public sealed class MarketplacePackage : ISoftware
         services.TryAddSingleton<AppRuntimePorts>();
         services.TryAddSingleton<AppInstallerPorts>();
         services.TryAddSingleton<MarketplaceView>();
+        services.AddEgressClient(HttpRemoteSkillBundleFetcher.EgressClientName, EgressPolicy.Public);
+        services.TryAddSingleton<IRemoteSkillBundleFetcher, HttpRemoteSkillBundleFetcher>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();
 
