@@ -18,8 +18,6 @@ public sealed class Stage12E2eeCallsMeshUxAndCapstoneE2EFacts
         var extraConfig = new Dictionary<string, string?>
         {
             ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
-            ["IntoChatOS:Storage:Provider"] = "sqlite",
-            ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
         };
 
         await using (var kernel1 = await KernelProcessHarness.StartAsync(
@@ -37,9 +35,9 @@ public sealed class Stage12E2eeCallsMeshUxAndCapstoneE2EFacts
 
             // 1. Verify Calls v1.7 E2EE SFrame UX & rotate epoch + switch transport
             var callsInitial = await CallToolAsync(mcp1, "screen_read", new Dictionary<string, object?> { ["appId"] = "calls" }, ct);
-            Assert.Contains("E2EE · SFrame Verified", callsInitial, StringComparison.Ordinal);
-            Assert.Contains("P2P Direct", callsInitial, StringComparison.Ordinal);
-            Assert.Contains("CascadedTalk · 0 MB GPU VRAM", callsInitial, StringComparison.Ordinal);
+            Assert.Contains("btn:sframe-verified", callsInitial, StringComparison.Ordinal);
+            Assert.Contains("End-to-End SFrame Verification", callsInitial, StringComparison.Ordinal);
+            Assert.Contains("Direct Voice", callsInitial, StringComparison.Ordinal);
 
             await PostScreenActAsync(kernel1, "calls", ".", "calls.screen.toggle-sframe", "{}", ct);
             await PostScreenActAsync(kernel1, "calls", ".", "calls.screen.rotate-sframe", "{}", ct);
@@ -125,7 +123,7 @@ public sealed class Stage12E2eeCallsMeshUxAndCapstoneE2EFacts
                     ExtraConfiguration = new Dictionary<string, string?>
                     {
                         ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
-                        ["IntoChatOS:Storage:Provider"] = "sqlite",
+                        ["IntoChatOS:Storage:UseInMemory"] = "true",
                         ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
                     },
                 },

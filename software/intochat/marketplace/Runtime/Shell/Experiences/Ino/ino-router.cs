@@ -30,7 +30,7 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
     }
     var trimmed = posted.Text.Trim();
     var hasAttachments = posted.Attachments is { Length: > 0 };
-    if ((string.IsNullOrWhiteSpace(trimmed) && !hasAttachments) || (hasAttachments && posted.Attachments!.All(static a => a.MediaType == "application/vnd.sqlite3") && (trimmed.Length == 0 || trimmed.Contains("import", StringComparison.OrdinalIgnoreCase)))) { continue; }
+    if ((string.IsNullOrWhiteSpace(trimmed) && !hasAttachments) || (hasAttachments && posted.Attachments!.All(static a => a.MediaType is "application/vnd.sqlite3" or "text/calendar") && (trimmed.Length == 0 || trimmed.Contains("import", StringComparison.OrdinalIgnoreCase)))) { continue; }
     if (trimmed.StartsWith("/experience ", StringComparison.OrdinalIgnoreCase))
     {
         var rest = trimmed["/experience ".Length..].Trim();

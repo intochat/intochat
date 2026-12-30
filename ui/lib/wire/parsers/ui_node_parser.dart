@@ -43,7 +43,9 @@ abstract final class UiNodeParser {
         padding: _num(json['padding'], 0),
         extents: _doubles(json['extents']),
         align: _strOrNull(json['align']),
-        maxWidth: json['maxWidth'] is num ? (json['maxWidth'] as num).toDouble() : null,
+        maxWidth: json['maxWidth'] is num
+            ? (json['maxWidth'] as num).toDouble()
+            : null,
         children: _nodes(json['children']),
       ),
       'row' => RowUiNode(
@@ -67,12 +69,16 @@ abstract final class UiNodeParser {
         visible: json['visible'] != false,
         tooltip: _strOrNull(json['tooltip']),
         onSubmit: UiCommand.fromJson(json['onSubmit']),
+        onChange: UiCommand.fromJson(json['onChange']),
         maxLength: json['maxLength'] is num
             ? (json['maxLength'] as num).toInt()
             : null,
         shortcutHint: _strOrNull(json['shortcutHint']),
         sealed: json['sealed'] == true,
         autofocus: json['autoFocus'] == true,
+        tabIndex: json['tabIndex'] is num
+            ? (json['tabIndex'] as num).toInt()
+            : null,
       ),
       'button' => ButtonUiNode(
         key: _str(json['key']),
@@ -322,6 +328,14 @@ abstract final class UiNodeParser {
         key: _str(json['key']),
         source: _str(json['source']),
         stateMarker: _strOrNull(json['stateMarker']),
+        loopMarker: _strOrNull(json['loopMarker']),
+        adaptThemeColors: json['adaptThemeColors'] == true,
+        colorPalette: json['colorPalette'] is Map
+            ? {
+                for (final e in (json['colorPalette'] as Map).entries)
+                  '${e.key}': '${e.value}',
+              }
+            : null,
         width: _num(json['width'], 48),
         height: _num(json['height'], 48),
         loop: json['loop'] != false,
@@ -355,7 +369,10 @@ List<UiNode> _nodes(Object? v) => [
 String _str(Object? v, [String fallback = '']) => v?.toString() ?? fallback;
 String? _strOrNull(Object? v) => v?.toString();
 List<double>? _doubles(Object? raw) => raw is List
-    ? [for (final item in raw) if (item is num) item.toDouble()]
+    ? [
+        for (final item in raw)
+          if (item is num) item.toDouble(),
+      ]
     : null;
 double _num(Object? v, double fallback) => v is num ? v.toDouble() : fallback;
 int _int(Object? v, int fallback) => v is num ? v.toInt() : fallback;

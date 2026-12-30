@@ -105,6 +105,45 @@ abstract final class UiV5NodeParser {
           trailing: _nodes(json['trailing']),
           framed: json['framed'] == true,
         ),
+        'stepFlow' => StepFlowUiNode(
+          key: _str(json['key']),
+          currentStep: _int(json['currentStep'], 1),
+          totalSteps: _int(json['totalSteps'], 1),
+          content: _node(json['content']) ?? const EmptyStateUiNode(title: ''),
+          brandLabel: _str(json['brandLabel'], 'IntoChat'),
+          brandMonogram: _str(json['brandMonogram'], 'IC|'),
+          stepLabel: _strOrNull(json['stepLabel']),
+          footerNote: _strOrNull(json['footerNote']),
+          maxContentWidth: _num(json['maxContentWidth'], 820),
+          topAction: _node(json['topAction']),
+          backAction: _node(json['backAction']),
+          nextAction: _node(json['nextAction']),
+        ),
+        'mascotStage' => MascotStageUiNode(
+          key: _str(json['key']),
+          activeMascotId: _str(json['activeMascotId'], 'ino'),
+          lottieAsset: _str(json['lottieAsset']),
+          stateMarker: _strOrNull(json['stateMarker']),
+          caption: _strOrNull(json['caption']),
+          haloSize: _num(json['haloSize'], 156),
+          totalItems: _int(json['totalItems'], 10),
+          activeIndex: _int(json['activeIndex'], 0),
+          prevLottieAsset: _strOrNull(json['prevLottieAsset']),
+          nextLottieAsset: _strOrNull(json['nextLottieAsset']),
+          onPrev: UiCommand.fromJson(json['onPrev']),
+          onNext: UiCommand.fromJson(json['onNext']),
+          orbitalNodes: _parseOrbitalNodes(json['orbitalNodes']),
+          orbitalCommands: _parseOrbitalCommands(json['orbitalNodes']),
+          dockedExternally: json['dockedExternally'] == true,
+          dockedCaption: _strOrNull(json['dockedCaption']),
+          adaptThemeColors: json['adaptThemeColors'] == true,
+          colorPalette: json['colorPalette'] is Map
+              ? {
+                  for (final e in (json['colorPalette'] as Map).entries)
+                    '${e.key}': '${e.value}',
+                }
+              : null,
+        ),
         'brandIcon' => BrandIconUiNode(
           key: _str(json['key']),
           assetId: _str(json['assetId']),
@@ -172,7 +211,10 @@ abstract final class UiV5NodeParser {
           onPlay: UiCommand.fromJson(json['onPlay']),
           progress: _num(json['progress'], 0.45),
           waveform: json['waveform'] is List
-              ? [for (final v in json['waveform'] as List) if (v is num) v.toDouble()]
+              ? [
+                  for (final v in json['waveform'] as List)
+                    if (v is num) v.toDouble(),
+                ]
               : null,
         ),
         'coloredTabStrip' => ColoredTabStripUiNode(
@@ -296,8 +338,79 @@ abstract final class UiV5NodeParser {
           deltaTone: _str(json['deltaTone'], 'neutral'),
           icon: _strOrNull(json['icon']),
         ),
+        'fileEntryRow' => FileEntryRowUiNode(
+          key: _str(json['key']),
+          name: _str(json['name']),
+          isFolder: json['isFolder'] == true,
+          iconAsset: _strOrNull(json['iconAsset']),
+          isAppTile: json['isAppTile'] == true,
+          sourceBadge: _strOrNull(json['sourceBadge']),
+          sizeLabel: _strOrNull(json['sizeLabel']),
+          modifiedLabel: _strOrNull(json['modifiedLabel']),
+          actionLabel: _strOrNull(json['actionLabel']),
+          selected: json['selected'] == true,
+          onSelect: UiCommand.fromJson(json['onSelect']),
+          onAction: UiCommand.fromJson(json['onAction']),
+          actionIntent: UiIntent.fromJson(json['actionIntent']),
+          onMenu: UiCommand.fromJson(json['onMenu']),
+        ),
+        'fileGridCard' => FileGridCardUiNode(
+          key: _str(json['key']),
+          name: _str(json['name']),
+          isFolder: json['isFolder'] == true,
+          iconAsset: _strOrNull(json['iconAsset']),
+          isAppTile: json['isAppTile'] == true,
+          sourceBadge: _strOrNull(json['sourceBadge']),
+          metaLabel: _strOrNull(json['metaLabel']),
+          selected: json['selected'] == true,
+          onSelect: UiCommand.fromJson(json['onSelect']),
+          onMenu: UiCommand.fromJson(json['onMenu']),
+        ),
+        'commandPalette' => CommandPaletteUiNode(
+          key: _str(json['key']),
+          title: _str(json['title'], 'Command Center'),
+          query: _str(json['query']),
+          items: _nodes(json['items']),
+          placeholder: _str(
+            json['placeholder'],
+            'Search apps, settings, or ask Assistant...',
+          ),
+          shortcutHint: _strOrNull(json['shortcutHint']),
+          brandAsset: _strOrNull(json['brandAsset']),
+          onQueryChanged: UiCommand.fromJson(json['onQueryChanged']),
+          onExecute: UiCommand.fromJson(json['onExecute']),
+          autoFocus: json['autoFocus'] != false,
+          tabIndex: json['tabIndex'] is num
+              ? (json['tabIndex'] as num).toInt()
+              : null,
+        ),
         _ => null,
       };
+}
+
+List<MascotOrbitalNodeModel> _parseOrbitalNodes(Object? raw) => [
+  for (final item in _list(raw))
+    if (item is Map)
+      MascotOrbitalNodeModel(
+        key: _str(item['key']),
+        eyebrow: _str(item['eyebrow']),
+        title: _str(item['title']),
+        subtitle: _strOrNull(item['subtitle']),
+        highlight: item['highlight'] == true,
+        checked: item['checked'] != false,
+      ),
+];
+
+Map<String, UiCommand> _parseOrbitalCommands(Object? raw) {
+  final cmds = <String, UiCommand>{};
+  for (final item in _list(raw)) {
+    if (item is Map) {
+      final k = _str(item['key']);
+      final cmd = UiCommand.fromJson(item['onSelect']);
+      if (cmd != null && k.isNotEmpty) cmds[k] = cmd;
+    }
+  }
+  return cmds;
 }
 
 List<TreeItemUiModel> _treeItems(Object? raw) => [

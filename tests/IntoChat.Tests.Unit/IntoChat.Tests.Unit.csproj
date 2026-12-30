@@ -25,7 +25,7 @@
     <ProjectReference Include="../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Client/IntoChat.Client.csproj" />
-    <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" ReferenceOutputAssembly="true" />
+    <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" ReferenceOutputAssembly="true" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
     <ProjectReference Include="../../os/IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../../os/IntoChat.Kernel/IntoChat.Kernel.csproj" />
     <ProjectReference Include="../../os/IntoChat.Sandbox/IntoChat.Sandbox.csproj" />

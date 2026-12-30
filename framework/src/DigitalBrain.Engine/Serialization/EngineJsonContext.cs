@@ -63,8 +63,8 @@ public sealed class EngineJsonCodec
     }
 
     public string Serialize<T>(T value)
-        => JsonSerializer.Serialize(value, (JsonTypeInfo<T>)Options.GetTypeInfo<T>());
+        => JsonSerializer.Serialize(value, Options.GetTypeInfo<T>());
 
     public T? Deserialize<T>(string json)
-        => JsonSerializer.Deserialize(json, (JsonTypeInfo<T>)Options.GetTypeInfo<T>());
+        => JsonSerializer.Deserialize(json, Options.GetTypeInfo<T>());
 }

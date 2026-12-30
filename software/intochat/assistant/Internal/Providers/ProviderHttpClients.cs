@@ -3,8 +3,9 @@ using System.Collections.Concurrent;
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
-using System.Text;
-using System.Text.Json;
+using Anthropic;
+using Anthropic.Core;
+using Anthropic.Exceptions;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Secrets;
@@ -12,6 +13,7 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 using OpenAI;
@@ -92,9 +94,11 @@ internal sealed class SmartRoutingChatClientFactory(
     ILocalInferenceDiscovery? discovery = null,
     TimeProvider? clock = null,
     OpenAiCompatibleHttpClient? openAiCompatible = null,
-    IEnumerable<IRuntimeClientFactory>? runtimeFactories = null) : IProviderChatClientFactory
+    IEnumerable<IRuntimeClientFactory>? runtimeFactories = null,
+    ILoggerFactory? loggerFactory = null) : IProviderChatClientFactory
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ILoggerFactory? _loggerFactory = loggerFactory;
     private readonly ConcurrentDictionary<string, ResiliencePipeline> _pipelinesByProvider = new(StringComparer.OrdinalIgnoreCase);
     private readonly IReadOnlyList<IRuntimeClientFactory> _runtimeFactories = runtimeFactories is not null ? [.. runtimeFactories] : [];
 
@@ -103,18 +107,25 @@ internal sealed class SmartRoutingChatClientFactory(
             string.IsNullOrWhiteSpace(providerId) ? "default" : providerId.Trim(),
             _ => CreateDefaultResiliencePipeline(_clock));
 
-    internal static ResiliencePipeline CreateDefaultResiliencePipeline(TimeProvider timeProvider) =>
-        new ResiliencePipelineBuilder { TimeProvider = timeProvider }
+    internal static bool IsTransientAnthropicException(AnthropicApiException ex)
+        => (int)ex.StatusCode is 429 or 500 or 502 or 503 or 504 or 529;
+
+    internal static ResiliencePipeline CreateDefaultResiliencePipeline(TimeProvider timeProvider)
+    {
+        var transientPredicate = new PredicateBuilder()
+            .Handle<HttpRequestException>()
+            .Handle<TimeoutRejectedException>()
+            .Handle<ClientResultException>(static ex => ex.Status is 429 or 502 or 503 or 504)
+            .Handle<AnthropicApiException>(IsTransientAnthropicException);
+
+        return new ResiliencePipelineBuilder { TimeProvider = timeProvider }
             .AddRetry(new RetryStrategyOptions
             {
                 MaxRetryAttempts = 2,
                 Delay = TimeSpan.FromMilliseconds(200),
                 BackoffType = DelayBackoffType.Exponential,
                 UseJitter = true,
-                ShouldHandle = new PredicateBuilder()
-                    .Handle<HttpRequestException>()
-                    .Handle<TimeoutRejectedException>()
-                    .Handle<ClientResultException>(static ex => ex.Status is 429 or 502 or 503 or 504),
+                ShouldHandle = transientPredicate,
             })
             .AddCircuitBreaker(new CircuitBreakerStrategyOptions
             {
@@ -122,24 +133,29 @@ internal sealed class SmartRoutingChatClientFactory(
                 MinimumThroughput = 5,
                 SamplingDuration = TimeSpan.FromSeconds(30),
                 BreakDuration = TimeSpan.FromSeconds(15),
-                ShouldHandle = new PredicateBuilder()
-                    .Handle<HttpRequestException>()
-                    .Handle<TimeoutRejectedException>(),
+                ShouldHandle = transientPredicate,
             })
             .AddTimeout(TimeSpan.FromSeconds(120))
             .Build();
+    }
 
     internal static IChatClient BuildGuardedChatClient(
         IChatClient rawClient,
         ResiliencePipeline? resiliencePipeline,
         bool applyOllamaContextFloor,
         int minContextTokens = 16_384,
-        int maxContextTokens = 131_072)
+        int maxContextTokens = 131_072,
+        ILoggerFactory? loggerFactory = null)
     {
         var builder = rawClient.AsBuilder()
             .UseOpenTelemetry(
                 sourceName: IntoChatTelemetry.ServiceName,
                 configure: static o => o.EnableSensitiveData = false);
+
+        if (loggerFactory is not null)
+        {
+            builder = builder.UseLogging(loggerFactory);
+        }
 
         if (resiliencePipeline is not null)
         {
@@ -254,13 +270,13 @@ internal sealed class SmartRoutingChatClientFactory(
                 ModelRole.Hard => "anthropic/claude-opus-4.5",
                 _ => "openrouter/auto",
             };
-            candidates.Add((CreateOpenAiCompatible(openRouter.Http, model), model));
+            candidates.Add((CreateOpenAiCompatible(openRouter.Http, model, "openrouter"), model));
         }
 
         if (await HasSecretAsync(brain, "provider.anthropic.api_key", ct).ConfigureAwait(false))
         {
             var model = role == ModelRole.Hard ? "claude-opus-4-6" : "claude-sonnet-4-6";
-            candidates.Add((BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, model), resiliencePipeline: null, applyOllamaContextFloor: false), model));
+            candidates.Add((CreateAnthropicClient(model), model));
         }
 
         if (await HasSecretAsync(brain, "provider.openai.api_key", ct).ConfigureAwait(false))
@@ -272,12 +288,12 @@ internal sealed class SmartRoutingChatClientFactory(
         if (await HasSecretAsync(brain, "provider.google.api_key", ct).ConfigureAwait(false))
         {
             var model = role == ModelRole.Hard ? "gemini-2.5-pro" : "gemini-2.5-flash";
-            candidates.Add((CreateOpenAiCompatible(google.Http, model), model));
+            candidates.Add((CreateOpenAiCompatible(google.Http, model, "google"), model));
         }
 
         if (await HasSecretAsync(brain, "provider.host.api_key", ct).ConfigureAwait(false))
         {
-            candidates.Add((CreateOpenAiCompatible(cloudPro.Http, "intochat/auto"), "intochat/auto"));
+            candidates.Add((CreateOpenAiCompatible(cloudPro.Http, "intochat/auto", "cloudpro"), "intochat/auto"));
         }
     }
 
@@ -331,7 +347,7 @@ internal sealed class SmartRoutingChatClientFactory(
         if (modelId.StartsWith("antigravity/", StringComparison.OrdinalIgnoreCase))
         {
             var trimmed = modelId["antigravity/".Length..];
-            return (BuildGuardedChatClient(new AntigravityCliChatClient(trimmed), GetPipeline("google"), applyOllamaContextFloor: false), modelId);
+            return (BuildGuardedChatClient(new AntigravityCliChatClient(trimmed), GetPipeline("google"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory), modelId);
         }
 
         if (modelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase))
@@ -343,12 +359,12 @@ internal sealed class SmartRoutingChatClientFactory(
 
         if (modelId.Contains('/', StringComparison.Ordinal))
         {
-            return (CreateOpenAiCompatible(openRouter.Http, modelId), modelId);
+            return (CreateOpenAiCompatible(openRouter.Http, modelId, "openrouter"), modelId);
         }
 
         if (modelId.StartsWith("claude", StringComparison.OrdinalIgnoreCase))
         {
-            return (BuildGuardedChatClient(new AnthropicMessagesSseChatClient(anthropic.Http, modelId), resiliencePipeline: null, applyOllamaContextFloor: false), modelId);
+            return (CreateAnthropicClient(modelId), modelId);
         }
 
         if (modelId.StartsWith("gpt", StringComparison.OrdinalIgnoreCase)
@@ -361,10 +377,10 @@ internal sealed class SmartRoutingChatClientFactory(
 
         if (modelId.StartsWith("gemini", StringComparison.OrdinalIgnoreCase))
         {
-            return (CreateOpenAiCompatible(google.Http, modelId), modelId);
+            return (CreateOpenAiCompatible(google.Http, modelId, "google"), modelId);
         }
 
-        return (CreateOpenAiCompatible(cloudPro.Http, modelId), modelId);
+        return (CreateOpenAiCompatible(cloudPro.Http, modelId, "cloudpro"), modelId);
     }
 
     private async Task<bool> HasIntoChatInferenceAsync(BrainId brain, CancellationToken ct)
@@ -399,9 +415,21 @@ internal sealed class SmartRoutingChatClientFactory(
         {
             Endpoint = endpoint,
             Transport = new HttpClientPipelineTransport(http),
+            RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-        return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), resiliencePipeline: null, applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), GetPipeline("intochat"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
+    }
+
+    private IChatClient CreateAnthropicClient(string modelId)
+    {
+        var sdkClient = new AnthropicClient(new ClientOptions
+        {
+            HttpClient = anthropic.Http,
+            ApiKey = "egress-bound",
+            MaxRetries = 0,
+        });
+        return BuildGuardedChatClient(sdkClient.AsIChatClient(modelId), GetPipeline("anthropic"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
     }
 
     private IChatClient CreateOpenAiClient(string modelId)
@@ -415,12 +443,13 @@ internal sealed class SmartRoutingChatClientFactory(
             {
                 Endpoint = customEndpoint,
                 Transport = new HttpClientPipelineTransport(openAiCompatible.Http),
+                RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
             };
             var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-            return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), resiliencePipeline: null, applyOllamaContextFloor: false);
+            return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), GetPipeline("openai-compatible"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
         }
 
-        return CreateOpenAiCompatible(openAi.Http, modelId);
+        return CreateOpenAiCompatible(openAi.Http, modelId, "openai");
     }
 
     private IChatClient CreateOllamaClient(Uri endpoint, string tag)
@@ -435,7 +464,7 @@ internal sealed class SmartRoutingChatClientFactory(
             && Uri.Compare(existing, endpoint, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
             ? new OllamaApiClient(ollama.Http, tag)
             : new OllamaApiClient(endpoint, tag);
-        return BuildGuardedChatClient(ollamaClient, GetPipeline("ollama"), applyOllamaContextFloor: true);
+        return BuildGuardedChatClient(ollamaClient, GetPipeline("ollama"), applyOllamaContextFloor: true, loggerFactory: _loggerFactory);
     }
 
     private IChatClient CreateLlamaCppClient(string alias, bool preferSmallest)
@@ -449,7 +478,7 @@ internal sealed class SmartRoutingChatClientFactory(
             }
         }
 
-        return BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama!, localLlamaHttp!.Http, alias, preferSmallest), GetPipeline("llamacpp"), applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(new LazyLlamaCppChatClient(localLlama!, localLlamaHttp!.Http, alias, preferSmallest), GetPipeline("llamacpp"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
     }
 
     private async Task<bool> HasSecretAsync(BrainId brain, string key, CancellationToken ct)
@@ -469,15 +498,16 @@ internal sealed class SmartRoutingChatClientFactory(
         }
     }
 
-    private static IChatClient CreateOpenAiCompatible(HttpClient http, string modelId)
+    private IChatClient CreateOpenAiCompatible(HttpClient http, string modelId, string providerId)
     {
         var clientOptions = new OpenAIClientOptions
         {
             Endpoint = http.BaseAddress ?? new Uri("https://api.openai.com/v1/"),
             Transport = new HttpClientPipelineTransport(http),
+            RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
-        return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), resiliencePipeline: null, applyOllamaContextFloor: false);
+        return BuildGuardedChatClient(sdkClient.GetChatClient(modelId).AsIChatClient(), GetPipeline(providerId), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
     }
 }
 
@@ -505,10 +535,10 @@ internal sealed class PollyResilienceChatClient(
         var (enumerator, hasFirst, first) = await resiliencePipeline.ExecuteAsync(
             async ct =>
             {
-                var e = base.GetStreamingResponseAsync(materialized, options, ct).GetAsyncEnumerator(ct);
+                var e = base.GetStreamingResponseAsync(materialized, options, cancellationToken).GetAsyncEnumerator(cancellationToken);
                 try
                 {
-                    if (await e.MoveNextAsync())
+                    if (await e.MoveNextAsync().AsTask().WaitAsync(ct))
                     {
                         return (e, true, e.Current);
                     }
@@ -587,6 +617,7 @@ internal sealed class LazyLlamaCppChatClient(
         {
             Endpoint = endpoint,
             Transport = new HttpClientPipelineTransport(http),
+            RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("local-llama"), clientOptions);
         return sdkClient.GetChatClient(modelAlias).AsIChatClient();
@@ -681,130 +712,5 @@ internal sealed class OrderedFailoverChatClient(IReadOnlyList<(IChatClient Clien
         {
             client.Dispose();
         }
-    }
-}
-
-internal sealed class AnthropicMessagesSseChatClient(HttpClient http, string modelId) : IChatClient
-{
-    public async Task<ChatResponse> GetResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        CancellationToken cancellationToken = default)
-    {
-        var sb = new StringBuilder();
-        await foreach (var update in GetStreamingResponseAsync(messages, options, cancellationToken))
-        {
-            if (!string.IsNullOrEmpty(update.Text))
-            {
-                sb.Append(update.Text);
-            }
-        }
-
-        return new ChatResponse(new ChatMessage(ChatRole.Assistant, sb.ToString())) { ModelId = modelId };
-    }
-
-    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        var payload = BuildPayload(messages, options);
-        using var req = new HttpRequestMessage(HttpMethod.Post, "v1/messages")
-        {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
-        };
-        req.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
-
-        using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        resp.EnsureSuccessStatusCode();
-
-        await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-
-        while (await reader.ReadLineAsync(cancellationToken) is { } line)
-        {
-            if (!line.StartsWith("data: ", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var json = line[6..].Trim();
-            if (json.Length == 0 || json == "[DONE]")
-            {
-                continue;
-            }
-
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("type", out var typeProp) || typeProp.GetString() != "content_block_delta")
-            {
-                continue;
-            }
-
-            if (!root.TryGetProperty("delta", out var delta) || !delta.TryGetProperty("type", out var deltaType))
-            {
-                continue;
-            }
-
-            var kind = deltaType.GetString();
-            if (kind == "thinking_delta" && delta.TryGetProperty("thinking", out var thinking) && thinking.GetString() is { Length: > 0 } thought)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(thought)]) { ModelId = modelId };
-            }
-            else if (kind == "signature_delta" && delta.TryGetProperty("signature", out var sig) && sig.GetString() is { Length: > 0 } signature)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(string.Empty) { ProtectedData = signature }]) { ModelId = modelId };
-            }
-            else if (kind == "text_delta" && delta.TryGetProperty("text", out var text) && text.GetString() is { Length: > 0 } chunk)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, chunk) { ModelId = modelId };
-            }
-        }
-    }
-
-    public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-    public void Dispose() { }
-
-    private string BuildPayload(IEnumerable<ChatMessage> messages, ChatOptions? options)
-    {
-        using var ms = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(ms))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("model", modelId);
-            writer.WriteNumber("max_tokens", options?.MaxOutputTokens ?? 2048);
-            writer.WriteBoolean("stream", true);
-
-            var systemParts = new List<string>();
-            writer.WriteStartArray("messages");
-            foreach (var msg in messages)
-            {
-                if (msg.Role == ChatRole.System)
-                {
-                    if (!string.IsNullOrWhiteSpace(msg.Text))
-                    {
-                        systemParts.Add(msg.Text);
-                    }
-
-                    continue;
-                }
-
-                writer.WriteStartObject();
-                writer.WriteString("role", msg.Role == ChatRole.Assistant ? "assistant" : "user");
-                writer.WriteString("content", msg.Text ?? string.Empty);
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-            if (systemParts.Count > 0)
-            {
-                writer.WriteString("system", string.Join("\n\n", systemParts));
-            }
-
-            writer.WriteEndObject();
-        }
-
-        return Encoding.UTF8.GetString(ms.ToArray());
     }
 }

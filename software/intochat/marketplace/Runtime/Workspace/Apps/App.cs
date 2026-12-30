@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.Marketplace.Contracts.Marketplace;
+using IntoChat.Software.Marketplace.Contracts.Marketplace;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;

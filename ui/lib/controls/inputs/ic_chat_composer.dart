@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_editable_text.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_brand_icon.dart';
 import 'package:intochat_os_flutter_shell/controls/overlays/ic_provider_model_picker.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
@@ -30,7 +31,9 @@ final class IcChatComposer extends StatefulWidget {
     this.popoverContent,
     this.popoverOpen = false,
     this.onDismissPopover,
+    this.onEditLast,
     this.maxWidth = 760,
+    this.draftRevision = 0,
   });
 
   final String? value;
@@ -48,7 +51,9 @@ final class IcChatComposer extends StatefulWidget {
   final Widget? popoverContent;
   final bool popoverOpen;
   final VoidCallback? onDismissPopover;
+  final VoidCallback? onEditLast;
   final double? maxWidth;
+  final int draftRevision;
 
   @override
   State<IcChatComposer> createState() => _IcChatComposerState();
@@ -58,10 +63,23 @@ final class _IcChatComposerState extends State<IcChatComposer> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.value ?? '',
   );
-  final FocusNode _focus = FocusNode();
+  late final FocusNode _focus = FocusNode(onKeyEvent: _handleKeyEvent);
   final LayerLink _link = LayerLink();
   final OverlayPortalController _portal = OverlayPortalController();
   bool _focused = false;
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.arrowUp &&
+        _controller.text.isEmpty &&
+        !widget.popoverOpen &&
+        widget.mode != IcChatComposerMode.streaming &&
+        widget.onEditLast != null) {
+      widget.onEditLast!();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   void initState() {
@@ -75,7 +93,24 @@ final class _IcChatComposerState extends State<IcChatComposer> {
   @override
   void didUpdateWidget(IcChatComposer old) {
     super.didUpdateWidget(old);
-    if (widget.value != null &&
+    final draftRestored = widget.draftRevision != old.draftRevision;
+    if (draftRestored && widget.value != null && widget.value!.isNotEmpty) {
+      final restored = widget.value!;
+      final existing = _controller.text;
+      if (existing.trim().isEmpty) {
+        _controller.value = TextEditingValue(
+          text: restored,
+          selection: TextSelection.collapsed(offset: restored.length),
+        );
+      } else if (!existing.contains(restored)) {
+        final merged = '${existing.trimRight()}\n$restored';
+        _controller.value = TextEditingValue(
+          text: merged,
+          selection: TextSelection.collapsed(offset: merged.length),
+        );
+      }
+      _focus.requestFocus();
+    } else if (widget.value != null &&
         widget.value != old.value &&
         !_focused &&
         _controller.text != widget.value) {
@@ -108,7 +143,10 @@ final class _IcChatComposerState extends State<IcChatComposer> {
 
   void _submit() {
     final text = _controller.text.trim();
-    if (text.isEmpty || widget.onSubmit == null) return;
+    if ((text.isEmpty && widget.attachments.isEmpty) ||
+        widget.onSubmit == null) {
+      return;
+    }
     widget.onSubmit!(text);
     _controller.clear();
   }
@@ -129,7 +167,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
         ),
         decoration: BoxDecoration(
           color: isFocused ? t.colors.surface : t.colors.recessed,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(t.radii.card),
           border: Border.all(
             color: isFocused ? t.colors.accent : t.colors.border,
             width: isFocused ? 1.5 : 1.0,
@@ -186,7 +224,9 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                   ),
                   Text(
                     widget.voiceStatus!,
-                    style: t.type.captionStrong.copyWith(color: t.colors.accent),
+                    style: t.type.captionStrong.copyWith(
+                      color: t.colors.accent,
+                    ),
                   ),
                 ],
               ),
@@ -237,7 +277,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                 if (widget.onAttach != null)
                   IcIconButton(
                     icon: 'plus',
-                    tooltip: 'Attach file',
+                    tooltip: 'Attach file or import meeting history (.ics, calendar.sqlite, plaud.sqlite)',
                     size: 28,
                     onPressed: widget.onAttach,
                   ),
@@ -260,7 +300,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                               )
                             : const SizedBox.shrink(),
                       ),
-                      EditableText(
+                      IcEditableText(
                         controller: _controller,
                         focusNode: _focus,
                         maxLines: 5,

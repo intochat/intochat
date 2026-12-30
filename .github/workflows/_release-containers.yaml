@@ -28,15 +28,18 @@ on:
         value: ${{ jobs.manifest.outputs.devbox_image }}
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
 
 jobs:
   build-image:
     name: image-${{ matrix.name }}
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -77,6 +80,7 @@ jobs:
             -r linux-x64 \
             --self-contained false \
             -p:PublishAot=false \
+            -p:IntoChatOSProductionOnly=true \
             -p:DebugType=none \
             -o artifacts/prebuilt/silo \
             --nologo
@@ -111,11 +115,11 @@ jobs:
         run: |
           acr_name="${AZURE_ACR_NAME}"
           server="${AZURE_CONTAINER_REGISTRY}"
-          if [ -z "${server}" ] && [ -z "${acr_name}" ]; then
-            acr_name="acrintochattest"
-          fi
           if [ -z "${server}" ] && [ -n "${acr_name}" ]; then
             server="${acr_name}.azurecr.io"
+          fi
+          if [ -z "${server}" ]; then
+            server="ghcr.io/${GITHUB_REPOSITORY_OWNER}"
           fi
           echo "server=${server}" >> "$GITHUB_OUTPUT"
           echo "acr_name=${acr_name}" >> "$GITHUB_OUTPUT"
@@ -134,7 +138,8 @@ jobs:
         if: steps.registry.outputs.acr_name != '' && env.AZURE_CLIENT_ID != ''
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-        run: az acr login --name "${{ steps.registry.outputs.acr_name }}"
+          ACR_NAME: ${{ steps.registry.outputs.acr_name }}
+        run: az acr login --name "${ACR_NAME}"
 
       - name: Build and push ${{ matrix.name }} container image
         id: build
@@ -152,8 +157,20 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
+      - name: Attest container image provenance
+        if: steps.build.outputs.digest != ''
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.registry.outputs.server }}/${{ matrix.name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: false
+
       - name: Record image digest
-        run: echo "${{ steps.registry.outputs.server }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}" > "digest-${{ matrix.name }}.txt"
+        env:
+          REGISTRY_SERVER: ${{ steps.registry.outputs.server }}
+          IMAGE_NAME: ${{ matrix.name }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: printf '%s/%s@%s\n' "$REGISTRY_SERVER" "$IMAGE_NAME" "$IMAGE_DIGEST" > "digest-${IMAGE_NAME}.txt"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -166,6 +183,10 @@ jobs:
     needs: [build-image]
     runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     outputs:
       os_image: ${{ steps.manifest.outputs.os_image }}
       sandbox_image: ${{ steps.manifest.outputs.sandbox_image }}
@@ -179,20 +200,22 @@ jobs:
 
       - name: Write release manifest
         id: manifest
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_COMMIT: ${{ inputs.commit }}
         run: |
+          set -euo pipefail
           OS_DIGEST="$(tr -d '[:space:]' < digest-os.txt)"
           SANDBOX_DIGEST="$(tr -d '[:space:]' < digest-sandbox.txt)"
           DEVBOX_DIGEST="$(tr -d '[:space:]' < digest-devbox.txt)"
-          cat <<EOF > release-manifest.json
-          {
-            "version": "${{ inputs.version }}",
-            "commit": "${{ inputs.commit }}",
-            "osImage": "${OS_DIGEST}",
-            "sandboxImage": "${SANDBOX_DIGEST}",
-            "devBoxImage": "${DEVBOX_DIGEST}",
-            "devSlotImage": "${DEVBOX_DIGEST}"
-          }
-          EOF
+          jq -n \
+            --arg version "$RELEASE_VERSION" \
+            --arg commit "$RELEASE_COMMIT" \
+            --arg osImage "$OS_DIGEST" \
+            --arg sandboxImage "$SANDBOX_DIGEST" \
+            --arg devBoxImage "$DEVBOX_DIGEST" \
+            '{version: $version, commit: $commit, osImage: $osImage, sandboxImage: $sandboxImage, devBoxImage: $devBoxImage, devSlotImage: $devBoxImage}' \
+            > release-manifest.json
           cat release-manifest.json
           {
             echo "os_image=${OS_DIGEST}"
@@ -207,8 +230,15 @@ jobs:
           path: release-manifest.json
           retention-days: 30
 
+      - name: Attest release manifest
+        if: inputs.tag != ''
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release-manifest.json
+
       - name: Attach release manifest to GitHub Release
         if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ inputs.tag }}" release-manifest.json --repo "${{ github.repository }}" --clobber
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: gh release upload "$RELEASE_TAG" release-manifest.json --repo "$GITHUB_REPOSITORY" --clobber

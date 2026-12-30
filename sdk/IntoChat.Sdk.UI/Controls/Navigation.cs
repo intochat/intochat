@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Sdk.UI.Controls;
@@ -121,4 +121,34 @@ public sealed record ColoredTabStrip(
         && Equals(OnRename, other.OnRename);
 
     public override int GetHashCode() => HashCode.Combine(Key, SequenceHash.Of(Tabs), OnSelect, OnRename);
+}
+
+public sealed record CommandPalette(
+    string Key,
+    string Title,
+    string Query,
+    IReadOnlyList<Node> Items,
+    string? Placeholder = "Search apps, settings, or ask Assistant...",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShortcutHint = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BrandAsset = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnQueryChanged = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnExecute = null,
+    bool AutoFocus = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TabIndex = 0) : Node
+{
+    public bool Equals(CommandPalette? other) =>
+        other is not null
+        && Key == other.Key
+        && Title == other.Title
+        && Query == other.Query
+        && Placeholder == other.Placeholder
+        && ShortcutHint == other.ShortcutHint
+        && BrandAsset == other.BrandAsset
+        && AutoFocus == other.AutoFocus
+        && TabIndex == other.TabIndex
+        && Equals(OnQueryChanged, other.OnQueryChanged)
+        && Equals(OnExecute, other.OnExecute)
+        && SequenceHash.Equal(Items, other.Items);
+
+    public override int GetHashCode() => HashCode.Combine(Key, Title, Query, AutoFocus, TabIndex, SequenceHash.Of(Items));
 }

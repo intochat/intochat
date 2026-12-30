@@ -44,12 +44,7 @@ final class MenuBarController: NSObject {
   func install() {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     if let button = item.button {
-      if let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "IntoChat") {
-        symbol.isTemplate = true
-        button.image = symbol
-      } else {
-        button.title = "IC"
-      }
+      button.image = Self.makeBrandTemplateIcon()
       button.toolTip = "IntoChat — Ino: Ready"
     }
 
@@ -371,6 +366,39 @@ final class MenuBarController: NSObject {
 
     let plistData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
     try plistData.write(to: launchAgentPlistURL, options: .atomic)
+  }
+
+  private static func makeBrandTemplateIcon() -> NSImage {
+    let size = NSSize(width: 18, height: 18)
+    let image = NSImage(size: size, flipped: false) { _ in
+      NSColor.black.setFill()
+      NSColor.black.setStroke()
+
+      // Serif "I"
+      NSBezierPath(rect: NSRect(x: 1.5, y: 12.2, width: 4.0, height: 1.6)).fill()
+      NSBezierPath(rect: NSRect(x: 2.7, y: 5.2, width: 1.6, height: 7.4)).fill()
+      NSBezierPath(rect: NSRect(x: 1.5, y: 4.2, width: 4.0, height: 1.6)).fill()
+
+      // Bold "C"
+      let cPath = NSBezierPath()
+      cPath.lineWidth = 1.9
+      cPath.lineCapStyle = .round
+      cPath.appendArc(
+        withCenter: NSPoint(x: 10.6, y: 9.0),
+        radius: 3.7,
+        startAngle: 42,
+        endAngle: 318,
+        clockwise: false
+      )
+      cPath.stroke()
+
+      // Vertical bar "|"
+      NSBezierPath(roundedRect: NSRect(x: 15.3, y: 3.4, width: 1.6, height: 11.2), xRadius: 0.7, yRadius: 0.7).fill()
+      return true
+    }
+    image.isTemplate = true
+    image.accessibilityDescription = "IntoChat"
+    return image
   }
 
   private func removeLaunchAgent() throws {

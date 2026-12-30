@@ -29,14 +29,13 @@ final class IcStatusPill extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: style == IcStatusStyle.compact ? 5 : 6,
       children: [
-        if (icon != null && icon!.isNotEmpty)
-          IcIcon(name: icon!, size: 12, color: fg)
-        else
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
-          ),
+        IcIcon(
+          name: (icon != null && icon!.isNotEmpty)
+              ? icon!
+              : IcIcon.statusIconForTone(tone),
+          size: 12,
+          color: fg,
+        ),
         Flexible(
           child: Text(
             label,

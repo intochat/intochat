@@ -31,9 +31,22 @@ jobs:
         with:
           dotnet: 'false'
           flutter: 'true'
-      - name: Format, analyze, and test
+      - name: Cache native intochat_net Rust build
+        uses: actions/cache@v6
+        with:
+          path: |
+            native/intochat_net/target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: intochat-net-linux-x64-${{ hashFiles('native/intochat_net/Cargo.toml', 'native/intochat_net/Cargo.lock', 'native/intochat_net/src/**') }}
+          restore-keys: intochat-net-linux-x64-
+      - name: Build native intochat_net shared library
+        run: cargo build --release --manifest-path native/intochat_net/Cargo.toml
+      - name: Verify token parity, format, analyze, and test
         working-directory: ui
         run: |
+          dart run tool/sync_tokens.dart --verify
+          dart run tool/generate_wire.dart --verify
           dart format --output=none --set-exit-if-changed lib test
           dart analyze --fatal-infos
           flutter test --no-pub --exclude-tags golden --concurrency=4

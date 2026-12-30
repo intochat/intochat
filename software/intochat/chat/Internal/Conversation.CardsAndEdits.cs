@@ -1,3 +1,5 @@
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Software.Chat.Contracts;
 
 namespace IntoChat.Software.Chat.Internal;
@@ -123,15 +125,86 @@ internal sealed partial class Conversation
         ArgumentException.ThrowIfNullOrWhiteSpace(newText);
         RequireAuthorizedCaller(null, null);
 
+        if (State.ActiveRunId is not null)
+        {
+            throw new InvalidOperationException("Cannot edit a message while an assistant reply is streaming.");
+        }
+
         var idx = State.Messages.FindIndex(m => string.Equals(m.EntryId, entryId, StringComparison.Ordinal));
         if (idx < 0)
         {
             throw new KeyNotFoundException($"Message '{entryId}' was not found.");
         }
 
+        var existing = State.Messages[idx];
+        if (existing.Deleted)
+        {
+            throw new InvalidOperationException("Cannot edit a deleted message.");
+        }
+
+        var trimmed = newText.Trim();
         var updatedMessages = new List<ChatMessageDto>(State.Messages);
-        updatedMessages[idx] = State.Messages[idx] with { Text = newText, Edited = true };
+        updatedMessages[idx] = existing with { Text = trimmed, Edited = true };
+
+        var isUserMessage = string.Equals(existing.Role, "user", StringComparison.OrdinalIgnoreCase);
+        var latestUserIdx = State.Messages.FindLastIndex(
+            static m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
+        var hasTrailingAssistantReply = isUserMessage
+            && idx == latestUserIdx
+            && State.Messages.Skip(idx + 1).Any(
+                static m => string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
+
+        var dispatchedTurns = new List<AgentTurnRequested>();
+        if (hasTrailingAssistantReply)
+        {
+            var routedAgents = State.Meta.RoutedAgentsFor(ExtractMentions(trimmed));
+            if (routedAgents.Length > 0)
+            {
+                updatedMessages.RemoveRange(idx + 1, updatedMessages.Count - (idx + 1));
+                var turnAuthority = BuildTurnAuthority();
+                foreach (var agentHandle in routedAgents)
+                {
+                    dispatchedTurns.Add(new AgentTurnRequested(
+                        ConversationId: Id.Key,
+                        UserEntryId: existing.EntryId,
+                        AgentHandle: agentHandle,
+                        Prompt: trimmed,
+                        Authority: turnAuthority,
+                        ReplySink: Id,
+                        ExplicitModel: State.Meta.ExplicitModel,
+                        AttachmentPaths: existing.AttachmentPaths));
+                }
+            }
+        }
+
         var next = State with { Messages = updatedMessages, Revision = State.Revision + 1 };
+        if (dispatchedTurns.Count > 0)
+        {
+            var signals = new List<Signal>(1 + dispatchedTurns.Count)
+            {
+                new ConversationChanged(Id.Key, next.Revision),
+            };
+            signals.AddRange(dispatchedTurns);
+            await SaveAndPublishAsync(next, signals, ct);
+
+            await Get<IChatHistory>(this.PeerId<IChatHistory>(ChatDefaults.HistoryDefaultKey))
+                .TouchThreadAsync(Id.Key, trimmed, Clock.GetUtcNow(), ct);
+
+            if (turnDispatcher is not null)
+            {
+                var history = updatedMessages
+                    .Where(static m => !m.Deleted)
+                    .Select(static m => new ChatTurnMessage(m.Role, m.AuthorName, m.Text))
+                    .ToArray();
+                foreach (var req in dispatchedTurns)
+                {
+                    await turnDispatcher.DispatchAsync(Id.Brain, req, history, ct);
+                }
+            }
+
+            return;
+        }
+
         await Save(next, new ConversationChanged(Id.Key, next.Revision));
         if (_observers is not null)
         {
@@ -143,6 +216,11 @@ internal sealed partial class Conversation
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
         RequireAuthorizedCaller(null, null);
+
+        if (State.ActiveRunId is not null)
+        {
+            throw new InvalidOperationException("Cannot delete a message while an assistant reply is streaming.");
+        }
 
         var idx = State.Messages.FindIndex(m => string.Equals(m.EntryId, entryId, StringComparison.Ordinal));
         if (idx < 0)

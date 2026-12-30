@@ -177,7 +177,7 @@ public sealed class Stage09RelateGraphBackupAndStorageUxE2EFacts
                     ExtraConfiguration = new Dictionary<string, string?>
                     {
                         ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
-                        ["IntoChatOS:Storage:Provider"] = "sqlite",
+                        ["IntoChatOS:Storage:UseInMemory"] = "true",
                         ["IntoChatOS:Software:postgres:postgres:Enabled"] = "false",
                     },
                 },

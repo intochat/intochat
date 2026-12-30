@@ -6,7 +6,7 @@
     <PackageId>IntoChat.Sdk.Orleans</PackageId>
     <AssemblyName>IntoChat.Sdk.Orleans</AssemblyName>
     <Description>IntoChat Orleans Grain SDK: NeuronAuthorityExtensions, IOrleansStorageProvider, InMemoryPersistentState, and JsonElementSurrogate.</Description>
-    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="DigitalBrain" />

@@ -10,7 +10,12 @@ import 'package:intochat_os_flutter_shell/runtime/transport/sse_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
 
 final class DesktopAppTile {
-  const DesktopAppTile({required this.id, required this.title, this.icon, this.category});
+  const DesktopAppTile({
+    required this.id,
+    required this.title,
+    this.icon,
+    this.category,
+  });
   final String id;
   final String title;
   final String? icon;
@@ -18,7 +23,11 @@ final class DesktopAppTile {
 }
 
 final class LeasedFileException implements Exception {
-  const LeasedFileException({required this.statusCode, required this.message, this.leaseFolder});
+  const LeasedFileException({
+    required this.statusCode,
+    required this.message,
+    this.leaseFolder,
+  });
   final int statusCode;
   final String message;
   final String? leaseFolder;
@@ -141,14 +150,18 @@ final class KernelClient {
     await ensureAuthenticated();
     final encodedBrain = Uri.encodeComponent(brainId);
     final encodedApp = Uri.encodeComponent(appId);
-    final uri = baseUri.resolve('/brains/$encodedBrain/apps/$encodedApp/events');
+    final uri = baseUri.resolve(
+      '/brains/$encodedBrain/apps/$encodedApp/events',
+    );
     final sse = _sse ??= SseClient(_http);
     await for (final ev in sse.connect(uri, headers: _authHeaders)) {
       if (ev.data.isEmpty) continue;
       try {
         final decoded = jsonDecode(ev.data);
         if (decoded is Map) {
-          yield Map<String, dynamic>.from(decoded);
+          final map = Map<String, dynamic>.from(decoded);
+          map['event'] = ev.event;
+          yield map;
         }
       } catch (_) {}
     }
@@ -164,7 +177,9 @@ final class KernelClient {
       try {
         final decoded = jsonDecode(ev.data);
         if (decoded is Map) {
-          yield Map<String, dynamic>.from(decoded);
+          final map = Map<String, dynamic>.from(decoded);
+          map['event'] = ev.event;
+          yield map;
         }
       } catch (_) {}
     }
@@ -186,7 +201,9 @@ final class KernelClient {
       try {
         final decoded = jsonDecode(ev.data);
         if (decoded is Map) {
-          yield Map<String, dynamic>.from(decoded);
+          final map = Map<String, dynamic>.from(decoded);
+          map['event'] = ev.event;
+          yield map;
         }
       } catch (_) {}
     }
@@ -256,9 +273,10 @@ final class KernelClient {
     try {
       final decoded = jsonDecode(body);
       if (decoded is Map) {
-        final msg = (decoded['error'] ?? decoded['message'] ?? decoded['detail'])
-            ?.toString()
-            .trim();
+        final msg =
+            (decoded['error'] ?? decoded['message'] ?? decoded['detail'])
+                ?.toString()
+                .trim();
         if (msg != null && msg.isNotEmpty) return msg;
       }
     } catch (_) {}
@@ -291,11 +309,10 @@ final class KernelClient {
 
   Future<bool> grantFolderLease(String folderPath) async {
     try {
-      await postJson(
-        '/api/artcraft/lease-folder',
-        {'brain': brainId, 'folder': folderPath},
-        timeout: const Duration(seconds: 15),
-      );
+      await postJson('/api/artcraft/lease-folder', {
+        'brain': brainId,
+        'folder': folderPath,
+      }, timeout: const Duration(seconds: 15));
       return true;
     } catch (_) {
       return false;
@@ -368,8 +385,23 @@ final class KernelClient {
         : const <String, dynamic>{};
   }
 
-  Future<({Map<String, WindowSpec> windowSpecs, List<DesktopAppTile> tiles})>
+  Future<
+    ({
+      Map<String, WindowSpec> windowSpecs,
+      List<DesktopAppTile> tiles,
+      bool onboardingRequired,
+      String companionMascotId,
+      bool companionOrbEnabled,
+    })
+  >
   fetchDesktopProjection() async {
+    const empty = (
+      windowSpecs: <String, WindowSpec>{},
+      tiles: <DesktopAppTile>[],
+      onboardingRequired: false,
+      companionMascotId: 'ino',
+      companionOrbEnabled: true,
+    );
     try {
       await ensureAuthenticated();
       final encodedBrain = Uri.encodeComponent(brainId);
@@ -381,23 +413,26 @@ final class KernelClient {
           .timeout(const Duration(seconds: 10));
       _captureCookies(res);
       if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
-        return (
-          windowSpecs: const <String, WindowSpec>{},
-          tiles: const <DesktopAppTile>[],
-        );
+        return empty;
       }
       final decoded = jsonDecode(res.body);
-      if (decoded is! Map) {
-        return (
-          windowSpecs: const <String, WindowSpec>{},
-          tiles: const <DesktopAppTile>[],
-        );
-      }
+      if (decoded is! Map) return empty;
+      final onboardingRequired = decoded['onboardingRequired'] == true;
+      final rawMascot = decoded['companionMascotId']?.toString().trim();
+      final companionMascotId = (rawMascot != null && rawMascot.isNotEmpty)
+          ? rawMascot.toLowerCase()
+          : 'ino';
+      final companionOrbEnabled = decoded['companionOrbEnabled'] is bool
+          ? decoded['companionOrbEnabled'] as bool
+          : true;
       final rawTiles = decoded['tiles'];
       if (rawTiles is! List) {
         return (
           windowSpecs: const <String, WindowSpec>{},
           tiles: const <DesktopAppTile>[],
+          onboardingRequired: onboardingRequired,
+          companionMascotId: companionMascotId,
+          companionOrbEnabled: companionOrbEnabled,
         );
       }
       final map = <String, WindowSpec>{};
@@ -421,12 +456,15 @@ final class KernelClient {
           map[normId] = WindowSpec.fromJson(Map<String, dynamic>.from(win));
         }
       }
-      return (windowSpecs: map, tiles: tiles);
-    } catch (_) {
       return (
-        windowSpecs: const <String, WindowSpec>{},
-        tiles: const <DesktopAppTile>[],
+        windowSpecs: map,
+        tiles: tiles,
+        onboardingRequired: onboardingRequired,
+        companionMascotId: companionMascotId,
+        companionOrbEnabled: companionOrbEnabled,
       );
+    } catch (_) {
+      return empty;
     }
   }
 

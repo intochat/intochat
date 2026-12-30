@@ -122,8 +122,9 @@ public sealed class Wave8PersonalAeadAndMeshSyncFacts
 
             Assert.Null(await store.GetManifestAsync(scope, brainId, ct));
 
+            using var ownerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var shardCid = ShardCid.Compute(Encoding.UTF8.GetBytes("shard-bytes"));
-            var m1 = new EncryptedBrainManifest(brainId, Sequence: 1, [shardCid.Value], 11, FixedCreatedAtUtc, [1, 2, 3], [4, 5, 6]);
+            var m1 = ZeroKnowledgeShardSealer.SignManifest(new BrainId(brainId), sequence: 1, [shardCid], 11, FixedCreatedAtUtc, ownerKey);
             await store.PutManifestAsync(scope, m1, ct);
 
             var loaded1 = await store.GetManifestAsync(scope, brainId, ct);
@@ -137,7 +138,7 @@ public sealed class Wave8PersonalAeadAndMeshSyncFacts
             Assert.Equal(1L, conflict.ExistingSequence);
             Assert.Equal(1L, conflict.AttemptedSequence);
 
-            var m2 = m1 with { Sequence = 2, TotalCiphertextBytes = 22 };
+            var m2 = ZeroKnowledgeShardSealer.SignManifest(new BrainId(brainId), sequence: 2, [shardCid], 22, FixedCreatedAtUtc, ownerKey);
             await store.PutManifestAsync(scope, m2, ct);
 
             var loaded2 = await store.GetManifestAsync(scope, brainId, ct);

@@ -24,7 +24,19 @@ internal static class DistributionAliases
         foreach (var vpkAsset in Directory.GetFiles(outputDir))
         {
             var name = Path.GetFileName(vpkAsset);
-            if (name.StartsWith("SHA256SUMS", StringComparison.OrdinalIgnoreCase) || name is "VERSION" or "latest.json") { continue; }
+            if (name.StartsWith("SHA256SUMS", StringComparison.OrdinalIgnoreCase)
+                || name is "VERSION" or "latest.json"
+                || name.StartsWith("assets.", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (name.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase)
+                && !name.Contains(options.Stamp.Version, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             if (checksums.All(c => !string.Equals(c.FileName, name, StringComparison.Ordinal))) { checksums.Add((name, ComputeSha256(vpkAsset))); }
         }
 
@@ -54,6 +66,17 @@ internal static class DistributionAliases
         return dest;
     }
 
+    public static string MoveToOutput(string sourcePath, string outputDir, string targetName)
+    {
+        var dest = Path.Combine(outputDir, targetName);
+        if (!string.Equals(Path.GetFullPath(sourcePath), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+        {
+            File.Move(sourcePath, dest, overwrite: true);
+        }
+
+        return dest;
+    }
+
     private static async Task EmitWindowsAsync(
         DistributionOptions options,
         string bundleDir,
@@ -61,23 +84,22 @@ internal static class DistributionAliases
         List<(string FileName, string Sha256)> checksums,
         CancellationToken ct)
     {
-        var version = options.Stamp.Version;
         var rid = options.Platform.ToToken();
-        var vpkSetup = new[] { $"{ClientPlatformTargets.PackId}-win-Setup.exe", $"{ClientPlatformTargets.PackId}-Setup.exe" }
+        var vpkSetup = new[] { $"{ClientPlatformTargets.PackId}-{rid}-Setup.exe", $"{ClientPlatformTargets.PackId}-win-Setup.exe", $"{ClientPlatformTargets.PackId}-Setup.exe" }
             .Select(n => Path.Combine(outputDir, n)).FirstOrDefault(File.Exists)
             ?? throw new InvalidOperationException($"Velopack did not produce a Windows Setup.exe in '{outputDir}'.");
 
-        var stableSetup = CopyToOutput(vpkSetup, outputDir, $"IntoChat-Setup-{rid}.exe");
-        var versionedSetup = CopyToOutput(vpkSetup, outputDir, $"IntoChat-Setup-{version}-{rid}.exe");
-        var versionedZipName = $"intochat-{version}-{rid}.zip";
-        var versionedZipPath = Path.Combine(outputDir, versionedZipName);
-        if (File.Exists(versionedZipPath)) { File.Delete(versionedZipPath); }
-        ZipFile.CreateFromDirectory(bundleDir, versionedZipPath, CompressionLevel.Optimal, includeBaseDirectory: false);
-        var stableZipPath = CopyToOutput(versionedZipPath, outputDir, $"intochat-{rid}.zip");
-        var zipSha = ComputeSha256(versionedZipPath);
+        var stableSetupName = $"IntoChat-Setup-{rid}.exe";
+        var stableSetup = MoveToOutput(vpkSetup, outputDir, stableSetupName);
+        var setupSha = ComputeSha256(stableSetup);
+        var stableZipName = $"intochat-{rid}.zip";
+        var stableZipPath = Path.Combine(outputDir, stableZipName);
+        if (File.Exists(stableZipPath)) { File.Delete(stableZipPath); }
+        ZipFile.CreateFromDirectory(bundleDir, stableZipPath, CompressionLevel.Optimal, includeBaseDirectory: false);
+        var zipSha = ComputeSha256(stableZipPath);
 
-        checksums.AddRange([($"IntoChat-Setup-{rid}.exe", ComputeSha256(stableSetup)), ($"IntoChat-Setup-{version}-{rid}.exe", ComputeSha256(versionedSetup)), (versionedZipName, zipSha), ($"intochat-{rid}.zip", ComputeSha256(stableZipPath))]);
-        await WriteWindowsFeedMetadataAsync(options, outputDir, rid, versionedZipName, zipSha, checksums, ct).ConfigureAwait(false);
+        checksums.AddRange([(stableSetupName, setupSha), (stableZipName, zipSha)]);
+        await WriteWindowsFeedMetadataAsync(options, outputDir, rid, stableZipName, zipSha, setupSha, checksums, ct).ConfigureAwait(false);
     }
 
     private static async Task WriteWindowsFeedMetadataAsync(
@@ -86,6 +108,7 @@ internal static class DistributionAliases
         string rid,
         string versionedZipName,
         string zipSha,
+        string setupSha,
         List<(string FileName, string Sha256)> checksums,
         CancellationToken ct)
     {
@@ -103,7 +126,7 @@ internal static class DistributionAliases
         await WriteSha256SumsAsync(Path.Combine(outputDir, "SHA256SUMS"), checksums, ct).ConfigureAwait(false);
 
         var shaToken = options.Platform == ClientPlatform.WinArm64 ? "PENDING_RELEASE_SHA256_WIN_ARM64" : "PENDING_RELEASE_SHA256_WIN_X64";
-        await StampTemplateIfPresentAsync(Path.Combine(options.RepoRoot, "eng", "release", "winget", "IntoChat.yaml"), Path.Combine(outputDir, "winget", "IntoChat.yaml"), stamp, (shaToken, zipSha), ct).ConfigureAwait(false);
+        await StampTemplateIfPresentAsync(Path.Combine(options.RepoRoot, "eng", "release", "winget", "IntoChat.yaml"), Path.Combine(outputDir, "winget", "IntoChat.yaml"), stamp, (shaToken, setupSha), ct).ConfigureAwait(false);
     }
 
     private static async Task EmitMacOsAsync(
@@ -115,18 +138,17 @@ internal static class DistributionAliases
     {
         var rid = options.Platform.ToToken();
         var archSuffix = options.Platform == ClientPlatform.OsxX64 ? "x64" : "arm64";
-        var versionedTarName = $"intochat-{options.Stamp.Version}-{rid}.tar.gz";
-        var versionedTarPath = Path.Combine(outputDir, versionedTarName);
-        await CompanionArchiveExtractor.CreateTarGzAsync(bundleDir, versionedTarPath, ct).ConfigureAwait(false);
-        var stableTarPath = CopyToOutput(versionedTarPath, outputDir, $"intochat-{rid}.tar.gz");
-        var tarSha = ComputeSha256(versionedTarPath);
-        checksums.AddRange([(versionedTarName, tarSha), ($"intochat-{rid}.tar.gz", ComputeSha256(stableTarPath))]);
+        var stableTarName = $"intochat-{rid}.tar.gz";
+        var stableTarPath = Path.Combine(outputDir, stableTarName);
+        await CompanionArchiveExtractor.CreateTarGzAsync(bundleDir, stableTarPath, ct).ConfigureAwait(false);
+        var tarSha = ComputeSha256(stableTarPath);
+        checksums.Add((stableTarName, tarSha));
 
         if (Directory.GetFiles(outputDir, "*.pkg").FirstOrDefault() is { } vpkPkg)
         {
-            var stablePkg = CopyToOutput(vpkPkg, outputDir, $"IntoChat-macos-{archSuffix}.pkg");
+            var stablePkg = MoveToOutput(vpkPkg, outputDir, $"IntoChat-macos-{archSuffix}.pkg");
             checksums.Add(($"IntoChat-macos-{archSuffix}.pkg", ComputeSha256(stablePkg)));
-            if (OperatingSystem.IsMacOS()) { await BuildMacDmgAsync(options, bundleDir, outputDir, vpkPkg, archSuffix, checksums, ct).ConfigureAwait(false); }
+            if (OperatingSystem.IsMacOS()) { await BuildMacDmgAsync(options, bundleDir, outputDir, stablePkg, archSuffix, checksums, ct).ConfigureAwait(false); }
         }
 
         var shaToken = options.Platform == ClientPlatform.OsxX64 ? "PENDING_RELEASE_SHA256_OSX_X64" : "PENDING_RELEASE_SHA256_OSX_ARM64";
@@ -139,12 +161,11 @@ internal static class DistributionAliases
         Directory.CreateDirectory(dmgStage);
         try
         {
-            StageDmgContents(options, bundleDir, vpkPkg, dmgStage);
+            await StageDmgContentsAsync(options, bundleDir, outputDir, vpkPkg, dmgStage, ct).ConfigureAwait(false);
             var stableDmg = Path.Combine(outputDir, $"IntoChat-macos-{archSuffix}.dmg");
             if (File.Exists(stableDmg)) { File.Delete(stableDmg); }
             await CompanionArchiveExtractor.RunCheckedAsync("hdiutil", ["create", "-volname", ClientPlatformTargets.AppTitle, "-srcfolder", dmgStage, "-ov", "-format", "UDZO", stableDmg], options.RepoRoot, ct).ConfigureAwait(false);
-            var versionedDmg = CopyToOutput(stableDmg, outputDir, $"IntoChat-{options.Stamp.Version}-macos-{archSuffix}.dmg");
-            checksums.AddRange([($"IntoChat-macos-{archSuffix}.dmg", ComputeSha256(stableDmg)), ($"IntoChat-{options.Stamp.Version}-macos-{archSuffix}.dmg", ComputeSha256(versionedDmg))]);
+            checksums.Add(($"IntoChat-macos-{archSuffix}.dmg", ComputeSha256(stableDmg)));
         }
         finally
         {
@@ -152,8 +173,17 @@ internal static class DistributionAliases
         }
     }
 
-    private static void StageDmgContents(DistributionOptions options, string bundleDir, string vpkPkg, string dmgStage)
+    private static async Task StageDmgContentsAsync(DistributionOptions options, string bundleDir, string outputDir, string vpkPkg, string dmgStage, CancellationToken ct)
     {
+        var vpkZip = Directory.GetFiles(outputDir, $"{ClientPlatformTargets.PackId}*.zip").FirstOrDefault();
+        if (OperatingSystem.IsMacOS() && vpkZip is not null && File.Exists(vpkZip))
+        {
+            await CompanionArchiveExtractor.RunCheckedAsync("ditto", ["-x", "-k", vpkZip, dmgStage], options.RepoRoot, ct).ConfigureAwait(false);
+            File.Delete(vpkZip);
+            File.CreateSymbolicLink(Path.Combine(dmgStage, "Applications"), "/Applications");
+            return;
+        }
+
         var layout = new OsBundleLayout(bundleDir, options.Platform);
         if (Directory.Exists(layout.MacAppBundleDir))
         {
@@ -177,15 +207,14 @@ internal static class DistributionAliases
         var vpkAppImage = Directory.GetFiles(outputDir, "*.AppImage").FirstOrDefault()
             ?? throw new InvalidOperationException($"Velopack did not produce a Linux .AppImage in '{outputDir}'.");
 
-        var stableAppImage = CopyToOutput(vpkAppImage, outputDir, $"IntoChat-linux-{archAlias}.AppImage");
+        var stableAppImage = MoveToOutput(vpkAppImage, outputDir, $"IntoChat-linux-{archAlias}.AppImage");
         CompanionArchiveExtractor.SetExecutableIfPosix(stableAppImage);
         checksums.Add(($"IntoChat-linux-{archAlias}.AppImage", ComputeSha256(stableAppImage)));
 
-        var versionedTarName = $"intochat-{options.Stamp.Version}-{rid}.tar.gz";
-        var versionedTarPath = Path.Combine(outputDir, versionedTarName);
-        await CompanionArchiveExtractor.CreateTarGzAsync(bundleDir, versionedTarPath, ct).ConfigureAwait(false);
-        var stableTarPath = CopyToOutput(versionedTarPath, outputDir, $"intochat-{rid}.tar.gz");
-        checksums.AddRange([(versionedTarName, ComputeSha256(versionedTarPath)), ($"intochat-{rid}.tar.gz", ComputeSha256(stableTarPath))]);
+        var stableTarName = $"intochat-{rid}.tar.gz";
+        var stableTarPath = Path.Combine(outputDir, stableTarName);
+        await CompanionArchiveExtractor.CreateTarGzAsync(bundleDir, stableTarPath, ct).ConfigureAwait(false);
+        checksums.Add((stableTarName, ComputeSha256(stableTarPath)));
     }
 
     private static async Task StampTemplateIfPresentAsync(string templatePath, string outputPath, ReleaseStamp stamp, (string Token, string Sha256) digest, CancellationToken ct)

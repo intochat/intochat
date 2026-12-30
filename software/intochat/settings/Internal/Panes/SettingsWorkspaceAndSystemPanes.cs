@@ -103,16 +103,74 @@ internal static class SettingsWorkspaceAndSystemPanes
         return Layout.VStack(Space.Lg, [.. children]);
     }
 
+    private static readonly ComboBoxOption[] TeamInviteRoles =
+    [
+        new("Member", "Member"),
+        new("Admin", "Admin"),
+    ];
+
     public static Node RenderPeople(SettingsShellState s, IReadOnlyList<SettingsSchema> contributors)
     {
+        var pending = s.PendingInvites ?? [];
+        var pendingRows = new List<Node>();
+        if (pending.Length == 0)
+        {
+            pendingRows.Add(new Text(
+                s.CloudInvitesAvailable
+                    ? "No pending invitations."
+                    : "Pending cloud invitations appear here when signed in to an IntoChat Cloud organisation. Local-only brains use 24h friend invite codes.")
+            {
+                Tone = "muted",
+            });
+        }
+        else
+        {
+            foreach (var invite in pending)
+            {
+                var statusPill = invite.LastSendFailed
+                    ? new StatusPill(StatusKind.Error, "Send failed")
+                    : new StatusPill(StatusKind.Done, "Sent");
+                pendingRows.Add(new SettingRow(
+                    Key: $"row:pending-invite:{invite.InviteId:D}",
+                    Title: invite.EmailMasked,
+                    Description: invite.LastSendFailed
+                        ? $"Role: {invite.Role} · Delivery failed — resend or revoke"
+                        : $"Role: {invite.Role} · Expires {invite.ExpiresAt:yyyy-MM-dd}",
+                    Control: Layout.HStack(
+                        Space.Sm,
+                        new Badge(invite.Role, "neutral"),
+                        statusPill,
+                        new Button(
+                            $"btn:revoke-invite:{invite.InviteId:D}",
+                            "Revoke",
+                            Variant: ButtonVariant.Ghost,
+                            Icon: "trash-2")
+                            .Sends(new RevokeTeamInviteSignal(invite.InviteId.ToString("D")))
+                            .WithSize(ControlSize.Sm))));
+            }
+        }
+
         var children = new List<Node>
         {
-            new Heading("People & Friends", 2, "24h Friend Codes, @handles & Org Roles."),
+            new Heading("People & Team", 2, "Team invitations, 24h Friend Codes, @handles & Org Roles."),
             Layout.Panel(
                 key: "panel:people",
                 title: "Invites & Mesh Security",
                 child: Layout.VStack(
                     Space.Sm,
+                    new SettingRow(
+                        Key: "row:team-invite",
+                        Title: "Invite a teammate",
+                        Description: s.CloudInvitesAvailable
+                            ? "Send a role-scoped invitation email (Member or Admin) to join this organisation."
+                            : "Send an invitation or generate a 24h friend invite code on local-only brains.",
+                        Control: new Button(
+                            "btn:team-invite",
+                            "Invite teammate",
+                            Variant: ButtonVariant.Primary,
+                            Icon: "user-plus")
+                            .Sends(new OpenTeamInviteModalSignal())
+                            .WithSize(ControlSize.Sm)),
                     new SettingRow(
                         Key: "row:invite-code",
                         Title: "24h Friend Invite Code",
@@ -128,7 +186,75 @@ internal static class SettingsWorkspaceAndSystemPanes
                         Title: "Require 2FA for New Mesh Devices",
                         Description: "Prompts hardware key or authenticator before joining your mesh.",
                         Control: new Toggle("toggle:require-2fa", "Required", s.Require2FaForMesh, ScreenCommands.Sends(new ToggleSettingFlagSignal("people.require-2fa", !s.Require2FaForMesh)))))),
+            Layout.Panel(
+                key: "panel:pending-invites",
+                title: "Pending invites",
+                subtitle: "Manage outstanding organisation seats and revoke pending invitations.",
+                child: Layout.VStack(
+                    Space.Sm,
+                    [
+                        .. pendingRows,
+                        s.CloudInvitesAvailable
+                            ? new Button("btn:refresh-invites", "Refresh invites", Variant: ButtonVariant.Secondary, Icon: "refresh-cw")
+                                .Sends(new RefreshTeamInvitesSignal())
+                                .WithSize(ControlSize.Sm)
+                            : null!,
+                    ])),
         };
+
+        if (!string.IsNullOrWhiteSpace(s.LastGeneratedFriendCodeUri))
+        {
+            children.Add(Layout.Panel(
+                key: "panel:local-friend-code",
+                title: "Generated 24h Friend Invite Code",
+                child: new Text(s.LastGeneratedFriendCodeUri)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(s.StatusMessage))
+        {
+            children.Add(new StatusPill(s.LastActionOk ? StatusKind.Done : StatusKind.Error, s.StatusMessage));
+        }
+
+        if (s.InviteModalOpen)
+        {
+            var selectedRole = string.Equals(s.InviteRoleDraft, "Admin", StringComparison.OrdinalIgnoreCase)
+                ? "Admin"
+                : "Member";
+            children.Add(new ModalOverlay(
+                Key: "modal:team-invite",
+                Title: "Invite a teammate",
+                OnClose: ScreenCommands.Sends(new CloseTeamInviteModalSignal()),
+                Content: Layout.VStack(
+                    Space.Md,
+                    new Text(s.CloudInvitesAvailable
+                        ? "Enter a teammate's email address and choose their organisation role."
+                        : "This brain is running in local-only mode. Submitting will generate a 24h friend invite code fallback.")
+                    {
+                        Tone = "muted",
+                    },
+                    new TextBox(
+                        Key: "textbox:team-invite-email",
+                        Label: "Teammate email",
+                        Value: s.InviteEmailDraft,
+                        Placeholder: "teammate@company.com",
+                        OnSubmit: ScreenCommands.Sends(new SetTeamInviteEmailSignal()),
+                        LiveChange: true),
+                    new Select(
+                        "select:team-invite-role",
+                        "Role",
+                        selectedRole,
+                        TeamInviteRoles,
+                        ScreenCommands.Sends(new SetTeamInviteRoleSignal())),
+                    Layout.HStack(
+                        Space.Sm,
+                        new Button("btn:team-invite-cancel", "Cancel", Variant: ButtonVariant.Ghost)
+                            .Sends(new CloseTeamInviteModalSignal())
+                            .WithSize(ControlSize.Sm),
+                        new Button("btn:team-invite-submit", "Send invite", Variant: ButtonVariant.Primary, Icon: "send")
+                            .Sends(new SubmitTeamInviteSignal())
+                            .WithSize(ControlSize.Sm)))));
+        }
+
         SettingsVaultAndAccessPanes.AppendContributors(children, contributors, SettingsSectionId.People);
         return Layout.VStack(Space.Lg, [.. children]);
     }

@@ -289,7 +289,7 @@ final class _NavRow extends StatelessWidget {
                   height: 14,
                   decoration: BoxDecoration(
                     color: item.danger ? t.colors.fault : t.colors.accent,
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(t.radii.bar),
                   ),
                 ),
               if (item.icon.isNotEmpty)

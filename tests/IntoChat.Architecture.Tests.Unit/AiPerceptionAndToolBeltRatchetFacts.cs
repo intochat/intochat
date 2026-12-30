@@ -47,4 +47,23 @@ public sealed class AiPerceptionAndToolBeltRatchetFacts
             Assert.DoesNotContain("espeak-ng", text, StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    [Fact]
+    public void MascotLottieAssetsHaveZeroLegacyPerMoodJsonFilesAndRespect50KbBudget()
+    {
+        var root = ArchitectureSourceScanner.FindRepoRoot();
+        var mascotsDir = Path.Combine(root, "ui", "assets", "lottie", "mascots");
+        Assert.True(Directory.Exists(mascotsDir));
+
+        var legacyJsonFiles = Directory.EnumerateFiles(mascotsDir, "*_*.json", SearchOption.AllDirectories).ToArray();
+        Assert.Empty(legacyJsonFiles);
+
+        var lottieFiles = Directory.EnumerateFiles(mascotsDir, "*.lottie", SearchOption.AllDirectories).ToArray();
+        Assert.True(lottieFiles.Length >= 10, $"Expected at least 10 mascot .lottie bundles, found {lottieFiles.Length}.");
+        foreach (var file in lottieFiles)
+        {
+            var size = new FileInfo(file).Length;
+            Assert.True(size <= 51_200, $"{Path.GetFileName(file)} is {size} bytes, exceeding the 50 KB budget.");
+        }
+    }
 }

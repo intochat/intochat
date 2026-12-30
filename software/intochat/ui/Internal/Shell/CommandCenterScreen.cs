@@ -17,14 +17,8 @@ public sealed partial record CommandCenterOpen : Signal;
 [Signal("console.search")]
 public sealed partial record CommandCenterSearch(string Value = "") : Signal;
 
-[Signal("console.select")]
-public sealed partial record CommandCenterSelect(string Value = "") : Signal;
-
 [Signal("console.toggle-dark")]
 public sealed partial record CommandCenterToggleDark : Signal;
-
-[Signal("console.ask-assistant")]
-public sealed partial record CommandCenterAskAssistant(string Query = "") : Signal;
 
 [GenerateSerializer, Alias("ui.command-center.state")]
 public sealed partial record CommandCenterState(
@@ -73,10 +67,10 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             new("search", "Search apps, files, settings, or ask Assistant."),
         ]);
 
-    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        await base.OnActivateAsync(cancellationToken);
         await HydrateEntriesAsync(cancellationToken);
+        await ShowEphemeral(State);
     }
 
     [On]
@@ -114,47 +108,25 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
         return Show(State with { DarkMode = nextDark, LastAction = nextDark ? "dark-mode:on" : "dark-mode:off" });
     }
 
-    [On]
-    public Task OnSelect(CommandCenterSelect msg)
-    {
-        ArgumentNullException.ThrowIfNull(msg);
-        return ShowEphemeral(State with { LastAction = msg.Value ?? string.Empty });
-    }
-
-    [On]
-    public Task OnAskAssistant(CommandCenterAskAssistant msg)
-    {
-        ArgumentNullException.ThrowIfNull(msg);
-        var query = string.IsNullOrWhiteSpace(msg.Query) ? State.Query.Trim() : msg.Query.Trim();
-        IntoChatTelemetry.UiCommandCenterQueries.Add(1);
-        return ShowEphemeral(State with { LastAction = $"ask:{query}" });
-    }
-
     protected override View Render(CommandCenterState s)
     {
         var entries = _entries.Length > 0 ? _entries : BuildEntriesFromRegistry();
         var trimmed = (s.Query ?? string.Empty).Trim();
         var items = BuildRows(s, entries, trimmed);
 
-        var children = new List<Node>(items.Count + 2)
-        {
-            Layout.HStack(
-                Space.Sm,
-                new BrandIcon("icon:command-center", BrandAssets.App("command_center"), Size: 22, IsAppTile: true),
-                new Heading("Command Center", 3),
-                new KeyCap("Ctrl + /")),
-            new TextBox(
-                "textbox:query",
-                "Command Center",
-                Kind: TextBoxKind.Search,
-                Value: s.Query,
+        return new View(
+            "Command Center (Ctrl + /)",
+            new CommandPalette(
+                Key: "palette:command-center",
+                Title: "Command Center",
+                Query: s.Query ?? string.Empty,
+                Items: items,
                 Placeholder: "Search apps, settings, or ask Assistant...",
-                OnSubmit: Sends(new CommandCenterSearch()),
-                LiveChange: true),
-        };
-        children.AddRange(items);
-
-        return new View("Command Center (Ctrl + /)", Layout.VStack(Space.Sm, [.. children]));
+                ShortcutHint: "Ctrl + /",
+                BrandAsset: BrandAssets.App("command_center"),
+                OnQueryChanged: Sends(new CommandCenterSearch()),
+                AutoFocus: true,
+                TabIndex: 0));
     }
 
     private async Task HydrateEntriesAsync(CancellationToken ct)

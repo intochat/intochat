@@ -1,7 +1,7 @@
-using Google.Software.Drive.Contracts;
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
+using Google.Software.Drive.Contracts;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
 using Microsoft.Extensions.Options;
@@ -14,16 +14,22 @@ internal sealed class GoogleDriveApiClient(
     TimeProvider? timeProvider = null)
 {
     private const string FolderMimeType = "application/vnd.google-apps.folder";
+    private const string ItemFields = "id,name,mimeType,size,modifiedTime,parents";
+    private const int MaxAncestorDepth = 64;
+    private const int MaxCachedNodes = 1024;
+    internal static readonly TimeSpan NodeCacheTtl = TimeSpan.FromMinutes(5);
+
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly GoogleDriveOptions _options = options.Value;
+    private readonly ConcurrentDictionary<string, Lazy<Task<DriveNode>>> _nodeCache = new(StringComparer.Ordinal);
+    private DriveNode? _cachedRoot;
+
+    private sealed record DriveNode(Item Item, string[] Parents, DateTimeOffset CachedAtUtc);
 
     public async Task<IReadOnlyList<Item>> ListRootsAsync(CancellationToken ct = default)
     {
-        var uri = new Uri(_options.ApiBaseUri, "files/root?fields=id,name,mimeType,modifiedTime");
-        using var response = await httpClient.GetAsync(uri, ct);
-        response.EnsureSuccessStatusCode();
-        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        return [ParseItem(doc.RootElement, defaultKind: ItemKind.Folder)];
+        var root = await GetRootNodeAsync(ct);
+        return [root.Item];
     }
 
     public async Task<Page<Item>> ListChildrenAsync(ItemId folder, ListQuery query, CancellationToken ct = default)
@@ -31,20 +37,19 @@ internal sealed class GoogleDriveApiClient(
         var pageSize = query.PageSize > 0 ? query.PageSize : _options.DefaultPageSize;
         var q = Uri.EscapeDataString($"'{folder.Value}' in parents and trashed = false");
         var cursorPart = string.IsNullOrEmpty(query.Cursor) ? string.Empty : $"&pageToken={Uri.EscapeDataString(query.Cursor)}";
-        var uri = new Uri(_options.ApiBaseUri, $"files?q={q}&pageSize={pageSize}&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime){cursorPart}");
+        var uri = new Uri(_options.ApiBaseUri, $"files?q={q}&pageSize={pageSize}&fields=nextPageToken,files({ItemFields}){cursorPart}");
         using var response = await httpClient.GetAsync(uri, ct);
         response.EnsureSuccessStatusCode();
         using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        return ParsePage(doc.RootElement);
+        var (nodes, nextCursor) = ParseNodesPage(doc.RootElement);
+        CacheNodes(nodes);
+        return new Page<Item>(nodes.Select(static n => n.Item).ToArray(), nextCursor);
     }
 
     public async Task<Item> StatAsync(ItemId id, CancellationToken ct = default)
     {
-        var uri = new Uri(_options.ApiBaseUri, $"files/{Uri.EscapeDataString(id.Value)}?fields=id,name,mimeType,size,modifiedTime");
-        using var response = await httpClient.GetAsync(uri, ct);
-        response.EnsureSuccessStatusCode();
-        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        return ParseItem(doc.RootElement);
+        var node = await GetNodeAsync(id.Value, ct);
+        return node.Item;
     }
 
     public async Task<Content> ReadBytesAsync(ItemId id, ByteRange? range, CancellationToken ct = default)
@@ -72,17 +77,70 @@ internal sealed class GoogleDriveApiClient(
         var q = Uri.EscapeDataString($"name contains '{escaped}' and trashed = false");
         var pageSize = query.PageSize > 0 ? query.PageSize : _options.DefaultPageSize;
         var cursorPart = string.IsNullOrEmpty(query.Cursor) ? string.Empty : $"&pageToken={Uri.EscapeDataString(query.Cursor)}";
-        var uri = new Uri(_options.ApiBaseUri, $"files?q={q}&pageSize={pageSize}&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime){cursorPart}");
+        var uri = new Uri(_options.ApiBaseUri, $"files?q={q}&pageSize={pageSize}&fields=nextPageToken,files({ItemFields}){cursorPart}");
         using var response = await httpClient.GetAsync(uri, ct);
         response.EnsureSuccessStatusCode();
         using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        return ParsePage(doc.RootElement);
+        var (nodes, nextCursor) = ParseNodesPage(doc.RootElement);
+        CacheNodes(nodes);
+
+        if (query.Within is not { } within || string.IsNullOrWhiteSpace(within.Value))
+        {
+            return new Page<Item>(nodes.Select(static n => n.Item).ToArray(), nextCursor);
+        }
+
+        var root = await GetRootNodeAsync(ct);
+        var targetFolderId = string.Equals(within.Value, "root", StringComparison.OrdinalIgnoreCase)
+            ? root.Item.Id.Value
+            : within.Value;
+
+        var matched = new bool[nodes.Count];
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, nodes.Count),
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = 8,
+                TaskScheduler = TaskScheduler.Default,
+                CancellationToken = ct,
+            },
+            async (index, token) =>
+            {
+                matched[index] = await IsDescendantOfAsync(nodes[index], targetFolderId, root.Item.Id.Value, token);
+            });
+
+        var filtered = new List<Item>(nodes.Count);
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (matched[i])
+            {
+                filtered.Add(nodes[i].Item);
+            }
+        }
+
+        return new Page<Item>(filtered, nextCursor);
     }
 
     public async Task<IReadOnlyList<Item>> GetAncestorsAsync(ItemId id, CancellationToken ct = default)
     {
-        var item = await StatAsync(id, ct);
-        return [item];
+        var current = await GetNodeAsync(id.Value, ct);
+        var chain = new List<Item>();
+        var visited = new HashSet<string>(StringComparer.Ordinal) { current.Item.Id.Value };
+        var parentId = current.Parents.FirstOrDefault();
+
+        for (var depth = 0; depth < MaxAncestorDepth && !string.IsNullOrWhiteSpace(parentId); depth++)
+        {
+            if (!visited.Add(parentId))
+            {
+                break;
+            }
+
+            var parentNode = await GetNodeAsync(parentId, ct);
+            chain.Add(parentNode.Item);
+            parentId = parentNode.Parents.FirstOrDefault();
+        }
+
+        chain.Reverse();
+        return chain;
     }
 
     public async Task<(OperationId OperationId, Item Item)> ExecuteWriteAsync(WritePlan plan, CancellationToken ct = default)
@@ -106,7 +164,7 @@ internal sealed class GoogleDriveApiClient(
         if (!string.IsNullOrWhiteSpace(body) && body.TrimStart().StartsWith('{'))
         {
             using var doc = JsonDocument.Parse(body);
-            item = ParseItem(doc.RootElement, fallbackId: path, fallbackName: path);
+            item = ParseNode(doc.RootElement, fallbackId: path, fallbackName: path).Item;
         }
         else
         {
@@ -117,6 +175,15 @@ internal sealed class GoogleDriveApiClient(
                 bytes.Length,
                 _time.GetUtcNow(),
                 ItemFlags.Read | ItemFlags.Write | ItemFlags.CloudOnly);
+        }
+
+        if (plan.Kind is WriteKind.Move or WriteKind.Rename or WriteKind.Delete)
+        {
+            _nodeCache.Clear();
+        }
+        else
+        {
+            _nodeCache.TryRemove(item.Id.Value, out _);
         }
 
         return (opId, item);
@@ -137,6 +204,126 @@ internal sealed class GoogleDriveApiClient(
     public Task<StorageWriteStream> OpenWriteStreamAsync(WritePlan plan, CancellationToken _ = default)
         => Task.FromResult<StorageWriteStream>(new GoogleDriveWriteStream(this, plan));
 
+    private async Task<DriveNode> GetRootNodeAsync(CancellationToken ct)
+    {
+        var now = _time.GetUtcNow();
+        if (_cachedRoot is { } cached && now - cached.CachedAtUtc < NodeCacheTtl)
+        {
+            return cached;
+        }
+
+        var uri = new Uri(_options.ApiBaseUri, $"files/root?fields={ItemFields}");
+        using var response = await httpClient.GetAsync(uri, ct);
+        response.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        var node = ParseNode(doc.RootElement, defaultKind: ItemKind.Folder);
+        _cachedRoot = node;
+        CacheNode(node);
+        return node;
+    }
+
+    private async Task<DriveNode> GetNodeAsync(string id, CancellationToken ct)
+    {
+        var now = _time.GetUtcNow();
+        if (_nodeCache.TryGetValue(id, out var existing))
+        {
+            try
+            {
+                var cached = await existing.Value.WaitAsync(ct);
+                if (now - cached.CachedAtUtc < NodeCacheTtl)
+                {
+                    return cached;
+                }
+
+                _nodeCache.TryRemove(new KeyValuePair<string, Lazy<Task<DriveNode>>>(id, existing));
+            }
+            catch
+            {
+                _nodeCache.TryRemove(new KeyValuePair<string, Lazy<Task<DriveNode>>>(id, existing));
+                throw;
+            }
+        }
+
+        if (_nodeCache.Count >= MaxCachedNodes)
+        {
+            _nodeCache.Clear();
+        }
+
+        var lazy = _nodeCache.GetOrAdd(
+            id,
+            key => new Lazy<Task<DriveNode>>(() => FetchNodeCoreAsync(key, ct), LazyThreadSafetyMode.ExecutionAndPublication));
+
+        try
+        {
+            return await lazy.Value.WaitAsync(ct);
+        }
+        catch
+        {
+            _nodeCache.TryRemove(new KeyValuePair<string, Lazy<Task<DriveNode>>>(id, lazy));
+            throw;
+        }
+    }
+
+    private async Task<DriveNode> FetchNodeCoreAsync(string id, CancellationToken ct)
+    {
+        var uri = new Uri(_options.ApiBaseUri, $"files/{Uri.EscapeDataString(id)}?fields={ItemFields}");
+        using var response = await httpClient.GetAsync(uri, ct);
+        response.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        return ParseNode(doc.RootElement);
+    }
+
+    private async Task<bool> IsDescendantOfAsync(DriveNode node, string targetFolderId, string rootId, CancellationToken ct)
+    {
+        if (string.Equals(node.Item.Id.Value, targetFolderId, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var visited = new HashSet<string>(StringComparer.Ordinal) { node.Item.Id.Value };
+        var parentId = node.Parents.FirstOrDefault();
+        for (var depth = 0; depth < MaxAncestorDepth && !string.IsNullOrWhiteSpace(parentId); depth++)
+        {
+            if (string.Equals(parentId, targetFolderId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (string.Equals(parentId, rootId, StringComparison.Ordinal) || !visited.Add(parentId))
+            {
+                return false;
+            }
+
+            var parentNode = await GetNodeAsync(parentId, ct);
+            parentId = parentNode.Parents.FirstOrDefault();
+        }
+
+        return false;
+    }
+
+    private void CacheNodes(IReadOnlyList<DriveNode> nodes)
+    {
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            CacheNode(nodes[i]);
+        }
+    }
+
+    private void CacheNode(DriveNode node)
+    {
+        if (string.IsNullOrWhiteSpace(node.Item.Id.Value))
+        {
+            return;
+        }
+
+        if (_nodeCache.Count >= MaxCachedNodes)
+        {
+            _nodeCache.Clear();
+        }
+
+        _nodeCache[node.Item.Id.Value] = new Lazy<Task<DriveNode>>(Task.FromResult(node));
+    }
+
     private sealed class GoogleDriveWriteStream(GoogleDriveApiClient api, WritePlan plan)
         : StorageWriteStream(new MemoryStream())
     {
@@ -150,24 +337,24 @@ internal sealed class GoogleDriveApiClient(
         protected override Task AbortCore(CancellationToken ct) => Task.CompletedTask;
     }
 
-    private static Page<Item> ParsePage(JsonElement root)
+    private (List<DriveNode> Nodes, string? NextCursor) ParseNodesPage(JsonElement root)
     {
-        var items = new List<Item>();
+        var nodes = new List<DriveNode>();
         if (root.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
         {
             foreach (var element in files.EnumerateArray())
             {
-                items.Add(ParseItem(element));
+                nodes.Add(ParseNode(element));
             }
         }
 
         var nextCursor = root.TryGetProperty("nextPageToken", out var token) && token.ValueKind == JsonValueKind.String
             ? token.GetString()
             : null;
-        return new Page<Item>(items, nextCursor);
+        return (nodes, nextCursor);
     }
 
-    private static Item ParseItem(JsonElement element, ItemKind? defaultKind = null, string? fallbackId = null, string? fallbackName = null)
+    private DriveNode ParseNode(JsonElement element, ItemKind? defaultKind = null, string? fallbackId = null, string? fallbackName = null)
     {
         var id = element.TryGetProperty("id", out var idProp) && idProp.ValueKind == JsonValueKind.String
             ? idProp.GetString() ?? fallbackId ?? string.Empty
@@ -203,12 +390,28 @@ internal sealed class GoogleDriveApiClient(
             modified = parsedTime;
         }
 
-        return new Item(
+        string[] parents = [];
+        if (element.TryGetProperty("parents", out var parentsProp) && parentsProp.ValueKind == JsonValueKind.Array)
+        {
+            var list = new List<string>();
+            foreach (var p in parentsProp.EnumerateArray())
+            {
+                if (p.ValueKind == JsonValueKind.String && p.GetString() is { Length: > 0 } pv)
+                {
+                    list.Add(pv);
+                }
+            }
+
+            parents = [.. list];
+        }
+
+        var item = new Item(
             new ItemId(id),
             name,
             kind,
             size,
             modified,
             ItemFlags.Read | ItemFlags.Write | ItemFlags.Search | ItemFlags.CloudOnly);
+        return new DriveNode(item, parents, _time.GetUtcNow());
     }
 }

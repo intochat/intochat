@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 /// V8 UI Icon renderer: prefers bundled Phosphor UI SVGs (`assets/icons/phosphor/`)
@@ -13,6 +14,16 @@ final class IcIcon extends StatelessWidget {
   final String name;
   final double size;
   final Color? color;
+
+  /// Canonical icon paired with each [IcStatusTone] (DESIGN.md §1 Principle 4/6:
+  /// status color is always paired with an explicit icon, never a color-only dot).
+  static String statusIconForTone(IcStatusTone tone) => switch (tone) {
+    IcStatusTone.done => 'check',
+    IcStatusTone.thinking => 'circle-notch',
+    IcStatusTone.fault => 'warning',
+    IcStatusTone.accent => 'hand',
+    IcStatusTone.neutral => 'dots-three',
+  };
 
   static const Set<String> _phosphorSlugs = {
     'arrow-square-out',
@@ -87,7 +98,11 @@ final class IcIcon extends StatelessWidget {
       'layout-grid' || 'apps' => 'squares-four',
       'plug' || 'connections' => 'plugs-connected',
       'trash-2' => 'trash',
-      'alert' || 'alert-triangle' || 'triangle-alert' || 'danger' => 'warning',
+      'alert' ||
+      'alert-circle' ||
+      'alert-triangle' ||
+      'triangle-alert' ||
+      'danger' => 'warning',
       'eye-off' => 'eye-slash',
       'key-round' => 'key',
       'mic' || 'voice' => 'microphone',
@@ -179,6 +194,9 @@ final class IcIcon extends StatelessWidget {
     'pin' => LucideIcons.pin,
     'external-link' || 'arrow-square-out' => LucideIcons.externalLink,
     'arrow-up' => LucideIcons.arrowUp,
+    'arrow-down' => LucideIcons.arrowDown,
+    'arrow-left' => LucideIcons.arrowLeft,
+    'arrow-right' => LucideIcons.arrowRight,
     'at-sign' => LucideIcons.atSign,
     'bell' || 'bell-fill' || 'notifications' => LucideIcons.bell,
     'calculator' => LucideIcons.calculator,
@@ -216,6 +234,7 @@ final class IcIcon extends StatelessWidget {
     'more-horizontal' || 'dots-three' => LucideIcons.ellipsis,
     'paperclip' => LucideIcons.paperclip,
     'pause' => LucideIcons.pause,
+    'pencil' || 'edit' || 'edit-2' || 'edit-3' => LucideIcons.pencil,
     'pen-tool' || 'markdraw' => LucideIcons.penTool,
     'play' => LucideIcons.play,
     'power' => LucideIcons.power,

@@ -61,7 +61,10 @@ internal static class SkillCliBootstrap
         if (shipped is null && csrExpertise is null)
         { await error.WriteLineAsync($"Skill '{normId}' was not found in ShippedSkillCatalog and no Graph B CSR expertise was available.".AsMemory(), ct).ConfigureAwait(false); return 1; }
         var bundle = SkillCliVerification.BuildPackagedBundle(shipped, csrExpertise, opts.SkillId!, normId, pub, slug, opts.Version, opts.Publisher);
-        var scan = BundlePrivacyAndSafetyScanner.Scan(bundle, null, requireSigned: true, requireFeatureFiles: true);
+        ISkillSignerTrustStore packTrustStore = InMemorySkillSignerTrustStore.TryParsePublicKeyHex(bundle.EvalCertificate?.SignerPublicKey, out var packPub)
+            ? InMemorySkillSignerTrustStore.ForSinglePublisherKey(bundle.Manifest.Publisher, packPub)
+            : InMemorySkillSignerTrustStore.Empty;
+        var scan = BundlePrivacyAndSafetyScanner.Scan(bundle, null, requireSigned: true, requireFeatureFiles: true, trustStore: packTrustStore);
         if (!scan.Passed) { await WriteErrorsAsync(error, $"Skill '{bundle.Manifest.SkillId}' failed privacy & safety scan:", scan.Findings, ct).ConfigureAwait(false); return 1; }
         return await WritePackedBundleAsync(bundle, slug, opts.OutputPath, output, ct).ConfigureAwait(false);
     }

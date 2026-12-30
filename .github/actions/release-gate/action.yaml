@@ -21,7 +21,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Resolve version from tag and verify CI check-run
+    - name: Resolve version and commit from release tag
       id: gate
       shell: bash
       env:

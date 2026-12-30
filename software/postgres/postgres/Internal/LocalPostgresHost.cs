@@ -75,7 +75,7 @@ internal sealed class LocalPostgresHost(
         }
 
         var bootStartedAt = clock.GetTimestamp();
-        var port = cfg.LocalPort > 0 ? cfg.LocalPort : 54329;
+        var port = cfg.LocalPort > 0 ? cfg.LocalPort : IntoChat.Sdk.Orleans.LoopbackOrleansPorts.AllocateFreeLoopbackPort();
         var psi = new ProcessStartInfo
         {
             FileName = binaryPath,
@@ -85,19 +85,16 @@ internal sealed class LocalPostgresHost(
             CreateNoWindow = true,
         };
 
-        if (string.Equals(ActiveEngine, PostgresModuleOptions.EnginePgRust, StringComparison.OrdinalIgnoreCase))
+        psi.ArgumentList.Add("-D");
+        psi.ArgumentList.Add(dataDir);
+        psi.ArgumentList.Add("-p");
+        psi.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
+        psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add("listen_addresses=127.0.0.1");
+        if (!OperatingSystem.IsWindows())
         {
-            psi.ArgumentList.Add("--port");
-            psi.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
-            psi.ArgumentList.Add("--data-dir");
+            psi.ArgumentList.Add("-k");
             psi.ArgumentList.Add(dataDir);
-        }
-        else
-        {
-            psi.ArgumentList.Add("-D");
-            psi.ArgumentList.Add(dataDir);
-            psi.ArgumentList.Add("-p");
-            psi.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
         }
 
         _process = Process.Start(psi);
@@ -155,8 +152,10 @@ internal sealed class LocalPostgresHost(
     }
 
     internal static bool NeedsInitDb(string engine, string dataDir)
-        => !string.Equals(engine, PostgresModuleOptions.EnginePgRust, StringComparison.OrdinalIgnoreCase)
-            && !File.Exists(Path.Combine(dataDir, "PG_VERSION"));
+    {
+        _ = engine;
+        return !File.Exists(Path.Combine(dataDir, "PG_VERSION"));
+    }
 
     internal static string[] BuildInitDbArguments(string dataDir)
         => ["-D", dataDir, "-U", "postgres", "--auth=trust", "--encoding=UTF8"];
@@ -181,12 +180,24 @@ internal sealed class LocalPostgresHost(
             return null;
         }
 
-        var exeName = string.Equals(engine, PostgresModuleOptions.EnginePgRust, StringComparison.OrdinalIgnoreCase)
-            ? (OperatingSystem.IsWindows() ? "pgrust.exe" : "pgrust")
-            : (OperatingSystem.IsWindows() ? "postgres.exe" : "postgres");
+        string[] candidateNames = string.Equals(engine, PostgresModuleOptions.EnginePgRust, StringComparison.OrdinalIgnoreCase)
+            ? (OperatingSystem.IsWindows() ? ["postgres.exe", "pgrust.exe"] : ["postgres", "pgrust"])
+            : (OperatingSystem.IsWindows() ? ["postgres.exe"] : ["postgres"]);
 
-        var candidate = Path.Combine(cfg.BinaryDirectory, exeName);
-        return File.Exists(candidate) ? candidate : null;
+        string[] searchDirs = [cfg.BinaryDirectory, Path.Combine(cfg.BinaryDirectory, "bin")];
+        foreach (var dir in searchDirs)
+        {
+            foreach (var exeName in candidateNames)
+            {
+                var candidate = Path.Combine(dir, exeName);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return null;
     }
 
     private async Task RunInitDbAsync(string initDbPath, string dataDir, CancellationToken cancellationToken)

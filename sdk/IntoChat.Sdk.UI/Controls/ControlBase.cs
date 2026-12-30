@@ -16,6 +16,8 @@ public interface IUIControl
     ControlSize? Size { get; }
     string? GuardReason { get; }
     Command? OnHover { get; }
+    int? TabIndex { get; }
+    bool AutoFocus { get; }
 }
 
 public abstract record UIControl(string Key) : Node, IUIControl
@@ -39,6 +41,12 @@ public abstract record UIControl(string Key) : Node, IUIControl
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnHover { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TabIndex { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutoFocus { get; init; }
 }
 
 public abstract record ActionControl(string Key) : UIControl(Key);
@@ -107,6 +115,24 @@ public static class UIControlExtensions
     {
         ArgumentNullException.ThrowIfNull(control);
         return control with { OnHover = ScreenCommands.Sends(signal) };
+    }
+
+    public static T WithTabIndex<T>(this T control, int tabIndex) where T : UIControl
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        return control with { TabIndex = tabIndex };
+    }
+
+    public static T SkipTabStop<T>(this T control) where T : UIControl
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        return control with { TabIndex = -1 };
+    }
+
+    public static T WithAutoFocus<T>(this T control, bool autoFocus = true) where T : UIControl
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        return control with { AutoFocus = autoFocus };
     }
 }
 

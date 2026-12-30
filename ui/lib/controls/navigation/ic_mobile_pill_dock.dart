@@ -24,7 +24,7 @@ final class IcMobilePillDock extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: t.colors.vellumPill,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(t.radii.pill),
         border: Border.all(color: t.colors.borderSpecular),
         boxShadow: t.elevation.md,
       ),
@@ -46,7 +46,7 @@ final class IcMobilePillDock extends StatelessWidget {
                   color: item.selected
                       ? t.colors.accentSoft
                       : const Color(0x00000000),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(t.radii.card),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -67,7 +67,7 @@ final class IcMobilePillDock extends StatelessWidget {
                         height: 3,
                         decoration: BoxDecoration(
                           color: item.danger ? t.colors.fault : t.colors.accent,
-                          borderRadius: BorderRadius.circular(2),
+                          borderRadius: BorderRadius.circular(t.radii.bar),
                         ),
                       ),
                   ],

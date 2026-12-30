@@ -67,10 +67,10 @@ final class IcInfoBadge extends StatelessWidget {
     };
 
     if (label == null && count == null) {
-      return Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+      return IcIcon(
+        name: IcIcon.statusIconForTone(tone),
+        size: 12,
+        color: fill,
       );
     }
 

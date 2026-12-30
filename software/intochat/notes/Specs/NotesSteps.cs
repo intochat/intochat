@@ -1,4 +1,4 @@
-﻿using IntoChat.Software.Notes.Contracts;
+using IntoChat.Software.Notes.Contracts;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text;

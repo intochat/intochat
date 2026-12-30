@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import 'package:intochat_os_flutter_shell/controls/feedback/ic_live_status.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_editable_text.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
@@ -71,11 +72,31 @@ final class _IcTextBoxState extends State<IcTextBox> {
   void initState() {
     super.initState();
     _focusNode.addListener(_onFocusChanged);
+    if (widget.autofocus && widget.enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.autofocus &&
+            widget.enabled &&
+            !_focusNode.hasFocus) {
+          _focusNode.requestFocus();
+        }
+      });
+    }
   }
 
   @override
   void didUpdateWidget(IcTextBox old) {
     super.didUpdateWidget(old);
+    if (widget.autofocus && !old.autofocus && widget.enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.autofocus &&
+            widget.enabled &&
+            !_focusNode.hasFocus) {
+          _focusNode.requestFocus();
+        }
+      });
+    }
     if (widget.controller == null &&
         widget.value != null &&
         widget.value != old.value &&
@@ -117,7 +138,7 @@ final class _IcTextBoxState extends State<IcTextBox> {
         ? t.colors.border
         : t.colors.borderStrong;
     final borderWidth = _focused
-        ? 2.0
+        ? 1.5
         : hasError
         ? 1.5
         : 1.0;
@@ -152,11 +173,12 @@ final class _IcTextBoxState extends State<IcTextBox> {
                       )
                     : const SizedBox.shrink(),
               ),
-              EditableText(
+              IcEditableText(
                 controller: _controller,
                 focusNode: _focusNode,
                 autofocus: widget.autofocus,
                 readOnly: !widget.enabled,
+                enabled: widget.enabled,
                 obscureText: isSecret && !_revealed,
                 maxLines: isMultiline ? (widget.maxLines ?? 5) : 1,
                 minLines: 1,
@@ -215,48 +237,53 @@ final class _IcTextBoxState extends State<IcTextBox> {
               widget.label!,
               style: t.type.caption.copyWith(color: t.colors.ink),
             ),
-          GestureDetector(
-            onTap: widget.enabled ? _focusNode.requestFocus : null,
-            child: AnimatedContainer(
-              duration: t.motion.micro,
-              constraints: isMultiline
-                  ? const BoxConstraints(minHeight: 52)
-                  : const BoxConstraints(minHeight: 32),
-              padding: EdgeInsets.symmetric(
-                horizontal: t.space.p12,
-                vertical: isMultiline ? t.space.p8 : t.space.p6,
-              ),
-              decoration: BoxDecoration(
-                color: fillColor,
-                borderRadius: BorderRadius.circular(t.radii.input),
-                border: Border.all(color: borderColor, width: borderWidth),
-                boxShadow: _focused ? t.focusRing : const [],
-              ),
-              child: isMultiline
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: t.space.p4,
-                      children: [
-                        editorRow,
-                        if (widget.maxLength != null)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _controller,
-                              builder: (_, val, _) => Text(
-                                '${val.text.length} / ${widget.maxLength} chars',
-                                style: t.type.keyCap.copyWith(
-                                  fontWeight: FontWeight.w400,
-                                  color: t.colors.inkMuted,
-                                ),
+          AnimatedContainer(
+            duration: t.motion.micro,
+            constraints: isMultiline
+                ? const BoxConstraints(minHeight: 52)
+                : const BoxConstraints(minHeight: 32),
+            padding: EdgeInsets.symmetric(
+              horizontal: t.space.p12,
+              vertical: isMultiline ? t.space.p8 : t.space.p6,
+            ),
+            decoration: BoxDecoration(
+              color: fillColor,
+              borderRadius: BorderRadius.circular(t.radii.input),
+              border: Border.all(color: borderColor, width: borderWidth),
+              boxShadow: _focused
+                  ? [
+                      BoxShadow(
+                        color: t.colors.accent.withValues(alpha: 0.20),
+                        blurRadius: 0,
+                        spreadRadius: 2.0,
+                      ),
+                    ]
+                  : const [],
+            ),
+            child: isMultiline
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: t.space.p4,
+                    children: [
+                      editorRow,
+                      if (widget.maxLength != null)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _controller,
+                            builder: (_, val, _) => Text(
+                              '${val.text.length} / ${widget.maxLength} chars',
+                              style: t.type.keyCap.copyWith(
+                                fontWeight: FontWeight.w400,
+                                color: t.colors.inkMuted,
                               ),
                             ),
                           ),
-                      ],
-                    )
-                  : editorRow,
-            ),
+                        ),
+                    ],
+                  )
+                : editorRow,
           ),
           if (hasError || (widget.helper != null && widget.helper!.isNotEmpty))
             hasError

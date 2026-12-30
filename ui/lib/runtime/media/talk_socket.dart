@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
+
 import 'talk_ws_io.dart' if (dart.library.js_interop) 'talk_ws_web.dart';
 
 sealed class TalkSocketEvent {
@@ -30,8 +32,20 @@ final class TalkCancelSocketEvent extends TalkSocketEvent {
 }
 
 final class TalkErrorSocketEvent extends TalkSocketEvent {
-  const TalkErrorSocketEvent(this.message);
+  const TalkErrorSocketEvent(
+    this.message, {
+    this.code,
+    this.fallback,
+    this.utilizationRatio,
+    this.resetAt,
+    this.periodKey,
+  });
   final String message;
+  final String? code;
+  final String? fallback;
+  final double? utilizationRatio;
+  final String? resetAt;
+  final String? periodKey;
 }
 
 abstract interface class TalkSocket {
@@ -47,7 +61,17 @@ final class WsTalkSocket implements TalkSocket {
     _sub = _channel.stream.listen(
       _onData,
       onError: (Object err) {
-        if (!_events.isClosed) _events.add(TalkErrorSocketEvent('$err'));
+        if (!_events.isClosed) {
+          _events.add(
+            TalkErrorSocketEvent(
+              FriendlyErrorFormatter.format(
+                err,
+                action: 'keep the voice session connected',
+                nothingChanged: false,
+              ).summary,
+            ),
+          );
+        }
       },
       onDone: () {
         unawaited(_events.close());
@@ -108,9 +132,17 @@ final class WsTalkSocket implements TalkSocket {
         case 'cancel' || 'barge_in_ack':
           _events.add(const TalkCancelSocketEvent());
         case 'error':
+          final rawRatio = decoded['utilizationRatio'];
           _events.add(
             TalkErrorSocketEvent(
-              decoded['message']?.toString() ?? 'Voice session error.',
+              decoded['message']?.toString() ??
+                  decoded['error']?.toString() ??
+                  'Voice session error.',
+              code: decoded['code']?.toString(),
+              fallback: decoded['fallback']?.toString(),
+              utilizationRatio: rawRatio is num ? rawRatio.toDouble() : null,
+              resetAt: decoded['resetAt']?.toString(),
+              periodKey: decoded['periodKey']?.toString(),
             ),
           );
       }

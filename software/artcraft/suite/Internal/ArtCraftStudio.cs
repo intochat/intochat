@@ -1,9 +1,10 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Sdk.Tools;
 using ArtCraft.Software.Suite.Internal.Codecs;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage.Confinement;
+using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Sdk.Storage;
 using IntoChat.Telemetry;
 using IntoChat.Invocation;
@@ -113,15 +114,74 @@ internal sealed class ArtCraftStudio(
         File.Move(tmpPath, fullPath, overwrite: true);
 
         var putResult = await casStore.PutAsync(bytes, "application/octet-stream", ct);
-        var docRef = new StorageRef(new StorageUri($"storage://local/{fullPath.Replace('\\', '/')}"), ContentCid: putResult.Manifest.RootCid);
+        var elapsedMs = Stopwatch.GetElapsedTime(startTick).TotalMilliseconds;
+        return await CommitLeasedSaveMetadataAsync(
+            studioId,
+            brainId,
+            fullPath,
+            bytes.LongLength,
+            putResult.Manifest.RootCid.Value,
+            rollbackCid,
+            saveId,
+            saveAs,
+            elapsedMs,
+            ct);
+    }
+
+    public Task<StudioSaveResult> RecordLeasedSaveAsync(
+        string filePath,
+        long bytesWritten,
+        string contentCid,
+        string? rollbackCid = null,
+        string? saveId = null,
+        bool saveAs = false,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentCid);
+
+        var studioId = ExtractStudioId(Id.Key);
+        var brainId = ExtractBrainId(Id.Key);
+        if (!string.IsNullOrWhiteSpace(rollbackCid))
+        {
+            RecordRollbackCid(rollbackCid);
+        }
+
+        return CommitLeasedSaveMetadataAsync(
+            studioId,
+            brainId,
+            Path.GetFullPath(filePath.Trim()),
+            bytesWritten,
+            contentCid.Trim(),
+            rollbackCid,
+            saveId,
+            saveAs,
+            elapsedMs: 0,
+            ct);
+    }
+
+    private async Task<StudioSaveResult> CommitLeasedSaveMetadataAsync(
+        string studioId,
+        BrainId brainId,
+        string fullPath,
+        long bytesWritten,
+        string contentCid,
+        string? rollbackCid,
+        string? saveId,
+        bool saveAs,
+        double elapsedMs,
+        CancellationToken ct)
+    {
+        var docRef = new StorageRef(
+            new StorageUri($"storage://local/{fullPath.Replace('\\', '/')}"),
+            ContentCid: new ShardCid(contentCid));
 
         State.Revision++;
         State.ActiveDocument = docRef;
         State.UpdatedAtUtc = clock.GetUtcNow();
         await Store(State);
 
-        var elapsedMs = Stopwatch.GetElapsedTime(startTick).TotalMilliseconds;
-        IntoChatTelemetry.StorageIoBytes.Add(bytes.Length, new KeyValuePair<string, object?>("source", "artcraft"));
+        IntoChatTelemetry.StorageIoBytes.Add(bytesWritten, new KeyValuePair<string, object?>("source", "artcraft"));
         IntoChatTelemetry.ArtCraftSaveLatencyMs.Record(elapsedMs, new KeyValuePair<string, object?>("studio", studioId));
 
         await Get<IWebViewBridge>(this.PeerId<IWebViewBridge>(IWebViewBridge.DefaultKey)).NotifyDocumentUpdatedAsync(studioId, docRef, ct);
@@ -134,7 +194,7 @@ internal sealed class ArtCraftStudio(
 
         _ = saveAs;
         await TryRecordRecentInHubAsync(brainId, studioId, fullPath, "Saved via craft-web-host");
-        return new StudioSaveResult(true, studioId, fullPath, bytes.LongLength, rollbackCid, State.Revision, saveId);
+        return new StudioSaveResult(true, studioId, fullPath, bytesWritten, rollbackCid, State.Revision, saveId);
     }
 
     private async Task TryRecordRecentInHubAsync(BrainId brainId, string studioId, string fullPath, string statusLabel)

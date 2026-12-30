@@ -50,7 +50,7 @@ internal sealed class PostgresOrleansStorageProvider : IOrleansStorageProvider
             ?? throw new InvalidOperationException("PostgreSQL connection string is not configured.");
 
         silo.Services.TryAddSingleton(_ => NpgsqlDataSource.Create(cs));
-        silo.UseLocalhostClustering();
+        silo.UseDynamicLocalhostClustering(configuration);
 
         foreach (var storeName in StoreNames)
         {

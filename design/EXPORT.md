@@ -8,6 +8,7 @@ Canonical, repeatable workflow for syncing [IntoChat.figcraft](IntoChat.figcraft
 > 1. **Never export raw Flutter widget code from canvas layers.** Generate *data* (tokens, SVG assets, Code Connect map, structured property diffs) and apply targeted, token-bound updates to `ui/lib/controls/` and `sdk/IntoChat.Sdk.UI/`.
 > 2. **Never parse `.figcraft` archives with Python or shell scripts.** Always use native `figcraft` MCP tools.
 > 3. **Never save or mutate `IntoChat.figcraft` while `dirty: true`** (designer has active unsaved edits). Run read-only exports only.
+> 4. **Motion & Lottie assets belong in EffectCraft:** See [design/MOTION.md](MOTION.md) for the FigCraft → EffectCraft → `IcLottie` state-marker pipeline and `artcraft-mcp` container sync rule.
 
 ---
 

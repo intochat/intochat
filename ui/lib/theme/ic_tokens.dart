@@ -126,6 +126,8 @@ final class IcRadii {
     this.cardV81 = fc.IcFoundation.radiusCardV81,
     this.controlV81 = fc.IcFoundation.radiusControlV81,
     this.window = fc.IcFoundation.radiusWindow,
+    this.bubble = fc.IcFoundation.radiusBubble,
+    this.panel = fc.IcFoundation.radiusPanel,
     this.shellWindow = fc.IcFoundation.radiusShellWindow,
     this.shellPane = fc.IcFoundation.radiusShellPane,
     this.pill = fc.IcFoundation.radiusPill,
@@ -142,6 +144,8 @@ final class IcRadii {
   final double cardV81;
   final double controlV81;
   final double window;
+  final double bubble;
+  final double panel;
   final double shellWindow;
   final double shellPane;
   final double pill;

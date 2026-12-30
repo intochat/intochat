@@ -583,12 +583,12 @@ function Test-Phase0ConfigAndAssetInvariants {
         $content = [System.IO.File]::ReadAllText($fullPath)
         $hasDead = $content -match 'IntoChat\.(?:OS\.)?Desktop'
         if ($entry.RequireBinaryTarget) {
-            $hasTarget = ($content -match 'intochat_os_flutter\.exe') -or ($content -match 'IntoChat\.(?:OS\.)?Kernel\.exe')
+            $hasTarget = ($content -match 'IntoChat\.OS\.exe') -or ($content -match 'intochat_os_flutter\.exe') -or ($content -match 'IntoChat\.(?:OS\.)?Kernel\.exe')
             $passed = (-not $hasDead) -and $hasTarget
             $detail = if ($hasDead) {
                 'Contains deleted IntoChat.Desktop reference'
             } elseif (-not $hasTarget) {
-                'Missing intochat_os_flutter.exe / IntoChat.Kernel.exe'
+                'Missing IntoChat.OS.exe / intochat_os_flutter.exe / IntoChat.Kernel.exe'
             } else {
                 'Valid binary targets and zero IntoChat.Desktop'
             }
@@ -646,11 +646,12 @@ function Test-Phase0ConfigAndAssetInvariants {
         Add-Check '.github/dependabot.yaml' $false 'Missing'
     }
 
-    $srcDir = Join-Path $repoRoot 'src'
-    if (Test-Path -LiteralPath $srcDir -PathType Container) {
+    $sourceRoots = @('framework', 'sdk', 'os', 'software', 'tools')
+    $existingRoots = @($sourceRoots | ForEach-Object { Join-Path $repoRoot $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+    if ($existingRoots.Count -gt 0) {
         $vladHits = [System.Collections.Generic.List[string]]::new()
         $stack = [System.Collections.Generic.Stack[string]]::new()
-        $stack.Push($srcDir)
+        foreach ($root in $existingRoots) { $stack.Push($root) }
         while ($stack.Count -gt 0) {
             $d = $stack.Pop()
             foreach ($sub in [System.IO.Directory]::EnumerateDirectories($d)) {
@@ -664,11 +665,11 @@ function Test-Phase0ConfigAndAssetInvariants {
                 }
             }
         }
-        Add-Check 'No /home/vlad in src/' ($vladHits.Count -eq 0) $(
+        Add-Check 'No /home/vlad in source roots' ($vladHits.Count -eq 0) $(
             if ($vladHits.Count -eq 0) { 'Zero occurrences' } else { "Found /home/vlad in: $($vladHits -join ', ')" }
         )
     } else {
-        Add-Check 'src/ directory' $false 'Missing'
+        Add-Check 'Active 5-layer source roots' $false 'Missing'
     }
 }
 

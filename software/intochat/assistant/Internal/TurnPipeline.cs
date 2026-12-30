@@ -1,17 +1,22 @@
 using IntoChat.Software.Assistant.Contracts;
+using System.ClientModel;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Telemetry;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Software.Assistant.Internal.Capabilities;
 using IntoChat.Software.Assistant.Internal.Context;
 using IntoChat.Software.Assistant.Internal.Providers;
+using IntoChat.Software.Assistant.Internal.Sessions;
 using IntoChat.Software.Assistant.Internal.Tools;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
@@ -37,11 +42,17 @@ internal sealed partial class TurnPipeline(
     ISoftwareMcpToolProvider? mcpToolProvider = null,
     ILocalFolderLeaseBroker? leaseBroker = null,
     INeuronProxies? neuronProxies = null,
+    IComputeQuotaTracker? quotaTracker = null,
     ILogger<TurnPipeline>? logger = null)
 {
     private const int MaxSessionMessages = 40;
+    private const int MaxDetachedSessions = 256;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
     private readonly ConcurrentDictionary<string, string> _detachedSessions = new(StringComparer.Ordinal);
+    private OrleansChatHistoryProvider? _historyProvider;
+
+    private OrleansChatHistoryProvider HistoryProvider
+        => _historyProvider ??= new OrleansChatHistoryProvider(MaxSessionMessages, SaveSessionJsonAsync, _logger);
 
     public async Task<AiAskResult> ExecuteTurnAsync(
         BrainId brain,
@@ -64,6 +75,8 @@ internal sealed partial class TurnPipeline(
             onReplyStarted?.Invoke(replyId);
         }
 
+        ComputeQuotaNotice? capturedQuota = null;
+        using var quotaScope = quotaTracker?.BeginTurnCapture(notice => Volatile.Write(ref capturedQuota, notice));
         try
         {
             // 1. System-1 Fast-Path & Policy Gate via IDecisionGate (<1ms, 0 LLM tokens)
@@ -145,11 +158,17 @@ internal sealed partial class TurnPipeline(
                     neuronProxies: neuronProxies),
             };
 
+            var persistSession = !string.IsNullOrWhiteSpace(req.ConversationId)
+                && !string.Equals(req.ConversationId, "direct", StringComparison.OrdinalIgnoreCase);
+            var sessionKey = persistSession ? $"{req.AgentHandle}:{req.ConversationId}" : null;
+
             var baseAgent = new ChatClientAgent(rawClient, new ChatClientAgentOptions
             {
                 Name = liveBrainProvider.ResolvedAssistantName,
-                AllowConcurrentInvocation = true,
                 PersistPartialMessagesOnCancellation = true,
+                RequirePerServiceCallChatHistoryPersistence = true,
+                ClearOnChatHistoryProviderConflict = true,
+                ChatHistoryProvider = HistoryProvider,
                 ChatOptions = new ChatOptions
                 {
                     Instructions = string.IsNullOrWhiteSpace(req.SystemDirective) ? null : req.SystemDirective.Trim(),
@@ -162,10 +181,13 @@ internal sealed partial class TurnPipeline(
                 MaxAutoApprovalIterations = 10,
             });
 
-            var persistSession = !string.IsNullOrWhiteSpace(req.ConversationId)
-                && !string.Equals(req.ConversationId, "direct", StringComparison.OrdinalIgnoreCase);
-            var sessionKey = persistSession ? $"{req.AgentHandle}:{req.ConversationId}" : null;
-            var session = await LoadOrCreateSessionAsync(agent, brain, sessionKey, ct);
+            var incomingHistoryFingerprint = ComputeHistoryFingerprint(history, req.Prompt);
+            var session = await LoadOrCreateSessionAsync(agent, brain, sessionKey, incomingHistoryFingerprint, ct);
+            if (sessionKey is not null)
+            {
+                OrleansChatHistoryProvider.BindSessionTarget(session, brain, sessionKey, incomingHistoryFingerprint);
+            }
+
             var hasPersistedHistory = session.TryGetInMemoryChatHistory(out var existingHistory)
                 && existingHistory is { Count: > 0 };
 
@@ -307,11 +329,6 @@ internal sealed partial class TurnPipeline(
             }
 
             var fullText = buffer.ToString();
-            if (sessionKey is not null)
-            {
-                await PersistSessionAsync(agent, session, brain, sessionKey, ct);
-            }
-
             if (sink is not null && replyId is not null)
             {
                 await sink.CompleteReplyAsync(
@@ -334,6 +351,19 @@ internal sealed partial class TurnPipeline(
 
             return new AiAskResult(string.Empty, Error: "no_provider_configured");
         }
+        catch (Exception ex) when (ex is not OperationCanceledException && TryExtractQuotaNotice(ex, out var quotaNotice))
+        {
+            quotaTracker?.RecordNotice(brain, quotaNotice!);
+            if (sink is not null && replyId is not null)
+            {
+                await sink.StreamEventAsync(
+                    new AgentTurnStreamEvent(replyId, AgentTurnEventKind.QuotaUpdated, Quota: quotaNotice),
+                    ct);
+                await sink.FailReplyAsync(replyId, ComputeQuotaParser.SerializeMarker(quotaNotice!), ct);
+            }
+
+            return new AiAskResult(string.Empty, Error: quotaNotice!.ErrorCode ?? "quota_exceeded");
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (sink is not null && replyId is not null)
@@ -343,6 +373,37 @@ internal sealed partial class TurnPipeline(
 
             throw;
         }
+    }
+
+    internal static bool TryExtractQuotaNotice(Exception ex, out ComputeQuotaNotice? notice)
+    {
+        if (ComputeQuotaParser.TryFromException(ex, out notice))
+        {
+            return true;
+        }
+
+        for (var cur = ex; cur is not null; cur = cur.InnerException)
+        {
+            if (cur is ClientResultException clientEx && clientEx.Status == (int)HttpStatusCode.PaymentRequired)
+            {
+                var body = clientEx.GetRawResponse()?.Content?.ToString();
+                if (ComputeQuotaParser.TryParseErrorPayload(clientEx.Status, body, null, out notice))
+                {
+                    return true;
+                }
+
+                notice = new ComputeQuotaNotice(
+                    ComputeQuotaSeverity.HardStop,
+                    ComputeQuotaSource.CloudAllowance,
+                    1.0d,
+                    Fallback: "byo_key",
+                    ErrorCode: "quota_exceeded");
+                return true;
+            }
+        }
+
+        notice = null;
+        return false;
     }
 
     public Task<AiAskResult> AskDirectAsync(
@@ -376,6 +437,7 @@ internal sealed partial class TurnPipeline(
         AIAgent agent,
         BrainId brain,
         string? sessionKey,
+        string incomingHistoryFingerprint,
         CancellationToken ct)
     {
         if (sessionKey is null)
@@ -407,35 +469,73 @@ internal sealed partial class TurnPipeline(
             try
             {
                 using var doc = JsonDocument.Parse(savedJson);
-                return await agent.DeserializeSessionAsync(doc.RootElement, cancellationToken: ct);
+                var restored = await agent.DeserializeSessionAsync(doc.RootElement, cancellationToken: ct);
+                if (OrleansChatHistoryProvider.TryGetHistoryFingerprint(restored, out var savedHash)
+                    && !string.IsNullOrEmpty(savedHash)
+                    && !string.Equals(savedHash, incomingHistoryFingerprint, StringComparison.Ordinal))
+                {
+                    return await agent.CreateSessionAsync(ct);
+                }
+
+                return restored;
             }
             catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
             {
-                _ = ex;
+                LogSessionReadFailed(_logger, sessionKey, ex);
             }
         }
 
         return await agent.CreateSessionAsync(ct);
     }
 
-    private async Task PersistSessionAsync(
-        AIAgent agent,
-        AgentSession session,
+    internal const string EmptyHistoryFingerprint = "empty";
+
+    internal static string ComputeHistoryFingerprint(ChatTurnMessage[] history, string currentPrompt)
+    {
+        if (history.Length == 0)
+        {
+            return EmptyHistoryFingerprint;
+        }
+
+        var count = history.Length;
+        if (string.Equals(history[count - 1].Text, currentPrompt, StringComparison.Ordinal))
+        {
+            count--;
+        }
+
+        if (count <= 0)
+        {
+            return EmptyHistoryFingerprint;
+        }
+
+        var sb = new StringBuilder(count * 32);
+        for (var i = 0; i < count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(history[i].Text))
+            {
+                continue;
+            }
+
+            sb.Append(history[i].Role).Append('\0').Append(history[i].Text).Append('\n');
+        }
+
+        if (sb.Length == 0)
+        {
+            return EmptyHistoryFingerprint;
+        }
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
+        return Convert.ToHexStringLower(hash);
+    }
+
+    private async Task SaveSessionJsonAsync(
         BrainId brain,
         string sessionKey,
+        string json,
         CancellationToken ct)
     {
         try
         {
-            if (session.TryGetInMemoryChatHistory(out var finalHistory)
-                && finalHistory is { Count: > MaxSessionMessages })
-            {
-                session.SetInMemoryChatHistory(
-                    finalHistory.GetRange(finalHistory.Count - MaxSessionMessages, MaxSessionMessages));
-            }
-
-            var serialized = await agent.SerializeSessionAsync(session, cancellationToken: ct);
-            var json = serialized.GetRawText();
             if (neuronProxies is not null)
             {
                 var sessionGrain = neuronProxies.Get<IAgentThreadSession>(
@@ -444,6 +544,11 @@ internal sealed partial class TurnPipeline(
             }
             else
             {
+                if (_detachedSessions.Count >= MaxDetachedSessions)
+                {
+                    _detachedSessions.Clear();
+                }
+
                 _detachedSessions[$"{brain.Value}:{sessionKey}"] = json;
             }
         }
@@ -490,7 +595,7 @@ internal sealed partial class TurnPipeline(
                 new(ChatRole.System, "Generate a concise 3-to-5 word title for this conversation. Return ONLY the title, no quotes or trailing punctuation."),
                 new(ChatRole.User, $"User: {userPrompt}\nAssistant: {snippet}"),
             };
-            var response = await client.GetResponseAsync(msgs, new ChatOptions { MaxOutputTokens = 24 }, timeoutCts.Token);
+            var response = await client.GetResponseAsync(msgs, new ChatOptions { MaxOutputTokens = 24, Temperature = 0.2f }, timeoutCts.Token);
             var raw = (response.Text ?? string.Empty).Trim().Trim('"', '\'', '.', '!', '?');
             if (string.IsNullOrWhiteSpace(raw))
             {

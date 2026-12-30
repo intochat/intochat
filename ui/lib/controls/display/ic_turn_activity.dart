@@ -174,8 +174,8 @@ final class _IcTurnActivityState extends State<IcTurnActivity> {
       'notifications_list' => 'Checked notifications',
       'window_open' => 'Opened app',
       'search_capabilities' => 'Searched capabilities',
-      'agent_list' => 'Listed specialist agents',
-      'agent_create' => 'Created specialist agent',
+      'agent_list' => 'Listed specialists',
+      'agent_create' => 'Created specialist',
       'agent_delegate' => 'Delegated to specialist',
       _ => _humanizeSnakeCase(key),
     };

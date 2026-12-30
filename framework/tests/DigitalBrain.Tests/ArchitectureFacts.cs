@@ -20,7 +20,6 @@ public sealed class ArchitectureFacts
     [
         "System.Numerics.Tensors",
         "System.Text.Json",
-        "System.Security.Cryptography",
         "DigitalBrain.Engine",
     ];
 
@@ -53,7 +52,7 @@ public sealed class ArchitectureFacts
         Assert.NotEmpty(exportedTypes);
         Assert.All(exportedTypes, static t => Assert.Equal("DigitalBrain.Engine", t.Namespace));
         Assert.Empty(assembly.GetCustomAttributes<InternalsVisibleToAttribute>());
-        Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(WeightedSynapse)));
-        Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(WeightedSynapse[])));
+        Assert.NotNull(EngineJsonContext.Default.Options.GetTypeInfo<WeightedSynapse>());
+        Assert.NotNull(EngineJsonContext.Default.Options.GetTypeInfo<WeightedSynapse[]>());
     }
 }

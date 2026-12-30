@@ -34,20 +34,6 @@ internal sealed class CompanionSettingsScreen(
     [PersistentState("settings-companion", "brain-state")] IPersistentState<CompanionSettingsState> state)
     : Screen<CompanionSettingsState>(state), ICompanionSettingsScreen
 {
-    private static readonly (string Id, string Name, string Tagline)[] Mascots =
-    [
-        ("ino", "Ino", "Orbital guide · calm & focused"),
-        ("sizzy", "Sizzy", "Playful spark · energetic"),
-        ("yasya", "Yasya", "Warm studio companion"),
-        ("ember", "Ember", "Solar kinetic · driven"),
-        ("mochi", "Mochi", "Soft pastel · gentle"),
-        ("nyx", "Nyx", "Midnight owl · analytical"),
-        ("pip", "Pip", "Swift sprite · concise"),
-        ("bramble", "Bramble", "Woodland sage · steady"),
-        ("kumo", "Kumo", "Cloud drifter · serene"),
-        ("vex", "Vex", "Tactical pulse · sharp"),
-    ];
-
     protected override View Render(CompanionSettingsState s) => new("Desktop & Mascots",
         Layout.VStack(
             Space.Lg,
@@ -79,25 +65,25 @@ internal sealed class CompanionSettingsScreen(
                 child: Layout.Grid(
                     2,
                     Space.Sm,
-                    [.. Mascots.Select(m => BuildMascotCard(m.Id, m.Name, m.Tagline, string.Equals(s.MascotId, m.Id, StringComparison.OrdinalIgnoreCase)))])),
+                    [.. MascotCatalog.All.Select(m => BuildMascotCard(m, string.Equals(s.MascotId, m.Id, StringComparison.OrdinalIgnoreCase)))])),
             s.Status is { Length: > 0 } st ? new StatusPill(StatusKind.Done, st) : null));
 
-    private static Node BuildMascotCard(string id, string name, string tagline, bool selected)
+    private static Node BuildMascotCard(MascotEntry mascot, bool selected)
         => Layout.Panel(
-            key: $"panel:mascot-{id}",
+            key: $"panel:mascot-{mascot.Id}",
             surface: selected ? SurfaceKind.Elevated : SurfaceKind.Recessed,
             padding: Space.Sm,
             child: Layout.HStack(
                 Space.Sm,
-                new Lottie($"lottie:mascot-{id}", $"assets/lottie/mascots/{id}/{id}_idle.json", Width: 44, Height: 44, SemanticsLabel: $"{name} idle animation"),
+                new Lottie($"lottie:mascot-{mascot.Id}", mascot.LottieAsset, StateMarker: "idle", Width: 44, Height: 44, SemanticsLabel: $"{mascot.DefaultName} idle animation"),
                 Layout.VStack(
                     Space.Xs,
-                    new Heading(name, 3, tagline),
+                    new Heading(mascot.DefaultName, 3, mascot.Tagline),
                     new Button(
-                        $"btn:mascot-{id}",
-                        selected ? "Active" : $"Use {name}",
+                        $"btn:mascot-{mascot.Id}",
+                        selected ? "Active" : $"Use {mascot.DefaultName}",
                         Variant: selected ? ButtonVariant.Soft : ButtonVariant.Secondary)
-                        .Sends(new PickCompanionMascotSignal(id))
+                        .Sends(new PickCompanionMascotSignal(mascot.Id))
                         .WithSize(ControlSize.Sm))));
 
     [On]

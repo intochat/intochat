@@ -1,9 +1,11 @@
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 
+export 'package:intochat_os_flutter_shell/controls/display/ic_mascot_stage.dart'
+    show MascotOrbitalNodeModel;
 export 'package:intochat_os_flutter_shell/controls/models/ui_models.dart';
 
 sealed class UiV5LayoutNode extends UiNode {
-  const UiV5LayoutNode();
+  const UiV5LayoutNode({super.tabIndex});
 }
 
 final class NavigationViewUiNode extends UiV5LayoutNode {
@@ -168,4 +170,88 @@ final class StatusBarUiNode extends UiV5LayoutNode {
   final String key;
   final List<UiNode> leading, trailing;
   final bool framed;
+}
+
+final class StepFlowUiNode extends UiV5LayoutNode {
+  const StepFlowUiNode({
+    required this.key,
+    required this.currentStep,
+    required this.totalSteps,
+    required this.content,
+    this.brandLabel = 'IntoChat',
+    this.brandMonogram = 'IC|',
+    this.stepLabel,
+    this.footerNote,
+    this.maxContentWidth = 820,
+    this.topAction,
+    this.backAction,
+    this.nextAction,
+  });
+
+  final String key, brandLabel, brandMonogram;
+  final int currentStep, totalSteps;
+  final UiNode content;
+  final String? stepLabel, footerNote;
+  final double maxContentWidth;
+  final UiNode? topAction, backAction, nextAction;
+}
+
+final class MascotStageUiNode extends UiV5LayoutNode {
+  const MascotStageUiNode({
+    required this.key,
+    required this.activeMascotId,
+    required this.lottieAsset,
+    this.stateMarker = 'idle',
+    this.caption,
+    this.haloSize = 156,
+    this.totalItems = 10,
+    this.activeIndex = 0,
+    this.prevLottieAsset,
+    this.nextLottieAsset,
+    this.onPrev,
+    this.onNext,
+    this.orbitalNodes = const [],
+    this.orbitalCommands = const {},
+    this.dockedExternally = false,
+    this.dockedCaption,
+    this.adaptThemeColors = false,
+    this.colorPalette,
+  });
+
+  final String key, activeMascotId, lottieAsset;
+  final String? stateMarker,
+      caption,
+      prevLottieAsset,
+      nextLottieAsset,
+      dockedCaption;
+  final double haloSize;
+  final int totalItems, activeIndex;
+  final UiCommand? onPrev, onNext;
+  final List<MascotOrbitalNodeModel> orbitalNodes;
+  final Map<String, UiCommand> orbitalCommands;
+  final bool dockedExternally;
+  final bool adaptThemeColors;
+  final Map<String, String>? colorPalette;
+}
+
+final class CommandPaletteUiNode extends UiV5LayoutNode {
+  const CommandPaletteUiNode({
+    required this.key,
+    required this.title,
+    required this.query,
+    required this.items,
+    this.placeholder = 'Search apps, settings, or ask Assistant...',
+    this.shortcutHint,
+    this.brandAsset,
+    this.onQueryChanged,
+    this.onExecute,
+    this.autoFocus = true,
+    super.tabIndex,
+  });
+
+  final String key, title, query, placeholder;
+  final String? shortcutHint, brandAsset;
+  final List<UiNode> items;
+  final UiCommand? onQueryChanged, onExecute;
+  final bool autoFocus;
 }

@@ -13,6 +13,7 @@ EXPECTED_SHA256="${INTOCHAT_ARCHIVE_SHA256:-}"
 NO_LAUNCH=0
 NO_PATH="${INTOCHAT_NO_PATH:-0}"
 DRY_RUN=0
+UNINSTALL=0
 PACKAGE_KIND="${INTOCHAT_PACKAGE_KIND:-tarball}"
 
 while [ "$#" -gt 0 ]; do
@@ -47,6 +48,10 @@ while [ "$#" -gt 0 ]; do
             ;;
         --dry-run)
             DRY_RUN=1
+            shift
+            ;;
+        --uninstall)
+            UNINSTALL=1
             shift
             ;;
         *)
@@ -173,6 +178,21 @@ if [ "$(uname -s)" = "Linux" ] && ! command -v bwrap >/dev/null 2>&1; then
     step "Note: 'bwrap' (bubblewrap) was not found on PATH; install bubblewrap for full namespace sandbox isolation."
 fi
 
+if [ "$UNINSTALL" -eq 1 ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+        step "[DryRun] Would stop running IntoChat OS, remove $BIN_DIR and desktop entry while preserving $SECRETS_DIR and $STATE_DIR."
+        exit 0
+    fi
+    pkill -f "IntoChat.OS" >/dev/null 2>&1 || true
+    pkill -f "IntoChat.Kernel" >/dev/null 2>&1 || true
+    pkill -f "intochat_os_flutter" >/dev/null 2>&1 || true
+    rm -rf "$BIN_DIR"
+    rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/intochat.desktop"
+    rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps/intochat.png"
+    step "Uninstall complete. Preserved user secrets ($SECRETS_DIR) and state ($STATE_DIR)."
+    exit 0
+fi
+
 if [ "$DRY_RUN" -eq 1 ]; then
     preview_ver="${VERSION:-latest}"
     step "[DryRun] Would download https://releases.$PUBLIC_DOMAIN/$CHANNEL/$preview_ver/intochat-$preview_ver-$RID.tar.gz (package=$PACKAGE_KIND), verify SHA-256, and stage into $BIN_DIR."
@@ -245,10 +265,12 @@ mkdir -p "$EXTRACT_DIR"
 tar -xzf "$ARCHIVE_PATH" -C "$EXTRACT_DIR"
 
 if [ "$(uname -s)" = "Darwin" ]; then
+    pkill -x "IntoChat.OS" >/dev/null 2>&1 || true
     pkill -x "intochat_os_flutter" >/dev/null 2>&1 || true
     pkill -x "IntoChat.Kernel" >/dev/null 2>&1 || true
-elif [ -x "$BIN_DIR/intochat_os_flutter" ] || [ -x "$BIN_DIR/IntoChat.Kernel" ] || [ -x "$BIN_DIR/os/IntoChat.Kernel" ]; then
+elif [ -x "$BIN_DIR/IntoChat.OS" ] || [ -x "$BIN_DIR/intochat_os_flutter" ] || [ -x "$BIN_DIR/IntoChat.Kernel" ] || [ -x "$BIN_DIR/os/IntoChat.Kernel" ]; then
     step "Stopping running IntoChat OS processes prior to upgrade"
+    pkill -f "$BIN_DIR/IntoChat.OS" >/dev/null 2>&1 || true
     pkill -f "$BIN_DIR/intochat_os_flutter" >/dev/null 2>&1 || true
     pkill -f "$BIN_DIR/IntoChat.Kernel" >/dev/null 2>&1 || true
     pkill -f "$BIN_DIR/os/IntoChat.Kernel" >/dev/null 2>&1 || true
@@ -270,12 +292,14 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 exec "$SCRIPT_DIR/IntoChat OS.app/Contents/Resources/cli/intochat" "$@"
 EOF
         chmod 755 "$BIN_DIR/intochat"
-    elif [ -x "$BIN_DIR/intochat_os_flutter" ] || [ -x "$BIN_DIR/IntoChat.Kernel" ] || [ -x "$BIN_DIR/os/IntoChat.Kernel" ]; then
+    elif [ -x "$BIN_DIR/IntoChat.OS" ] || [ -x "$BIN_DIR/intochat_os_flutter" ] || [ -x "$BIN_DIR/IntoChat.Kernel" ] || [ -x "$BIN_DIR/os/IntoChat.Kernel" ]; then
         cat > "$BIN_DIR/intochat" <<'EOF'
 #!/bin/sh
 set -eu
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-if [ -x "$SCRIPT_DIR/intochat_os_flutter" ] && [ "${1:-}" != "--kernel-only" ]; then
+if [ -x "$SCRIPT_DIR/IntoChat.OS" ]; then
+    exec "$SCRIPT_DIR/IntoChat.OS" "$@"
+elif [ -x "$SCRIPT_DIR/intochat_os_flutter" ] && [ "${1:-}" != "--kernel-only" ]; then
     exec "$SCRIPT_DIR/intochat_os_flutter" "$@"
 elif [ -x "$SCRIPT_DIR/IntoChat.Kernel" ]; then
     exec "$SCRIPT_DIR/IntoChat.Kernel" "$@"
@@ -293,13 +317,19 @@ fi
 
 if [ "$(uname -s)" = "Linux" ] && [ -x "$BIN_DIR/intochat" ]; then
     DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-    mkdir -p "$DESKTOP_DIR"
+    ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
+    mkdir -p "$DESKTOP_DIR" "$ICON_DIR"
+    if [ -f "$BIN_DIR/intochat.png" ]; then
+        cp -f "$BIN_DIR/intochat.png" "$ICON_DIR/intochat.png"
+        chmod 644 "$ICON_DIR/intochat.png"
+    fi
     cat > "$DESKTOP_DIR/intochat.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=IntoChat OS
 Comment=IntoChat OS Desktop
 Exec=$BIN_DIR/intochat
+Icon=intochat
 Terminal=false
 Categories=Network;Chat;Utility;
 StartupWMClass=io.intochat.os

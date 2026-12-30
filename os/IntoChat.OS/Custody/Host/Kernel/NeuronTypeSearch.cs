@@ -28,17 +28,42 @@ public sealed class NeuronTypeSearch(
         services.GetRequiredService<IBrainObserver>(), services.GetServices<IRuntimeCapabilitySource>(), Embeddings(services),
         services.GetService<ILogger<NeuronTypeSearch>>(), services.GetService<IntoChat.Sdk.Identity.Access.ICallerAmbient>());
 
+    internal const int MaxSourceDiscoveryConcurrency = 8;
+
     public async Task<IReadOnlyList<NeuronType>> Capabilities(CancellationToken ct)
     {
         List<NeuronType> entries = [.. (await kernel.Types(ct).ConfigureAwait(false)).Where(static type => type.Kind == TypeKind.Neuron).Select(FromBrainType)];
         if (callers?.Current is not { } caller) { return entries; }
         var brain = caller.Brain.Value;
-        foreach (var source in live)
+        var sources = live as IReadOnlyList<IRuntimeCapabilitySource> ?? [.. live];
+        if (sources.Count == 0) { return entries; }
+
+        var batches = new IReadOnlyList<NeuronType>?[sources.Count];
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, sources.Count),
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = MaxSourceDiscoveryConcurrency,
+                CancellationToken = ct,
+            },
+            async (index, token) =>
+            {
+                var source = sources[index];
+                try
+                {
+                    batches[index] = await source.Read(brain, token).ConfigureAwait(false);
+                }
+                catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
+                {
+                    _logger.LogWarning(error, "Capability source {Source} failed for brain {Brain}", source.GetType().Name, brain);
+                }
+            }).ConfigureAwait(false);
+
+        foreach (var batch in batches)
         {
-            try { entries.AddRange(await source.Read(brain, ct).ConfigureAwait(false)); }
-            catch (Exception error) when (error is not OperationCanceledException)
-            { _logger.LogWarning(error, "Capability source {Source} failed for brain {Brain}", source.GetType().Name, brain); }
+            if (batch is not null) { entries.AddRange(batch); }
         }
+
         return entries;
     }
 

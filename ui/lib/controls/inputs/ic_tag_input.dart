@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_editable_text.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
@@ -140,12 +141,13 @@ final class _IcTagInputState extends State<IcTagInput> {
                               )
                             : const SizedBox.shrink(),
                       ),
-                      EditableText(
+                      IcEditableText(
                         controller: _controller,
                         focusNode: _focus,
                         style: t.type.body,
                         cursorColor: t.colors.accent,
                         backgroundCursorColor: t.colors.border,
+                        selectionColor: t.colors.accentSoft,
                         onSubmitted: _add,
                       ),
                     ],

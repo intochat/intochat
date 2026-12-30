@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Sdk.Cloud.Organisations;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Secrets;
@@ -19,6 +22,16 @@ using Orleans;
 using Orleans.Runtime;
 
 namespace IntoChat.Software.Settings.Internal;
+
+[GenerateSerializer, Alias("settings.pending-team-invite")]
+internal sealed record PendingTeamInviteItem(
+    [property: Id(0)] Guid InviteId,
+    [property: Id(1)] string EmailMasked,
+    [property: Id(2)] string Role,
+    [property: Id(3)] DateTimeOffset CreatedAt,
+    [property: Id(4)] DateTimeOffset ExpiresAt,
+    [property: Id(5)] DateTimeOffset LastSentAt,
+    [property: Id(6)] bool LastSendFailed);
 
 [GenerateSerializer, Alias("settings.shell-state")]
 internal sealed record SettingsShellState(
@@ -61,7 +74,13 @@ internal sealed record SettingsShellState(
     [property: Id(36)] double StorageBlobsMb = 0,
     [property: Id(37)] double StorageQuotaMb = 16384.0,
     [property: Id(38)] string? LastBackupPath = null,
-    [property: Id(39)] string? LastSqliteImportSummary = null)
+    [property: Id(39)] string? LastSqliteImportSummary = null,
+    [property: Id(40)] PendingTeamInviteItem[]? PendingInvites = null,
+    [property: Id(41)] bool InviteModalOpen = false,
+    [property: Id(42)] string InviteEmailDraft = "",
+    [property: Id(43)] string InviteRoleDraft = "Member",
+    [property: Id(44)] string? LastGeneratedFriendCodeUri = null,
+    [property: Id(45)] bool CloudInvitesAvailable = false)
 {
     public SettingsShellState() : this("general", "", [], null, true) { }
 }
@@ -120,6 +139,27 @@ public sealed record ImportSqliteToDataStudioSignal(string? SourcePath = null) :
 [Signal("settings.storage.refresh")]
 public sealed record RefreshStorageBreakdownSignal() : Signal;
 
+[Signal("settings.team.open-invite")]
+public sealed record OpenTeamInviteModalSignal() : Signal;
+
+[Signal("settings.team.close-invite")]
+public sealed record CloseTeamInviteModalSignal() : Signal;
+
+[Signal("settings.team.set-invite-email")]
+public sealed record SetTeamInviteEmailSignal(string Value = "") : Signal;
+
+[Signal("settings.team.set-invite-role")]
+public sealed record SetTeamInviteRoleSignal(string Value = "Member") : Signal;
+
+[Signal("settings.team.submit-invite")]
+public sealed record SubmitTeamInviteSignal(string? Email = null, string? Role = null) : Signal;
+
+[Signal("settings.team.revoke-invite")]
+public sealed record RevokeTeamInviteSignal(string InviteId) : Signal;
+
+[Signal("settings.team.refresh-invites")]
+public sealed record RefreshTeamInvitesSignal() : Signal;
+
 [GrainType("app.settings")]
 [OwnerSurface]
 [Screen("app.settings", Title = "Settings", Icon = "sliders", Category = "System", Dock = 5, Role = WindowRole.Inspector, Width = 940, Height = 660, MinWidth = 720, MinHeight = 520, Placement = WindowPlacement.CenterParent)]
@@ -128,7 +168,10 @@ internal sealed class SettingsScreen(
     ISecretVaultPort? vault = null,
     ILocalFolderLeaseBroker? leaseBroker = null,
     BackupExportQueue? backupQueue = null,
-    IConfiguration? configuration = null)
+    IConfiguration? configuration = null,
+    ICloudInvitePort? cloudInvites = null,
+    IMeshSettingsPort? meshPort = null,
+    TimeProvider? clock = null)
     : Screen<SettingsShellState>(state), ISettingsScreen
 {
     private static readonly (string Id, string Label, string Icon, bool Danger)[] Sections =
@@ -139,6 +182,7 @@ internal sealed class SettingsScreen(
         ("voice", "Voice & Calls", "mic", false),
         ("files", "Storage & Studios", "folder", false),
         ("connections", "Connections & MCP", "link-2", false),
+        ("people", "People & Team", "users", false),
         ("vault", "API Keys & Vault", "key-round", false),
         ("keyboard", "Shortcuts & Alerts", "keyboard", false),
         ("danger", "Data & Danger Zone", "triangle-alert", true),
@@ -160,6 +204,10 @@ internal sealed class SettingsScreen(
         await base.OnActivateAsync(cancellationToken);
         IntoChatTelemetry.SettingsSectionViewed.Add(1, new KeyValuePair<string, object?>("section", State.ActivePane));
         await TryHydrateVaultSummariesAsync(cancellationToken);
+        if (string.Equals(NormalizePane(State.ActivePane), "people", StringComparison.OrdinalIgnoreCase))
+        {
+            await TryHydratePendingInvitesAsync(cancellationToken);
+        }
     }
 
     protected override View Render(SettingsShellState s)
@@ -228,14 +276,22 @@ internal sealed class SettingsScreen(
         {
             await RefreshStorageBreakdownAsync();
         }
+        else if (nextPane == "people")
+        {
+            await TryHydratePendingInvitesAsync(CancellationToken.None);
+        }
     }
 
     [On]
-    public Task On(SettingsOpen msg)
+    public async Task On(SettingsOpen msg)
     {
         var nextPane = NormalizePane(msg.Section ?? msg.Input);
         IntoChatTelemetry.SettingsSectionViewed.Add(1, new KeyValuePair<string, object?>("section", nextPane));
-        return Show(State with { ActivePane = nextPane, StatusMessage = null });
+        await Show(State with { ActivePane = nextPane, StatusMessage = null });
+        if (nextPane == "people")
+        {
+            await TryHydratePendingInvitesAsync(CancellationToken.None);
+        }
     }
 
     [On]
@@ -730,16 +786,319 @@ internal sealed class SettingsScreen(
         }
     }
 
+    [On]
+    public Task On(OpenTeamInviteModalSignal msg)
+    {
+        _ = msg;
+        return Show(State with
+        {
+            InviteModalOpen = true,
+            CloudInvitesAvailable = cloudInvites is not null,
+            StatusMessage = null,
+        });
+    }
+
+    [On]
+    public Task On(CloseTeamInviteModalSignal msg)
+    {
+        _ = msg;
+        return Show(State with { InviteModalOpen = false });
+    }
+
+    [On]
+    public Task On(SetTeamInviteEmailSignal msg)
+        => ShowEphemeral(State with { InviteEmailDraft = (msg.Value ?? string.Empty).Trim() });
+
+    [On]
+    public Task On(SetTeamInviteRoleSignal msg)
+    {
+        var role = NormalizeInviteRole(msg.Value);
+        return ShowEphemeral(State with { InviteRoleDraft = role });
+    }
+
+    [On]
+    public async Task On(SubmitTeamInviteSignal msg)
+    {
+        var email = (!string.IsNullOrWhiteSpace(msg.Email) ? msg.Email : State.InviteEmailDraft ?? string.Empty).Trim();
+        var role = NormalizeInviteRole(!string.IsNullOrWhiteSpace(msg.Role) ? msg.Role : State.InviteRoleDraft);
+
+        if (cloudInvites is null)
+        {
+            await MintLocalFriendCodeFallbackAsync(email);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            await Show(State with
+            {
+                LastActionOk = false,
+                StatusMessage = "Enter a teammate email address to send an invitation.",
+            });
+            return;
+        }
+
+        try
+        {
+            var results = await cloudInvites.SendInvitesAsync([email], role, CancellationToken.None);
+            var first = results.FirstOrDefault();
+            if (first is null)
+            {
+                await Show(State with
+                {
+                    InviteModalOpen = false,
+                    LastActionOk = false,
+                    StatusMessage = "No invite response returned by IntoChat Cloud.",
+                });
+                return;
+            }
+
+            if (string.Equals(first.Outcome, "INVITE_ALREADY_MEMBER", StringComparison.OrdinalIgnoreCase))
+            {
+                await Show(State with
+                {
+                    InviteModalOpen = false,
+                    LastActionOk = false,
+                    StatusMessage = $"{first.EmailMasked} is already a member of this organisation.",
+                });
+                return;
+            }
+
+            if (string.Equals(first.Outcome, "INVITE_RATE_LIMITED", StringComparison.OrdinalIgnoreCase))
+            {
+                var retryText = first.RetryAt is { } retryAt
+                    ? $" Retry after {retryAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC."
+                    : string.Empty;
+                await Show(State with
+                {
+                    InviteModalOpen = false,
+                    LastActionOk = false,
+                    StatusMessage = $"Invite for {first.EmailMasked} is rate-limited (INVITE_RATE_LIMITED).{retryText}",
+                });
+                return;
+            }
+
+            var refreshed = await TryFetchPendingInvitesAsync(CancellationToken.None);
+            var matchedPending = first.InviteId is { } id
+                ? refreshed?.FirstOrDefault(p => p.InviteId == id)
+                : null;
+            var sendFailed = matchedPending?.LastSendFailed == true;
+            var verb = string.Equals(first.Outcome, "RESENT", StringComparison.OrdinalIgnoreCase) ? "Resent" : "Sent";
+
+            await Show(State with
+            {
+                InviteModalOpen = false,
+                InviteEmailDraft = string.Empty,
+                InviteRoleDraft = role,
+                CloudInvitesAvailable = true,
+                PendingInvites = refreshed ?? State.PendingInvites,
+                LastActionOk = !sendFailed,
+                StatusMessage = sendFailed
+                    ? $"Invite recorded for {first.EmailMasked} ({role}), but email delivery failed. You can resend or revoke it below."
+                    : $"{verb} {role} invite to {first.EmailMasked}.",
+            });
+        }
+        catch (CloudInviteException ex) when (string.Equals(ex.Code, "ENDPOINT_UNAVAILABLE", StringComparison.OrdinalIgnoreCase))
+        {
+            await MintLocalFriendCodeFallbackAsync(email);
+        }
+        catch (CloudInviteException ex)
+        {
+            await Show(State with
+            {
+                InviteModalOpen = false,
+                LastActionOk = false,
+                StatusMessage = FormatCloudInviteError(ex),
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await Show(State with
+            {
+                InviteModalOpen = false,
+                LastActionOk = false,
+                StatusMessage = $"Could not send invitation: {ex.Message}",
+            });
+        }
+    }
+
+    [On]
+    public async Task On(RevokeTeamInviteSignal msg)
+    {
+        if (!Guid.TryParse(msg.InviteId, out var parsedId) || parsedId == Guid.Empty)
+        {
+            await Show(State with
+            {
+                LastActionOk = false,
+                StatusMessage = "Cannot revoke invite: invalid invite ID.",
+            });
+            return;
+        }
+
+        if (cloudInvites is null)
+        {
+            await Show(State with
+            {
+                LastActionOk = false,
+                StatusMessage = "Cloud invites are unavailable on local-only brains.",
+            });
+            return;
+        }
+
+        try
+        {
+            await cloudInvites.RevokeInviteAsync(parsedId, CancellationToken.None);
+            var remaining = (State.PendingInvites ?? [])
+                .Where(item => item.InviteId != parsedId)
+                .ToArray();
+            await Show(State with
+            {
+                PendingInvites = remaining,
+                LastActionOk = true,
+                StatusMessage = "Revoked pending invitation.",
+            });
+        }
+        catch (CloudInviteException ex)
+        {
+            await Show(State with
+            {
+                LastActionOk = false,
+                StatusMessage = FormatCloudInviteError(ex),
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await Show(State with
+            {
+                LastActionOk = false,
+                StatusMessage = $"Could not revoke invitation: {ex.Message}",
+            });
+        }
+    }
+
+    [On]
+    public Task On(RefreshTeamInvitesSignal msg)
+    {
+        _ = msg;
+        return TryHydratePendingInvitesAsync(CancellationToken.None);
+    }
+
+    private async Task MintLocalFriendCodeFallbackAsync(string email)
+    {
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        var brainId = Id.Brain.Value;
+        string uri;
+        if (meshPort is not null)
+        {
+            var label = string.IsNullOrWhiteSpace(email) ? brainId : email;
+            var generated = await meshPort.GenerateInviteAsync(brainId, label, now, CancellationToken.None);
+            uri = generated.Uri;
+        }
+        else
+        {
+            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+            uri = $"intochat://friend/v1?brain={Uri.EscapeDataString(brainId)}&code={token}&exp={now.AddHours(24).ToUnixTimeSeconds()}";
+        }
+
+        await Show(State with
+        {
+            InviteModalOpen = false,
+            InviteEmailDraft = string.Empty,
+            CloudInvitesAvailable = false,
+            LastGeneratedFriendCodeUri = uri,
+            LastActionOk = true,
+            StatusMessage = "Cloud invites are unavailable on local-only brains. Generated a 24h friend invite code instead.",
+        });
+    }
+
+    private async Task TryHydratePendingInvitesAsync(CancellationToken ct)
+    {
+        if (cloudInvites is null)
+        {
+            if (State.CloudInvitesAvailable || State.PendingInvites is { Length: > 0 })
+            {
+                await Show(State with { CloudInvitesAvailable = false, PendingInvites = [] });
+            }
+
+            return;
+        }
+
+        var items = await TryFetchPendingInvitesAsync(ct);
+        if (items is not null)
+        {
+            await Show(State with { CloudInvitesAvailable = true, PendingInvites = items });
+        }
+        else if (!State.CloudInvitesAvailable)
+        {
+            await Show(State with { CloudInvitesAvailable = true });
+        }
+    }
+
+    private async Task<PendingTeamInviteItem[]?> TryFetchPendingInvitesAsync(CancellationToken ct)
+    {
+        if (cloudInvites is null) { return null; }
+        try
+        {
+            var pending = await cloudInvites.ListPendingInvitesAsync(ct);
+            return pending
+                .Select(static item => new PendingTeamInviteItem(
+                    item.InviteId,
+                    item.EmailMasked,
+                    item.Role,
+                    item.CreatedAt,
+                    item.ExpiresAt,
+                    item.LastSentAt,
+                    item.LastSendFailed))
+                .ToArray();
+        }
+        catch (CloudInviteException ex) when (string.Equals(ex.Code, "ENDPOINT_UNAVAILABLE", StringComparison.OrdinalIgnoreCase))
+        {
+            await Show(State with { CloudInvitesAvailable = false, PendingInvites = [] });
+            return null;
+        }
+        catch (CloudInviteException ex)
+        {
+            await Show(State with
+            {
+                CloudInvitesAvailable = true,
+                LastActionOk = false,
+                StatusMessage = FormatCloudInviteError(ex),
+            });
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+            return null;
+        }
+    }
+
+    private static string NormalizeInviteRole(string? raw)
+        => string.Equals(raw?.Trim(), "Admin", StringComparison.OrdinalIgnoreCase) ? "Admin" : "Member";
+
+    private static string FormatCloudInviteError(CloudInviteException ex) => ex.Code switch
+    {
+        "FORBIDDEN" => "Only organisation administrators can manage team invitations.",
+        "UNAUTHORIZED" => "Sign in to IntoChat Cloud to manage organisation invitations.",
+        "EMAIL_INVALID" => "Enter a valid teammate email address.",
+        "ROLE_INVALID" => "Choose either Member or Admin for the invitation role.",
+        "INVITE_NOT_FOUND" => "That invitation was already accepted, expired, or revoked.",
+        "ORGANISATION_DISSOLVED" => "This organisation is no longer active.",
+        _ => $"Invitation request failed ({ex.Code}).",
+    };
+
     private static string NormalizePane(string? raw) => (raw ?? string.Empty).Trim().ToLowerInvariant() switch
     {
         "appearance" or "theme" or "style" or "desktop" or "companion" or "mascot" or "orb" => "appearance",
-        "ai" or "models" or "routing" or "providers" => "ai",
+        "ai" or "models" or "routing" or "providers" or "billing" or "subscription" => "ai",
         "vault" or "secrets" or "keys" or "api-keys" or "apps" or "access" or "permissions" => "vault",
-        "connections" or "connectors" or "mcp" or "people" or "friends" or "invites" => "connections",
+        "connections" or "connectors" or "mcp" => "connections",
+        "people" or "team" or "friends" or "invites" => "people",
         "files" or "custody" or "storage" or "artcraft" or "studios" => "files",
         "voice" or "transcripts" or "audio" or "calls" => "voice",
         "keyboard" or "shortcuts" or "hotkeys" or "notifications" or "alerts" => "keyboard",
         "danger" or "danger-zone" or "data" => "danger",
+        "updates" or "update" => "general",
         _ => "general",
     };
 }

@@ -10,7 +10,7 @@
       "rollForward": true
     },
     "aspire.cli": {
-      "version": "17.1.0-preview.1.26605.1",
+      "version": "17.0.2",
       "commands": [
         "aspire"
       ],

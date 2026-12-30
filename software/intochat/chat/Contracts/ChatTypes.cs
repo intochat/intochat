@@ -1,4 +1,5 @@
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -114,7 +115,8 @@ public sealed record ChatThreadPageDto(
     [property: Id(7)] string? ActiveStreamBuffer = null,
     [property: Id(8)] string? ActiveThinkingBuffer = null,
     [property: Id(9)] ChatToolCallDto[]? ActiveToolCalls = null,
-    [property: Id(10)] AgentTaskProgressDto? ActiveProgress = null);
+    [property: Id(10)] AgentTaskProgressDto? ActiveProgress = null,
+    [property: Id(11)] ComputeQuotaNotice? ActiveQuota = null);
 
 [GenerateSerializer, Alias("chat.post-message-command")]
 public sealed record PostMessageCommand(
