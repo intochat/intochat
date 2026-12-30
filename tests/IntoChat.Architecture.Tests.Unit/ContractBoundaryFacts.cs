@@ -1,5 +1,7 @@
-
+using System.Reflection;
 using IntoChat.Sdk.Sandbox;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace IntoChat.Architecture.Tests.Unit;
 
@@ -14,6 +16,20 @@ public sealed class ContractBoundaryFacts
         "IntoChat.Software.Knowledge",
         "IntoChat.Software.Assistant",
     ];
+
+    private static readonly Lazy<MetadataReference[]> TrustedPlatformReferences = new(static () =>
+    {
+        var tpa = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string;
+        if (string.IsNullOrWhiteSpace(tpa))
+        {
+            return [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)];
+        }
+
+        return tpa.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(static path => (MetadataReference)MetadataReference.CreateFromFile(path))
+            .ToArray();
+    });
 
     [Fact]
     public void EveryContractsAssemblyDeclaresContractsHostAndHasZeroForbiddenReferences()
@@ -61,7 +77,7 @@ public sealed class ContractBoundaryFacts
     }
 
     [Fact]
-    public void PeAssemblyVerifierEnforcesRestrictedContractsAndUnsafeApiBlocking()
+    public void PeAssemblyVerifierEnforcesRestrictedContractsAndNamespaceIsolation()
     {
         // Restricted identity/auth contracts must never be admitted.
         Assert.True(PeAssemblyVerifier.IsRestrictedContractName("IntoChat.Identity.Contracts"));
@@ -82,24 +98,101 @@ public sealed class ContractBoundaryFacts
         // Non-restricted admitted contract in trusted directory must be allowed.
         Assert.True(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("IntoChat.Software.Chat", AppContext.BaseDirectory));
 
-        // Verify PeAssemblyVerifier source retains forbidden core type / member blocking.
-        var root = FindRepoRoot();
-        var verifierSource = File.ReadAllText(Path.Combine(root, "sdk", "IntoChat.Sdk.Sandbox", "PeAssemblyVerifier.cs"));
-        string[] requiredBlocks =
-        [
-            "System.AppDomain",
-            "System.Reflection.Assembly",
-            "System.Runtime.CompilerServices.Unsafe",
-            "System.Runtime.InteropServices.Marshal",
-            "System.Runtime.InteropServices.GCHandle",
-            "System.Runtime.InteropServices.NativeLibrary",
-            "IntoChatOSRestrictedContractAttribute",
-        ];
+        // Benign in-memory compiled assembly must pass verification.
+        var benignPe = CompileInMemory(
+            "BenignFixture",
+            """
+            namespace Benign.Fixture;
+            public sealed class Calculator
+            {
+                public int Add(int a, int b) => a + b;
+            }
+            """);
+        Assert.Empty(PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(benignPe));
+    }
 
-        foreach (var token in requiredBlocks)
+    [Theory]
+    [InlineData("System.AppDomain", "public object Probe() => System.AppDomain.CurrentDomain;")]
+    [InlineData("System.Reflection.Assembly", "public object Probe() => System.Reflection.Assembly.GetExecutingAssembly();")]
+    [InlineData("System.Runtime.CompilerServices.Unsafe", "public int Probe() => System.Runtime.CompilerServices.Unsafe.SizeOf<int>();")]
+    [InlineData("System.Runtime.InteropServices.Marshal", "public int Probe() => System.Runtime.InteropServices.Marshal.SizeOf<int>();")]
+    [InlineData("System.Runtime.InteropServices.GCHandle", "public object Probe(object o) => System.Runtime.InteropServices.GCHandle.Alloc(o);")]
+    [InlineData("System.Runtime.InteropServices.NativeLibrary", "public bool Probe() => System.Runtime.InteropServices.NativeLibrary.TryLoad(\"nonexistent\", out _);")]
+    [InlineData("System.Runtime.Loader.AssemblyLoadContext", "public object Probe() => System.Runtime.Loader.AssemblyLoadContext.Default;")]
+    [InlineData("System.Diagnostics.Process", "public object Probe() => System.Diagnostics.Process.GetCurrentProcess();")]
+    [InlineData("System.Net.Http.HttpClient", "public object Probe() => new System.Net.Http.HttpClient();")]
+    public void PeAssemblyVerifierRejectsForbiddenCoreTypesBehaviorally(string forbiddenType, string memberBody)
+    {
+        var source = $$"""
+            namespace Sandbox.ForbiddenProbe;
+            public sealed class ProbeType
+            {
+                {{memberBody}}
+            }
+            """;
+
+        var peBytes = CompileInMemory("ForbiddenProbe_" + forbiddenType.Replace('.', '_'), source);
+        var errors = PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBytes);
+
+        Assert.Contains(errors, error => error.Contains(forbiddenType, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PeAssemblyVerifierRejectsAssembliesMarkedWithRestrictedContractAttributeBehaviorally()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("intochat-pe-verifier-");
+        try
         {
-            Assert.Contains(token, verifierSource, StringComparison.Ordinal);
+            var sandboxRef = MetadataReference.CreateFromFile(typeof(IntoChatOSRestrictedContractAttribute).Assembly.Location);
+
+            var admittedPe = CompileInMemory(
+                "Fixture.Admitted.Contracts",
+                """
+                using System.Reflection;
+                [assembly: AssemblyMetadata("IntoChat.ContractsHost", "true")]
+                namespace Fixture.Admitted;
+                public interface IAdmittedMarker;
+                """,
+                sandboxRef);
+            File.WriteAllBytes(Path.Combine(tempDir.FullName, "Fixture.Admitted.Contracts.dll"), admittedPe);
+            Assert.True(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("Fixture.Admitted.Contracts", tempDir.FullName));
+
+            var restrictedPe = CompileInMemory(
+                "Fixture.Restricted.Contracts",
+                """
+                using System.Reflection;
+                using IntoChat.Sdk.Sandbox;
+                [assembly: AssemblyMetadata("IntoChat.ContractsHost", "true")]
+                [assembly: IntoChatOSRestrictedContract("test-only restriction")]
+                namespace Fixture.Restricted;
+                public interface IRestrictedMarker;
+                """,
+                sandboxRef);
+            File.WriteAllBytes(Path.Combine(tempDir.FullName, "Fixture.Restricted.Contracts.dll"), restrictedPe);
+            Assert.False(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("Fixture.Restricted.Contracts", tempDir.FullName));
         }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    private static byte[] CompileInMemory(string assemblyName, string source, params MetadataReference[] extraReferences)
+    {
+        var syntaxTree = CSharpSyntaxTree.ParseText(source);
+        var compilation = CSharpCompilation.Create(
+            assemblyName,
+            [syntaxTree],
+            TrustedPlatformReferences.Value.Concat(extraReferences),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
+
+        using var ms = new MemoryStream();
+        var emitResult = compilation.Emit(ms);
+        Assert.True(
+            emitResult.Success,
+            $"In-memory Roslyn compilation failed for {assemblyName}:\n"
+            + string.Join('\n', emitResult.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error)));
+        return ms.ToArray();
     }
 
     private static bool IsBuildArtifact(string path)
