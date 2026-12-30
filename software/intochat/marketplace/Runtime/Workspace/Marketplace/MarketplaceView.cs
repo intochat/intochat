@@ -75,6 +75,13 @@ internal sealed class MarketplaceView(
         return WriteAsync(mp => mp.Upsert(listing), ct);
     }
 
+    public Task RemoveListing(string publisher, string name, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(publisher);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return WriteAsync(mp => mp.Remove(publisher, name), ct);
+    }
+
     public async Task<string> UpsertSkillMetadata(SoftwareSkillManifest manifest, string casHash, string digest, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(manifest);

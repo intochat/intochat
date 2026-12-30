@@ -25,6 +25,8 @@ public sealed class MarketplaceSteps : IDisposable
     private MarketplaceCatalog? _catalog;
     private InMemoryPersistentState<MarketplaceScreenState>? _screenState;
     private MarketplaceScreen? _screen;
+    private InMemorySkillSignerTrustStore? _trustStore;
+    private StubRemoteSkillBundleFetcher? _bundleFetcher;
     private string? _lastRenderedJson;
     private readonly MeterListener _meterListener;
     private long _tabViews;
@@ -172,7 +174,27 @@ public sealed class MarketplaceSteps : IDisposable
     {
         Assert.Equal("app.marketplace", screenAlias);
         _screenState = new InMemoryPersistentState<MarketplaceScreenState>();
-        _screen = new MarketplaceScreen(_screenState);
+        (_trustStore, _bundleFetcher) = CreateSignedBundleFixtures();
+        _screen = new MarketplaceScreen(
+            _screenState,
+            remoteBundleFetcher: _bundleFetcher,
+            skillSignerTrustStore: _trustStore);
+        await _screen.On(new MarketplaceOpen("discover"));
+        _lastRenderedJson = SerializeView();
+    }
+
+    [Given("the owner opens {string} with a failing catalog store")]
+    public async Task GivenOwnerOpensScreenWithFailingCatalog(string screenAlias)
+    {
+        Assert.Equal("app.marketplace", screenAlias);
+        _screenState = new InMemoryPersistentState<MarketplaceScreenState>();
+        (_trustStore, _bundleFetcher) = CreateSignedBundleFixtures();
+        var failingFactory = new FailingMarketplaceGrainFactory(new FailingMarketplaceGrain());
+        _screen = new MarketplaceScreen(
+            _screenState,
+            grains: failingFactory,
+            remoteBundleFetcher: _bundleFetcher,
+            skillSignerTrustStore: _trustStore);
         await _screen.On(new MarketplaceOpen("discover"));
         _lastRenderedJson = SerializeView();
     }
@@ -217,6 +239,16 @@ public sealed class MarketplaceSteps : IDisposable
         Assert.Contains("\"key\":\"perm:", _lastRenderedJson, StringComparison.Ordinal);
     }
 
+    [Then("{string} opens listing manifest metadata {string}, {string}, {string}, and permission {string}")]
+    public void ThenModalOpensListingManifestMetadata(string modalKey, string title, string publisher, string version, string permission)
+    {
+        ThenModalOpensListingPermissions(modalKey);
+        Assert.Contains(title, _lastRenderedJson, StringComparison.Ordinal);
+        Assert.Contains(publisher, _lastRenderedJson, StringComparison.Ordinal);
+        Assert.Contains(version, _lastRenderedJson, StringComparison.Ordinal);
+        Assert.Contains(permission, _lastRenderedJson, StringComparison.Ordinal);
+    }
+
     [When("the owner clicks {string}")]
     public async Task WhenOwnerClicksControl(string controlKey)
     {
@@ -254,6 +286,24 @@ public sealed class MarketplaceSteps : IDisposable
         Assert.True(Interlocked.Read(ref _safetyScans) >= 1);
     }
 
+    [When("the owner submits an unverified link {string}")]
+    public async Task WhenOwnerSubmitsUnverifiedLink(string url)
+    {
+        await _screen!.On(new MarketplaceOpenLinkModal());
+        await _screen.On(new MarketplaceSubmitLink(url));
+        _lastRenderedJson = SerializeView();
+    }
+
+    [Then("the link modal stays open with a verification error and adds no custom cards")]
+    public void ThenLinkModalStaysOpenWithVerificationError()
+    {
+        Assert.NotNull(_lastRenderedJson);
+        Assert.Contains("\"key\":\"modal:install-link\"", _lastRenderedJson, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(_screenState!.State.LinkModalError));
+        Assert.Null(_screenState.State.PendingConsentId);
+        Assert.Empty(_screenState.State.CustomLinkItems ?? []);
+    }
+
     [When("the owner submits a signed link {string}")]
     public async Task WhenOwnerSubmitsSignedLink(string url)
     {
@@ -262,6 +312,184 @@ public sealed class MarketplaceSteps : IDisposable
         Assert.True(Interlocked.Read(ref _safetyScans) >= 2);
     }
 
+    [When("the owner submits an internal catalog link {string}")]
+    public async Task WhenOwnerSubmitsInternalCatalogLink(string url)
+    {
+        await _screen!.On(new MarketplaceSubmitLink(url));
+        _lastRenderedJson = SerializeView();
+    }
+
+    [Then("{string} is not installed and {string} is displayed without {string}")]
+    public void ThenPackageNotInstalledAndErrorDisplayed(string packageId, string bannerKey, string forbiddenStatus)
+    {
+        Assert.NotNull(_lastRenderedJson);
+        Assert.DoesNotContain(packageId, _screenState!.State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase);
+        Assert.Contains($"\"key\":\"{bannerKey}\"", _lastRenderedJson, StringComparison.Ordinal);
+        Assert.NotEqual(forbiddenStatus, _screenState.State.Status);
+        Assert.DoesNotContain(forbiddenStatus, _lastRenderedJson, StringComparison.Ordinal);
+    }
+
+    [When("the owner clicks Uninstall on {string}")]
+    public async Task WhenOwnerClicksUninstall(string packageId)
+    {
+        await _screen!.On(new MarketplaceRequestUninstall(packageId));
+        _lastRenderedJson = SerializeView();
+    }
+
+    [Then("{string} opens for {string} and {string} remains installed")]
+    public void ThenUninstallConfirmOpensAndPackageRemainsInstalled(string modalKey, string title, string packageId)
+    {
+        Assert.NotNull(_lastRenderedJson);
+        Assert.Contains($"\"key\":\"{modalKey}\"", _lastRenderedJson, StringComparison.Ordinal);
+        Assert.Contains(title, _lastRenderedJson, StringComparison.Ordinal);
+        Assert.Contains("\"key\":\"btn:confirm-uninstall\"", _lastRenderedJson, StringComparison.Ordinal);
+        Assert.Contains(packageId, _screenState!.State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase);
+    }
+
+    [When("the owner confirms uninstall of {string}")]
+    public async Task WhenOwnerConfirmsUninstall(string packageId)
+    {
+        await _screen!.On(new MarketplaceConfirmUninstall(packageId));
+        _lastRenderedJson = SerializeView();
+    }
+
+    [Then("{string} is no longer installed and {string} is displayed")]
+    public void ThenPackageRemovedAndUndoDisplayed(string packageId, string bannerKey)
+    {
+        Assert.NotNull(_lastRenderedJson);
+        Assert.DoesNotContain(packageId, _screenState!.State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase);
+        Assert.Contains($"\"key\":\"{bannerKey}\"", _lastRenderedJson, StringComparison.Ordinal);
+    }
+
+    [Then("the rendered view contains no internal architecture jargon")]
+    public void ThenRenderedViewContainsNoInternalJargon()
+    {
+        Assert.NotNull(_lastRenderedJson);
+        string[] forbidden = ["SignedOfficial", "Zone C", "Out-of-Process IPC", "IntoChat.Kernel", "MSIX installer", "stdio NDJSON IPC"];
+        foreach (var term in forbidden)
+        {
+            Assert.DoesNotContain(term, _lastRenderedJson, StringComparison.Ordinal);
+        }
+    }
+
     private string SerializeView()
         => ViewValidation.Serialize(_screen!.Render());
+
+    private static (InMemorySkillSignerTrustStore TrustStore, StubRemoteSkillBundleFetcher Fetcher) CreateSignedBundleFixtures()
+    {
+        var (priv, pub) = SkillBundleSigning.GenerateRandomKeyPair();
+        var trustStore = InMemorySkillSignerTrustStore.ForSinglePublisherKey("acme", pub);
+        var issuedAt = new DateTimeOffset(2026, 12, 29, 0, 0, 0, TimeSpan.Zero);
+
+        var manifest = new SoftwareSkillManifest(
+            SkillId: "acme/jira-sync",
+            Publisher: "acme",
+            Version: "2.4.1",
+            Title: "Jira Sync",
+            Summary: "Two-way Jira issue triage and sprint context.",
+            Icon: "sparkles",
+            Category: "Skill",
+            RequiredEntityContracts: ["workspace.issues.read"],
+            CompiledHeadCount: 0,
+            ZettelCount: 0,
+            RuleCount: 0,
+            ScriptCount: 0,
+            FeatureCount: 1,
+            TotalSizeBytes: 0L,
+            Sha256: string.Empty,
+            PublishedAt: issuedAt);
+
+        var feature = new SoftwareFeatureFile(
+            Path: "features/jira-sync.feature",
+            Content: "Feature: jira-sync\n  Scenario: Verify\n    Given a signed bundle\n    When scanned\n    Then verification passes\n");
+
+        var cert = new EvalCertificate(
+            BundleSha256: string.Empty,
+            Epoch: 1,
+            HeldOutPassAt1: 1.0,
+            BaselinePassAt1: 0.5,
+            OffloadRatio: 0.9,
+            ExpectedCalibrationError: 0.0,
+            FoilFalsePositives: 0,
+            BddPassedCount: 1,
+            BddTotalCount: 1,
+            IssuedAt: issuedAt,
+            SignerPublicKey: string.Empty,
+            SignatureBase64: string.Empty);
+
+        var signedBundle = SkillBundleSigning.SignBundle(
+            new SoftwareSkillPackage(
+                Manifest: manifest,
+                CompiledHeads: [],
+                WeightBlobs: [],
+                Expertise: null,
+                Scripts: [],
+                FeatureFiles: [feature],
+                EvalCertificate: cert,
+                PublisherSignatureBase64: string.Empty,
+                Sha256: string.Empty),
+            priv,
+            pub);
+
+        var validPayload = JsonSerializer.SerializeToUtf8Bytes(signedBundle, MarketplaceContractsJson.Default.SoftwareSkillPackage);
+        var tamperedPayload = JsonSerializer.SerializeToUtf8Bytes(
+            signedBundle with { Manifest = signedBundle.Manifest with { Title = "Tampered Title" } },
+            MarketplaceContractsJson.Default.SoftwareSkillPackage);
+
+        var responses = new Dictionary<string, RemoteBundleFetchResult>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["https://packages.intochat.os/acme/jira-sync.intochatskill"] = RemoteBundleFetchResult.Ok(validPayload),
+            ["https://packages.intochat.os/acme/tampered.intochatskill"] = RemoteBundleFetchResult.Ok(tamperedPayload),
+        };
+
+        return (trustStore, new StubRemoteSkillBundleFetcher(responses));
+    }
+
+    private sealed class StubRemoteSkillBundleFetcher(Dictionary<string, RemoteBundleFetchResult> responses)
+        : IRemoteSkillBundleFetcher
+    {
+        public Task<RemoteBundleFetchResult> FetchAsync(Uri uri, CancellationToken ct = default)
+            => Task.FromResult(responses.TryGetValue(uri.AbsoluteUri, out var result)
+                ? result
+                : RemoteBundleFetchResult.Fail("Package not found (HTTP 404)."));
+    }
+
+    private sealed class FailingMarketplaceGrain : IMarketplace
+    {
+        public Task<MarketplaceListing[]> List() => Task.FromResult<MarketplaceListing[]>([]);
+        public Task<MarketplaceListing?> Read(string publisher, string name) => Task.FromResult<MarketplaceListing?>(null);
+        public Task Upsert(MarketplaceListing listing) => Task.FromException(new InvalidOperationException("Catalog storage unavailable."));
+        public Task Remove(string publisher, string name) => Task.FromException(new InvalidOperationException("Catalog storage unavailable."));
+        public Task<PublicProfileMetadata?> ReadPublicProfile(string handle) => Task.FromResult<PublicProfileMetadata?>(null);
+        public Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10) => Task.FromResult<PublicProfileMetadata[]>([]);
+        public Task UpsertPublicProfile(PublicProfileMetadata profile) => Task.CompletedTask;
+    }
+
+    private sealed class FailingMarketplaceGrainFactory(IMarketplace marketplace) : Orleans.IGrainFactory
+    {
+        public TGrainInterface GetGrain<TGrainInterface>(string primaryKey, string? grainClassNamePrefix = null)
+            where TGrainInterface : Orleans.IGrainWithStringKey
+            => marketplace is TGrainInterface typed ? typed : throw new NotSupportedException();
+
+        public TGrainInterface GetGrain<TGrainInterface>(Guid primaryKey, string? grainClassNamePrefix = null)
+            where TGrainInterface : Orleans.IGrainWithGuidKey => throw new NotSupportedException();
+        public TGrainInterface GetGrain<TGrainInterface>(long primaryKey, string? grainClassNamePrefix = null)
+            where TGrainInterface : Orleans.IGrainWithIntegerKey => throw new NotSupportedException();
+        public TGrainInterface GetGrain<TGrainInterface>(Guid primaryKey, string keyExtension, string? grainClassNamePrefix = null)
+            where TGrainInterface : Orleans.IGrainWithGuidCompoundKey => throw new NotSupportedException();
+        public TGrainInterface GetGrain<TGrainInterface>(long primaryKey, string keyExtension, string? grainClassNamePrefix = null)
+            where TGrainInterface : Orleans.IGrainWithIntegerCompoundKey => throw new NotSupportedException();
+        public TGrainInterface GetGrain<TGrainInterface>(Orleans.Runtime.GrainId grainId) where TGrainInterface : Orleans.Runtime.IAddressable => throw new NotSupportedException();
+        public Orleans.Runtime.IAddressable GetGrain(Orleans.Runtime.GrainId grainId) => throw new NotSupportedException();
+        public Orleans.Runtime.IAddressable GetGrain(Orleans.Runtime.GrainId grainId, Orleans.Runtime.GrainInterfaceType interfaceType) => throw new NotSupportedException();
+        public Orleans.IGrain GetGrain(Type grainInterfaceType, Guid grainPrimaryKey) => throw new NotSupportedException();
+        public Orleans.IGrain GetGrain(Type grainInterfaceType, long grainPrimaryKey) => throw new NotSupportedException();
+        public Orleans.IGrain GetGrain(Type grainInterfaceType, string grainPrimaryKey) => throw new NotSupportedException();
+        public Orleans.IGrain GetGrain(Type grainInterfaceType, Guid grainPrimaryKey, string keyExtension) => throw new NotSupportedException();
+        public Orleans.IGrain GetGrain(Type grainInterfaceType, long grainPrimaryKey, string keyExtension) => throw new NotSupportedException();
+        public Orleans.Runtime.IAddressable GetGrain(Type interfaceType, Orleans.Runtime.IdSpan grainKey) => throw new NotSupportedException();
+        public Orleans.Runtime.IAddressable GetGrain(Type interfaceType, Orleans.Runtime.IdSpan grainKey, string grainClassNamePrefix) => throw new NotSupportedException();
+        public TGrainObserverInterface CreateObjectReference<TGrainObserverInterface>(Orleans.IGrainObserver obj) where TGrainObserverInterface : Orleans.IGrainObserver => throw new NotSupportedException();
+        public void DeleteObjectReference<TGrainObserverInterface>(Orleans.IGrainObserver obj) where TGrainObserverInterface : Orleans.IGrainObserver => throw new NotSupportedException();
+    }
 }
