@@ -13,8 +13,8 @@ public sealed record PendingLogin(string ConnectionKey, string AuthMethodId, str
 /// </summary>
 public interface IOAuthPendingLoginStore
 {
-    bool TryStore(string state, PendingLogin login, int capacity, DateTimeOffset now);
-    bool TryClaim(string state, DateTimeOffset now, out PendingLogin login);
+    ValueTask<bool> TryStoreAsync(string state, PendingLogin login, int capacity, DateTimeOffset now, CancellationToken ct = default);
+    ValueTask<PendingLogin?> TryClaimAsync(string state, DateTimeOffset now, CancellationToken ct = default);
 }
 
 public sealed class OAuthLoginRequests(
@@ -24,8 +24,15 @@ public sealed class OAuthLoginRequests(
 {
     private readonly Dictionary<string, PendingLogin> _pending = new(StringComparer.Ordinal);
 
-    public (string State, string CodeVerifier) Begin(string connectionKey, string authMethodId, string? target, string ownerPrincipal, string ownerBrain)
+    public async ValueTask<(string State, string CodeVerifier)> BeginAsync(
+        string connectionKey,
+        string authMethodId,
+        string? target,
+        string ownerPrincipal,
+        string ownerBrain,
+        CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var now = clock.GetUtcNow();
         var state = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         var verifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(48));
@@ -33,7 +40,7 @@ public sealed class OAuthLoginRequests(
 
         if (store is not null)
         {
-            if (!store.TryStore(state, login, options.Value.PendingLoginCapacity, now))
+            if (!await store.TryStoreAsync(state, login, options.Value.PendingLoginCapacity, now, ct).ConfigureAwait(false))
             {
                 throw new InvalidOperationException("Too many pending logins. Wait for an existing request to expire.");
             }
@@ -53,22 +60,21 @@ public sealed class OAuthLoginRequests(
         }
     }
 
-    public bool TryClaim(string? state, out PendingLogin login)
+    public ValueTask<PendingLogin?> TryClaimAsync(string? state, CancellationToken ct = default)
     {
-        login = null!;
-        if (string.IsNullOrWhiteSpace(state)) { return false; }
+        ct.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(state)) { return ValueTask.FromResult<PendingLogin?>(null); }
         var now = clock.GetUtcNow();
         if (store is not null)
         {
-            return store.TryClaim(state, now, out login);
+            return store.TryClaimAsync(state, now, ct);
         }
 
         lock (_pending)
         {
-            if (!_pending.TryGetValue(state, out var pending) || pending.ExpiresAt <= now) { return false; }
+            if (!_pending.TryGetValue(state, out var pending) || pending.ExpiresAt <= now) { return ValueTask.FromResult<PendingLogin?>(null); }
             _pending.Remove(state);
-            login = pending;
-            return true;
+            return ValueTask.FromResult<PendingLogin?>(pending);
         }
     }
 }

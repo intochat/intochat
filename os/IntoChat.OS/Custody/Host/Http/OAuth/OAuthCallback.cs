@@ -58,7 +58,10 @@ public sealed partial class OAuthCallback : IHttpSurface
         var productName = context.RequestServices.GetService<IOptions<OAuthConnectionsOptions>>()?.Value.ResolvedProductName ?? OAuthConnectionsOptions.DefaultProductName;
         var requests = context.RequestServices.GetRequiredService<OAuthLoginRequests>();
         var code = context.Request.Query["code"].ToString();
-        if (!HttpMethods.IsGet(context.Request.Method) || string.IsNullOrWhiteSpace(code) || !requests.TryClaim(context.Request.Query["state"], out var login))
+        var login = HttpMethods.IsGet(context.Request.Method) && !string.IsNullOrWhiteSpace(code)
+            ? await requests.TryClaimAsync(context.Request.Query["state"], context.RequestAborted).ConfigureAwait(false)
+            : null;
+        if (login is null)
         {
             await LoginPage.WriteAsync(context, "This login link expired or was already used", $"Return to {productName} and connect again.", 400).ConfigureAwait(false);
             return;
