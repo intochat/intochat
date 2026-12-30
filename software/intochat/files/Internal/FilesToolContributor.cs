@@ -136,7 +136,7 @@ internal sealed class FilesToolContributor(
                 new NeuronId(brain, IFilesExplorer.TypeName, "default"),
                 new WindowOpenRequested(appId, uri, PopOut: true),
                 ephemeral: true,
-                CancellationToken.None);
+                ct);
         }
 
         return JsonSerializer.Serialize(

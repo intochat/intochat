@@ -102,4 +102,5 @@ namespace IntoChat.Sdk.UI;
 [JsonDerivedType(typeof(MascotStage), "mascotStage")]
 [JsonDerivedType(typeof(FileEntryRow), "fileEntryRow")]
 [JsonDerivedType(typeof(FileGridCard), "fileGridCard")]
+[JsonDerivedType(typeof(CommandPalette), "commandPalette")]
 public abstract record Node;

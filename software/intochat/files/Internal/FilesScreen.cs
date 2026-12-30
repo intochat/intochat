@@ -155,10 +155,16 @@ internal sealed class FilesScreen(
 
     public View Render() => Preview(State);
 
-    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        await base.OnActivateAsync(cancellationToken);
-        await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, cancellationToken);
+        try
+        {
+            await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await ShowEphemeral(State with { StatusBanner = $"Could not load mounts: {ex.Message}" });
+        }
     }
 
     protected override View Render(FilesScreenState s)
@@ -309,7 +315,7 @@ internal sealed class FilesScreen(
             var resolvedTarget = BuildPickerSaveTarget(s);
             footer = new Row([
                 new TextBox("textbox:picker-filename", "File Name", Value: _pickerFileName, Placeholder: "Untitled.figcraft", LiveChange: true).Sends(new FilesPickerFileNameChanged()),
-                new Text(resolvedTarget) { Tone = "muted" },
+                new Text(resolvedTarget) { Tone = "muted", Role = "user-data" },
                 new Button("btn:picker-cancel", "Cancel", Intent: new Intent(IntentKind.OpenWindow, "picker:cancel"), Variant: ButtonVariant.Ghost).WithSize(ControlSize.Sm),
                 new Button("btn:picker-confirm-save", "Save Here", Intent: new Intent(IntentKind.OpenWindow, $"picker:confirm:{Uri.EscapeDataString(resolvedTarget)}"), Variant: ButtonVariant.Primary, Icon: "save", Enabled: !string.IsNullOrWhiteSpace(_pickerFileName)).WithSize(ControlSize.Sm),
             ]) { Extents = [0.6, 1, 0, 0], Gap = 10, Padding = 12 };
@@ -318,7 +324,7 @@ internal sealed class FilesScreen(
         {
             var chosenFile = selected is { IsFolder: false } ? selected : null;
             footer = new Row([
-                new Text(chosenFile?.FullDisplayPath ?? "Select a file to open") { Tone = "muted" },
+                new Text(chosenFile?.FullDisplayPath ?? "Select a file to open") { Tone = "muted", Role = "user-data" },
                 new Button("btn:picker-cancel", "Cancel", Intent: new Intent(IntentKind.OpenWindow, "picker:cancel"), Variant: ButtonVariant.Ghost).WithSize(ControlSize.Sm),
                 new Button(
                     "btn:picker-confirm-open",
@@ -547,7 +553,10 @@ internal sealed class FilesScreen(
             [
                 new Row([
                     new BrandIcon("inspector:icon", selected.IconAsset, Size: 36, IsAppTile: selected.IsAppTile),
-                    new Heading(selected.Name, 3, selected.IsFolder ? "Folder" : $"{selected.Category} · {FilesCatalogBuilder.FormatBytes(selected.SizeBytes)}"),
+                    new Column([
+                        new Text(selected.Name) { Role = "user-data", Size = 15 },
+                        new Text(selected.IsFolder ? "Folder" : $"{selected.Category} · {FilesCatalogBuilder.FormatBytes(selected.SizeBytes)}") { Tone = "muted", Size = 12 },
+                    ]) { Gap = 2 },
                 ]) { Extents = [0, 1], Gap = 10 },
                 selected.IsFolder
                     ? new Button("btn:inspector-open-folder", "Open Folder", Variant: ButtonVariant.Primary, Icon: "folder-open").Sends(new BrowseFolder(new StorageUri(selected.FullDisplayPath), selected.MountId)).WithSize(ControlSize.Sm)
@@ -608,7 +617,7 @@ internal sealed class FilesScreen(
             : $"storage://{mount}/{relFolder}/{name}";
     }
 
-    private async Task BrowseCurrentAsync(string mountId, string folderPath, CancellationToken ct)
+    private async Task BrowseCurrentAsync(string mountId, string folderPath, bool persistNavigation, CancellationToken ct)
     {
         var storageMounts = mounts ?? Services?.GetService<IStorageMounts>();
         ILocalDiskStorage? localDisk = null;
@@ -634,22 +643,39 @@ internal sealed class FilesScreen(
             selected = _entries.FirstOrDefault(static e => !e.IsFolder)?.Id ?? _entries.FirstOrDefault()?.Id;
         }
 
-        await Show(State with
+        var navigationChanged = !string.Equals(result.ResolvedMountId, State.ActiveMountId, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(result.ResolvedFolderPath, State.CurrentPath, StringComparison.Ordinal);
+        var next = State with
         {
             ActiveMountId = result.ResolvedMountId,
             CurrentPath = result.ResolvedFolderPath,
             Entries = null,
             SelectedFileId = selected,
             LeasedFolders = null,
-        });
+        };
+
+        if (persistNavigation && navigationChanged)
+        {
+            await Show(next);
+        }
+        else
+        {
+            await ShowEphemeral(next);
+        }
     }
 
     [On]
     public async Task On(FilesOpen msg)
     {
+        _pickerKind = null;
+        _pickerCallerAppId = null;
+        _pickerExtensions = null;
+        _pickerShowAllFiles = false;
+        _pickerFileName = string.Empty;
+
         var mount = string.IsNullOrWhiteSpace(msg.Mount) ? State.ActiveMountId : msg.Mount.Trim().ToLowerInvariant();
         var mode = msg.ViewMode is "grid" or "list" ? msg.ViewMode : State.ViewMode;
-        await BrowseCurrentAsync(mount, string.Empty, CancellationToken.None);
+        await BrowseCurrentAsync(mount, string.Empty, persistNavigation: false, CancellationToken.None);
         await Show(State with { SearchQuery = msg.Query?.Trim() ?? State.SearchQuery, ViewMode = mode });
     }
 
@@ -661,7 +687,7 @@ internal sealed class FilesScreen(
         _pickerFileName = string.Empty;
         _pickerExtensions = NormalizeExtensions(msg.Extensions);
         _pickerShowAllFiles = false;
-        await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, CancellationToken.None);
+        await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, CancellationToken.None);
     }
 
     [On]
@@ -672,7 +698,18 @@ internal sealed class FilesScreen(
         _pickerFileName = msg.SuggestedName?.Trim() ?? string.Empty;
         _pickerExtensions = NormalizeExtensions(msg.Extensions);
         _pickerShowAllFiles = false;
-        await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, CancellationToken.None);
+        await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, CancellationToken.None);
+    }
+
+    [On]
+    public Task On(FileSelectionCancelled _)
+    {
+        _pickerKind = null;
+        _pickerCallerAppId = null;
+        _pickerExtensions = null;
+        _pickerShowAllFiles = false;
+        _pickerFileName = string.Empty;
+        return ShowEphemeral(State);
     }
 
     [On]
@@ -692,7 +729,7 @@ internal sealed class FilesScreen(
             }
         }
 
-        await BrowseCurrentAsync(mount, raw, CancellationToken.None);
+        await BrowseCurrentAsync(mount, raw, persistNavigation: true, CancellationToken.None);
     }
 
     [On]
@@ -707,7 +744,7 @@ internal sealed class FilesScreen(
             parent = string.Empty;
         }
 
-        await BrowseCurrentAsync(State.ActiveMountId, parent, CancellationToken.None);
+        await BrowseCurrentAsync(State.ActiveMountId, parent, persistNavigation: true, CancellationToken.None);
     }
 
     [On]
@@ -715,7 +752,7 @@ internal sealed class FilesScreen(
     {
         if (_history.Count == 0) { return; }
         var (prevMount, prevPath) = _history.Pop();
-        await BrowseCurrentAsync(prevMount, prevPath, CancellationToken.None);
+        await BrowseCurrentAsync(prevMount, prevPath, persistNavigation: true, CancellationToken.None);
     }
 
     [On]
@@ -725,23 +762,23 @@ internal sealed class FilesScreen(
         if (raw.StartsWith("mount:", StringComparison.Ordinal))
         {
             _history.Push((State.ActiveMountId, State.CurrentPath));
-            await BrowseCurrentAsync(raw["mount:".Length..], string.Empty, CancellationToken.None);
+            await BrowseCurrentAsync(raw["mount:".Length..], string.Empty, persistNavigation: true, CancellationToken.None);
         }
         else if (raw.StartsWith("path:", StringComparison.Ordinal))
         {
             _history.Push((State.ActiveMountId, State.CurrentPath));
-            await BrowseCurrentAsync(State.ActiveMountId, raw["path:".Length..], CancellationToken.None);
+            await BrowseCurrentAsync(State.ActiveMountId, raw["path:".Length..], persistNavigation: true, CancellationToken.None);
         }
     }
 
     [On]
-    public Task On(FilesRefresh _) => BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, CancellationToken.None);
+    public Task On(FilesRefresh _) => BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, CancellationToken.None);
 
     [On]
     public Task On(FilesSearch msg)
     {
         IntoChatTelemetry.FilesSearches.Add(1);
-        return Show(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
+        return ShowEphemeral(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
     }
 
     [On]
@@ -759,12 +796,12 @@ internal sealed class FilesScreen(
                 "cloud" => "mesh",
                 _ => "all",
             };
-            return Show(State with { SourceFilter = nextSource });
+            return ShowEphemeral(State with { SourceFilter = nextSource });
         }
 
         if (raw.StartsWith("source:", StringComparison.Ordinal))
         {
-            return Show(State with { SourceFilter = raw["source:".Length..] });
+            return ShowEphemeral(State with { SourceFilter = raw["source:".Length..] });
         }
 
         var normalizedType = raw switch
@@ -774,7 +811,7 @@ internal sealed class FilesScreen(
             "pdfs" => "pdfs",
             _ => "all",
         };
-        return Show(State with { TypeFilter = normalizedType });
+        return ShowEphemeral(State with { TypeFilter = normalizedType });
     }
 
     [On]
@@ -785,14 +822,14 @@ internal sealed class FilesScreen(
         if (raw.StartsWith("local-root:", StringComparison.Ordinal))
         {
             var folder = raw["local-root:".Length..];
-            await BrowseCurrentAsync("local", folder, CancellationToken.None);
-            await Show(State with { SourceFilter = "local" });
+            await BrowseCurrentAsync("local", folder, persistNavigation: true, CancellationToken.None);
+            await ShowEphemeral(State with { SourceFilter = "local" });
             return;
         }
 
         var mountId = raw.ToLowerInvariant();
-        await BrowseCurrentAsync(mountId, string.Empty, CancellationToken.None);
-        await Show(State with { SourceFilter = mountId == "all" ? "all" : mountId });
+        await BrowseCurrentAsync(mountId, string.Empty, persistNavigation: true, CancellationToken.None);
+        await ShowEphemeral(State with { SourceFilter = mountId == "all" ? "all" : mountId });
     }
 
     [On]
@@ -836,16 +873,16 @@ internal sealed class FilesScreen(
             }
         }
 
-        await Show(State with { SelectedFileId = msg.Id, ContextMenuFileId = null });
+        await ShowEphemeral(State with { SelectedFileId = msg.Id, ContextMenuFileId = null });
     }
 
     [On]
     public Task On(FilesOpenContextMenu msg)
-        => Show(State with { SelectedFileId = msg.Id, ContextMenuFileId = msg.Id });
+        => ShowEphemeral(State with { SelectedFileId = msg.Id, ContextMenuFileId = msg.Id });
 
     [On]
     public Task On(FilesCloseContextMenu _)
-        => Show(State with { ContextMenuFileId = null });
+        => ShowEphemeral(State with { ContextMenuFileId = null });
 
     [On]
     public async Task On(OpenFile msg)
@@ -888,14 +925,14 @@ internal sealed class FilesScreen(
     {
         _creatingFolder = !_creatingFolder;
         if (!_creatingFolder) { _newFolderName = string.Empty; }
-        return Show(State);
+        return ShowEphemeral(State);
     }
 
     [On]
     public Task On(FilesNewFolderNameChanged msg)
     {
         _newFolderName = msg.Value?.Trim() ?? string.Empty;
-        return Show(State);
+        return ShowEphemeral(State);
     }
 
     [On]
@@ -908,7 +945,7 @@ internal sealed class FilesScreen(
         await On(new CreateFolder(parentUri, _newFolderName));
         _creatingFolder = false;
         _newFolderName = string.Empty;
-        await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, CancellationToken.None);
+        await BrowseCurrentAsync(State.ActiveMountId, State.CurrentPath, persistNavigation: false, CancellationToken.None);
     }
 
     [On]
@@ -928,14 +965,14 @@ internal sealed class FilesScreen(
     public Task On(FilesPickerFileNameChanged msg)
     {
         _pickerFileName = msg.Value?.Trim() ?? string.Empty;
-        return Show(State);
+        return ShowEphemeral(State);
     }
 
     [On]
     public Task On(FilesPickerToggleAllFiles _)
     {
         _pickerShowAllFiles = !_pickerShowAllFiles;
-        return Show(State);
+        return ShowEphemeral(State);
     }
 
     [On]
@@ -944,7 +981,7 @@ internal sealed class FilesScreen(
         var appId = msg.Value?.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(appId)) { return; }
         await On(new CreateNewDocument(appId));
-        await Show(State);
+        await ShowEphemeral(State);
     }
 
     [On]
@@ -965,11 +1002,11 @@ internal sealed class FilesScreen(
 
     [On]
     public Task On(FilesResetFilters _)
-        => Show(State with { ActiveMountId = "all", CurrentPath = string.Empty, SourceFilter = "all", TypeFilter = "all", SearchQuery = string.Empty });
+        => ShowEphemeral(State with { ActiveMountId = "all", CurrentPath = string.Empty, SourceFilter = "all", TypeFilter = "all", SearchQuery = string.Empty });
 
     [On]
     public Task On(FilesDismissBanner _)
-        => Show(State with { StatusBanner = null });
+        => ShowEphemeral(State with { StatusBanner = null });
 
     private FilesEntryRecord? FindEntry(string id)
         => _entries.FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));

@@ -75,6 +75,9 @@ abstract final class UiNodeParser {
         shortcutHint: _strOrNull(json['shortcutHint']),
         sealed: json['sealed'] == true,
         autofocus: json['autoFocus'] == true,
+        tabIndex: json['tabIndex'] is num
+            ? (json['tabIndex'] as num).toInt()
+            : null,
       ),
       'button' => ButtonUiNode(
         key: _str(json['key']),

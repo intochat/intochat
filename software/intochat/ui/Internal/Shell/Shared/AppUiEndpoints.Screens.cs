@@ -212,8 +212,11 @@ internal static partial class AppUiEndpoints
         }
         if (resolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } screenId })
         {
-            var pub = await ScreenViewResolver.TryReadScreenAsync(brain, screenId, logger, "Screen view could not be read.", ct, hostedNeurons).ConfigureAwait(false);
-            return pub is null ? null : OkJson(ChildKeys.Screen(pub), UiShellJsonContext.Default.PublishedView);
+            var (pub, failure) = await ScreenViewResolver.TryReadScreenOutcomeAsync(brain, screenId, logger, "Screen view could not be read.", ct, hostedNeurons).ConfigureAwait(false);
+            if (pub is not null) { return OkJson(ChildKeys.Screen(pub), UiShellJsonContext.Default.PublishedView); }
+            return failure is not null
+                ? ErrorJson(StatusCodes.Status500InternalServerError, failure.Message, "ScreenRenderFailed")
+                : null;
         }
         if (resolved is { Kind: ScreenResolutionKind.View, ScreenId: { } viewId })
         {

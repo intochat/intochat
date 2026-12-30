@@ -70,11 +70,25 @@ final class _IcTextBoxState extends State<IcTextBox> {
   void initState() {
     super.initState();
     _focusNode.addListener(_onFocusChanged);
+    if (widget.autofocus && widget.enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.autofocus && widget.enabled && !_focusNode.hasFocus) {
+          _focusNode.requestFocus();
+        }
+      });
+    }
   }
 
   @override
   void didUpdateWidget(IcTextBox old) {
     super.didUpdateWidget(old);
+    if (widget.autofocus && !old.autofocus && widget.enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.autofocus && widget.enabled && !_focusNode.hasFocus) {
+          _focusNode.requestFocus();
+        }
+      });
+    }
     if (widget.controller == null &&
         widget.value != null &&
         widget.value != old.value &&

@@ -55,4 +55,24 @@ public sealed class ViewValidationEmojiTofuFacts
         var listView = new View("Test", new ListItem("nav:settings", Title: "Settings ⚙️"));
         Assert.Throws<ArgumentException>(() => ViewValidation.Serialize(listView));
     }
+
+    [Fact]
+    public void AllowsUserEmojiInFilesystemDataControlsAndUserDataText()
+    {
+        var view = new View(
+            "Files",
+            new Column(
+            [
+                new BreadcrumbBar("bc:files", [new("p1", "Downloads 😭")]),
+                new TreeView("tree:files", [new("n1", "Design 🔥")]),
+                new FileEntryRow("row:1", "screenshot 😭.png", SourceBadge: "Local · 😭", ActionIntent: new Intent(IntentKind.OpenWindow, "photocraft?doc=C%3A%5C%F0%9F%98%AD.png")),
+                new FileGridCard("card:1", "draft 🔥.figcraft", SourceBadge: "Workspace"),
+                new PropertyGrid("pg:1", [new("Source", "C:\\Users\\owner\\Downloads\\screenshot 😭.png")]),
+                new Text("screenshot 😭.png") { Role = "user-data" },
+            ]));
+
+        var json = ViewValidation.Serialize(view);
+        Assert.Contains("fileEntryRow", json, StringComparison.Ordinal);
+        Assert.Contains("fileGridCard", json, StringComparison.Ordinal);
+    }
 }

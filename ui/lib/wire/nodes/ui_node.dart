@@ -16,13 +16,15 @@ export 'package:intochat_os_flutter_shell/wire/nodes/feedback_and_chrome_nodes.d
 export 'package:intochat_os_flutter_shell/wire/nodes/v18_nodes.dart';
 
 abstract class UiNode {
-  const UiNode();
+  const UiNode({this.tabIndex});
+
+  final int? tabIndex;
 
   static UiNode parse(Map<String, dynamic> json) => UiNodeParser.parse(json);
 }
 
 sealed class UiCoreNode extends UiNode {
-  const UiCoreNode();
+  const UiCoreNode({super.tabIndex});
 }
 
 final class PanelUiNode extends UiCoreNode {
@@ -118,6 +120,7 @@ final class TextBoxUiNode extends UiCoreNode {
     this.shortcutHint,
     this.sealed = false,
     this.autofocus = false,
+    super.tabIndex,
   });
   final String key, label;
   final IcTextBoxKind kind;

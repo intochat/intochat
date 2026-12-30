@@ -3,6 +3,7 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
@@ -32,10 +33,12 @@ internal sealed record OnboardingState(
     [property: Id(11)] string IntelligenceMode = "local",
     [property: Id(12)] bool CustomizeModelsExpanded = false,
     [property: Id(13)] bool ShowFloatingCompanion = true,
-    [property: Id(14)] bool AgreementsRejected = false)
+    [property: Id(14)] bool AgreementsRejected = false,
+    [property: Id(15)] string FileAccessScope = "full-local",
+    [property: Id(16)] string[]? SelectedFolders = null)
 {
     public OnboardingState()
-        : this(false, "Probing hardware…", "", "", null, false, null, 1, "ino", "Ino", "Owner", "local", false, true, false) { }
+        : this(false, "Probing hardware…", "", "", null, false, null, 1, "ino", "Ino", "Owner", "local", false, true, false, "full-local", null) { }
 }
 
 [Signal("onboarding.select-model")]
@@ -77,6 +80,9 @@ public sealed record OnboardingToggleFloatingCompanion() : Signal;
 [Signal("onboarding.reject-agreements")]
 public sealed record OnboardingRejectAgreements() : Signal;
 
+[Signal("onboarding.set-file-access")]
+public sealed record OnboardingSetFileAccessScope(string Value = "full-local") : Signal;
+
 [Signal("onboarding.finish")]
 public sealed record OnboardingFinish() : Signal;
 
@@ -87,7 +93,8 @@ public sealed record OnboardingSkip() : Signal;
 [Screen("app.onboarding", Title = "Welcome to IntoChat", Icon = "sparkles", Category = "System", Role = WindowRole.Workspace, Width = 1040, Height = 720)]
 internal sealed class OnboardingScreen(
     [PersistentState("onboarding", "brain-state")] IPersistentState<OnboardingState> state,
-    IGrainSignalSink? signalSink = null)
+    IGrainSignalSink? signalSink = null,
+    ILocalFolderLeaseBroker? leaseBroker = null)
     : Screen<OnboardingState>(state), IOnboardingScreen
 {
     private static readonly ComboBoxOption[] CuratedModelOptions =
@@ -122,7 +129,7 @@ internal sealed class OnboardingScreen(
 
     protected override View Render(OnboardingState s)
     {
-        var step = Math.Clamp(s.CurrentStep, 1, 4);
+        var step = Math.Clamp(s.CurrentStep, 1, 5);
         var mascot = MascotCatalog.Find(s.MascotId);
         var companionName = string.IsNullOrWhiteSpace(s.CompanionName) ? mascot.DefaultName : s.CompanionName.Trim();
 
@@ -134,7 +141,8 @@ internal sealed class OnboardingScreen(
         {
             1 => new Button("btn:onboarding-next-1", "Continue →", Variant: ButtonVariant.Primary).Sends(new OnboardingGoStep(2)),
             2 => new Button("btn:onboarding-next-2", "Continue →", Variant: ButtonVariant.Primary).Sends(new OnboardingGoStep(3)),
-            3 => new Button("btn:onboarding-reject-agreements", "I Reject All Agreements →", Variant: ButtonVariant.Primary).Sends(new OnboardingRejectAgreements()),
+            3 => new Button("btn:onboarding-next-3", "Continue →", Variant: ButtonVariant.Primary).Sends(new OnboardingGoStep(4)),
+            4 => new Button("btn:onboarding-reject-agreements", "I Reject All Agreements →", Variant: ButtonVariant.Primary).Sends(new OnboardingRejectAgreements()),
             _ => new Button("btn:onboarding-finish", $"Start Chatting with {companionName} →", Variant: ButtonVariant.Primary).Sends(new OnboardingFinish()),
         };
 
@@ -142,8 +150,9 @@ internal sealed class OnboardingScreen(
         {
             1 => RenderStep1Welcome(s, mascot),
             2 => RenderStep2Capabilities(s, mascot, companionName),
-            3 => RenderStep3Sovereignty(mascot),
-            _ => RenderStep4SuiteAndLaunch(s, mascot, companionName),
+            3 => RenderStep3FileAccess(s, mascot),
+            4 => RenderStep4Sovereignty(mascot),
+            _ => RenderStep5SuiteAndLaunch(s, mascot, companionName),
         };
 
         return new View(
@@ -151,13 +160,13 @@ internal sealed class OnboardingScreen(
             new StepFlow(
                 Key: "stepflow:onboarding",
                 CurrentStep: step,
-                TotalSteps: 4,
+                TotalSteps: 5,
                 BrandLabel: "IntoChat",
                 BrandMonogram: "IC|",
-                StepLabel: $"Step {step} of 4",
+                StepLabel: $"Step {step} of 5",
                 FooterNote: "100% private · local-first",
                 MaxContentWidth: 820,
-                TopAction: new Button("btn:onboarding-skip", "Skip for now", Variant: ButtonVariant.Ghost).Sends(new OnboardingSkip()).WithSize(ControlSize.Sm),
+                TopAction: new Button("btn:onboarding-skip", "Skip for now", Variant: ButtonVariant.Ghost).Sends(new OnboardingSkip()).WithSize(ControlSize.Sm).SkipTabStop(),
                 BackAction: backAction,
                 NextAction: nextAction,
                 Content: stepContent));
@@ -304,7 +313,76 @@ internal sealed class OnboardingScreen(
         return new Column([.. children]) { Align = "center", Gap = 16 };
     }
 
-    private static Node RenderStep3Sovereignty(MascotEntry mascot)
+    private static Node RenderStep3FileAccess(OnboardingState s, MascotEntry mascot)
+    {
+        var isFullLocal = !string.Equals(s.FileAccessScope, "selected-folders", StringComparison.OrdinalIgnoreCase);
+        var foldersText = s.SelectedFolders is { Length: > 0 }
+            ? string.Join(", ", s.SelectedFolders)
+            : "Downloads (add or remove folders anytime in IntoChat Files or Settings)";
+
+        var cards = new List<Node>
+        {
+            new SettingSection(
+                Key: "section:onboarding-file-access",
+                Eyebrow: "PC File Access Scope",
+                Children:
+                [
+                    new SettingRow(
+                        Key: "row:access-full-local",
+                        Title: "Full Local PC Access (All Drives · Recommended)",
+                        Description: "Access all local drives (C:\\, D:\\, E:\\) privately on-device. System secrets (~/.intochat, .ssh, vaults) are always blocked by HardDenyList.",
+                        Control: new Button(
+                            "btn:access-full-local",
+                            isFullLocal ? "Selected" : "Choose Full Access",
+                            Variant: isFullLocal ? ButtonVariant.Primary : ButtonVariant.Secondary)
+                            .Sends(new OnboardingSetFileAccessScope("full-local"))
+                            .WithSize(ControlSize.Sm)
+                            .WithTabIndex(0)),
+                    new SettingRow(
+                        Key: "row:access-selected-folders",
+                        Title: "Selected Folders Only",
+                        Description: $"Restrict IntoChat and Assistant to approved folders: {foldersText}. Assistant will ask your confirmation before accessing anything outside.",
+                        Control: new Button(
+                            "btn:access-selected-folders",
+                            !isFullLocal ? "Selected" : "Choose Selected Folders",
+                            Variant: !isFullLocal ? ButtonVariant.Primary : ButtonVariant.Secondary)
+                            .Sends(new OnboardingSetFileAccessScope("selected-folders"))
+                            .WithSize(ControlSize.Sm)
+                            .WithTabIndex(1),
+                        ShowDivider: false),
+                ]),
+            new Banner(
+                "banner:cloud-privacy-notice",
+                "Cloud Model Privacy Notice: Local models keep every file 100% on your PC. If you switch to a Cloud / BYOK model, IntoChat will notify you that files referenced in chat may leave your device.",
+                Tone: "warning"),
+        };
+
+        if (!isFullLocal)
+        {
+            cards.Add(new Row([
+                new Button(
+                    "btn:onboarding-manage-folders",
+                    "Manage Folders in IntoChat Files",
+                    Intent: new Intent(IntentKind.OpenWindow, "files"),
+                    Variant: ButtonVariant.Secondary,
+                    Icon: "folder-open").WithSize(ControlSize.Sm),
+            ]) { Justify = "center" });
+        }
+
+        return new Column([
+            new MascotStage(
+                Key: $"mascot-files:{mascot.Id}",
+                ActiveMascotId: mascot.Id,
+                LottieAsset: mascot.LottieAsset,
+                StateMarker: "idle",
+                HaloSize: 108,
+                TotalItems: 0),
+            new Heading("Choose where IntoChat can access your files", 1, "Because IntoChat runs 100% locally, Full PC Access is enabled by default — or restrict to selected folders."),
+            new Column([.. cards]) { MaxWidth = 640, Gap = 12 },
+        ]) { Align = "center", Gap = 16 };
+    }
+
+    private static Node RenderStep4Sovereignty(MascotEntry mascot)
     {
         return new Column([
             new MascotStage(
@@ -341,7 +419,7 @@ internal sealed class OnboardingScreen(
         ]) { Align = "center", Gap = 18 };
     }
 
-    private Node RenderStep4SuiteAndLaunch(OnboardingState s, MascotEntry mascot, string companionName)
+    private Node RenderStep5SuiteAndLaunch(OnboardingState s, MascotEntry mascot, string companionName)
     {
         var suiteGrid = Layout.Grid(
             3,
@@ -404,7 +482,7 @@ internal sealed class OnboardingScreen(
 
     [On]
     public Task On(OnboardingGoStep msg)
-        => Show(State with { CurrentStep = Math.Clamp(msg.Step, 1, 4) });
+        => Show(State with { CurrentStep = Math.Clamp(msg.Step, 1, 5) });
 
     [On]
     public Task On(OnboardingStepMascot msg)
@@ -452,7 +530,23 @@ internal sealed class OnboardingScreen(
 
     [On]
     public Task On(OnboardingRejectAgreements _)
-        => Show(State with { AgreementsRejected = true, CurrentStep = 4 });
+        => Show(State with { AgreementsRejected = true, CurrentStep = 5 });
+
+    [On]
+    public async Task On(OnboardingSetFileAccessScope msg)
+    {
+        var normalized = string.Equals(msg.Value?.Trim(), "selected-folders", StringComparison.OrdinalIgnoreCase)
+            ? "selected-folders"
+            : "full-local";
+        var scope = normalized == "selected-folders" ? LocalAccessScope.SelectedFolders : LocalAccessScope.FullLocal;
+        if (IsAttached && leaseBroker is not null)
+        {
+            try { await leaseBroker.SetScopeAsync(Id.Brain, scope); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
+        }
+
+        await Show(State with { FileAccessScope = normalized });
+    }
 
     [On]
     public Task On(SelectOnboardingModel msg)

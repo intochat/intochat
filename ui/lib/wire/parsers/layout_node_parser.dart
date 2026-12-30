@@ -357,6 +357,24 @@ abstract final class UiV5NodeParser {
           onSelect: UiCommand.fromJson(json['onSelect']),
           onMenu: UiCommand.fromJson(json['onMenu']),
         ),
+        'commandPalette' => CommandPaletteUiNode(
+          key: _str(json['key']),
+          title: _str(json['title'], 'Command Center'),
+          query: _str(json['query']),
+          items: _nodes(json['items']),
+          placeholder: _str(
+            json['placeholder'],
+            'Search apps, settings, or ask Assistant...',
+          ),
+          shortcutHint: _strOrNull(json['shortcutHint']),
+          brandAsset: _strOrNull(json['brandAsset']),
+          onQueryChanged: UiCommand.fromJson(json['onQueryChanged']),
+          onExecute: UiCommand.fromJson(json['onExecute']),
+          autoFocus: json['autoFocus'] != false,
+          tabIndex: json['tabIndex'] is num
+              ? (json['tabIndex'] as num).toInt()
+              : null,
+        ),
         _ => null,
       };
 }

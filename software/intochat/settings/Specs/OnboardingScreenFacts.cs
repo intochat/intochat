@@ -60,7 +60,7 @@ public sealed class OnboardingScreenFacts
     }
 
     [Fact]
-    public async Task OnboardingScreen_Steps_3_And_4_Render_Reject_Agreements_And_PreInstalled_Suite()
+    public async Task OnboardingScreen_Steps_3_4_And_5_Render_File_Access_Reject_Agreements_And_PreInstalled_Suite()
     {
         await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
             mode: SoftwareRuntimeMode.OrleansTestCluster,
@@ -68,21 +68,39 @@ public sealed class OnboardingScreenFacts
             ct: TestContext.Current.CancellationToken);
 
         var screen = host.Brain.Get<IOnboardingScreen>("default");
+
+        // Step 3: PC File Access & Cloud Privacy Notice
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
         var step3 = await screen.Open();
         Assert.NotNull(step3);
         var json3 = step3.View.GetRawText();
-        Assert.Contains("No Terms. No Tracking. Just Yours.", json3, StringComparison.Ordinal);
-        Assert.Contains("I Reject All Agreements", json3, StringComparison.Ordinal);
+        Assert.Contains("Full Local PC Access (All Drives", json3, StringComparison.Ordinal);
+        Assert.Contains("Selected Folders Only", json3, StringComparison.Ordinal);
+        Assert.Contains("Cloud Model Privacy Notice", json3, StringComparison.Ordinal);
 
-        await screen.Dispatch(ScreenCommands.Sends(new OnboardingRejectAgreements()));
+        // Toggle to Selected Folders Only
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetFileAccessScope("selected-folders")));
+        var step3Restricted = await screen.Open();
+        Assert.NotNull(step3Restricted);
+        Assert.Contains("Manage Folders in IntoChat Files", step3Restricted.View.GetRawText(), StringComparison.Ordinal);
+
+        // Step 4: Sovereignty & Custody
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(4)));
         var step4 = await screen.Open();
         Assert.NotNull(step4);
         var json4 = step4.View.GetRawText();
-        Assert.Contains("Ino is ready", json4, StringComparison.Ordinal);
-        Assert.Contains("ArtCraft Studios", json4, StringComparison.Ordinal);
-        Assert.Contains("IntoChat Files", json4, StringComparison.Ordinal);
-        Assert.Contains("Start Chatting with Ino", json4, StringComparison.Ordinal);
+        Assert.Contains("No Terms. No Tracking. Just Yours.", json4, StringComparison.Ordinal);
+        Assert.Contains("I Reject All Agreements", json4, StringComparison.Ordinal);
+
+        // Step 5: Suite & Launch
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingRejectAgreements()));
+        var step5 = await screen.Open();
+        Assert.NotNull(step5);
+        var json5 = step5.View.GetRawText();
+        Assert.Contains("Ino is ready", json5, StringComparison.Ordinal);
+        Assert.Contains("ArtCraft Studios", json5, StringComparison.Ordinal);
+        Assert.Contains("IntoChat Files", json5, StringComparison.Ordinal);
+        Assert.Contains("Start Chatting with Ino", json5, StringComparison.Ordinal);
 
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingFinish()));
         var done = await screen.Open();

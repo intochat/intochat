@@ -191,6 +191,16 @@ internal static class FilesCatalogBuilder
         try
         {
             var roots = await mount.Storage.Roots(ct);
+            if (mountId == "local" && roots.Count > 1)
+            {
+                foreach (var root in roots)
+                {
+                    TryAddEntry(entries, seenIds, mountId, string.Empty, root);
+                }
+
+                return;
+            }
+
             foreach (var root in roots)
             {
                 if (root.Kind == ItemKind.Folder)

@@ -11,6 +11,7 @@ abstract final class IcV5ViewHost {
     required UiV5LayoutNode node,
     required UiNodeBuilder child,
     required void Function(UiCommand command) onDispatch,
+    void Function(UiIntent intent)? onIntent,
   }) => switch (node) {
     NavigationViewUiNode n => IcNavigationView(
       key: n.key.isNotEmpty ? ValueKey(n.key) : null,
@@ -142,6 +143,21 @@ abstract final class IcV5ViewHost {
               if (cmd != null) onDispatch(cmd);
             }
           : null,
+    ),
+    CommandPaletteUiNode n => IcCommandPalette(
+      key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+      title: n.title,
+      query: n.query,
+      items: n.items,
+      itemBuilder: child,
+      onDispatch: onDispatch,
+      onIntent: onIntent,
+      placeholder: n.placeholder,
+      shortcutHint: n.shortcutHint,
+      brandAsset: n.brandAsset,
+      onQueryChanged: n.onQueryChanged,
+      onExecute: n.onExecute,
+      autoFocus: n.autoFocus,
     ),
   };
 

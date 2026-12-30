@@ -158,13 +158,26 @@ final class IcViewHost extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _withFocusOrder(node.tabIndex, _buildInner(context));
+
+  static Widget _withFocusOrder(int? tabIndex, Widget child) {
+    if (tabIndex == null) return child;
+    if (tabIndex < 0) return ExcludeFocusTraversal(child: child);
+    return FocusTraversalOrder(
+      order: NumericFocusOrder(tabIndex.toDouble()),
+      child: child,
+    );
+  }
+
+  Widget _buildInner(BuildContext context) {
     final current = node;
     if (current is UiV5LayoutNode) {
       return IcV5ViewHost.buildLayout(
         node: current,
         child: _child,
         onDispatch: onDispatch,
+        onIntent: onIntent,
       );
     }
     if (current is UiV5AppNode) {

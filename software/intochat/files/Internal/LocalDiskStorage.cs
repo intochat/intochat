@@ -97,11 +97,7 @@ internal sealed class LocalDiskStorage(
             .Select(root =>
             {
                 var resolved = PathConfinement.Resolve(roots, root);
-                var name = Path.GetFileName(resolved);
-                if (string.IsNullOrEmpty(name))
-                {
-                    name = resolved;
-                }
+                var name = FormatRootDisplayName(resolved);
 
                 return new Item(
                     new ItemId(resolved),
@@ -113,6 +109,33 @@ internal sealed class LocalDiskStorage(
             })
             .ToArray();
         return items;
+    }
+
+    private static string FormatRootDisplayName(string resolved)
+    {
+        var name = Path.GetFileName(resolved);
+        if (!string.IsNullOrEmpty(name))
+        {
+            return name;
+        }
+
+        try
+        {
+            var drive = new DriveInfo(resolved);
+            if (drive.IsReady)
+            {
+                var letter = resolved.TrimEnd('\\', '/');
+                return string.IsNullOrWhiteSpace(drive.VolumeLabel)
+                    ? $"Local Disk ({letter})"
+                    : $"{drive.VolumeLabel} ({letter})";
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            _ = ex;
+        }
+
+        return resolved;
     }
 
     public async Task<Page<Item>> List(ItemId folder, ListQuery query, CancellationToken ct = default)

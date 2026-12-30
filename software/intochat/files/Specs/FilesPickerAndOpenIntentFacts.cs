@@ -75,7 +75,32 @@ public sealed class FilesPickerAndOpenIntentFacts
         Assert.Equal(@"E:\intochat\intochat\design\IntoChat.figcraft", parsed.RootElement.GetProperty("uri").GetString());
     }
 
-    private sealed class HierarchicalTestMount : IStorageMounts, IStorage
+    [Fact]
+    public async Task FilesScreen_EmojiFilename_Renders_Cleanly_In_Explorer_Grid_And_Picker_And_FilesOpen_Clears_Picker()
+    {
+        var mount = new HierarchicalTestMount(includeEmojiFile: true);
+        var state = new InMemoryPersistentState<FilesScreenState>();
+        var screen = new FilesScreen(state, mount);
+
+        // Picker mode with emoji filename on disk must serialize cleanly without emoji-tofu crash
+        await screen.On(new SelectFiles(RequestId: "fs-emoji", CallerAppId: "figcraft"));
+        var pickerJson = ViewValidation.Serialize(screen.Render());
+        Assert.Contains("Open in Figcraft", pickerJson, StringComparison.Ordinal);
+        Assert.Contains("screenshot", pickerJson, StringComparison.Ordinal);
+
+        // Opening standalone Files must exit picker mode and render Explorer + Inspector cleanly
+        await screen.On(new FilesOpen());
+        var explorerJson = ViewValidation.Serialize(screen.Render());
+        Assert.Contains("panel:inspector", explorerJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Open in Figcraft", explorerJson, StringComparison.Ordinal);
+
+        // Grid view with emoji filename must also serialize cleanly
+        await screen.On(new FilesToggleViewMode("grid"));
+        var gridJson = ViewValidation.Serialize(screen.Render());
+        Assert.Contains("\"kind\":\"fileGridCard\"", gridJson, StringComparison.Ordinal);
+    }
+
+    private sealed class HierarchicalTestMount(bool includeEmojiFile = false) : IStorageMounts, IStorage
     {
         public Task<IReadOnlyList<StorageMount>> ListAsync(BrainId brain, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<StorageMount>>([new StorageMount($"{brain.Value}/local-cloud/default", "workspace", this, StorageSourceKind.Workspace)]);
@@ -88,11 +113,17 @@ public sealed class FilesPickerAndOpenIntentFacts
 
         public Task<Page<Item>> List(ItemId folder, ListQuery query, CancellationToken ct = default)
             => Task.FromResult(new Page<Item>(
-                [
-                    new Item(new ItemId("design"), "design", ItemKind.Folder, 0, null, ItemFlags.Read | ItemFlags.Write),
-                    new Item(new ItemId("IntoChat.figcraft"), "IntoChat.figcraft", ItemKind.File, 128, null, ItemFlags.Read | ItemFlags.Write),
-                    new Item(new ItemId("notes.txt"), "notes.txt", ItemKind.File, 64, null, ItemFlags.Read | ItemFlags.Write),
-                ],
+                includeEmojiFile
+                    ? [
+                        new Item(new ItemId("design 🔥"), "design 🔥", ItemKind.Folder, 0, null, ItemFlags.Read | ItemFlags.Write),
+                        new Item(new ItemId("screenshot 😭.png"), "screenshot 😭.png", ItemKind.File, 256, null, ItemFlags.Read | ItemFlags.Write),
+                        new Item(new ItemId("IntoChat.figcraft"), "IntoChat.figcraft", ItemKind.File, 128, null, ItemFlags.Read | ItemFlags.Write),
+                    ]
+                    : [
+                        new Item(new ItemId("design"), "design", ItemKind.Folder, 0, null, ItemFlags.Read | ItemFlags.Write),
+                        new Item(new ItemId("IntoChat.figcraft"), "IntoChat.figcraft", ItemKind.File, 128, null, ItemFlags.Read | ItemFlags.Write),
+                        new Item(new ItemId("notes.txt"), "notes.txt", ItemKind.File, 64, null, ItemFlags.Read | ItemFlags.Write),
+                    ],
                 null));
 
         public Task<Item> Stat(ItemId itemId, CancellationToken ct = default)

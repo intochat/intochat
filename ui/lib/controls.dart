@@ -71,6 +71,7 @@ export 'controls/media/ic_web_viewport.dart';
 export 'controls/models/ui_models.dart';
 export 'controls/navigation/ic_breadcrumb_bar.dart';
 export 'controls/navigation/ic_colored_tab_strip.dart';
+export 'controls/navigation/ic_command_palette.dart';
 export 'controls/navigation/ic_mobile_pill_dock.dart';
 export 'controls/navigation/ic_navigation_view.dart';
 export 'controls/navigation/ic_property_grid.dart';

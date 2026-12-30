@@ -72,7 +72,38 @@ internal sealed class CapabilityRoutingContextProvider(
 
         var query = context.AIContext?.Messages?.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? turnPrompt;
         var selected = await SelectToolsForQueryAsync(query, cancellationToken);
-        return new AIContext { Tools = selected };
+        var custodyInstructions = await BuildFilesystemCustodyInstructionsAsync(cancellationToken);
+        return new AIContext
+        {
+            Instructions = custodyInstructions,
+            Tools = selected,
+        };
+    }
+
+    private async Task<string?> BuildFilesystemCustodyInstructionsAsync(CancellationToken ct)
+    {
+        if (leaseBroker is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var scope = await leaseBroker.GetScopeAsync(brain, ct);
+            var roots = await leaseBroker.ListRootsAsync(brain, ct);
+            if (scope == LocalAccessScope.FullLocal)
+            {
+                var drives = roots.Length > 0 ? string.Join(", ", roots) : "all ready local drives";
+                return $"Local filesystem custody: Full Local PC Access ({drives}). HardDenyList always blocks ~/.intochat, secrets, and credential stores.";
+            }
+
+            var allowed = roots.Length > 0 ? string.Join(", ", roots) : "none";
+            return $"Local filesystem custody: Selected Folders Only. Allowed folders: [{allowed}]. If the owner asks to access a file or folder outside these paths, call 'request_folder_access' to ask the owner's confirmation before accessing it.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     internal async Task<IList<AITool>> SelectToolsForQueryAsync(string? query, CancellationToken ct = default)
@@ -151,6 +182,10 @@ internal sealed class CapabilityRoutingContextProvider(
         }
 
         TryAdd(new WindowOpenAIFunction(brain, signalSink, conversationSink, leaseBroker));
+        if (leaseBroker is not null)
+        {
+            TryAdd(DigitalBrainToolFunctions.CreateRequestFolderAccess(brain, leaseBroker));
+        }
         TryAdd(new SearchCapabilitiesAIFunction(this));
 
         if (neuronProxies is not null)

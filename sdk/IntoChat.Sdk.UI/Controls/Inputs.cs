@@ -64,9 +64,6 @@ public sealed record TextBox : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Sealed { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
-
     public TextBox Sends<TSignal>(TSignal signal) where TSignal : Signal
         => this with { OnSubmit = ScreenCommands.Sends(signal) };
 
@@ -276,8 +273,6 @@ public sealed record SearchBox : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnChange { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 }
 
 public sealed record PasswordBox : InputControl
@@ -320,8 +315,6 @@ public sealed record PasswordBox : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Sealed { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 
     public bool Revealable { get; init; }
 
@@ -459,8 +452,6 @@ public sealed record NumberBox : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnChange { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 }
 
 public sealed record TagInput : InputControl
@@ -492,8 +483,6 @@ public sealed record TagInput : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnChange { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 
     public bool Equals(TagInput? other) =>
         other is not null
@@ -673,8 +662,6 @@ public sealed record RangeSlider : InputControl
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Command? OnChange { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AutoFocus { get; init; }
 }
 
 public sealed record DatePicker : InputControl

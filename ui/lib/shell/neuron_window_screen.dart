@@ -229,12 +229,15 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
             root is ScrollViewerUiNode ||
             root is ViewportUiNode;
 
-        final content = isFullViewportRoot
-            ? SizedBox.expand(child: host)
-            : SingleChildScrollView(
-                padding: EdgeInsets.all(t.space.p20),
-                child: host,
-              );
+        final content = FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: isFullViewportRoot
+              ? SizedBox.expand(child: host)
+              : SingleChildScrollView(
+                  padding: EdgeInsets.all(t.space.p20),
+                  child: host,
+                ),
+        );
         final actionError = _vm.actionError;
         if (actionError == null) {
           return content;

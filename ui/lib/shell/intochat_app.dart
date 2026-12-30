@@ -336,6 +336,9 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
       if (arg == 'onboarding:complete') {
         unawaited(_completeOnboarding());
+      } else if (arg == 'console:close') {
+        if (mounted && _consoleOpen) setState(() => _consoleOpen = false);
+        if (_isConsole) unawaited(_windows.hideConsoleWindow());
       } else if (arg == 'console') {
         if (mounted) setState(() => _consoleOpen = true);
       } else if (arg == 'toggle-theme') {

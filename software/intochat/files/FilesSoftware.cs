@@ -10,6 +10,7 @@ using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Software.Files.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Software.Files;
 
@@ -55,7 +56,7 @@ public sealed class FilesSoftware : ISoftware<FilesOptions, FilesOptionsValidato
         RuntimeProtocol.Register(FilesScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(FilesScreen), static () => FilesScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(FilesScreen));
-        services.AddSingleton<ISettingsContributor, FilesSettingsContributor>();
-        services.AddSingleton<ISoftwareToolContributor, FilesToolContributor>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, FilesSettingsContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, FilesToolContributor>());
     }
 }

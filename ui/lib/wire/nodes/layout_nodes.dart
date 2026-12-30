@@ -5,7 +5,7 @@ export 'package:intochat_os_flutter_shell/controls/display/ic_mascot_stage.dart'
 export 'package:intochat_os_flutter_shell/controls/models/ui_models.dart';
 
 sealed class UiV5LayoutNode extends UiNode {
-  const UiV5LayoutNode();
+  const UiV5LayoutNode({super.tabIndex});
 }
 
 final class NavigationViewUiNode extends UiV5LayoutNode {
@@ -221,4 +221,26 @@ final class MascotStageUiNode extends UiV5LayoutNode {
   final UiCommand? onPrev, onNext;
   final List<MascotOrbitalNodeModel> orbitalNodes;
   final Map<String, UiCommand> orbitalCommands;
+}
+
+final class CommandPaletteUiNode extends UiV5LayoutNode {
+  const CommandPaletteUiNode({
+    required this.key,
+    required this.title,
+    required this.query,
+    required this.items,
+    this.placeholder = 'Search apps, settings, or ask Assistant...',
+    this.shortcutHint,
+    this.brandAsset,
+    this.onQueryChanged,
+    this.onExecute,
+    this.autoFocus = true,
+    super.tabIndex,
+  });
+
+  final String key, title, query, placeholder;
+  final String? shortcutHint, brandAsset;
+  final List<UiNode> items;
+  final UiCommand? onQueryChanged, onExecute;
+  final bool autoFocus;
 }
