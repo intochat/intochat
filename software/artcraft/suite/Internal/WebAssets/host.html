@@ -290,12 +290,14 @@ __STAGE_HTML__
         } else {
           let errMsg = `Open failed with HTTP ${r.status}`;
           let folder = "";
+          let errorCode = "";
           try {
             const errJson = await r.json();
             if (errJson && errJson.message) errMsg = errJson.message;
             if (errJson && errJson.folder) folder = errJson.folder;
+            if (errJson && errJson.error) errorCode = errJson.error;
           } catch (_) {}
-          postToHost({ type: studio + ":save-error", id: "", status: r.status, message: errMsg, folder });
+          postToHost({ type: studio + ":save-error", id: "", status: r.status, message: errMsg, folder, errorCode });
         }
       } catch (err) {
         postToHost({ type: studio + ":save-error", id: "", status: 0, message: err && err.message ? err.message : String(err), folder: "" });
@@ -379,12 +381,14 @@ __STAGE_HTML__
             } else {
               let errMsg = `Open failed with HTTP ${r.status}`;
               let folder = "";
+              let errorCode = "";
               try {
                 const errJson = await r.json();
                 if (errJson && errJson.message) errMsg = errJson.message;
                 if (errJson && errJson.folder) folder = errJson.folder;
+                if (errJson && errJson.error) errorCode = errJson.error;
               } catch (_) {}
-              postToHost({ type: studio + ":save-error", id: "", status: r.status, message: errMsg, folder });
+              postToHost({ type: studio + ":save-error", id: "", status: r.status, message: errMsg, folder, errorCode });
             }
           } catch (_) {}
         }

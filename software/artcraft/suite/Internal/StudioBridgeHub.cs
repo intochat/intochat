@@ -29,6 +29,15 @@ internal sealed record ArtCraftLeaseFolderResponse(
     bool Ok,
     string Folder);
 
+internal sealed record ArtCraftLfsPullRequest(
+    string? Brain,
+    string? Path);
+
+internal sealed record ArtCraftLfsPullResponse(
+    bool Ok,
+    string Path,
+    string Message);
+
 internal sealed record StudioBridgeOutbound(
     string? RpcId,
     string Action,
@@ -67,6 +76,8 @@ internal sealed record ArtCraftProvisionStatusResponse(
 [JsonSerializable(typeof(ArtCraftLeaseErrorResponse))]
 [JsonSerializable(typeof(ArtCraftLeaseFolderRequest))]
 [JsonSerializable(typeof(ArtCraftLeaseFolderResponse))]
+[JsonSerializable(typeof(ArtCraftLfsPullRequest))]
+[JsonSerializable(typeof(ArtCraftLfsPullResponse))]
 [JsonSerializable(typeof(StudioBridgeOutbound))]
 [JsonSerializable(typeof(StudioBridgeInbound))]
 [JsonSerializable(typeof(GitHubReleaseDto))]

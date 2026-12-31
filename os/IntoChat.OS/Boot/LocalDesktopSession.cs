@@ -14,6 +14,7 @@ internal static class LocalDesktopSession
     private static readonly string[] StaleProcessNames =
     [
         "IntoChat.OS",
+        "IntoChat",
         "IntoChat.Kernel",
         "IntoChat.Sandbox",
         "IntoChat.Aspire",

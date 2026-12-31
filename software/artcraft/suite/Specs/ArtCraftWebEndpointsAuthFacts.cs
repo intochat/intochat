@@ -26,6 +26,7 @@ public sealed class ArtCraftWebEndpointsAuthFacts
         AssertProtected(endpoints, "/api/artcraft/{studioId}/install");
         AssertProtected(endpoints, "/api/artcraft/leased-file");
         AssertProtected(endpoints, "/api/artcraft/lease-folder");
+        AssertProtected(endpoints, "/api/artcraft/lfs-pull");
         AssertProtected(endpoints, "/brains/{brainId}/workspace-files/{**relPath}");
     }
 

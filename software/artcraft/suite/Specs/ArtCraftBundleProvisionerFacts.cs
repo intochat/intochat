@@ -130,6 +130,13 @@ public sealed class ArtCraftBundleProvisionerFacts : IDisposable
         Assert.True(ArtCraftWebEndpoints.IsGitLfsPointer(pointer));
         Assert.False(ArtCraftWebEndpoints.IsGitLfsPointer([0x50, 0x4B, 0x03, 0x04]));
         Assert.False(ArtCraftWebEndpoints.IsGitLfsPointer([0x89, 0x50, 0x4E, 0x47]));
+
+        var repoDir = Path.Combine(_tempRoot, "repo");
+        var nestedFile = Path.Combine(repoDir, "design", "IntoChat.figcraft");
+        Directory.CreateDirectory(Path.Combine(repoDir, ".git"));
+        Directory.CreateDirectory(Path.GetDirectoryName(nestedFile)!);
+        Assert.Equal(Path.GetFullPath(repoDir), ArtCraftWebEndpoints.FindGitRepositoryRoot(nestedFile));
+        Assert.Null(ArtCraftWebEndpoints.FindGitRepositoryRoot(Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}", "a.figcraft")));
     }
 
     private static byte[] BuildValidWebZip(string studioId, string html)

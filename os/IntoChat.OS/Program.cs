@@ -255,6 +255,18 @@ static string? ResolveBundledKernelPath(string baseDir)
 
 static string? ResolveBundledFlutterPath(string baseDir)
 {
+    if (OperatingSystem.IsMacOS())
+    {
+        string[] macCandidates =
+        [
+            Path.Combine(baseDir, "IntoChat"),
+            Path.Combine(baseDir, "intochat_os_flutter"),
+            Path.Combine(baseDir, "shell", "IntoChat"),
+            Path.Combine(baseDir, "shell", "intochat_os_flutter"),
+        ];
+        return macCandidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists);
+    }
+
     var exeName = OperatingSystem.IsWindows() ? "intochat_os_flutter.exe" : "intochat_os_flutter";
     string[] candidates =
     [

@@ -108,7 +108,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
         return Show(State with { DarkMode = nextDark, LastAction = nextDark ? "dark-mode:on" : "dark-mode:off" });
     }
 
-    private static string CommandCenterShortcut => OperatingSystem.IsMacOS() ? "⌘K" : "Ctrl + /";
+    private static string CommandCenterShortcut => OperatingSystem.IsMacOS() ? "⌥Space" : "Ctrl + /";
     private static string NewChatShortcut => OperatingSystem.IsMacOS() ? "⌘N" : "Ctrl+N";
     private static string SettingsShortcut => OperatingSystem.IsMacOS() ? "⌘," : "Ctrl+,";
 

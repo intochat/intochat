@@ -26,8 +26,10 @@ public sealed class FlutterToolchain(string uiDirectory, string? flutterExecutab
     public async Task<string> BuildMacOsDesktopAsync(bool release, CancellationToken cancellationToken)
     {
         await RunBuildAsync(["build", "macos", ModeFlag(release)], cancellationToken).ConfigureAwait(false);
+        var productsDir = Path.Combine(uiDirectory, "build", "macos", "Build", "Products", release ? "Release" : "Debug");
+        var brandedApp = Path.Combine(productsDir, "IntoChat.app");
         return RequireDirectory(
-            Path.Combine(uiDirectory, "build", "macos", "Build", "Products", release ? "Release" : "Debug", "intochat_os_flutter.app"),
+            Directory.Exists(brandedApp) ? brandedApp : Path.Combine(productsDir, "intochat_os_flutter.app"),
             "Flutter macOS desktop build");
     }
 

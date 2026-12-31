@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -506,6 +508,90 @@ internal static class ArtCraftWebEndpoints
             return Results.Json(new ArtCraftLeaseFolderResponse(true, full), ArtCraftBridgeJsonContext.Default.ArtCraftLeaseFolderResponse);
         }).RequireAuthorization("IntoChatOS.Policy");
 
+        app.MapPost("/api/artcraft/lfs-pull", async (
+            HttpRequest request,
+            HttpContext ctx,
+            ILocalFolderLeaseBroker? leaseBroker,
+            CancellationToken ct) =>
+        {
+            ArtCraftLfsPullRequest? body;
+            try
+            {
+                body = await JsonSerializer.DeserializeAsync(request.Body, ArtCraftBridgeJsonContext.Default.ArtCraftLfsPullRequest, ct).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest();
+            }
+
+            var rawPath = body?.Path?.Trim();
+            if (string.IsNullOrWhiteSpace(rawPath) || IsPathDenied(rawPath))
+            {
+                return Results.BadRequest();
+            }
+
+            if (TryParseStorageUri(rawPath, out var mountLabel, out var storageRelPath)
+                && string.Equals(mountLabel, "local", StringComparison.OrdinalIgnoreCase)
+                && Path.IsPathRooted(storageRelPath))
+            {
+                rawPath = storageRelPath;
+            }
+
+            if (!Path.IsPathRooted(rawPath))
+            {
+                return Results.BadRequest();
+            }
+
+            var brainId = new BrainId(string.IsNullOrWhiteSpace(body?.Brain) ? "owner" : body!.Brain!.Trim());
+            if (await BrainRouteGroups.Decide(ctx, brainId.Value).ConfigureAwait(false) is { } denied)
+            {
+                return denied;
+            }
+
+            string full;
+            if (leaseBroker is not null)
+            {
+                try
+                {
+                    full = await leaseBroker.AuthorizePathAsync(brainId, null, rawPath, writeAccess: true, ct).ConfigureAwait(false);
+                }
+                catch (ConfinementDenied)
+                {
+                    var folder = Path.GetDirectoryName(Path.GetFullPath(rawPath)) ?? rawPath;
+                    return Results.Json(
+                        new ArtCraftLeaseErrorResponse("lease_required", folder, $"Write access to '{folder}' has not been leased yet."),
+                        ArtCraftBridgeJsonContext.Default.ArtCraftLeaseErrorResponse,
+                        statusCode: StatusCodes.Status403Forbidden);
+                }
+            }
+            else
+            {
+                full = Path.GetFullPath(rawPath);
+            }
+
+            var repoRoot = FindGitRepositoryRoot(full);
+            if (repoRoot is null)
+            {
+                return Results.Json(
+                    new ArtCraftLeaseErrorResponse("not_git_repo", string.Empty, "File is not inside a Git repository."),
+                    ArtCraftBridgeJsonContext.Default.ArtCraftLeaseErrorResponse,
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var (ok, pullMessage) = await RunGitLfsPullAsync(repoRoot, full, ct).ConfigureAwait(false);
+            if (!ok)
+            {
+                return Results.Json(
+                    new ArtCraftLeaseErrorResponse("lfs_pull_failed", string.Empty, pullMessage),
+                    ArtCraftBridgeJsonContext.Default.ArtCraftLeaseErrorResponse,
+                    statusCode: StatusCodes.Status422UnprocessableEntity);
+            }
+
+            return Results.Json(
+                new ArtCraftLfsPullResponse(true, full, pullMessage),
+                ArtCraftBridgeJsonContext.Default.ArtCraftLfsPullResponse);
+        }).RequireAuthorization("IntoChatOS.Policy");
+
         var brainWorkspaceGroup = BrainRouteGroups.Brain(app);
         brainWorkspaceGroup.MapGet("/workspace-files/{**relPath}", async (
             string brainId,
@@ -753,6 +839,102 @@ internal static class ArtCraftWebEndpoints
     internal static bool IsGitLfsPointer(ReadOnlySpan<byte> bytes)
         => bytes.Length is > 0 and <= 512
             && bytes.StartsWith("version https://git-lfs.github.com/spec/v1"u8);
+
+    internal static string? FindGitRepositoryRoot(string filePath)
+    {
+        var dir = Directory.Exists(filePath) ? Path.GetFullPath(filePath) : Path.GetDirectoryName(Path.GetFullPath(filePath));
+        while (!string.IsNullOrEmpty(dir))
+        {
+            var dotGit = Path.Combine(dir, ".git");
+            if (Directory.Exists(dotGit) || File.Exists(dotGit))
+            {
+                return dir;
+            }
+
+            dir = Path.GetDirectoryName(dir);
+        }
+
+        return null;
+    }
+
+    private static async Task<(bool Ok, string Message)> RunGitLfsPullAsync(string repoRoot, string fullPath, CancellationToken ct)
+    {
+        var relPath = Path.GetRelativePath(repoRoot, fullPath).Replace('\\', '/');
+        if (relPath.StartsWith("..", StringComparison.Ordinal))
+        {
+            return (false, "File lies outside the Git repository root.");
+        }
+
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo("git")
+            {
+                WorkingDirectory = repoRoot,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            },
+        };
+        process.StartInfo.ArgumentList.Add("lfs");
+        process.StartInfo.ArgumentList.Add("pull");
+        process.StartInfo.ArgumentList.Add($"--include={relPath}");
+
+        try
+        {
+            if (!process.Start())
+            {
+                return (false, "Failed to start git lfs pull.");
+            }
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            return (false, $"Could not run 'git lfs pull': {ex.Message}");
+        }
+
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = process.StandardError.ReadToEndAsync(ct);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(120));
+        try
+        {
+            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+            {
+                _ = ex;
+            }
+            return (false, "Timed out waiting for 'git lfs pull'.");
+        }
+
+        var stderr = (await stderrTask.ConfigureAwait(false)).Trim();
+        _ = await stdoutTask.ConfigureAwait(false);
+        if (process.ExitCode != 0)
+        {
+            return (false, string.IsNullOrWhiteSpace(stderr)
+                ? "git lfs pull failed. Install git-lfs (e.g. 'brew install git-lfs && git lfs install')."
+                : stderr);
+        }
+
+        if (File.Exists(fullPath))
+        {
+            var head = new byte[Math.Min(512, (int)new FileInfo(fullPath).Length)];
+            await using var fs = File.OpenRead(fullPath);
+            var read = await fs.ReadAsync(head, ct).ConfigureAwait(false);
+            if (IsGitLfsPointer(head.AsSpan(0, read)))
+            {
+                return (false, "git lfs pull completed, but the file is still an LFS pointer. Ensure git-lfs is installed and the LFS object exists on the remote.");
+            }
+        }
+
+        return (true, $"Pulled '{Path.GetFileName(fullPath)}' from Git LFS.");
+    }
 
     internal static bool ShouldRevalidateAsset(string normalizedRel)
     {

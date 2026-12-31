@@ -285,7 +285,7 @@ internal static class SettingsWorkspaceAndSystemPanes
 
     public static Node RenderKeyboard(SettingsShellState s)
     {
-        var cmdKey = OperatingSystem.IsMacOS() ? "⌘K" : "Ctrl + /";
+        var cmdKey = OperatingSystem.IsMacOS() ? "⌥Space" : "Ctrl + /";
         var newChatKey = OperatingSystem.IsMacOS() ? "⌘N" : "Ctrl + N";
         var settingsKey = OperatingSystem.IsMacOS() ? "⌘," : "Ctrl + ,";
         return Layout.VStack(
@@ -299,7 +299,9 @@ internal static class SettingsWorkspaceAndSystemPanes
                 new SettingRow(
                     Key: "row:kb-command-center",
                     Title: $"Open Command Center — {cmdKey}",
-                    Description: "Universal launcher for apps, files, settings, and Ask Assistant.",
+                    Description: OperatingSystem.IsMacOS()
+                        ? "Global launcher anywhere on macOS (⌥Space), or ⌘K inside IntoChat."
+                        : "Universal launcher for apps, files, settings, and Ask Assistant.",
                     Control: Layout.HStack(
                         Space.Sm,
                         new KeyCap(cmdKey),

@@ -200,6 +200,10 @@ final class MenuBarController: NSObject {
       NSEvent.removeMonitor(monitor)
       localKeyMonitor = nil
     }
+    unregisterCarbonHotKeyOnly()
+  }
+
+  private func unregisterCarbonHotKeyOnly() {
     if let ref = hotKeyRef {
       UnregisterEventHotKey(ref)
       hotKeyRef = nil
@@ -211,7 +215,7 @@ final class MenuBarController: NSObject {
   }
 
   private func registerCarbonHotKey(keyCode: UInt32, modifiers: UInt32, label: String) -> Bool {
-    unregisterGlobalHotkey()
+    unregisterCarbonHotKeyOnly()
     var eventType = EventTypeSpec(
       eventClass: OSType(kEventClassKeyboard),
       eventKind: UInt32(kEventHotKeyPressed)
@@ -248,7 +252,7 @@ final class MenuBarController: NSObject {
       consoleMenuItem?.title = "Open Console (\(label))"
       return true
     }
-    unregisterGlobalHotkey()
+    unregisterCarbonHotKeyOnly()
     return false
   }
 

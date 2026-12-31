@@ -121,6 +121,8 @@ final class _ArtCraftDesktopEmbedState extends State<_ArtCraftDesktopEmbed> {
   String? _error;
   String? _fileError;
   String? _leaseRequiredFolder;
+  bool _isLfsPointerError = false;
+  bool _pullingLfs = false;
   String? _activeDocPath;
 
   @override
@@ -289,6 +291,7 @@ final class _ArtCraftDesktopEmbedState extends State<_ArtCraftDesktopEmbed> {
           setState(() {
             _fileError = null;
             _leaseRequiredFolder = null;
+            _isLfsPointerError = false;
           });
         }
         widget.onDirtyChanged?.call(false);
@@ -297,10 +300,12 @@ final class _ArtCraftDesktopEmbedState extends State<_ArtCraftDesktopEmbed> {
       final errText =
           msg['message']?.toString() ?? 'Failed to save studio document.';
       final folder = msg['folder']?.toString() ?? '';
+      final errorCode = msg['errorCode']?.toString() ?? '';
       if (mounted) {
         setState(() {
           _fileError = errText;
           _leaseRequiredFolder = folder.isNotEmpty ? folder : null;
+          _isLfsPointerError = errorCode == 'git_lfs_pointer';
         });
       }
     } else if (type == '${widget.studioId}:pick-save-target') {
@@ -336,6 +341,7 @@ final class _ArtCraftDesktopEmbedState extends State<_ArtCraftDesktopEmbed> {
       setState(() {
         _fileError = null;
         _leaseRequiredFolder = null;
+        _isLfsPointerError = false;
       });
     }
     final auth = await _authPayload();
@@ -356,6 +362,36 @@ final class _ArtCraftDesktopEmbedState extends State<_ArtCraftDesktopEmbed> {
     final granted = await client.grantFolderLease(folder);
     if (granted && docPath.isNotEmpty) {
       await _openDocument(docPath);
+    }
+  }
+
+  Future<void> _pullLfsAndReopen() async {
+    final client = widget.kernelClient;
+    final docPath = (_activeDocPath ?? widget.documentPath ?? '').trim();
+    if (client == null || docPath.isEmpty || _pullingLfs) return;
+    setState(() => _pullingLfs = true);
+    try {
+      await client.postJson('/api/artcraft/lfs-pull', {
+        'brain': client.brainId,
+        'path': docPath,
+      }, timeout: const Duration(seconds: 90));
+      if (!mounted) return;
+      setState(() {
+        _pullingLfs = false;
+        _isLfsPointerError = false;
+        _fileError = null;
+      });
+      await _openDocument(docPath);
+    } catch (err) {
+      if (!mounted) return;
+      final friendly = FriendlyErrorFormatter.format(
+        err,
+        action: 'pull Git LFS file',
+      );
+      setState(() {
+        _pullingLfs = false;
+        _fileError = friendly.summary;
+      });
     }
   }
 
@@ -450,6 +486,15 @@ final class _ArtCraftDesktopEmbedState extends State<_ArtCraftDesktopEmbed> {
                       size: IcControlSize.sm,
                       onPressed: () => unawaited(_grantLeaseAndReopen()),
                     )
+                  else if (_isLfsPointerError)
+                    IcButton(
+                      label: _pullingLfs ? 'Pulling LFS…' : 'Pull LFS File',
+                      tone: IcButtonTone.primary,
+                      size: IcControlSize.sm,
+                      onPressed: _pullingLfs
+                          ? null
+                          : () => unawaited(_pullLfsAndReopen()),
+                    )
                   else
                     IcButton(
                       label: 'Retry',
@@ -468,6 +513,7 @@ final class _ArtCraftDesktopEmbedState extends State<_ArtCraftDesktopEmbed> {
                     onPressed: () => setState(() {
                       _fileError = null;
                       _leaseRequiredFolder = null;
+                      _isLfsPointerError = false;
                     }),
                   ),
                 ],

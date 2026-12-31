@@ -15,6 +15,7 @@ public static partial class PlatformIntegration
     private static readonly string[] ManagedProcessNames =
     [
         "IntoChat.OS",
+        "IntoChat",
         "intochat_os_flutter",
         "IntoChat.Kernel",
         "IntoChat.Sandbox",

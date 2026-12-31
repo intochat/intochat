@@ -60,6 +60,9 @@ internal static class OsBundleLaunchers
             if [ -x "$APP_CONTENTS/MacOS/IntoChat.OS" ]; then
                 exec "$APP_CONTENTS/MacOS/IntoChat.OS" "$@"
             fi
+            if [ -x "$APP_CONTENTS/MacOS/IntoChat" ]; then
+                exec "$APP_CONTENTS/MacOS/IntoChat" "$@"
+            fi
             exec "$APP_CONTENTS/MacOS/intochat_os_flutter" "$@"
             """;
         await WriteShimAsync(Path.Combine(layout.CliDir, "intochat"), macCliScript.Replace("\r\n", "\n", StringComparison.Ordinal) + "\n", Utf8NoBom, isWindows: false, ct).ConfigureAwait(false);
