@@ -20,7 +20,7 @@ public static partial class DesktopDistributionPackager
         }
         else if (options.Platform.IsMacOsDesktop() && OperatingSystem.IsMacOS())
         {
-            await TryNotarizeMacDmgAsync(options, outputDir, ct).ConfigureAwait(false);
+            await TryNotarizeMacInstallersAsync(options, outputDir, ct).ConfigureAwait(false);
         }
     }
 
@@ -77,9 +77,27 @@ public static partial class DesktopDistributionPackager
         return CompanionArchiveExtractor.RunCheckedAsync("xcrun", args, repoRoot, ct);
     }
 
-    private static async Task TryNotarizeMacDmgAsync(DistributionOptions options, string outputDir, CancellationToken ct)
+    private static async Task TryNotarizeMacInstallersAsync(DistributionOptions options, string outputDir, CancellationToken ct)
     {
         var profile = options.EffectiveNotaryProfile;
+        var installIdentity = options.EffectiveSignInstallIdentity;
+
+        foreach (var pkg in Directory.GetFiles(outputDir, "*.pkg"))
+        {
+            if (!string.IsNullOrWhiteSpace(installIdentity))
+            {
+                var signedPkg = $"{pkg}.signed";
+                await CompanionArchiveExtractor.RunCheckedAsync("productsign", ["--sign", installIdentity, "--timestamp", pkg, signedPkg], options.RepoRoot, ct).ConfigureAwait(false);
+                File.Move(signedPkg, pkg, overwrite: true);
+            }
+
+            if (!string.IsNullOrWhiteSpace(profile))
+            {
+                await CompanionArchiveExtractor.RunCheckedAsync("xcrun", ["notarytool", "submit", pkg, "--keychain-profile", profile, "--wait"], options.RepoRoot, ct).ConfigureAwait(false);
+                await CompanionArchiveExtractor.RunCheckedAsync("xcrun", ["stapler", "staple", pkg], options.RepoRoot, ct).ConfigureAwait(false);
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(profile)) { return; }
 
         var dmg = Directory.GetFiles(outputDir, "*.dmg").FirstOrDefault();

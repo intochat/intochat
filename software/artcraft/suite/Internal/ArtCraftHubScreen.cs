@@ -48,6 +48,9 @@ public sealed record ArtCraftRecordRecentFile(string StudioId, string FilePath, 
 [Signal("artcraft.launch")]
 public sealed record ArtCraftLaunchStudio(string StudioId, string? FilePath = null) : Signal;
 
+[Signal("artcraft.install")]
+public sealed record ArtCraftInstallStudio(string StudioId) : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(ArtCraftHubState))]
 [JsonSerializable(typeof(ArtCraftRecentFileRecord))]
@@ -57,7 +60,8 @@ internal sealed partial class ArtCraftHubJsonContext : JsonSerializerContext;
 [OwnerSurface]
 [Screen("app.artcraft", Title = "ArtCraft", Icon = "layers", Category = "Creative", Dock = 6, Role = WindowRole.Studio)]
 internal sealed class ArtCraftHubScreen(
-    [PersistentState("artcraft-hub", "brain-state")] IPersistentState<ArtCraftHubState> state)
+    [PersistentState("artcraft-hub", "brain-state")] IPersistentState<ArtCraftHubState> state,
+    ArtCraftBundleProvisioner? provisioner = null)
     : Screen<ArtCraftHubState>(state), IArtCraftHubScreen
 {
     private static readonly string[] FeaturedStudioOrder =
@@ -94,6 +98,7 @@ internal sealed class ArtCraftHubScreen(
     protected override View Render(ArtCraftHubState s)
     {
         var tab = NormalizeTab(s.Tab);
+        var saveHint = OperatingSystem.IsMacOS() ? "Direct ⌘S" : "Direct Ctrl+S";
         var header = Layout.HStack(
             Space.Sm,
             new TextBox(
@@ -108,11 +113,11 @@ internal sealed class ArtCraftHubScreen(
                 tab,
                 [new("all", "All Apps (17)"), new("recent", "Recent Files")],
                 Sends(new ArtCraftSetTab())),
-            new StatusPill(StatusKind.Done, "craft-web-host · Direct Ctrl+S"));
+            new StatusPill(StatusKind.Done, $"craft-web-host · {saveHint}"));
 
         var rootNodes = new List<Node>
         {
-            new Heading("ArtCraft Creative Suite", 2, "17 WASM studios with craft-web-host Direct Ctrl+S disk save & FastCDC rollback."),
+            new Heading("ArtCraft Creative Suite", 2, $"17 WASM studios with latest GitHub auto-download, {saveHint} disk save & FastCDC rollback."),
             header,
         };
 
@@ -121,11 +126,11 @@ internal sealed class ArtCraftHubScreen(
             rootNodes.Add(new Banner("banner:artcraft-status", banner, Tone: "info"));
         }
 
-        rootNodes.Add(tab == "recent" ? RenderRecentFiles(s) : RenderStudioGrid(s));
+        rootNodes.Add(tab == "recent" ? RenderRecentFiles(s) : RenderStudioGrid(s, provisioner));
         return new View("ArtCraft", Layout.VStack(Space.Md, [.. rootNodes]));
     }
 
-    private static Node RenderStudioGrid(ArtCraftHubState s)
+    private static Node RenderStudioGrid(ArtCraftHubState s, ArtCraftBundleProvisioner? provisioner)
     {
         var query = (s.SearchQuery ?? string.Empty).Trim();
         var ordered = FeaturedStudioOrder
@@ -151,6 +156,15 @@ internal sealed class ArtCraftHubScreen(
         var cards = new List<Node>(ordered.Length);
         foreach (var d in ordered)
         {
+            var status = provisioner?.GetStudioStatus(d.Id);
+            var installedVersion = status?.Installed == true
+                ? status.Version
+                : ArtCraftCatalog.GetInstalledVersion(d.Id);
+            var isInstalled = !string.IsNullOrWhiteSpace(installedVersion);
+            var statusNode = isInstalled
+                ? (Node)new StatusPill(StatusKind.Done, $"v{installedVersion}")
+                : new Badge("GitHub Latest", Tone: "accent", Icon: "download");
+
             cards.Add(Layout.Panel(
                 key: $"studio:{d.Id}",
                 surface: SurfaceKind.Elevated,
@@ -163,8 +177,12 @@ internal sealed class ArtCraftHubScreen(
                         new Heading(d.Title, 3, d.Subtitle)),
                     Layout.HStack(
                         Space.Xs,
+                        statusNode,
                         new Badge(string.Join(" ", d.SupportedExtensions.Take(2)), Tone: "neutral"),
-                        new Button($"btn:launch:{d.Id}", "Launch", Intent: new Intent(IntentKind.OpenWindow, d.Id), Variant: ButtonVariant.Secondary, Icon: "external-link").WithSize(ControlSize.Sm)),
+                        !isInstalled && provisioner is not null
+                            ? new Button($"btn:install:{d.Id}", "Install Latest", Variant: ButtonVariant.Secondary, Icon: "download").Sends(new ArtCraftInstallStudio(d.Id)).WithSize(ControlSize.Sm)
+                            : null,
+                        new Button($"btn:launch:{d.Id}", "Launch", Intent: new Intent(IntentKind.OpenWindow, d.Id), Variant: ButtonVariant.Primary, Icon: "external-link").WithSize(ControlSize.Sm)),
                 ]));
         }
 
@@ -258,6 +276,23 @@ internal sealed class ArtCraftHubScreen(
         var studioId = (msg.StudioId ?? "figcraft").Trim().ToLowerInvariant();
         IntoChatTelemetry.ArtCraftOpens.Add(1, new KeyValuePair<string, object?>("studio", studioId));
         return Show(State with { StatusBanner = $"Launched {studioId}." });
+    }
+
+    [On]
+    public async Task On(ArtCraftInstallStudio msg)
+    {
+        var studioId = (msg.StudioId ?? string.Empty).Trim().ToLowerInvariant();
+        if (provisioner is null || !provisioner.CanHandle(studioId))
+        {
+            await Show(State with { StatusBanner = $"{studioId} downloads automatically when launched." });
+            return;
+        }
+
+        var result = await provisioner.EnsureInstalledAsync(studioId);
+        var banner = result.IsInstalled
+            ? $"Installed {studioId} v{result.InstalledVersion} from GitHub."
+            : $"Could not install {studioId}: {result.Error ?? "unknown error"}";
+        await Show(State with { StatusBanner = banner });
     }
 
     private static string ResolveBrandAsset(string studioId)

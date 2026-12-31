@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
@@ -206,6 +208,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   void _handleHostCommand(String cmd) {
     if (cmd == 'openSettings') {
       unawaited(_openSettings(null));
+    } else if (cmd == 'openConsole') {
+      if (mounted && _windowApp == null && !_isOrb && !_isConsole && !_isTray) {
+        setState(() => _consoleOpen = !_consoleOpen);
+      }
     } else if (cmd == 'toggleTheme') {
       _toggleTheme();
     } else if (cmd == 'toggleCompanionOrb') {
@@ -529,21 +535,68 @@ final class _IntoChatAppState extends State<IntoChatApp> {
           onIntent: _handleScreenIntent,
         ),
         onCloseDocked: () => setState(() => _dockedSurface = null),
-        onPopOutDocked: (surface) => unawaited(_popOutDocked(surface)),
+        onPopOutDocked: kIsWeb
+            ? (surface) => unawaited(_popOutDocked(surface))
+            : null,
         onCloseSheet: _closeSheet,
         onCloseConsole: () => setState(() => _consoleOpen = false),
       );
     }
 
+    final isMac = defaultTargetPlatform == TargetPlatform.macOS;
+    final shortcutBindings = <ShortcutActivator, VoidCallback>{
+      SingleActivator(
+        LogicalKeyboardKey.keyK,
+        meta: isMac,
+        control: !isMac,
+      ): () {
+        if (mounted &&
+            _windowApp == null &&
+            !_isOrb &&
+            !_isConsole &&
+            !_isTray) {
+          setState(() => _consoleOpen = !_consoleOpen);
+        }
+      },
+      if (!isMac)
+        const SingleActivator(LogicalKeyboardKey.slash, control: true): () {
+          if (mounted &&
+              _windowApp == null &&
+              !_isOrb &&
+              !_isConsole &&
+              !_isTray) {
+            setState(() => _consoleOpen = !_consoleOpen);
+          }
+        },
+      SingleActivator(
+        LogicalKeyboardKey.comma,
+        meta: isMac,
+        control: !isMac,
+      ): () =>
+          unawaited(_openSettings(null)),
+      SingleActivator(
+        LogicalKeyboardKey.keyN,
+        meta: isMac,
+        control: !isMac,
+      ): () =>
+          _handleHostCommand('newChat'),
+    };
+
     return IcRootApp(
       title: IntoChatOSHostEnv.cliWindowTitle ?? 'IntoChat',
       themeController: _themeController,
       transparentCanvas: _isOrb || _isConsole || _isTray,
-      home: CompanionStageBridge(
-        onSyncStageAnchor: _syncStageAnchor,
-        onUnregisterStageAnchor: _companionStage.unregisterStageAnchor,
-        orbDockedLocally: _companionStage.orbDockedLocally,
-        child: home,
+      home: CallbackShortcuts(
+        bindings: shortcutBindings,
+        child: Focus(
+          autofocus: true,
+          child: CompanionStageBridge(
+            onSyncStageAnchor: _syncStageAnchor,
+            onUnregisterStageAnchor: _companionStage.unregisterStageAnchor,
+            orbDockedLocally: _companionStage.orbDockedLocally,
+            child: home,
+          ),
+        ),
       ),
     );
   }

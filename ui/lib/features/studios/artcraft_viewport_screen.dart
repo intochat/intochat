@@ -7,6 +7,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_app_tile.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_embed_controller.dart';
+import 'package:intochat_os_flutter_shell/features/studios/artcraft_install_stage.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
@@ -93,6 +94,7 @@ final class _PickerRequest {
 
 final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   final ArtCraftEmbedController _embedController = ArtCraftEmbedController();
+  late final ArtCraftInstallController _installController;
   StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
   int _reloadNonce = 0;
   bool _dirty = false;
@@ -103,17 +105,26 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   void initState() {
     super.initState();
     _activeDocPath = widget.documentPath?.trim();
+    _installController = ArtCraftInstallController(
+      studioId: _studio,
+      client: widget.kernelClient,
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
     final client = widget.kernelClient;
     if (client != null) {
       _workspaceEventsSub = client.watchWorkspaceEvents().listen(
         _handleWorkspaceSignal,
         onError: (_) {},
       );
+      unawaited(_installController.start());
     }
   }
 
   @override
   void dispose() {
+    _installController.dispose();
     unawaited(_workspaceEventsSub?.cancel());
     super.dispose();
   }
@@ -431,21 +442,29 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     final embedUrl = _buildEmbedUrl(t);
-    final baseViewport = KeyedSubtree(
-      key: ValueKey('artcraft:$_studio:$_reloadNonce'),
-      child: buildArtCraftEmbed(
-        studioId: _studio,
-        embedUrl: embedUrl,
-        documentPath: _activeDocPath ?? widget.documentPath,
-        kernelClient: widget.kernelClient,
-        controller: _embedController,
-        onDirtyChanged: _handleDirtyChanged,
-        onDocumentChanged: _handleDocumentChanged,
-        onPickSaveTarget: _handlePickSaveTarget,
-        onRequestFsOpen: _handleRequestFsOpen,
-        onReload: () => setState(() => _reloadNonce++),
-      ),
-    );
+    final baseViewport = _installController.bundleReady
+        ? KeyedSubtree(
+            key: ValueKey('artcraft:$_studio:$_reloadNonce'),
+            child: buildArtCraftEmbed(
+              studioId: _studio,
+              embedUrl: embedUrl,
+              documentPath: _activeDocPath ?? widget.documentPath,
+              kernelClient: widget.kernelClient,
+              controller: _embedController,
+              onDirtyChanged: _handleDirtyChanged,
+              onDocumentChanged: _handleDocumentChanged,
+              onPickSaveTarget: _handlePickSaveTarget,
+              onRequestFsOpen: _handleRequestFsOpen,
+              onReload: () => setState(() => _reloadNonce++),
+            ),
+          )
+        : ArtCraftInstallStage(
+            studioId: _studio,
+            title: _title,
+            status: _installController.status,
+            checking: _installController.checking,
+            onRetry: () => unawaited(_installController.start()),
+          );
     final viewport = Stack(
       fit: StackFit.expand,
       children: [

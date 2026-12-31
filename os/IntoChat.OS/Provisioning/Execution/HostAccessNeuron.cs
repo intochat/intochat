@@ -180,6 +180,7 @@ internal sealed class HostAccessNeuron(
             return DriveInfo.GetDrives()
                 .Where(static d => d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Network)
                 .Select(static d => PathConfinement.Normalize(d.RootDirectory.FullName))
+                .Where(static root => !IsInternalMacSystemVolume(root))
                 .Distinct(PathComparer)
                 .OrderBy(static p => p, PathComparer)
                 .ToArray();
@@ -188,6 +189,20 @@ internal sealed class HostAccessNeuron(
         {
             return [];
         }
+    }
+
+    private static bool IsInternalMacSystemVolume(string root)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return false;
+        }
+
+        return root.StartsWith("/System/Volumes/", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(root, "/dev", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(root, "/net", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(root, "/home", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(root, "/private/var/vm", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task EnsureDefaultDownloadsSeededAsync()

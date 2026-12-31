@@ -5,20 +5,99 @@ import FlutterMacOS
 class AppDelegate: FlutterAppDelegate {
   private static let deepLinkChannelName = "intochat.os/deep_links"
   private static let hostShellChannelName = "intochat.os/host_shell"
-  private static let companionStateNotification = Notification.Name("io.intochat.os.companionState")
-  private static let orbTransitionNotification = Notification.Name("io.intochat.os.orbTransition")
-  private static let consoleSummonNotification = Notification.Name("io.intochat.os.summonConsole")
+  private static let orbStateNotification = Notification.Name("io.intochat.os.companionState")
   private static let hostCommandNotification = Notification.Name("io.intochat.os.hostCommand")
 
   private var menuBarController: MenuBarController?
   private var deepLinkChannel: FlutterMethodChannel?
   private var hostShellChannel: FlutterMethodChannel?
   private var pendingDeepLinks: [String] = []
-  private var spawnedWindows: [String: Process] = [:]
-  private var orbProcess: Process?
-  private var consoleProcess: Process?
+  private var spawnedWindows: [String: NSWindow] = [:]
+  private var spawnedWindowControllers: [String: ChildWindowSession] = [:]
+  private var orbPanel: FloatingPanel?
+  private var orbEngine: FlutterEngine?
+  private var orbChannel: FlutterMethodChannel?
+  private var consolePanel: FloatingPanel?
+  private var consoleEngine: FlutterEngine?
+  private var consoleChannel: FlutterMethodChannel?
+  private var currentMascot: String = "ino"
   private var orbAnimTimer: DispatchSourceTimer?
   private var isTerminating = false
+
+  private final class ChildWindowSession: NSObject, NSWindowDelegate {
+    let appId: String
+    let engine: FlutterEngine
+    let channel: FlutterMethodChannel
+    private let onClosed: (String) -> Void
+
+    init(
+      appId: String,
+      engine: FlutterEngine,
+      channel: FlutterMethodChannel,
+      onClosed: @escaping (String) -> Void
+    ) {
+      self.appId = appId
+      self.engine = engine
+      self.channel = channel
+      self.onClosed = onClosed
+      super.init()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+      channel.setMethodCallHandler(nil)
+      engine.shutDownEngine()
+      onClosed(appId)
+    }
+  }
+
+  private final class FloatingPanel: NSPanel, NSWindowDelegate {
+    var isConsolePanel = false
+
+    override var canBecomeKey: Bool {
+      return true
+    }
+
+    func centerOnCursorScreen() {
+      let mouse = NSEvent.mouseLocation
+      let targetScreen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+      let consoleSize = NSSize(width: 680, height: 440)
+      guard let visibleFrame = targetScreen?.visibleFrame else {
+        setContentSize(consoleSize)
+        return
+      }
+      let originX = visibleFrame.minX + (visibleFrame.width - consoleSize.width) / 2.0
+      let rawY = visibleFrame.maxY - consoleSize.height - (visibleFrame.height * 0.18)
+      let clampedY = min(
+        max(rawY, visibleFrame.minY + 8),
+        max(visibleFrame.minY + 8, visibleFrame.maxY - consoleSize.height - 8)
+      )
+      setFrame(NSRect(origin: NSPoint(x: originX, y: clampedY), size: consoleSize), display: true)
+    }
+
+    func snapOrbToEdge() {
+      guard let screenFrame = (self.screen ?? NSScreen.main)?.visibleFrame else { return }
+      let margin: CGFloat = 16
+      let current = self.frame
+      let distLeft = abs(current.minX - screenFrame.minX)
+      let distRight = abs(screenFrame.maxX - current.maxX)
+      let snappedX = distLeft <= distRight
+        ? screenFrame.minX + margin
+        : screenFrame.maxX - current.width - margin
+      let clampedY = min(
+        max(current.minY, screenFrame.minY + margin),
+        screenFrame.maxY - current.height - margin
+      )
+      setFrameOrigin(NSPoint(x: snappedX, y: clampedY))
+      UserDefaults.standard.set(Double(snappedX), forKey: "intochat.orb.x")
+      UserDefaults.standard.set(Double(clampedY), forKey: "intochat.orb.y")
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+      if isConsolePanel {
+        orderOut(nil)
+      }
+    }
+  }
 
   private var isConsoleWindow: Bool {
     CommandLine.arguments.contains("--into-window-kind=console")
@@ -37,8 +116,8 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
-    super.applicationDidFinishLaunching(notification)
-
+    // Note: FlutterAppDelegate does not implement applicationDidFinishLaunching(_:) in Objective-C;
+    // calling super would throw NSInvalidArgumentException and abort startup setup.
     if let window = mainFlutterWindow,
        let controller = window.contentViewController as? FlutterViewController {
       let deepChannel = FlutterMethodChannel(
@@ -53,7 +132,7 @@ class AppDelegate: FlutterAppDelegate {
         binaryMessenger: controller.engine.binaryMessenger
       )
       shellChannel.setMethodCallHandler { [weak self] call, result in
-        self?.handleHostShellCall(call, result: result)
+        self?.handleHostShellCall(call, result: result, sourceWindow: window)
       }
       self.hostShellChannel = shellChannel
     }
@@ -71,7 +150,7 @@ class AppDelegate: FlutterAppDelegate {
         },
         onToggleCompanionOrb: { [weak self] in
           guard let self = self else { return false }
-          let nextVisible = !(self.orbProcess?.isRunning ?? false)
+          let nextVisible = !(self.orbPanel?.isVisible ?? false)
           _ = self.setCompanionOrbVisible(nextVisible)
           return nextVisible
         },
@@ -90,31 +169,9 @@ class AppDelegate: FlutterAppDelegate {
       )
     }
 
-    if CommandLine.arguments.contains("--into-window-kind=orb") {
-      DistributedNotificationCenter.default().addObserver(
-        self,
-        selector: #selector(handleCompanionStateNotification(_:)),
-        name: Self.companionStateNotification,
-        object: nil
-      )
-      DistributedNotificationCenter.default().addObserver(
-        self,
-        selector: #selector(handleOrbTransitionNotification(_:)),
-        name: Self.orbTransitionNotification,
-        object: nil
-      )
-      if CommandLine.arguments.contains("--background") {
-        mainFlutterWindow?.orderOut(nil)
-      }
-    }
-
-    if isConsoleWindow {
-      DistributedNotificationCenter.default().addObserver(
-        self,
-        selector: #selector(handleConsoleSummonNotification(_:)),
-        name: Self.consoleSummonNotification,
-        object: nil
-      )
+    if CommandLine.arguments.contains("--into-window-kind=orb"),
+       CommandLine.arguments.contains("--background") {
+      mainFlutterWindow?.orderOut(nil)
     }
 
     if !CommandLine.arguments.contains("--into-window-kind=orb") && !isConsoleWindow {
@@ -151,6 +208,7 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   override func applicationWillTerminate(_ notification: Notification) {
+    // FlutterAppDelegate does not implement applicationWillTerminate(_:) in Objective-C.
     guard !isTerminating else { return }
     isTerminating = true
     menuBarController?.unregisterGlobalHotkey()
@@ -159,7 +217,6 @@ class AppDelegate: FlutterAppDelegate {
     if !isSecondaryOrOrb {
       KernelSupervisor.shared.requestGracefulShutdownAndWait()
     }
-    super.applicationWillTerminate(notification)
   }
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -168,7 +225,21 @@ class AppDelegate: FlutterAppDelegate {
 
   // MARK: - intochat.os/host_shell MethodChannel
 
-  private func handleHostShellCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+  @objc func openSettingsFromMenu(_ sender: Any?) {
+    menuBarController?.showAndActivateMainWindow()
+    sendHostCommand("openSettings")
+  }
+
+  @objc func openCommandCenterFromMenu(_ sender: Any?) {
+    menuBarController?.showAndActivateMainWindow()
+    sendHostCommand("openConsole")
+  }
+
+  private func handleHostShellCall(
+    _ call: FlutterMethodCall,
+    result: @escaping FlutterResult,
+    sourceWindow: NSWindow? = nil
+  ) {
     let args = call.arguments as? [String: Any]
 
     switch call.method {
@@ -195,15 +266,10 @@ class AppDelegate: FlutterAppDelegate {
         result(FlutterError(code: "INVALID_ARGS", message: "Missing required appId.", details: nil))
         return
       }
-      if let existing = spawnedWindows[appId] {
-        if existing.isRunning {
-          let focused = NSRunningApplication(processIdentifier: existing.processIdentifier)?
-            .activate(options: .activateIgnoringOtherApps) ?? false
-          result(focused)
-        } else {
-          spawnedWindows.removeValue(forKey: appId)
-          result(false)
-        }
+      if let window = spawnedWindows[appId] {
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        result(true)
       } else {
         result(false)
       }
@@ -213,10 +279,8 @@ class AppDelegate: FlutterAppDelegate {
         result(FlutterError(code: "INVALID_ARGS", message: "Missing required appId.", details: nil))
         return
       }
-      if let existing = spawnedWindows.removeValue(forKey: appId) {
-        if existing.isRunning {
-          existing.terminate()
-        }
+      if let window = spawnedWindows[appId] {
+        window.close()
         result(true)
       } else {
         result(false)
@@ -311,20 +375,36 @@ class AppDelegate: FlutterAppDelegate {
         result(FlutterError(code: "INVALID_ARGS", message: "Missing required title.", details: nil))
         return
       }
-      mainFlutterWindow?.title = title
+      (sourceWindow ?? mainFlutterWindow)?.title = title
+      result(true)
+
+    case "setWindowDirty":
+      let dirty = (args?["dirty"] as? Bool) ?? false
+      (sourceWindow ?? mainFlutterWindow)?.isDocumentEdited = dirty
+      result(true)
+
+    case "setWindowSecure":
+      let enabled = (args?["enabled"] as? Bool) ?? false
+      (sourceWindow ?? mainFlutterWindow)?.sharingType = enabled ? .none : .readOnly
       result(true)
 
     case "startOrbDrag":
+      let targetWin = sourceWindow ?? orbPanel ?? mainFlutterWindow
       if let event = NSApp.currentEvent {
-        mainFlutterWindow?.performDrag(with: event)
+        targetWin?.performDrag(with: event)
       }
-      if let mainWin = mainFlutterWindow as? MainFlutterWindow {
+      if let panel = targetWin as? FloatingPanel {
+        panel.snapOrbToEdge()
+      } else if let mainWin = targetWin as? MainFlutterWindow {
         mainWin.snapOrbToEdge()
       }
       result(true)
 
     case "snapOrbToEdge":
-      if let mainWin = mainFlutterWindow as? MainFlutterWindow {
+      let targetWin = sourceWindow ?? orbPanel ?? mainFlutterWindow
+      if let panel = targetWin as? FloatingPanel {
+        panel.snapOrbToEdge()
+      } else if let mainWin = targetWin as? MainFlutterWindow {
         mainWin.snapOrbToEdge()
       }
       result(true)
@@ -337,26 +417,18 @@ class AppDelegate: FlutterAppDelegate {
       result(menuBarController?.setGlobalHotkey(combo: combo) ?? false)
 
     case "pushCompanionState":
-      let persona = (args?["persona"] as? String) ?? "Ino"
+      let persona = (args?["persona"] as? String) ?? currentMascot
       let state = (args?["state"] as? String) ?? "idle"
       let tool = (args?["activeToolLabel"] as? String) ?? ""
-      DistributedNotificationCenter.default().postNotificationName(
-        Self.companionStateNotification,
-        object: "\(persona)|\(state)|\(tool)",
-        userInfo: nil,
-        deliverImmediately: true
-      )
+      currentMascot = persona
+      pushOrbState(persona: persona, state: state, tool: tool)
       result(true)
 
     case "setMascot":
       let mascot = (args?["mascot"] as? String) ?? "Ino"
+      currentMascot = mascot
       menuBarController?.setActiveMascot(mascot)
-      DistributedNotificationCenter.default().postNotificationName(
-        Self.companionStateNotification,
-        object: "\(mascot)|idle|",
-        userInfo: nil,
-        deliverImmediately: true
-      )
+      pushOrbState(persona: mascot, state: "idle", tool: "")
       result(true)
 
     case "setUpdateReady":
@@ -365,8 +437,8 @@ class AppDelegate: FlutterAppDelegate {
       result(true)
 
     case "hideConsoleWindow":
-      if isConsoleWindow {
-        mainFlutterWindow?.orderOut(nil)
+      if let target = sourceWindow ?? consolePanel, target === consolePanel || isConsoleWindow {
+        target.orderOut(nil)
       }
       result(true)
 
@@ -385,54 +457,184 @@ class AppDelegate: FlutterAppDelegate {
     }
   }
 
-  @objc private func handleCompanionStateNotification(_ notification: Notification) {
-    guard let raw = notification.object as? String else { return }
-    let parts = raw.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-    let payload: [String: Any] = [
-      "persona": parts.count > 0 ? parts[0] : "Ino",
-      "state": parts.count > 1 ? parts[1] : "idle",
-      "activeToolLabel": parts.count > 2 ? parts[2] : ""
-    ]
-    hostShellChannel?.invokeMethod("onCompanionState", arguments: payload)
+  private func resolvePresenceToken() -> String {
+    let token = KernelSupervisor.shared.presenceToken
+    if !token.isEmpty {
+      return token
+    }
+    let prefix = "--presence-token="
+    if let arg = CommandLine.arguments.first(where: { $0.hasPrefix(prefix) }) {
+      return String(arg.dropFirst(prefix.count))
+    }
+    return ""
   }
 
-  @objc private func handleConsoleSummonNotification(_ notification: Notification) {
-    guard isConsoleWindow, let window = mainFlutterWindow else { return }
-    if window.isVisible {
-      window.orderOut(nil)
-    } else {
-      if let mainWin = window as? MainFlutterWindow {
-        mainWin.centerOnCursorScreen()
-      }
-      NSApp.activate(ignoringOtherApps: true)
-      window.makeKeyAndOrderFront(nil)
-      sendHostCommand("openConsole")
+  private func ensureOrbPanel(mascot: String) -> FloatingPanel? {
+    currentMascot = mascot
+    if let existing = orbPanel {
+      return existing
     }
+    var arguments = ["--into-window-kind=orb"]
+    let token = resolvePresenceToken()
+    if !token.isEmpty {
+      arguments.append("--presence-token=\(token)")
+    }
+
+    let project = FlutterDartProject()
+    project.dartEntrypointArguments = arguments
+
+    let engine = FlutterEngine(name: "intochat.orb", project: project)
+    guard engine.run(withEntrypoint: nil) else {
+      NSLog("[IntoChatOS] Failed to start in-process FlutterEngine for Floating Companion Orb")
+      return nil
+    }
+
+    let orbSize = NSSize(width: 148, height: 164)
+    let viewController = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+    viewController.backgroundColor = .clear
+    viewController.preferredContentSize = orbSize
+    RegisterGeneratedPlugins(registry: viewController)
+    MacWebViewPlugin.register(with: viewController.registrar(forPlugin: "MacWebViewPlugin"))
+
+    let defaults = UserDefaults.standard
+    let origin: NSPoint
+    if defaults.object(forKey: "intochat.orb.x") != nil &&
+       defaults.object(forKey: "intochat.orb.y") != nil {
+      origin = NSPoint(
+        x: defaults.double(forKey: "intochat.orb.x"),
+        y: defaults.double(forKey: "intochat.orb.y")
+      )
+    } else if let visibleFrame = NSScreen.main?.visibleFrame {
+      origin = NSPoint(
+        x: visibleFrame.maxX - orbSize.width - 24,
+        y: visibleFrame.minY + 24
+      )
+    } else {
+      origin = NSPoint(x: 100, y: 100)
+    }
+
+    let orbFrame = NSRect(origin: origin, size: orbSize)
+    let panel = FloatingPanel(
+      contentRect: orbFrame,
+      styleMask: [.borderless, .nonactivatingPanel],
+      backing: .buffered,
+      defer: false
+    )
+    panel.isFloatingPanel = true
+    panel.hidesOnDeactivate = false
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.hasShadow = false
+    panel.level = .floating
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    panel.isMovableByWindowBackground = true
+    panel.isReleasedWhenClosed = false
+    panel.title = "Ino"
+    panel.contentViewController = viewController
+    panel.setFrame(orbFrame, display: true)
+    panel.delegate = panel
+
+    let channel = FlutterMethodChannel(
+      name: Self.hostShellChannelName,
+      binaryMessenger: engine.binaryMessenger
+    )
+    channel.setMethodCallHandler { [weak self, weak panel] call, result in
+      self?.handleHostShellCall(call, result: result, sourceWindow: panel)
+    }
+
+    self.orbEngine = engine
+    self.orbChannel = channel
+    self.orbPanel = panel
+    panel.orderOut(nil)
+    return panel
+  }
+
+  private func ensureConsolePanel() -> FloatingPanel? {
+    if let existing = consolePanel {
+      return existing
+    }
+    var arguments = ["--into-window-kind=console"]
+    let token = resolvePresenceToken()
+    if !token.isEmpty {
+      arguments.append("--presence-token=\(token)")
+    }
+
+    let project = FlutterDartProject()
+    project.dartEntrypointArguments = arguments
+
+    let consoleEngine = FlutterEngine(name: "intochat.console", project: project)
+    guard consoleEngine.run(withEntrypoint: nil) else {
+      NSLog("[IntoChatOS] Failed to start in-process FlutterEngine for Floating Console")
+      return nil
+    }
+
+    let viewController = FlutterViewController(engine: consoleEngine, nibName: nil, bundle: nil)
+    viewController.backgroundColor = .clear
+    viewController.preferredContentSize = NSSize(width: 680, height: 440)
+    RegisterGeneratedPlugins(registry: viewController)
+    MacWebViewPlugin.register(with: viewController.registrar(forPlugin: "MacWebViewPlugin"))
+
+    let panel = FloatingPanel(
+      contentRect: NSRect(x: 0, y: 0, width: 680, height: 440),
+      styleMask: [.borderless, .nonactivatingPanel],
+      backing: .buffered,
+      defer: false
+    )
+    panel.isConsolePanel = true
+    panel.isFloatingPanel = true
+    panel.hidesOnDeactivate = false
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.hasShadow = true
+    panel.level = .floating
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    panel.isReleasedWhenClosed = false
+    panel.title = "IntoChat Console"
+    panel.contentViewController = viewController
+    panel.delegate = panel
+    panel.centerOnCursorScreen()
+
+    let channel = FlutterMethodChannel(
+      name: Self.hostShellChannelName,
+      binaryMessenger: consoleEngine.binaryMessenger
+    )
+    channel.setMethodCallHandler { [weak self, weak panel] call, result in
+      self?.handleHostShellCall(call, result: result, sourceWindow: panel)
+    }
+
+    self.consoleEngine = consoleEngine
+    self.consoleChannel = channel
+    self.consolePanel = panel
+    panel.orderOut(nil)
+    return panel
+  }
+
+  private func pushOrbState(persona: String, state: String, tool: String) {
+    let payload: [String: Any] = [
+      "persona": persona,
+      "state": state,
+      "activeToolLabel": tool
+    ]
+    orbChannel?.invokeMethod("onCompanionState", arguments: payload)
+    DistributedNotificationCenter.default().postNotificationName(
+      Self.orbStateNotification,
+      object: "\(persona)|\(state)|\(tool)",
+      userInfo: nil,
+      deliverImmediately: true
+    )
   }
 
   private func summonConsoleWindow() -> Bool {
-    if let existing = consoleProcess, existing.isRunning {
-      DistributedNotificationCenter.default().postNotificationName(
-        Self.consoleSummonNotification,
-        object: nil,
-        userInfo: nil,
-        deliverImmediately: true
-      )
-      return true
+    guard let panel = ensureConsolePanel() else { return false }
+    if panel.isVisible {
+      panel.orderOut(nil)
+    } else {
+      panel.centerOnCursorScreen()
+      NSApp.activate(ignoringOtherApps: true)
+      panel.makeKeyAndOrderFront(nil)
+      consoleChannel?.invokeMethod("onHostCommand", arguments: ["command": "openConsole"])
     }
-    guard let executablePath = Bundle.main.executablePath else { return false }
-    let proc = Process()
-    proc.executableURL = URL(fileURLWithPath: executablePath)
-    proc.arguments = ["--into-window-kind=console"]
-    proc.environment = ProcessInfo.processInfo.environment
-    do {
-      try proc.run()
-      self.consoleProcess = proc
-      return true
-    } catch {
-      NSLog("[IntoChatOS] Failed to spawn floating console: %@", String(describing: error))
-      return false
-    }
+    return true
   }
 
   private func sendHostCommand(_ command: String) {
@@ -444,19 +646,11 @@ class AppDelegate: FlutterAppDelegate {
     width: Int = 0, height: Int = 0, minWidth: Int = 0, minHeight: Int = 0, placement: String? = nil
   ) -> Bool {
     if let existing = spawnedWindows[appId] {
-      if existing.isRunning {
-        if let app = NSRunningApplication(processIdentifier: existing.processIdentifier) {
-          app.activate(options: .activateIgnoringOtherApps)
-          return true
-        }
-      } else {
-        spawnedWindows.removeValue(forKey: appId)
-      }
+      NSApp.activate(ignoringOtherApps: true)
+      existing.makeKeyAndOrderFront(nil)
+      return true
     }
 
-    guard let executablePath = Bundle.main.executablePath else { return false }
-    let proc = Process()
-    proc.executableURL = URL(fileURLWithPath: executablePath)
     var arguments = [
       "--into-window-app=\(appId)",
       "--into-window-title=\(title)"
@@ -464,151 +658,87 @@ class AppDelegate: FlutterAppDelegate {
     if secure {
       arguments.append("--into-window-kind=secure")
     }
-    if width > 0 { arguments.append("--into-window-w=\(width)") }
-    if height > 0 { arguments.append("--into-window-h=\(height)") }
-    if minWidth > 0 { arguments.append("--into-window-min-w=\(minWidth)") }
-    if minHeight > 0 { arguments.append("--into-window-min-h=\(minHeight)") }
-    if let placement = placement, !placement.isEmpty {
-      arguments.append("--into-window-place=\(placement)")
-    }
     if let uri = uri, !uri.isEmpty {
       arguments.append("--into-window-uri=\(uri)")
     }
-    proc.arguments = arguments
-    proc.environment = ProcessInfo.processInfo.environment
+    let token = resolvePresenceToken()
+    if !token.isEmpty {
+      arguments.append("--presence-token=\(token)")
+    }
 
-    do {
-      try proc.run()
-      spawnedWindows[appId] = proc
-      return true
-    } catch {
-      NSLog("[IntoChatOS] Failed to spawn native window %@: %@", appId, String(describing: error))
+    let project = FlutterDartProject()
+    project.dartEntrypointArguments = arguments
+
+    let engine = FlutterEngine(name: "intochat.\(appId)", project: project)
+    guard engine.run(withEntrypoint: nil) else {
+      NSLog("[IntoChatOS] Failed to run FlutterEngine for native window %@", appId)
       return false
     }
-  }
 
-  @objc private func handleOrbTransitionNotification(_ notification: Notification) {
-    guard CommandLine.arguments.contains("--into-window-kind=orb"),
-          let raw = notification.object as? String,
-          let data = raw.data(using: .utf8),
-          let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-          let window = mainFlutterWindow else { return }
+    let viewController = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+    RegisterGeneratedPlugins(registry: viewController)
+    MacWebViewPlugin.register(with: viewController.registrar(forPlugin: "MacWebViewPlugin"))
 
-    let mode = (dict["mode"] as? String) ?? "showDirect"
-    let mascot = (dict["mascot"] as? String) ?? "ino"
-    let statusLabel = (dict["statusLabel"] as? String) ?? ""
-    let durationSec = ((dict["durationMs"] as? NSNumber)?.doubleValue ?? 320.0) / 1000.0
-    let startX = (dict["startX"] as? NSNumber)?.doubleValue ?? Double(window.frame.origin.x)
-    let startY = (dict["startY"] as? NSNumber)?.doubleValue ?? Double(window.frame.origin.y)
-    let endX = (dict["endX"] as? NSNumber)?.doubleValue ?? startX
-    let endY = (dict["endY"] as? NSNumber)?.doubleValue ?? startY
+    let minW = CGFloat(max(320, minWidth > 0 ? minWidth : 640))
+    let minH = CGFloat(max(240, minHeight > 0 ? minHeight : 460))
+    let targetW = CGFloat(max(Int(minW), width > 0 ? width : 1080))
+    let targetH = CGFloat(max(Int(minH), height > 0 ? height : 720))
 
-    DispatchQueue.main.async { [weak self] in
-      guard let self = self else { return }
-      self.orbAnimTimer?.cancel()
-      self.orbAnimTimer = nil
-      if mode == "hideDirect" {
-        window.orderOut(nil)
-        return
-      }
-      if mode == "showDirect" {
-        self.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
-          "persona": mascot, "state": "idle", "activeToolLabel": statusLabel
-        ])
-        window.orderFrontRegardless()
-        return
-      }
-      if mode == "flyBack" && !window.isVisible {
-        DistributedNotificationCenter.default().postNotificationName(
-          Self.hostCommandNotification,
-          object: "companionOrbDocked",
-          userInfo: nil,
-          deliverImmediately: true
-        )
-        return
-      }
+    let mouse = NSEvent.mouseLocation
+    let targetScreen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+    let visibleFrame = targetScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+    let clampedW = min(targetW, max(minW, visibleFrame.width * 0.85))
+    let clampedH = min(targetH, max(minH, visibleFrame.height * 0.85))
+    let ox = visibleFrame.minX + (visibleFrame.width - clampedW) / 2.0
+    let oy = visibleFrame.minY + (visibleFrame.height - clampedH) / 2.0
+    let targetRect = NSRect(x: ox, y: oy, width: clampedW, height: clampedH)
+    viewController.preferredContentSize = targetRect.size
 
-      let runParabolicFlight = { (fromPt: NSPoint, toPt: NSPoint, onComplete: @escaping () -> Void) in
-        if durationSec <= 0 {
-          window.setFrameOrigin(toPt)
-          onComplete()
-          return
-        }
-        let startTime = CACurrentMediaTime()
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now(), repeating: .milliseconds(10))
-        timer.setEventHandler { [weak self] in
-          let t = min(max((CACurrentMediaTime() - startTime) / durationSec, 0.0), 1.0)
-          let inv = 1.0 - t
-          let eased = 1.0 - (inv * inv * inv * inv * inv)
-          let arcY = sin(Double.pi * t) * 16.0
-          let curX = Double(fromPt.x) + (Double(toPt.x) - Double(fromPt.x)) * eased
-          let curY = Double(fromPt.y) + (Double(toPt.y) - Double(fromPt.y)) * eased + arcY
-          window.setFrameOrigin(NSPoint(x: curX, y: curY))
-          if t >= 1.0 {
-            self?.orbAnimTimer?.cancel()
-            self?.orbAnimTimer = nil
-            onComplete()
-          }
-        }
-        self.orbAnimTimer = timer
-        timer.resume()
-      }
-
-      if mode == "stepOut" {
-        self.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
-          "persona": mascot, "state": "takeoff", "activeToolLabel": statusLabel
-        ])
-        let fromPt = NSPoint(x: startX, y: startY)
-        let toPt = NSPoint(x: endX, y: endY)
-        window.setFrameOrigin(fromPt)
-        window.orderFrontRegardless()
-        runParabolicFlight(fromPt, toPt) { [weak self] in
-          self?.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
-            "persona": mascot, "state": "happy", "activeToolLabel": statusLabel
-          ])
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { [weak self] in
-            self?.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
-              "persona": mascot, "state": "idle", "activeToolLabel": ""
-            ])
-          }
-        }
-      } else if mode == "flyBack" {
-        self.hostShellChannel?.invokeMethod("onCompanionState", arguments: [
-          "persona": mascot, "state": "land", "activeToolLabel": ""
-        ])
-        let fromPt = window.frame.origin
-        let toPt = NSPoint(x: endX, y: endY)
-        runParabolicFlight(fromPt, toPt) {
-          window.orderOut(nil)
-          DistributedNotificationCenter.default().postNotificationName(
-            Self.hostCommandNotification,
-            object: "companionOrbDocked",
-            userInfo: nil,
-            deliverImmediately: true
-          )
-        }
-      }
+    let window = NSWindow(
+      contentRect: targetRect,
+      styleMask: [.titled, .closable, .miniaturizable, .resizable],
+      backing: .buffered,
+      defer: false
+    )
+    window.title = title.isEmpty ? "IntoChat" : title
+    window.minSize = NSSize(width: minW, height: minH)
+    window.isReleasedWhenClosed = false
+    window.contentViewController = viewController
+    window.setFrame(targetRect, display: true)
+    window.setFrameAutosaveName("IntoChatWindow.\(appId)")
+    if secure {
+      window.sharingType = .none
     }
+
+    let childChannel = FlutterMethodChannel(
+      name: Self.hostShellChannelName,
+      binaryMessenger: engine.binaryMessenger
+    )
+    childChannel.setMethodCallHandler { [weak self, weak window] call, result in
+      self?.handleHostShellCall(call, result: result, sourceWindow: window)
+    }
+
+    let session = ChildWindowSession(
+      appId: appId,
+      engine: engine,
+      channel: childChannel
+    ) { [weak self] closedId in
+      self?.spawnedWindows.removeValue(forKey: closedId)
+      self?.spawnedWindowControllers.removeValue(forKey: closedId)
+    }
+    window.delegate = session
+
+    spawnedWindows[appId] = window
+    spawnedWindowControllers[appId] = session
+
+    NSApp.setActivationPolicy(.regular)
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+    return true
   }
 
   private func prewarmCompanionOrb(mascot: String) -> Bool {
-    if let existing = orbProcess, existing.isRunning {
-      return true
-    }
-    guard let executablePath = Bundle.main.executablePath else { return false }
-    let proc = Process()
-    proc.executableURL = URL(fileURLWithPath: executablePath)
-    proc.arguments = ["--into-window-kind=orb", "--background"]
-    proc.environment = ProcessInfo.processInfo.environment
-    do {
-      try proc.run()
-      self.orbProcess = proc
-      return true
-    } catch {
-      NSLog("[IntoChatOS] Failed to prewarm companion orb: %@", String(describing: error))
-      return false
-    }
+    return ensureOrbPanel(mascot: mascot) != nil
   }
 
   private func transitionCompanionOrb(
@@ -619,8 +749,9 @@ class AppDelegate: FlutterAppDelegate {
     reducedMotion: Bool,
     statusLabel: String
   ) -> Bool {
-    if dockedExternal {
-      _ = prewarmCompanionOrb(mascot: mascot)
+    let wasFresh = (orbPanel == nil)
+    guard let panel = ensureOrbPanel(mascot: mascot) else {
+      return false
     }
     guard let mainWin = mainFlutterWindow else {
       return setCompanionOrbVisible(dockedExternal)
@@ -651,71 +782,131 @@ class AppDelegate: FlutterAppDelegate {
       }
     }
 
-    let payload: [String: Any] = [
-      "mode": dockedExternal ? "stepOut" : "flyBack",
-      "mascot": mascot,
-      "statusLabel": statusLabel,
-      "durationMs": reducedMotion ? 0 : (dockedExternal ? 480 : 420),
-      "startX": Double(startX),
-      "startY": Double(startY),
-      "endX": Double(dockedExternal ? dockX : startX),
-      "endY": Double(dockedExternal ? dockY : startY)
-    ]
-    if let data = try? JSONSerialization.data(withJSONObject: payload),
-       let jsonStr = String(data: data, encoding: .utf8) {
-      DistributedNotificationCenter.default().postNotificationName(
-        Self.orbTransitionNotification,
-        object: jsonStr,
-        userInfo: nil,
-        deliverImmediately: true
-      )
+    let durationSec = reducedMotion ? 0.0 : (dockedExternal ? 0.48 : 0.42)
+    orbAnimTimer?.cancel()
+    orbAnimTimer = nil
+
+    if !dockedExternal && !panel.isVisible {
+      sendHostCommand("companionOrbDocked")
+      menuBarController?.setCompanionOrbChecked(false)
+      return true
     }
+
+    let runParabolicFlight = { [weak self, weak panel] (fromPt: NSPoint, toPt: NSPoint, onComplete: @escaping () -> Void) in
+      guard let panel = panel else { return }
+      if durationSec <= 0 {
+        panel.setFrameOrigin(toPt)
+        onComplete()
+        return
+      }
+      let startTime = CACurrentMediaTime()
+      let timer = DispatchSource.makeTimerSource(queue: .main)
+      timer.schedule(deadline: .now(), repeating: .milliseconds(10))
+      timer.setEventHandler { [weak self, weak panel] in
+        guard let panel = panel else {
+          self?.orbAnimTimer?.cancel()
+          self?.orbAnimTimer = nil
+          return
+        }
+        let t = min(max((CACurrentMediaTime() - startTime) / durationSec, 0.0), 1.0)
+        let inv = 1.0 - t
+        let eased = 1.0 - (inv * inv * inv * inv * inv)
+        let arcY = sin(Double.pi * t) * 16.0
+        let curX = Double(fromPt.x) + (Double(toPt.x) - Double(fromPt.x)) * eased
+        let curY = Double(fromPt.y) + (Double(toPt.y) - Double(fromPt.y)) * eased + arcY
+        panel.setFrameOrigin(NSPoint(x: curX, y: curY))
+        if t >= 1.0 {
+          self?.orbAnimTimer?.cancel()
+          self?.orbAnimTimer = nil
+          onComplete()
+        }
+      }
+      self?.orbAnimTimer = timer
+      timer.resume()
+    }
+
+    if dockedExternal {
+      pushOrbState(persona: mascot, state: "takeoff", tool: statusLabel)
+      if wasFresh {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+          self?.pushOrbState(persona: mascot, state: "takeoff", tool: statusLabel)
+        }
+      }
+      let fromPt = NSPoint(x: startX, y: startY)
+      let toPt = NSPoint(x: dockX, y: dockY)
+      panel.setFrame(NSRect(origin: fromPt, size: NSSize(width: orbW, height: orbH)), display: true)
+      panel.orderFrontRegardless()
+      runParabolicFlight(fromPt, toPt) { [weak self] in
+        self?.pushOrbState(persona: mascot, state: "happy", tool: statusLabel)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { [weak self] in
+          self?.pushOrbState(persona: mascot, state: "idle", tool: "")
+        }
+      }
+    } else {
+      pushOrbState(persona: mascot, state: "land", tool: "")
+      let fromPt = panel.frame.origin
+      let toPt = NSPoint(x: startX, y: startY)
+      runParabolicFlight(fromPt, toPt) { [weak self, weak panel] in
+        panel?.orderOut(nil)
+        self?.sendHostCommand("companionOrbDocked")
+      }
+    }
+
     menuBarController?.setCompanionOrbChecked(dockedExternal)
     return true
   }
 
   private func setCompanionOrbVisible(_ visible: Bool) -> Bool {
     if visible {
-      _ = prewarmCompanionOrb(mascot: "ino")
-      if let data = try? JSONSerialization.data(withJSONObject: ["mode": "showDirect", "mascot": "ino"]),
-         let jsonStr = String(data: data, encoding: .utf8) {
-        DistributedNotificationCenter.default().postNotificationName(
-          Self.orbTransitionNotification,
-          object: jsonStr,
-          userInfo: nil,
-          deliverImmediately: true
-        )
+      let wasFresh = (orbPanel == nil)
+      guard let panel = ensureOrbPanel(mascot: currentMascot) else {
+        return false
       }
+      pushOrbState(persona: currentMascot, state: "idle", tool: "")
+      if wasFresh {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+          guard let self = self else { return }
+          self.pushOrbState(persona: self.currentMascot, state: "idle", tool: "")
+        }
+      }
+      panel.orderFrontRegardless()
+      menuBarController?.setCompanionOrbChecked(true)
       return true
     }
 
-    if let data = try? JSONSerialization.data(withJSONObject: ["mode": "hideDirect"]),
-       let jsonStr = String(data: data, encoding: .utf8) {
-      DistributedNotificationCenter.default().postNotificationName(
-        Self.orbTransitionNotification,
-        object: jsonStr,
-        userInfo: nil,
-        deliverImmediately: true
-      )
-    }
+    orbAnimTimer?.cancel()
+    orbAnimTimer = nil
+    orbPanel?.orderOut(nil)
+    menuBarController?.setCompanionOrbChecked(false)
     return true
   }
 
   private func terminateChildProcesses() {
-    if let orb = orbProcess, orb.isRunning {
-      orb.terminate()
-    }
-    orbProcess = nil
+    orbAnimTimer?.cancel()
+    orbAnimTimer = nil
 
-    if let console = consoleProcess, console.isRunning {
-      console.terminate()
-    }
-    consoleProcess = nil
+    orbChannel?.setMethodCallHandler(nil)
+    orbChannel = nil
+    orbPanel?.orderOut(nil)
+    orbPanel?.close()
+    orbPanel = nil
+    orbEngine?.shutDownEngine()
+    orbEngine = nil
 
-    for (_, proc) in spawnedWindows where proc.isRunning {
-      proc.terminate()
-    }
+    consoleChannel?.setMethodCallHandler(nil)
+    consoleChannel = nil
+    consolePanel?.orderOut(nil)
+    consolePanel?.close()
+    consolePanel = nil
+    consoleEngine?.shutDownEngine()
+    consoleEngine = nil
+
+    let windowsToClose = Array(spawnedWindows.values)
     spawnedWindows.removeAll()
+    spawnedWindowControllers.removeAll()
+    for win in windowsToClose {
+      win.close()
+    }
   }
 
   // MARK: - Deep Links
@@ -728,7 +919,7 @@ class AppDelegate: FlutterAppDelegate {
     }
 
     // Forward custom intochat:// scheme activation to the local Kernel when reachable.
-    let token = KernelSupervisor.shared.presenceToken
+    let token = resolvePresenceToken()
     guard !token.isEmpty else { return }
     var components = URLComponents(
       url: KernelSupervisor.shared.kernelBaseURL.appendingPathComponent("api/workspace/deep-link"),

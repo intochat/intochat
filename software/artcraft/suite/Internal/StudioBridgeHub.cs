@@ -43,6 +43,25 @@ internal sealed record StudioBridgeInbound(
     JsonElement? Result = null,
     string? Error = null);
 
+internal sealed record GitHubReleaseAssetDto(
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("browser_download_url")] string? BrowserDownloadUrl,
+    [property: JsonPropertyName("size")] long? Size = null);
+
+internal sealed record GitHubReleaseDto(
+    [property: JsonPropertyName("tag_name")] string? TagName,
+    [property: JsonPropertyName("assets")] GitHubReleaseAssetDto[]? Assets = null);
+
+internal sealed record ArtCraftProvisionStatusResponse(
+    string StudioId,
+    bool Installed,
+    string? Version,
+    bool IsDownloading,
+    double Progress,
+    string State,
+    string? Message = null,
+    string? Error = null);
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ArtCraftLeasedSaveResponse))]
 [JsonSerializable(typeof(ArtCraftLeaseErrorResponse))]
@@ -50,6 +69,9 @@ internal sealed record StudioBridgeInbound(
 [JsonSerializable(typeof(ArtCraftLeaseFolderResponse))]
 [JsonSerializable(typeof(StudioBridgeOutbound))]
 [JsonSerializable(typeof(StudioBridgeInbound))]
+[JsonSerializable(typeof(GitHubReleaseDto))]
+[JsonSerializable(typeof(GitHubReleaseAssetDto))]
+[JsonSerializable(typeof(ArtCraftProvisionStatusResponse))]
 internal sealed partial class ArtCraftBridgeJsonContext : JsonSerializerContext;
 
 internal sealed class StudioBridgeHub

@@ -124,7 +124,8 @@ internal sealed class MarketplaceScreen(
     [PersistentState("app-marketplace", "brain-state")] IPersistentState<MarketplaceScreenState> state,
     MarketplaceView? marketplaceView = null,
     IGrainFactory? grains = null,
-    IEnumerable<IConnectorDescriptor>? connectorDescriptors = null)
+    IEnumerable<IConnectorDescriptor>? connectorDescriptors = null,
+    IEnumerable<ISoftwarePackageProvisioner>? packageProvisioners = null)
     : Screen<MarketplaceScreenState>(state), IMarketplaceScreen
 {
     private ConnectorDescriptor[] _liveConnectors = [];
@@ -160,8 +161,20 @@ internal sealed class MarketplaceScreen(
     {
         var tab = NormalizeTab(s.Tab);
         var query = (s.SearchQuery ?? string.Empty).Trim();
-        var installed = new HashSet<string>(s.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase);
         var allCards = MarketplaceStoreCatalog.BuildCatalog(s, _liveConnectors);
+        var installed = new HashSet<string>(s.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase);
+        var provStatuses = new Dictionary<string, SoftwareProvisionStatus>(StringComparer.OrdinalIgnoreCase);
+        foreach (var card in allCards)
+        {
+            if (FindProvisioner(card.Id)?.GetStatus(card.Id) is { } ps)
+            {
+                provStatuses[card.Id] = ps;
+                if (ps.IsInstalled)
+                {
+                    installed.Add(card.Id);
+                }
+            }
+        }
         var visibleCards = MarketplaceStoreCatalog.FilterCards(allCards, tab, query, installed);
 
         var header = Layout.HStack(
@@ -226,7 +239,7 @@ internal sealed class MarketplaceScreen(
             rootNodes.Add(Layout.Grid(
                 columns: 3,
                 gap: 16,
-                children: [.. visibleCards.Select(card => RenderStoreCard(card, installed))]));
+                children: [.. visibleCards.Select(card => RenderStoreCard(card, installed, provStatuses.GetValueOrDefault(card.Id)))]));
         }
 
         if (s.PendingConsentId is { Length: > 0 } consentId
@@ -257,9 +270,29 @@ internal sealed class MarketplaceScreen(
         return new View("Marketplace", Layout.VStack(Space.Lg, [.. rootNodes]));
     }
 
-    private static Node RenderStoreCard(MarketplaceStoreCard card, HashSet<string> installed)
+    private static Node RenderStoreCard(
+        MarketplaceStoreCard card,
+        HashSet<string> installed,
+        SoftwareProvisionStatus? provisionStatus)
     {
-        var isInstalled = card.IsBuiltIn || installed.Contains(card.Id);
+        var isProvisionInstalled = provisionStatus?.IsInstalled == true;
+        var isInstalled = card.IsBuiltIn || isProvisionInstalled || installed.Contains(card.Id);
+        var subtitleVersion = provisionStatus?.InstalledVersion is { Length: > 0 } pv
+            ? $"v{pv}"
+            : (card.Version.Equals("Latest", StringComparison.OrdinalIgnoreCase) ? "Latest (GitHub)" : $"v{card.Version}");
+
+        Node statusNode = isInstalled
+            ? new StatusPill(
+                StatusKind.Done,
+                provisionStatus?.InstalledVersion is { Length: > 0 } iv
+                    ? $"Installed · v{iv}"
+                    : (card.IsBuiltIn ? "Built-in" : "Installed"))
+            : card.IsZoneCIsolated
+                ? new Badge($"Zone C · {card.LicenseSpdx ?? "GPL-3.0"}", Tone: "warning", Icon: Icons.TriangleAlert)
+                : provisionStatus is not null
+                    ? new Badge("Latest · GitHub", Tone: "accent", Icon: "download")
+                    : new Badge("SignedOfficial", Tone: "accent", Icon: "shield-check");
+
         return Layout.Panel(
             key: $"card:{card.Id}",
             surface: SurfaceKind.Elevated,
@@ -269,19 +302,18 @@ internal sealed class MarketplaceScreen(
                 Layout.HStack(
                     Space.Sm,
                     new BrandIcon($"brand:{card.Id}", card.BrandAsset, Size: 36, IsAppTile: card.IsAppTile),
-                    new Heading(card.Title, 3, $"{card.PublisherLabel} · v{card.Version}")),
+                    new Heading(card.Title, 3, $"{card.PublisherLabel} · {subtitleVersion}")),
                 new Text(card.Summary) { Tone = "muted" },
                 Layout.HStack(
                     Space.Sm,
+                    statusNode,
                     isInstalled
-                        ? new StatusPill(StatusKind.Done, card.IsBuiltIn ? "Built-in" : "Installed")
-                        : card.IsZoneCIsolated
-                            ? new Badge($"Zone C · {card.LicenseSpdx ?? "GPL-3.0"}", Tone: "warning", Icon: Icons.TriangleAlert)
-                            : new Badge("SignedOfficial", Tone: "accent", Icon: "shield-check"),
-                    isInstalled
-                        ? new Button($"btn:open:{card.Id}", "Open", Intent: new Intent(IntentKind.OpenWindow, card.OpenTarget), Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm)
+                        ? new Button($"btn:open:{card.Id}", "Open", Intent: new Intent(IntentKind.OpenWindow, card.OpenTarget), Variant: ButtonVariant.Primary).WithSize(ControlSize.Sm)
                         : new Button($"btn:install:{card.Id}", "Install", Variant: ButtonVariant.Primary).Sends(new MarketplaceRequestInstall(card.Id)).WithSize(ControlSize.Sm),
-                    !card.IsBuiltIn && isInstalled
+                    !isInstalled && provisionStatus is not null
+                        ? new Button($"btn:open:{card.Id}", "Launch", Intent: new Intent(IntentKind.OpenWindow, card.OpenTarget), Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm)
+                        : null,
+                    !card.IsBuiltIn && isInstalled && provisionStatus is null
                         ? new Button($"btn:uninstall:{card.Id}", "Uninstall", Variant: ButtonVariant.Ghost).Sends(new MarketplaceConfirmUninstall(card.Id)).WithSize(ControlSize.Sm)
                         : null),
             ]);
@@ -499,6 +531,23 @@ internal sealed class MarketplaceScreen(
             return;
         }
 
+        string statusText = "Installed & verified.";
+        if (FindProvisioner(msg.Id) is { } provisioner)
+        {
+            var prov = await provisioner.EnsureInstalledAsync(msg.Id);
+            if (!prov.IsInstalled)
+            {
+                await Show(State with
+                {
+                    PendingConsentId = null,
+                    ErrorMessage = prov.Error ?? $"Failed to download {card?.Title ?? msg.Id} from GitHub.",
+                });
+                return;
+            }
+
+            statusText = $"Installed {card?.Title ?? msg.Id} v{prov.InstalledVersion} from GitHub.";
+        }
+
         var next = new HashSet<string>(State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase) { msg.Id };
         await PersistInstallToCatalogAsync(msg.Id, card);
         IntoChatTelemetry.MarketplaceInstalls.Add(1, new KeyValuePair<string, object?>("package_id", msg.Id));
@@ -508,7 +557,7 @@ internal sealed class MarketplaceScreen(
             PendingConsentId = null,
             LastUninstalledId = null,
             ErrorMessage = null,
-            Status = "Installed & verified.",
+            Status = statusText,
         });
     }
 
@@ -626,6 +675,9 @@ internal sealed class MarketplaceScreen(
             PendingConsentId = id,
         });
     }
+
+    private ISoftwarePackageProvisioner? FindProvisioner(string id)
+        => (packageProvisioners ?? []).FirstOrDefault(p => p.CanHandle(id));
 
     private MarketplaceStoreCard? FindCard(MarketplaceScreenState s, string id)
         => MarketplaceStoreCatalog.BuildCatalog(s, _liveConnectors)

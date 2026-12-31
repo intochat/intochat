@@ -1132,7 +1132,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
                     Key: "btn:command-center",
                     Title: "Command Center",
                     BrandAsset: "assets/icons/svg/command_center.svg",
-                    TrailingBadge: "Ctrl + /",
+                    TrailingBadge: OperatingSystem.IsMacOS() ? "⌘K" : "Ctrl + /",
                     Intent: new Intent(IntentKind.OpenWindow, "console"),
                     Compact: true),
                 new ListItem(

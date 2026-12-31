@@ -283,9 +283,14 @@ internal static class SettingsWorkspaceAndSystemPanes
                     Description: "Subtle editorial chime when Assistant finishes long background tasks.",
                     Control: new Toggle("toggle:sound-effects", "Enabled", s.SoundEffects, ScreenCommands.Sends(new ToggleSettingFlagSignal("notifications.sounds", !s.SoundEffects)))))));
 
-    public static Node RenderKeyboard(SettingsShellState s) => Layout.VStack(
+    public static Node RenderKeyboard(SettingsShellState s)
+    {
+        var cmdKey = OperatingSystem.IsMacOS() ? "⌘K" : "Ctrl + /";
+        var newChatKey = OperatingSystem.IsMacOS() ? "⌘N" : "Ctrl + N";
+        var settingsKey = OperatingSystem.IsMacOS() ? "⌘," : "Ctrl + ,";
+        return Layout.VStack(
         Space.Lg,
-        new Heading("Keyboard (Ctrl + /)", 2, "Global & window shortcuts reference."),
+        new Heading($"Keyboard ({cmdKey})", 2, "Global & window shortcuts reference."),
         Layout.Panel(
             key: "panel:keyboard",
             title: "Global & Window Hotkeys",
@@ -293,28 +298,29 @@ internal static class SettingsWorkspaceAndSystemPanes
                 Space.Sm,
                 new SettingRow(
                     Key: "row:kb-command-center",
-                    Title: "Open Command Center — Ctrl + /",
+                    Title: $"Open Command Center — {cmdKey}",
                     Description: "Universal launcher for apps, files, settings, and Ask Assistant.",
                     Control: Layout.HStack(
                         Space.Sm,
-                        new KeyCap("Ctrl + /"),
+                        new KeyCap(cmdKey),
                         new Toggle("toggle:kb-command-center", "Enabled", s.HotkeyCommandCenter, ScreenCommands.Sends(new ToggleSettingFlagSignal("keyboard.command-center", !s.HotkeyCommandCenter))))),
                 new SettingRow(
                     Key: "row:kb-new-chat",
-                    Title: "New Chat Session — Ctrl + N",
+                    Title: $"New Chat Session — {newChatKey}",
                     Description: "Opens a fresh conversation thread immediately.",
                     Control: Layout.HStack(
                         Space.Sm,
-                        new KeyCap("Ctrl + N"),
+                        new KeyCap(newChatKey),
                         new Toggle("toggle:kb-new-chat", "Enabled", s.HotkeyNewChat, ScreenCommands.Sends(new ToggleSettingFlagSignal("keyboard.new-chat", !s.HotkeyNewChat))))),
                 new SettingRow(
                     Key: "row:kb-settings",
-                    Title: "Open Settings Window — Ctrl + ,",
+                    Title: $"Open Settings Window — {settingsKey}",
                     Description: "Launches dedicated native Settings window.",
                     Control: Layout.HStack(
                         Space.Sm,
-                        new KeyCap("Ctrl + ,"),
+                        new KeyCap(settingsKey),
                         new Toggle("toggle:kb-settings", "Enabled", s.HotkeySettings, ScreenCommands.Sends(new ToggleSettingFlagSignal("keyboard.settings", !s.HotkeySettings))))))));
+    }
 
     public static Node RenderDanger(SettingsShellState s) => Layout.VStack(
         Space.Lg,

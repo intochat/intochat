@@ -22,6 +22,8 @@ public sealed class ArtCraftWebEndpointsAuthFacts
             .ToArray();
 
         AssertProtected(endpoints, "/artcraft/{studioId}/bridge");
+        AssertProtected(endpoints, "/api/artcraft/{studioId}/status");
+        AssertProtected(endpoints, "/api/artcraft/{studioId}/install");
         AssertProtected(endpoints, "/api/artcraft/leased-file");
         AssertProtected(endpoints, "/api/artcraft/lease-folder");
         AssertProtected(endpoints, "/brains/{brainId}/workspace-files/{**relPath}");

@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Orleans.Runtime;
+using Orleans.Storage;
 using Orleans.Utilities;
 
 namespace IntoChat.Sdk.UI.Screens;
@@ -370,6 +371,21 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         try
         {
             await PersistentState.WriteStateAsync();
+        }
+        catch (InconsistentStateException)
+        {
+            // Refresh stale ETag from storage once and re-apply deterministic screen state.
+            await PersistentState.ReadStateAsync();
+            PersistentState.State = next;
+            try
+            {
+                await PersistentState.WriteStateAsync();
+            }
+            catch
+            {
+                PersistentState.State = previous;
+                throw;
+            }
         }
         catch
         {

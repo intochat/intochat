@@ -49,6 +49,60 @@ internal static class ArtCraftWebEndpoints
             return Results.Content(BuildHostWrapperHtml(desc.Id, desc.Title, hasWasmBundle), "text/html; charset=utf-8");
         }).AllowAnonymous();
 
+        app.MapGet("/api/artcraft/{studioId}/status", (
+            string studioId,
+            ArtCraftBundleProvisioner? provisioner) =>
+        {
+            var desc = ArtCraftCatalog.Find(studioId);
+            if (desc is null || string.Equals(desc.Id, "artcraft", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.NotFound();
+            }
+
+            if (provisioner is not null)
+            {
+                return Results.Json(provisioner.GetStudioStatus(desc.Id), ArtCraftBridgeJsonContext.Default.ArtCraftProvisionStatusResponse);
+            }
+
+            var ver = ArtCraftCatalog.GetInstalledVersion(desc.Id);
+            var fallback = new ArtCraftProvisionStatusResponse(
+                desc.Id,
+                Installed: ver is not null,
+                Version: ver,
+                IsDownloading: false,
+                Progress: ver is not null ? 1.0 : 0.0,
+                State: ver is not null ? "installed" : "not-installed",
+                Message: ver is not null ? $"{desc.Title} v{ver} ready." : null);
+            return Results.Json(fallback, ArtCraftBridgeJsonContext.Default.ArtCraftProvisionStatusResponse);
+        }).RequireAuthorization("IntoChatOS.Policy");
+
+        app.MapPost("/api/artcraft/{studioId}/install", async (
+            string studioId,
+            bool? background,
+            ArtCraftBundleProvisioner? provisioner,
+            CancellationToken ct) =>
+        {
+            var desc = ArtCraftCatalog.Find(studioId);
+            if (desc is null || string.Equals(desc.Id, "artcraft", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.NotFound();
+            }
+
+            if (provisioner is null)
+            {
+                return Results.Problem("ArtCraft provisioner is not registered on this host.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            if (background == true)
+            {
+                provisioner.StartBackgroundInstall(desc.Id);
+                return Results.Json(provisioner.GetStudioStatus(desc.Id), ArtCraftBridgeJsonContext.Default.ArtCraftProvisionStatusResponse);
+            }
+
+            _ = await provisioner.EnsureInstalledAsync(desc.Id, ct).ConfigureAwait(false);
+            return Results.Json(provisioner.GetStudioStatus(desc.Id), ArtCraftBridgeJsonContext.Default.ArtCraftProvisionStatusResponse);
+        }).RequireAuthorization("IntoChatOS.Policy");
+
         app.MapGet("/artcraft/{studioId}/bridge", async (
             string studioId,
             string? brain,
@@ -580,9 +634,10 @@ internal static class ArtCraftWebEndpoints
 
     private static string BuildHostWrapperHtml(string studioId, string studioTitle, bool hasWasmBundle)
     {
+        var saveHint = OperatingSystem.IsMacOS() ? "Direct ⌘S" : "Direct Ctrl+S";
         var stageHtml = hasWasmBundle
             ? """  <iframe id="studio_frame" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>"""
-            : $"""  <div id="fallback_stage"><strong>{studioTitle}</strong><span>craft-web-host Direct Ctrl+S ready (WASM bundle not installed on this host).</span></div>""";
+            : $"""  <div id="fallback_stage"><strong>{studioTitle}</strong><span>craft-web-host {saveHint} ready (downloading latest WASM bundle from GitHub or launch from Studio window).</span></div>""";
 
         return CachedHostHtmlTemplate.Value
             .Replace("__STUDIO_TITLE__", studioTitle, StringComparison.Ordinal)

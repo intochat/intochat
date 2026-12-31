@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
@@ -91,7 +92,7 @@ final class _IcInlineAppCardState extends State<IcInlineAppCard> {
                   ),
                 if (widget.onPopOut != null)
                   IcButton(
-                    label: 'Pop Out',
+                    label: kIsWeb ? 'Pop Out' : 'Open Window',
                     size: IcControlSize.sm,
                     tone: IcButtonTone.ghost,
                     onPressed: widget.onPopOut,

@@ -22,6 +22,42 @@ final class DesktopAppTile {
   final String? category;
 }
 
+final class ArtCraftStudioStatus {
+  const ArtCraftStudioStatus({
+    required this.studioId,
+    required this.installed,
+    this.version,
+    this.isDownloading = false,
+    this.progress = 0.0,
+    this.state = 'not-installed',
+    this.message,
+    this.error,
+  });
+
+  factory ArtCraftStudioStatus.fromJson(
+    String studioId,
+    Map<String, dynamic> map,
+  ) => ArtCraftStudioStatus(
+    studioId: map['studioId']?.toString() ?? studioId,
+    installed: map['installed'] == true,
+    version: map['version']?.toString(),
+    isDownloading: map['isDownloading'] == true,
+    progress: (map['progress'] as num?)?.toDouble() ?? 0.0,
+    state: map['state']?.toString() ?? 'not-installed',
+    message: map['message']?.toString(),
+    error: map['error']?.toString(),
+  );
+
+  final String studioId;
+  final bool installed;
+  final String? version;
+  final bool isDownloading;
+  final double progress;
+  final String state;
+  final String? message;
+  final String? error;
+}
+
 final class LeasedFileException implements Exception {
   const LeasedFileException({
     required this.statusCode,
@@ -470,6 +506,56 @@ final class KernelClient {
 
   Future<Map<String, WindowSpec>> fetchWindowSpecs() async =>
       (await fetchDesktopProjection()).windowSpecs;
+
+  Future<ArtCraftStudioStatus> getArtCraftStudioStatus(String studioId) async {
+    await ensureAuthenticated();
+    final encoded = Uri.encodeComponent(studioId.trim().toLowerCase());
+    final res = await _http
+        .get(
+          baseUri.resolve('/api/artcraft/$encoded/status'),
+          headers: _authHeaders(),
+        )
+        .timeout(const Duration(seconds: 15));
+    _captureCookies(res);
+    if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
+      throw StateError('Failed to query $studioId status (${res.statusCode}).');
+    }
+    final decoded = jsonDecode(res.body);
+    return ArtCraftStudioStatus.fromJson(
+      studioId,
+      decoded is Map ? Map<String, dynamic>.from(decoded) : const {},
+    );
+  }
+
+  Future<ArtCraftStudioStatus> installArtCraftStudio(
+    String studioId, {
+    bool background = true,
+  }) async {
+    await ensureAuthenticated();
+    final encoded = Uri.encodeComponent(studioId.trim().toLowerCase());
+    final uri = baseUri
+        .resolve('/api/artcraft/$encoded/install')
+        .replace(
+          queryParameters: {'background': background ? 'true' : 'false'},
+        );
+    final res = await _http
+        .post(uri, headers: _authHeaders())
+        .timeout(
+          background ? const Duration(seconds: 20) : const Duration(minutes: 5),
+        );
+    _captureCookies(res);
+    if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
+      final detail = _extractErrorMessage(res.body);
+      throw StateError(
+        detail ?? 'Failed to install $studioId (${res.statusCode}).',
+      );
+    }
+    final decoded = jsonDecode(res.body);
+    return ArtCraftStudioStatus.fromJson(
+      studioId,
+      decoded is Map ? Map<String, dynamic>.from(decoded) : const {},
+    );
+  }
 
   Map<String, String> wsAuthHeaders() => _authHeaders();
 

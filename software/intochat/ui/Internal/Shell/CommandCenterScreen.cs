@@ -108,6 +108,10 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
         return Show(State with { DarkMode = nextDark, LastAction = nextDark ? "dark-mode:on" : "dark-mode:off" });
     }
 
+    private static string CommandCenterShortcut => OperatingSystem.IsMacOS() ? "⌘K" : "Ctrl + /";
+    private static string NewChatShortcut => OperatingSystem.IsMacOS() ? "⌘N" : "Ctrl+N";
+    private static string SettingsShortcut => OperatingSystem.IsMacOS() ? "⌘," : "Ctrl+,";
+
     protected override View Render(CommandCenterState s)
     {
         var entries = _entries.Length > 0 ? _entries : BuildEntriesFromRegistry();
@@ -115,14 +119,14 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
         var items = BuildRows(s, entries, trimmed);
 
         return new View(
-            "Command Center (Ctrl + /)",
+            $"Command Center ({CommandCenterShortcut})",
             new CommandPalette(
                 Key: "palette:command-center",
                 Title: "Command Center",
                 Query: s.Query ?? string.Empty,
                 Items: items,
                 Placeholder: "Search apps, settings, or ask Assistant...",
-                ShortcutHint: "Ctrl + /",
+                ShortcutHint: CommandCenterShortcut,
                 BrandAsset: BrandAssets.App("command_center"),
                 OnQueryChanged: Sends(new CommandCenterSearch()),
                 AutoFocus: true,
@@ -133,9 +137,9 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
     {
         var list = new List<CommandCatalogEntry>
         {
-            new("row:new-chat", "New Chat", "Command", BrandAssets.App("chat"), "Ctrl+N", new Intent(IntentKind.OpenWindow, "new-chat"), "new chat conversation assistant"),
+            new("row:new-chat", "New Chat", "Command", BrandAssets.App("chat"), NewChatShortcut, new Intent(IntentKind.OpenWindow, "new-chat"), "new chat conversation assistant"),
             new("row:settings-ai", "Settings · AI & Providers", "Setting", BrandAssets.App("settings"), "Enter", new Intent(IntentKind.OpenSettings, "ai"), "ai models providers ollama openai google"),
-            new("row:app-settings", "Settings", "Setting", BrandAssets.App("settings"), "Ctrl+,", new Intent(IntentKind.OpenSettings, null), "settings preferences profile"),
+            new("row:app-settings", "Settings", "Setting", BrandAssets.App("settings"), SettingsShortcut, new Intent(IntentKind.OpenSettings, null), "settings preferences profile"),
         };
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "console", "settings" };
         var loadedFromInstalled = false;
@@ -180,9 +184,9 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
     {
         var list = new List<CommandCatalogEntry>
         {
-            new("row:new-chat", "New Chat", "Command", BrandAssets.App("chat"), "Ctrl+N", new Intent(IntentKind.OpenWindow, "new-chat"), "new chat conversation assistant"),
+            new("row:new-chat", "New Chat", "Command", BrandAssets.App("chat"), NewChatShortcut, new Intent(IntentKind.OpenWindow, "new-chat"), "new chat conversation assistant"),
             new("row:settings-ai", "Settings · AI & Providers", "Setting", BrandAssets.App("settings"), "Enter", new Intent(IntentKind.OpenSettings, "ai"), "ai models providers ollama openai google"),
-            new("row:app-settings", "Settings", "Setting", BrandAssets.App("settings"), "Ctrl+,", new Intent(IntentKind.OpenSettings, null), "settings preferences profile"),
+            new("row:app-settings", "Settings", "Setting", BrandAssets.App("settings"), SettingsShortcut, new Intent(IntentKind.OpenSettings, null), "settings preferences profile"),
         };
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "console", "settings" };
@@ -225,7 +229,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             Title: title,
             Subtitle: category,
             BrandAsset: brand,
-            TrailingBadge: isSettings ? "Ctrl+," : "Enter",
+            TrailingBadge: isSettings ? SettingsShortcut : "Enter",
             Intent: intent,
             Keywords: $"{norm} {title} {category} {description}");
     }

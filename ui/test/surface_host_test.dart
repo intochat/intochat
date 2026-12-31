@@ -54,6 +54,38 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets('hides Pop Out when onPopOutDocked is omitted', (
+        tester,
+      ) async {
+        await tester.binding.setSurfaceSize(const Size(1400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final docked = DockedSurface(
+          appId: 'notes',
+          title: 'IntoChat · Notes',
+          spec: WindowSpec.defaultsForRole(WindowRole.workspace),
+        );
+
+        await tester.pumpWidget(
+          IcTheme(
+            data: entry.value,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: SurfaceHost(
+                primary: const Center(child: Text('Chat Primary')),
+                docked: docked,
+                buildSurface: (s, {onClose}) =>
+                    Center(child: Text('Surface ${s.appId}')),
+                onCloseDocked: () {},
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Pop Out'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('renders adaptive full-pane + centered Sheet on mobile', (
         tester,
       ) async {

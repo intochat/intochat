@@ -184,9 +184,11 @@ final class DesktopWindowService {
       };
       return await _channel.invokeMethod<bool>('openNativeWindow', payload) ??
           false;
-    } on MissingPluginException {
+    } on MissingPluginException catch (e) {
+      debugPrint('openNativeWindow MissingPluginException for $appId: $e');
       return false;
-    } on PlatformException {
+    } on PlatformException catch (e) {
+      debugPrint('openNativeWindow PlatformException for $appId: $e');
       return false;
     }
   }

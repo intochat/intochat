@@ -1,5 +1,6 @@
 import Carbon.HIToolbox
 import Cocoa
+import FlutterMacOS
 import Foundation
 
 /// Native macOS Menu Bar controller (`NSStatusItem`) keeping IntoChat, the `:7443` Mesh,
@@ -15,9 +16,8 @@ final class MenuBarController: NSObject {
   private var startAtLoginMenuItem: NSMenuItem?
   private var hotKeyRef: EventHotKeyRef?
   private var hotKeyEventHandler: EventHandlerRef?
-  private var globalKeyMonitor: Any?
-  private var lastCmdSlashTimestamp: TimeInterval = 0
-  private var activeHotkeyLabel: String = "⌘/+/"
+  private var localKeyMonitor: Any?
+  private var activeHotkeyLabel: String = "⌥Space"
   private var activeMascot: String = "Ino"
 
   private let onOpenDeepLink: (String) -> Void
@@ -125,25 +125,38 @@ final class MenuBarController: NSObject {
 
   func registerDefaultGlobalHotkey() {
     unregisterGlobalHotkey()
-    // Primary: Double-tap ⌘ + / + / within 380ms (leaves single ⌘/ untouched for IDEs).
-    activeHotkeyLabel = "⌘/+/"
-    consoleMenuItem?.title = "Open Console (\(activeHotkeyLabel))"
-    globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      guard let self = self else { return }
+    // Register Option+Space globally via Carbon (works without Accessibility permission and
+    // leaves Spotlight Cmd+Space and IDE Cmd+/ untouched).
+    _ = registerCarbonHotKey(
+      keyCode: UInt32(kVK_Space),
+      modifiers: UInt32(optionKey),
+      label: "⌥Space"
+    )
+    installLocalShortcutsMonitor()
+  }
+
+  private func installLocalShortcutsMonitor() {
+    guard localKeyMonitor == nil else { return }
+    localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let self = self else { return event }
       let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-      if event.keyCode == UInt16(kVK_ANSI_Slash) && flags == .command {
-        let now = Date().timeIntervalSinceReferenceDate
-        if self.lastCmdSlashTimestamp > 0 && (now - self.lastCmdSlashTimestamp) <= 0.38 {
-          self.lastCmdSlashTimestamp = 0
+      if flags == .command {
+        if event.keyCode == UInt16(kVK_ANSI_K) {
           DispatchQueue.main.async {
-            self.onSummonConsole()
+            self.showAndActivateMainWindow()
+            self.onHostCommand("openConsole")
           }
-        } else {
-          self.lastCmdSlashTimestamp = now
+          return nil
         }
-      } else {
-        self.lastCmdSlashTimestamp = 0
+        if event.keyCode == UInt16(kVK_ANSI_Comma) {
+          DispatchQueue.main.async {
+            self.showAndActivateMainWindow()
+            self.onHostCommand("openSettings")
+          }
+          return nil
+        }
       }
+      return event
     }
   }
 
@@ -179,11 +192,10 @@ final class MenuBarController: NSObject {
   }
 
   func unregisterGlobalHotkey() {
-    if let monitor = globalKeyMonitor {
+    if let monitor = localKeyMonitor {
       NSEvent.removeMonitor(monitor)
-      globalKeyMonitor = nil
+      localKeyMonitor = nil
     }
-    lastCmdSlashTimestamp = 0
     if let ref = hotKeyRef {
       UnregisterEventHotKey(ref)
       hotKeyRef = nil
@@ -239,11 +251,12 @@ final class MenuBarController: NSObject {
   func showAndActivateMainWindow() {
     NSApp.setActivationPolicy(.regular)
     NSApp.activate(ignoringOtherApps: true)
-    for window in NSApp.windows {
-      if window is MainFlutterWindow || window.contentViewController != nil {
-        window.makeKeyAndOrderFront(nil)
-        return
-      }
+    if let mainWindow = NSApp.windows.first(where: { $0 is MainFlutterWindow }) {
+      mainWindow.makeKeyAndOrderFront(nil)
+      return
+    }
+    if let fallback = (NSApp.delegate as? FlutterAppDelegate)?.mainFlutterWindow {
+      fallback.makeKeyAndOrderFront(nil)
     }
   }
 

@@ -34,10 +34,12 @@ internal sealed class CompanionSettingsScreen(
     [PersistentState("settings-companion", "brain-state")] IPersistentState<CompanionSettingsState> state)
     : Screen<CompanionSettingsState>(state), ICompanionSettingsScreen
 {
+    private static string CommandCenterShortcut => OperatingSystem.IsMacOS() ? "⌘K / ⌥Space" : "Ctrl + /";
+
     protected override View Render(CompanionSettingsState s) => new("Desktop & Mascots",
         Layout.VStack(
             Space.Lg,
-            new Heading("Desktop & Mascots", 2, "Command Center (Ctrl + /) and 10 Living 60fps Lottie Mascots."),
+            new Heading("Desktop & Mascots", 2, $"Command Center ({CommandCenterShortcut}) and 10 Living 60fps Lottie Mascots."),
             new SettingSection(
                 Key: "panel:companion-toggle",
                 Eyebrow: "Desktop Shell",
@@ -50,9 +52,9 @@ internal sealed class CompanionSettingsScreen(
                         Control: new Toggle("toggle:orb-enabled", "Enabled", s.OrbEnabled, Sends(new SetCompanionOrbEnabledSignal(!s.OrbEnabled)))),
                     new SettingRow(
                         Key: "row:hotkey-console",
-                        Title: "Global Command Center Hotkey (Ctrl + /)",
+                        Title: $"Global Command Center Hotkey ({CommandCenterShortcut})",
                         Description: "Summons universal search and Ask Assistant from any window.",
-                        Control: new KeyCap("Ctrl + /")),
+                        Control: new KeyCap(OperatingSystem.IsMacOS() ? "⌥Space" : "Ctrl + /")),
                     new SettingRow(
                         Key: "row:minimize-tray",
                         Title: "Minimize to System Tray on Close",

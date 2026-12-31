@@ -1,16 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:webview_windows/webview_windows.dart';
 
-import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
-import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
-import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_embed_controller.dart';
+import 'package:intochat_os_flutter_shell/runtime/errors/friendly_error_formatter.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 Widget buildArtCraftEmbed({
   required String studioId,
@@ -24,21 +26,62 @@ Widget buildArtCraftEmbed({
   onPickSaveTarget,
   void Function(String reqId, String accept, bool multiple)? onRequestFsOpen,
   required VoidCallback onReload,
-}) => _ArtCraftWebView2Embed(
-  studioId: studioId,
-  embedUrl: embedUrl,
-  documentPath: documentPath,
-  kernelClient: kernelClient,
-  controller: controller,
-  onDirtyChanged: onDirtyChanged,
-  onDocumentChanged: onDocumentChanged,
-  onPickSaveTarget: onPickSaveTarget,
-  onRequestFsOpen: onRequestFsOpen,
-  onReload: onReload,
-);
+}) {
+  if (!Platform.isMacOS && !Platform.isWindows) {
+    return _ArtCraftUnsupportedWebView(studioId: studioId, onReload: onReload);
+  }
+  return _ArtCraftDesktopEmbed(
+    studioId: studioId,
+    embedUrl: embedUrl,
+    documentPath: documentPath,
+    kernelClient: kernelClient,
+    controller: controller,
+    onDirtyChanged: onDirtyChanged,
+    onDocumentChanged: onDocumentChanged,
+    onPickSaveTarget: onPickSaveTarget,
+    onRequestFsOpen: onRequestFsOpen,
+    onReload: onReload,
+  );
+}
 
-final class _ArtCraftWebView2Embed extends StatefulWidget {
-  const _ArtCraftWebView2Embed({
+final class _ArtCraftUnsupportedWebView extends StatelessWidget {
+  const _ArtCraftUnsupportedWebView({
+    required this.studioId,
+    required this.onReload,
+  });
+
+  final String studioId;
+  final VoidCallback onReload;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(t.space.p24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: t.space.p12,
+          children: [
+            Text(
+              'Embedded $studioId WebView is not supported on ${Platform.operatingSystem}',
+              style: t.type.h2,
+            ),
+            Text(
+              'Use the Web workspace or macOS/Windows desktop app to open $studioId.',
+              style: t.type.bodyMuted,
+              textAlign: TextAlign.center,
+            ),
+            IcButton(label: 'Reload Studio', onPressed: onReload),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _ArtCraftDesktopEmbed extends StatefulWidget {
+  const _ArtCraftDesktopEmbed({
     required this.studioId,
     required this.embedUrl,
     this.documentPath,
@@ -65,13 +108,16 @@ final class _ArtCraftWebView2Embed extends StatefulWidget {
   final VoidCallback onReload;
 
   @override
-  State<_ArtCraftWebView2Embed> createState() => _ArtCraftWebView2EmbedState();
+  State<_ArtCraftDesktopEmbed> createState() => _ArtCraftDesktopEmbedState();
 }
 
-final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
-  final WebviewController _controller = WebviewController();
-  StreamSubscription<dynamic>? _webMsgSub;
-  bool _ready = false;
+final class _ArtCraftDesktopEmbedState extends State<_ArtCraftDesktopEmbed> {
+  final WebviewController? _winController = Platform.isWindows
+      ? WebviewController()
+      : null;
+  StreamSubscription<dynamic>? _winMsgSub;
+  MethodChannel? _macChannel;
+  bool _ready = Platform.isMacOS;
   String? _error;
   String? _fileError;
   String? _leaseRequiredFolder;
@@ -86,7 +132,66 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
       completeFsOpen: _sendFsOpenResult,
       openDocumentPath: _openDocument,
     );
-    unawaited(_init());
+    if (Platform.isWindows) {
+      unawaited(_initWindows());
+    }
+  }
+
+  Future<void> _initWindows() async {
+    final ctrl = _winController!;
+    try {
+      await ctrl.initialize();
+      final canvas = mounted
+          ? (IcTheme.maybeOf(context)?.colors.canvas ??
+                IcPalette.obsidianInk.canvas)
+          : IcPalette.obsidianInk.canvas;
+      await ctrl.setBackgroundColor(canvas);
+      await ctrl.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
+      _winMsgSub = ctrl.webMessage.listen(
+        (raw) => unawaited(_handleWebMessage(raw)),
+      );
+      await ctrl.loadUrl(widget.embedUrl);
+      if (!mounted) return;
+      setState(() {
+        _ready = true;
+        _error = null;
+      });
+    } catch (err) {
+      if (!mounted) return;
+      final friendly = FriendlyErrorFormatter.format(
+        err,
+        action: 'open ${widget.studioId}',
+      );
+      setState(() => _error = friendly.summary);
+    }
+  }
+
+  void _onMacPlatformViewCreated(int viewId) {
+    final ch = MethodChannel('intochat.os/macos_webview_$viewId');
+    _macChannel = ch;
+    ch.setMethodCallHandler((call) async {
+      if (call.method == 'onWebMessage') {
+        await _handleWebMessage(call.arguments);
+      } else if (call.method == 'onLoadError' && mounted) {
+        setState(() => _error = call.arguments?.toString() ?? 'Load error');
+      }
+      return null;
+    });
+    final canvas = mounted
+        ? (IcTheme.maybeOf(context)?.colors.canvas ??
+              IcPalette.obsidianInk.canvas)
+        : IcPalette.obsidianInk.canvas;
+    unawaited(
+      ch.invokeMethod('setBackgroundColor', {'argb': canvas.toARGB32()}),
+    );
+  }
+
+  Future<void> _postWebMessage(String rawJson) async {
+    if (Platform.isMacOS) {
+      await _macChannel?.invokeMethod('postWebMessage', {'message': rawJson});
+    } else {
+      await _winController?.postWebMessage(rawJson);
+    }
   }
 
   Future<Map<String, String>> _authPayload() async {
@@ -105,7 +210,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
     bool cancelled = false,
   }) async {
     final auth = await _authPayload();
-    await _controller.postWebMessage(
+    await _postWebMessage(
       jsonEncode({
         'type': '${widget.studioId}:save-target-picked',
         'id': saveId,
@@ -122,7 +227,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
     bool cancelled = false,
   }) async {
     final auth = await _authPayload();
-    await _controller.postWebMessage(
+    await _postWebMessage(
       jsonEncode({
         'type': '${widget.studioId}:fs-open-result',
         'reqId': reqId,
@@ -131,34 +236,6 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
         ...auth,
       }),
     );
-  }
-
-  Future<void> _init() async {
-    try {
-      await _controller.initialize();
-      final canvas = mounted
-          ? (IcTheme.maybeOf(context)?.colors.canvas ??
-                IcPalette.obsidianInk.canvas)
-          : IcPalette.obsidianInk.canvas;
-      await _controller.setBackgroundColor(canvas);
-      await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
-      _webMsgSub = _controller.webMessage.listen((raw) {
-        unawaited(_handleWebMessage(raw));
-      });
-      await _controller.loadUrl(widget.embedUrl);
-      if (!mounted) return;
-      setState(() {
-        _ready = true;
-        _error = null;
-      });
-    } catch (err) {
-      if (!mounted) return;
-      final friendly = FriendlyErrorFormatter.format(
-        err,
-        action: 'open ${widget.studioId}',
-      );
-      setState(() => _error = friendly.summary);
-    }
   }
 
   Future<void> _handleWebMessage(dynamic raw) async {
@@ -184,7 +261,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
     if (type == '${widget.studioId}:ready') {
       if (client != null) {
         await client.ensureAuthenticated();
-        await _controller.postWebMessage(
+        await _postWebMessage(
           jsonEncode({
             'type': '${widget.studioId}:auth',
             'presenceToken': client.presenceToken ?? '',
@@ -241,9 +318,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
       widget.onDirtyChanged?.call(msg['dirty'] == true);
     } else if (type == '${widget.studioId}:failed') {
       final errText = msg['error']?.toString() ?? 'Studio reported an error.';
-      if (mounted) {
-        setState(() => _fileError = errText);
-      }
+      if (mounted) setState(() => _fileError = errText);
     }
   }
 
@@ -258,7 +333,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
       });
     }
     final auth = await _authPayload();
-    await _controller.postWebMessage(
+    await _postWebMessage(
       jsonEncode({
         'type': '${widget.studioId}:open-path',
         'path': trimmed,
@@ -281,8 +356,11 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
   @override
   void dispose() {
     widget.controller?.detach();
-    unawaited(_webMsgSub?.cancel());
-    unawaited(_controller.dispose());
+    _macChannel?.setMethodCallHandler(null);
+    unawaited(_winMsgSub?.cancel());
+    if (_winController != null) {
+      unawaited(_winController.dispose());
+    }
     super.dispose();
   }
 
@@ -298,7 +376,7 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
             spacing: t.space.p12,
             children: [
               Text(
-                'Could not initialize ${widget.studioId} WebView2',
+                'Could not initialize ${widget.studioId} WebView',
                 style: t.type.h2,
               ),
               Text(
@@ -320,10 +398,19 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
         ),
       );
     }
+    final webView = Platform.isMacOS
+        ? AppKitView(
+            viewType: 'intochat.os/macos_webview',
+            creationParams: <String, Object>{'url': widget.embedUrl},
+            creationParamsCodec: const StandardMessageCodec(),
+            onPlatformViewCreated: _onMacPlatformViewCreated,
+          )
+        : Webview(_winController!);
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        Webview(_controller),
+        webView,
         if (_fileError != null)
           Positioned(
             left: 12,

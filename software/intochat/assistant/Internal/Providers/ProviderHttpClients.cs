@@ -624,9 +624,10 @@ internal sealed class LazyLlamaCppChatClient(
     }
 }
 
-internal sealed class OrderedFailoverChatClient(IReadOnlyList<(IChatClient Client, string ModelId)> candidates) : IChatClient
+internal sealed class OrderedFailoverChatClient(IReadOnlyList<(IChatClient Client, string ModelId)> candidates)
+    : DelegatingChatClient(candidates is { Count: > 0 } ? candidates[0].Client : throw new NoProviderConfiguredException())
 {
-    public async Task<ChatResponse> GetResponseAsync(
+    public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
         CancellationToken cancellationToken = default)
@@ -648,7 +649,7 @@ internal sealed class OrderedFailoverChatClient(IReadOnlyList<(IChatClient Clien
         throw lastError ?? new NoProviderConfiguredException();
     }
 
-    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+    public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -703,14 +704,16 @@ internal sealed class OrderedFailoverChatClient(IReadOnlyList<(IChatClient Clien
         throw lastError ?? new NoProviderConfiguredException();
     }
 
-    public object? GetService(Type serviceType, object? serviceKey = null)
-        => candidates.Count > 0 ? candidates[0].Client.GetService(serviceType, serviceKey) : null;
-
-    public void Dispose()
+    protected override void Dispose(bool disposing)
     {
-        foreach (var (client, _) in candidates)
+        if (disposing)
         {
-            client.Dispose();
+            foreach (var (client, _) in candidates)
+            {
+                client.Dispose();
+            }
         }
+
+        base.Dispose(disposing);
     }
 }

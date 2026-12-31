@@ -28,9 +28,11 @@ __STAGE_HTML__
 
     const frame = document.getElementById("studio_frame");
     const hasWebView2 = !!(window.chrome && window.chrome.webview);
+    const hasWebKitBridge = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.intochatBridge);
+    const hasNativeWebView = hasWebView2 || hasWebKitBridge;
     let bridgeSocket = null;
     let studioReady = false;
-    let bridgeAuthReady = !hasWebView2;
+    let bridgeAuthReady = !hasNativeWebView;
     let pendingRpcSave = null;
     const pendingInteractiveSaves = new Map();
     const defaultExtMap = {
@@ -62,6 +64,8 @@ __STAGE_HTML__
     function postToHost(obj) {
       if (hasWebView2) {
         window.chrome.webview.postMessage(JSON.stringify(obj));
+      } else if (hasWebKitBridge) {
+        window.webkit.messageHandlers.intochatBridge.postMessage(JSON.stringify(obj));
       }
       if (window.parent && window.parent !== window) {
         window.parent.postMessage(obj, "*");
@@ -241,7 +245,7 @@ __STAGE_HTML__
           const reloadPath = (msg.path || activeDocPath || "").trim();
           if (reloadPath) {
             activeDocPath = reloadPath;
-            if (hasWebView2) {
+            if (hasNativeWebView) {
               postToHost({ type: studio + ":reload", path: reloadPath });
             } else {
               try {
@@ -388,6 +392,8 @@ __STAGE_HTML__
       }
     }
 
+    window.__intochatReceiveHostMessage = (raw) => handleFromHost(raw);
+
     if (hasWebView2) {
       window.chrome.webview.addEventListener("message", (ev) => handleFromHost(ev.data));
     }
@@ -402,7 +408,7 @@ __STAGE_HTML__
             connectBridgeSocket();
           }
           postToHost({ type: data.type, version: data.version || "1", appVersion: data.appVersion || "" });
-          if (!hasWebView2 && activeDocPath) {
+          if (!hasNativeWebView && activeDocPath) {
             try {
               const r = await fetch(`/api/artcraft/leased-file?brain=${encodeURIComponent(activeBrain)}&studio=${encodeURIComponent(studio)}&path=${encodeURIComponent(activeDocPath)}`, { credentials: "include" });
               if (r.ok) {

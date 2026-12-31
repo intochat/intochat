@@ -121,7 +121,9 @@ internal static class FilesViewBuilder
         var callerLabel = string.IsNullOrWhiteSpace(ctx.PickerCallerAppId)
             ? "Studio"
             : char.ToUpperInvariant(ctx.PickerCallerAppId[0]) + ctx.PickerCallerAppId[1..];
-        var nativeLabel = isSave ? "Save to This PC (Windows Dialog)…" : "Browse This PC (Windows Dialog)…";
+        var nativeLabel = isSave
+            ? (OperatingSystem.IsMacOS() ? "Save on This Mac…" : OperatingSystem.IsLinux() ? "Save on This Computer…" : "Save to This PC (Windows Dialog)…")
+            : (OperatingSystem.IsMacOS() ? "Browse This Mac…" : OperatingSystem.IsLinux() ? "Browse This Computer…" : "Browse This PC (Windows Dialog)…");
 
         var headerRow = new Row([
             new Heading(isSave ? $"Save {callerLabel} Document" : $"Open in {callerLabel}", 3),
@@ -299,7 +301,8 @@ internal static class FilesViewBuilder
         var localChildren = localRoots.Length > 0
             ? localRoots.Select(static r => new TreeItemNode($"local-root:{r.FullPath}", r.Name, Icon: "folder")).ToArray()
             : null;
-        var localLabel = localRoots.Length == 1 ? $"This PC · {localRoots[0].Name}" : "This PC";
+        var machineName = FilesCatalogBuilder.MachineDisplayName();
+        var localLabel = localRoots.Length == 1 ? $"{machineName} · {localRoots[0].Name}" : machineName;
         var selectedTreeId = s.ActiveMountId == "local" && !string.IsNullOrWhiteSpace(s.CurrentPath)
             && localRoots.FirstOrDefault(r => string.Equals(r.FullPath, s.CurrentPath, StringComparison.OrdinalIgnoreCase)) is { } activeRoot
             ? $"local-root:{activeRoot.FullPath}"
@@ -455,7 +458,7 @@ internal static class FilesViewBuilder
 
     private static string MountDisplayName(string mountId) => mountId.ToLowerInvariant() switch
     {
-        "local" => "This PC",
+        "local" => FilesCatalogBuilder.MachineDisplayName(),
         "workspace" => "IntoChat Workspace",
         "gdrive" => "Google Drive",
         "cloud" => "IntoChat Cloud",
@@ -465,7 +468,7 @@ internal static class FilesViewBuilder
 
     private static string SourceLabel(string sourceFilter) => sourceFilter.ToLowerInvariant() switch
     {
-        "local" => "This PC",
+        "local" => FilesCatalogBuilder.MachineDisplayName(),
         "workspace" => "Workspace",
         "gdrive" => "Drive",
         "cloud" => "Cloud",

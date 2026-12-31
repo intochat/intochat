@@ -40,13 +40,23 @@ internal sealed class CapabilityRoutingContextProvider(
     public const int EstimatedTokensPerToolSchema = 165;
     public const string StateKey = "intochat.context.capability-routing";
     public const string DiscoveredToolsStateKey = "intochat.capability.discovered-tools";
+    public const string TurnPromptStateKey = "intochat.capability.turn-prompt";
 
-    private static readonly string[] s_stateKeys = [DiscoveredToolsStateKey, StateKey];
+    private static readonly string[] s_stateKeys = [DiscoveredToolsStateKey, TurnPromptStateKey, StateKey];
 
     private readonly AsyncLocal<AgentSession?> _activeSession = new();
     private Dictionary<string, AITool>? _toolCatalog;
 
     public override IReadOnlyList<string> StateKeys => s_stateKeys;
+
+    public static void BindTurnContext(AgentSession session, string? prompt)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (!string.IsNullOrWhiteSpace(prompt))
+        {
+            session.StateBag.SetValue(TurnPromptStateKey, prompt, AgentAbstractionsJsonUtilities.DefaultOptions);
+        }
+    }
 
     protected override async ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,
@@ -60,7 +70,13 @@ internal sealed class CapabilityRoutingContextProvider(
         _activeSession.Value = context.Session;
         var discoveredToolNames = ReadDiscoveredToolNames(context.Session);
 
-        var query = context.AIContext?.Messages?.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? turnPrompt;
+        string? boundPrompt = null;
+        if (context.Session is not null)
+        {
+            _ = context.Session.StateBag.TryGetValue(TurnPromptStateKey, out boundPrompt, AgentAbstractionsJsonUtilities.DefaultOptions);
+        }
+
+        var query = context.AIContext?.Messages?.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? boundPrompt ?? turnPrompt;
         var selected = await SelectToolsForQueryAsync(query, cancellationToken, discoveredToolNames);
         var custodyInstructions = await BuildFilesystemCustodyInstructionsAsync(cancellationToken);
         return new AIContext

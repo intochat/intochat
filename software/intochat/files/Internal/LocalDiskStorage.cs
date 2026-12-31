@@ -119,6 +119,26 @@ internal sealed class LocalDiskStorage(
             return name;
         }
 
+        if (OperatingSystem.IsMacOS() && string.Equals(resolved, "/", StringComparison.Ordinal))
+        {
+            try
+            {
+                var macRoot = new DriveInfo("/");
+                if (macRoot.IsReady
+                    && !string.IsNullOrWhiteSpace(macRoot.VolumeLabel)
+                    && !string.Equals(macRoot.VolumeLabel, "/", StringComparison.Ordinal))
+                {
+                    return macRoot.VolumeLabel;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                _ = ex;
+            }
+
+            return "Macintosh HD";
+        }
+
         try
         {
             var drive = new DriveInfo(resolved);
@@ -152,6 +172,13 @@ internal sealed class LocalDiskStorage(
         foreach (var entry in Directory.EnumerateFileSystemEntries(fullDir))
         {
             ct.ThrowIfCancellationRequested();
+            var entryName = Path.GetFileName(entry);
+            if (OperatingSystem.IsMacOS()
+                && (entryName.StartsWith('.') || string.Equals(entryName, "Icon\r", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
             try
             {
                 var confined = PathConfinement.Resolve(roots, entry);

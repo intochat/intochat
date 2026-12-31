@@ -270,6 +270,22 @@ internal static class ArtCraftCatalog
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (!string.IsNullOrWhiteSpace(userProfile))
         {
+            if (OperatingSystem.IsMacOS())
+            {
+                var macAppSupport = Path.Combine(userProfile, "Library", "Application Support", "IntoChat.OS", "artcraft-web");
+                if (Directory.Exists(macAppSupport))
+                {
+                    var best = Directory.EnumerateDirectories(macAppSupport, $"{normalized}-*")
+                        .Where(static d => File.Exists(Path.Combine(d, "index.html")))
+                        .OrderByDescending(static d => Path.GetFileName(d), VersionedDirectoryNameComparer.Instance)
+                        .FirstOrDefault();
+                    if (best is not null)
+                    {
+                        return Path.GetFullPath(best);
+                    }
+                }
+            }
+
             var studioRoot = Path.Combine(userProfile, ".intochat", "software", "artcraft", normalized);
             if (Directory.Exists(studioRoot))
             {
@@ -286,6 +302,32 @@ internal static class ArtCraftCatalog
         }
 
         return null;
+    }
+
+    public static string? GetInstalledVersion(string studioId)
+    {
+        var webDir = ResolveStudioWebDir(studioId);
+        if (string.IsNullOrWhiteSpace(webDir))
+        {
+            return null;
+        }
+
+        var normalized = studioId.Trim().ToLowerInvariant();
+        var dirName = Path.GetFileName(webDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (string.Equals(dirName, "web", StringComparison.OrdinalIgnoreCase))
+        {
+            var versionDir = Path.GetDirectoryName(webDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            var ver = Path.GetFileName(versionDir);
+            return string.IsNullOrWhiteSpace(ver) ? null : ver.TrimStart('v', 'V');
+        }
+
+        var prefix = normalized + "-";
+        if (dirName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && dirName.Length > prefix.Length)
+        {
+            return dirName[prefix.Length..].TrimStart('v', 'V');
+        }
+
+        return string.IsNullOrWhiteSpace(dirName) ? null : dirName;
     }
 
     public static int CompareVersionedDirectoryNames(string? left, string? right)

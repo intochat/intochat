@@ -23,7 +23,12 @@ public sealed class FilesPickerAndOpenIntentFacts
         var json = ViewValidation.Serialize(screen.Render());
 
         Assert.Contains("Save Figcraft Document", json, StringComparison.Ordinal);
-        Assert.Contains("Save to This PC (Windows Dialog)", json, StringComparison.Ordinal);
+        var expectedDialogLabel = OperatingSystem.IsMacOS()
+            ? "Save on This Mac"
+            : OperatingSystem.IsLinux()
+                ? "Save on This Computer"
+                : "Save to This PC (Windows Dialog)";
+        Assert.Contains(expectedDialogLabel, json, StringComparison.Ordinal);
         Assert.Contains("files.picker.native-dialog", json, StringComparison.Ordinal);
         Assert.Contains("files.picker.confirm", json, StringComparison.Ordinal);
         Assert.Contains("files.picker.cancel", json, StringComparison.Ordinal);

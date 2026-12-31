@@ -184,15 +184,21 @@ internal sealed partial class TurnPipeline(
                 },
                 AIContextProviders = contextProviders,
             });
-            AIAgent agent = new ToolApprovalAgent(baseAgent, new ToolApprovalAgentOptions
-            {
-                MaxAutoApprovalIterations = 10,
-            });
+            AIAgent agent = baseAgent.AsBuilder()
+                .UseToolApproval(new ToolApprovalAgentOptions
+                {
+                    MaxAutoApprovalIterations = 10,
+                })
+                .UseOpenTelemetry(
+                    sourceName: IntoChatTelemetry.ServiceName,
+                    configure: static o => o.EnableSensitiveData = false)
+                .Build();
 
             var incomingHistoryFingerprint = ComputeHistoryFingerprint(history, req.Prompt);
             var session = await LoadOrCreateSessionAsync(agent, brain, sessionKey, incomingHistoryFingerprint, ct);
             LiveBrainContextProvider.BindTurnContext(session, brain, req.AgentHandle, routerSnapshot?.ActiveRouteSummary);
             MemoryContextProvider.BindTurnContext(session, brain, req);
+            CapabilityRoutingContextProvider.BindTurnContext(session, req.Prompt);
             if (sessionKey is not null)
             {
                 OrleansChatHistoryProvider.BindSessionTarget(session, brain, sessionKey, incomingHistoryFingerprint);

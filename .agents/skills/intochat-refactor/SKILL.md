@@ -3,16 +3,16 @@ name: intochat-refactor
 description: >-
   Structured refactoring runbook for the IntoChat .NET 11 + Orleans + DigitalBrain codebase.
   Use when refactoring, simplifying, extracting contracts/software, removing dead code, or
-  verifying architectural ratchets in e:\intochat\intochat.
+  verifying architectural ratchets across Windows, macOS, and Linux.
 ---
 
 # IntoChat Refactoring Runbook
 
-Follow this runbook for every refactoring slice in `e:\intochat\intochat`.
+Follow this runbook for every refactoring slice in the `intochat` repository.
 
 ## 1. Ground Context Before Editing
 
-1. Check `E:\intochat\RND\` for product vision and architecture constraints if the slice touches domain boundaries, `DigitalBrain`, or `ISoftware` contracts.
+1. Check `../RND/` (if present locally) or `VISION.md` / `docs/specs/product-spec.md` for product vision and architecture constraints when the slice touches domain boundaries, `DigitalBrain`, or `ISoftware` contracts.
 2. Load companion skills as needed:
    - `csharp-refactoring` for structural, behavior-preserving C# edits.
    - `orleans` for grain/silo/persistence/serialization/timer/reminder work.
@@ -31,7 +31,7 @@ Before modifying or deleting any symbol:
 - **New in, old out**: Migrate all callers and delete the old implementation/shim/dead files in the same change.
 - **No `global::` aliases**, **no `DateTime.UtcNow`** (inject `TimeProvider`), **no `.ConfigureAwait(false)`** inside grains/neurons (`DB0050`), **no `IL2xxx`/`IL3xxx` suppressions**.
 - Keep `os/IntoChat.OS` free of Orleans/DB/AI/Software references and `os/IntoChat.Kernel` free of Roslyn/ALC.
-- Keep `*.Contracts` pure (`<IntoChatOSContractsHost>true</IntoChatOSContractsHost>`, zero `IGrainWithStringKey`).
+- Keep `*.Contracts` pure (`<IntoChatOSContractsHost>true</IntoChatOSContractsHost>`, `IsAotCompatible=true`, exposing `[NeuronAlias]`/`[Signal]`/`[GenerateSerializer]` DTOs and `: IGrainWithStringKey` domain contracts, with zero implementation references).
 
 ## 4. Verification Checklist
 
@@ -45,6 +45,6 @@ Run in order (stop and fix all errors before re-running):
    (and `*.Tests.Integration.csproj` when touching grains, persistence, or sandbox `.pe` flows).
 4. **Native AOT Check** (if touching Kernel, serialization, or source generators):
    `dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj -c Release -p:IntoChatOSAot=true`
-5. **Cloud Parity** (if touching `sdk/IntoChat.Sdk.Wire` or `IntoChatOS:Software:*` config):
-   `dotnet test --project E:\intochat\cloud\tests\IntoChat.Cloud.Tests.Unit\IntoChat.Cloud.Tests.Unit.csproj -c Release`
+5. **Cloud Parity** (if touching `sdk/IntoChat.Sdk.Wire`, `sdk/IntoChat.Sdk.Cloud`, or `IntoChatOS:Software:*` config, when `../cloud` is present):
+   `dotnet test --project ../cloud/tests/IntoChat.Cloud.Tests.Unit/IntoChat.Cloud.Tests.Unit.csproj -c Release`
 6. **Delta Report**: Run `git diff --stat` and report exact files changed, net LOC delta, and test pass counts.

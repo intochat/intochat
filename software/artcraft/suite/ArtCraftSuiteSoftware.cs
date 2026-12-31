@@ -114,6 +114,17 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddOptions<ArtCraftOptions>()
             .Bind(configuration.GetSection("IntoChatOS:Software:artcraft:suite"));
+        services.AddHttpClient(ArtCraftBundleProvisioner.HttpClientName, static client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(5);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("IntoChat-OS/1.0");
+        });
+        if (!services.Any(static d => d.ServiceType == typeof(ArtCraftBundleProvisioner)))
+        {
+            services.AddSingleton<ArtCraftBundleProvisioner>();
+            services.AddSingleton<ISoftwarePackageProvisioner>(
+                static sp => sp.GetRequiredService<ArtCraftBundleProvisioner>());
+        }
         services.TryAddSingleton<IArtCraftCodecRegistry, ArtCraftCodecRegistry>();
         services.TryAddSingleton<StudioBridgeHub>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, GridCraftToolContributor>());

@@ -33,7 +33,7 @@ internal sealed record MarketplaceStoreCard(
 
 internal static class MarketplaceStoreCatalog
 {
-    public const int MaxVisibleCards = 18;
+    public const int MaxVisibleCards = 40;
 
     private static readonly MarketplaceStoreCard[] CuratedCards =
     [
@@ -41,36 +41,54 @@ internal static class MarketplaceStoreCatalog
             Id: "gridcraft",
             Title: "GridCraft",
             PublisherLabel: "ArtCraft Suite",
-            Version: "1.6.0",
+            Version: "Latest",
             CategoryTab: "apps",
             Summary: "Local-first XLSX spreadsheet & formula studio with live Assistant cell citations.",
             BrandAsset: "assets/brands/artcraft/gridcraft.png",
             IsAppTile: false,
-            IsBuiltIn: true,
+            IsBuiltIn: false,
             OpenTarget: "gridcraft",
             Permissions:
             [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/gridcraft",
                 "Open and save local .xlsx workbooks in your consented workspace folders",
                 "Expose cell range citations to Chat & Assistant threads",
-                "Run sandboxed formula recalculation with zero cloud upload",
+            ],
+            IsFeatured: true),
+        new(
+            Id: "photocraft",
+            Title: "PhotoCraft",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "Layered raster & photo studio with local GPU/WASM brushes, masks, and filters.",
+            BrandAsset: "assets/brands/artcraft/photocraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "photocraft",
+            Permissions:
+            [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/photocraft",
+                "Open and save local images and layered .photocraft projects in consented folders",
+                "Process layers locally in sandboxed WASM with zero cloud upload",
             ],
             IsFeatured: true),
         new(
             Id: "figcraft",
             Title: "FigCraft",
             PublisherLabel: "ArtCraft Suite",
-            Version: "1.6.0",
+            Version: "Latest",
             CategoryTab: "apps",
             Summary: "Interactive UI design, token system, and prototyping canvas.",
             BrandAsset: "assets/brands/artcraft/figcraft.png",
             IsAppTile: false,
-            IsBuiltIn: true,
+            IsBuiltIn: false,
             OpenTarget: "figcraft",
             Permissions:
             [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/figcraft",
                 "Open and save local .figcraft design documents",
                 "Export design tokens and component specs into workspace folders",
-                "Render interactive canvases inside IntoChat windows",
             ],
             IsFeatured: true),
         new(
@@ -169,70 +187,230 @@ internal static class MarketplaceStoreCatalog
             Id: "vectorcraft",
             Title: "VectorCraft",
             PublisherLabel: "ArtCraft Suite",
-            Version: "1.6.0",
+            Version: "Latest",
             CategoryTab: "apps",
             Summary: "Precision SVG vector illustration and icon authoring studio.",
             BrandAsset: "assets/brands/artcraft/vectorcraft.png",
             IsAppTile: false,
-            IsBuiltIn: true,
+            IsBuiltIn: false,
             OpenTarget: "vectorcraft",
             Permissions:
             [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/vectorcraft",
                 "Open and save local .svg and .vcraft vector documents",
                 "Export crisp PNG and SVG assets to workspace folders",
-                "Run locally with zero external telemetry",
             ],
             IsFeatured: true),
         new(
             Id: "wordcraft",
             Title: "WordCraft",
             PublisherLabel: "ArtCraft Suite",
-            Version: "1.6.0",
+            Version: "Latest",
             CategoryTab: "apps",
             Summary: "Structured rich document and specification studio.",
             BrandAsset: "assets/brands/artcraft/wordcraft.png",
             IsAppTile: false,
-            IsBuiltIn: true,
+            IsBuiltIn: false,
             OpenTarget: "wordcraft",
             Permissions:
             [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/wordcraft",
                 "Open and save local .docx and .wcraft documents",
-                "Share cited paragraphs with Chat & Assistant",
                 "Store revision snapshots in local FastCDC custody",
             ]),
         new(
             Id: "deckcraft",
             Title: "DeckCraft",
             PublisherLabel: "ArtCraft Suite",
-            Version: "1.6.0",
+            Version: "Latest",
             CategoryTab: "apps",
             Summary: "Slide presentation and narrative storyboard studio.",
             BrandAsset: "assets/brands/artcraft/deckcraft.png",
             IsAppTile: false,
-            IsBuiltIn: true,
+            IsBuiltIn: false,
             OpenTarget: "deckcraft",
             Permissions:
             [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/deckcraft",
                 "Open and save local .pptx and .dcraft decks",
-                "Render slide previews inside IntoChat windows",
                 "Export PDF handouts to consented folders",
             ]),
         new(
             Id: "filmcraft",
             Title: "FilmCraft",
             PublisherLabel: "ArtCraft Suite",
-            Version: "1.6.0",
+            Version: "Latest",
             CategoryTab: "apps",
             Summary: "Non-linear timeline video and motion editing studio.",
             BrandAsset: "assets/brands/artcraft/filmcraft.png",
             IsAppTile: false,
-            IsBuiltIn: true,
+            IsBuiltIn: false,
             OpenTarget: "filmcraft",
             Permissions:
             [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/filmcraft",
                 "Read and render media clips from consented workspace folders",
                 "Save timeline project files with atomic rollback custody",
-                "Use local GPU encoding without cloud upload",
+            ],
+            IsFeatured: true),
+        new(
+            Id: "effectcraft",
+            Title: "EffectCraft",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "Node & timeline VFX compositor and motion graphics studio.",
+            BrandAsset: "assets/brands/artcraft/effectcraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "effectcraft",
+            Permissions:
+            [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/effectcraft",
+                "Open and export .ecproj motion compositions in consented folders",
+            ]),
+        new(
+            Id: "lightcraft",
+            Title: "LightCraft",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "Non-destructive RAW photo development and color grading studio.",
+            BrandAsset: "assets/brands/artcraft/lightcraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "lightcraft",
+            Permissions:
+            [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/lightcraft",
+                "Develop RAW photographs locally with zero cloud upload",
+            ]),
+        new(
+            Id: "designcraft",
+            Title: "DesignCraft",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "Page layout, editorial typography, and desktop publishing studio.",
+            BrandAsset: "assets/brands/artcraft/designcraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "designcraft",
+            Permissions:
+            [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/designcraft",
+                "Open and export print-ready layouts in consented folders",
+            ]),
+        new(
+            Id: "pdfcraft",
+            Title: "PdfCraft",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "PDF editor, page organizer, form signer, and redactor.",
+            BrandAsset: "assets/brands/artcraft/pdfcraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "pdfcraft",
+            Permissions:
+            [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/pdfcraft",
+                "Edit and redact local .pdf documents securely",
+            ]),
+        new(
+            Id: "soundcraft",
+            Title: "SoundCraft",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "Multi-track digital audio workstation, synth & mastering studio.",
+            BrandAsset: "assets/brands/artcraft/soundcraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "soundcraft",
+            Permissions:
+            [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/soundcraft",
+                "Process local .wav, .flac, and .mp3 tracks cleanly",
+            ]),
+        new(
+            Id: "cadcraft",
+            Title: "CADCraft",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "Parametric 2D/3D CAD drafting and STEP/STL workbench.",
+            BrandAsset: "assets/brands/artcraft/cadcraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "cadcraft",
+            Permissions:
+            [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/cadcraft",
+                "Open and export STEP, DXF, and STL engineering models locally",
+            ]),
+        new(
+            Id: "texturecraft",
+            Title: "TextureCraft",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "3D PBR texture painting and UV baking studio.",
+            BrandAsset: "assets/brands/artcraft/texturecraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "texturecraft",
+            Permissions:
+            [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/texturecraft",
+                "Export baked PBR maps to consented workspace folders",
+            ]),
+        new(
+            Id: "materialcraft",
+            Title: "MaterialCraft",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "Procedural PBR material node graph authoring studio.",
+            BrandAsset: "assets/brands/artcraft/materialcraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "materialcraft",
+            Permissions:
+            [
+                "Download the latest verified GitHub web bundle into ~/.intochat/software/artcraft/materialcraft",
+                "Compile procedural materials locally in WASM",
+            ]),
+        new(
+            Id: "solidcraft",
+            Title: "SolidCraft",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "3D polygonal modeling, sculpting, and glTF scene studio.",
+            BrandAsset: "assets/brands/artcraft/solidcraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "solidcraft",
+            Permissions:
+            [
+                "Load and edit .glb/.gltf/.obj meshes in consented workspace folders",
+                "Export optimized 3D scenes locally",
+            ]),
+        new(
+            Id: "sculta",
+            Title: "Sculta",
+            PublisherLabel: "ArtCraft Suite",
+            Version: "Latest",
+            CategoryTab: "apps",
+            Summary: "Headless B-Rep 3D CAD and live glTF viewport.",
+            BrandAsset: "assets/brands/artcraft/solidcraft.png",
+            IsAppTile: false,
+            IsBuiltIn: false,
+            OpenTarget: "sculta",
+            Permissions:
+            [
+                "Inspect and generate parametric B-Rep models in local workspace",
             ]),
         new(
             Id: "markdraw",

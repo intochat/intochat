@@ -410,13 +410,16 @@ internal static class FilesCatalogBuilder
             IsFolder: isFolder));
     }
 
+    internal static string MachineDisplayName()
+        => OperatingSystem.IsMacOS() ? "This Mac" : OperatingSystem.IsLinux() ? "This Computer" : "This PC";
+
     private static (string Badge, string Detail, string Custody) DescribeSource(string mountId, string folderName)
         => mountId switch
         {
             "local" => (
-                string.IsNullOrWhiteSpace(folderName) ? "Local · This PC" : $"Local · {folderName}",
-                string.IsNullOrWhiteSpace(folderName) ? "This PC · Consented Folder" : $"This PC · {folderName}",
-                "OwnerTrusted (Direct Ctrl+S Lease)"),
+                string.IsNullOrWhiteSpace(folderName) ? $"Local · {MachineDisplayName()}" : $"Local · {folderName}",
+                string.IsNullOrWhiteSpace(folderName) ? $"{MachineDisplayName()} · Consented Folder" : $"{MachineDisplayName()} · {folderName}",
+                OperatingSystem.IsMacOS() ? "OwnerTrusted (Direct ⌘S Lease)" : "OwnerTrusted (Direct Ctrl+S Lease)"),
             "gdrive" => ("Google Drive", "Google Drive · My Drive", "OAuth PIN-Vault Lease (storage://gdrive/)"),
             "cloud" => ("IntoChat Cloud", "IntoChat Cloud · FastCDC", "Encrypted ShardCid (storage://cloud/)"),
             "mesh" => ("Mesh", "Shared via Mesh", "Encrypted Mesh Relay Lease"),

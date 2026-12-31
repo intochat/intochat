@@ -43,15 +43,15 @@ description: Universal GitHub Issue-driven development skill for IntoChat (INTAK
 ## Mode 3 — `EXECUTE` / `FAST_EXECUTE` (Phase 2 — Deliver & Verify 100%)
 1. **Stay strictly scoped:** Apply only the approved slice. Migrate all callers, delete superseded code/trash, and add/update architecture ratchets in the same slice.
 2. **Stop Conditions (halt and ask instead of guessing):**
-   - Breaks or alters `IntoChat.Sdk.Cloud`, `IntoChat.Sdk.Connectors`, or `IntoChatOS:Software:*` config keys without `E:\intochat\cloud` parity.
+   - Breaks or alters `IntoChat.Sdk.Cloud`, `IntoChat.Sdk.Connectors`, or `IntoChatOS:Software:*` config keys without `../cloud` parity.
    - Requires modifying frozen `framework/src/DigitalBrain`.
    - Introduces Native AOT (`IL2xxx`/`IL3xxx`) warnings, reflection workarounds, or analyzer suppressions.
    - Uncovers unexpected cross-software blast radius outside scope.
 3. **Mandatory Verification Gate (NEVER report done until ALL applicable checks pass AFTER the final edit):**
    - **C# Build, Arch & Tests:** Scoped `passenger:diagnostics` (0 errors), `dotnet build IntoChat.slnx -c Release`, `IntoChat.Architecture.Tests.Unit`, affected `*.Tests.{Unit,Integration}`.
    - **Native AOT:** `dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj -c Release -p:IntoChatOSAot=true` (when touching Kernel, DI, Orleans codecs, or serialization).
-   - **Cloud Parity:** `E:\intochat\cloud` build + unit tests (when touching `IntoChat.Sdk.Cloud`, `IntoChat.Sdk.Connectors`, or `IntoChatOS:Software:*`).
-   - **Flutter, Wire & Live UI:** `dart run tool/generate_wire.dart --verify`, `flutter analyze`, `flutter test`, plus live `widget_inspector` & screenshot parity against `design/IntoChat.figcraft` when touching UI.
+   - **Cloud Parity:** `../cloud` build + unit tests (when `../cloud` is present locally and touching `IntoChat.Sdk.Cloud`, `IntoChat.Sdk.Connectors`, or `IntoChatOS:Software:*`).
+   - **Flutter, Wire & Live UI:** `dart run tool/generate_wire.dart --verify`, `flutter analyze`, `flutter test`, plus live `widget_inspector`, OS-native desktop behavior checks (macOS/Windows/Linux windowing, WebView, shortcuts, identity), and screenshot parity against `design/IntoChat.figcraft` when touching UI.
    - **Clean Teardown:** Stop all launched background processes (`passenger:stop`) before exiting.
 
 ## Exit Report

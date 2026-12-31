@@ -89,30 +89,33 @@ final class CompanionStageController {
           ? Duration.zero
           : (isPageSwitch ? const Duration(milliseconds: 320) : Duration.zero);
 
-      void fireStepOut() {
+      Future<void> fireStepOut() async {
         if (_disposed) return;
         _orbActuallyFloating = true;
         orbDockedLocally.value = false;
         onStateChanged?.call(mascotId, true);
         final anchor = _lastStageAnchor ?? haloCenterLogical;
-        unawaited(
-          _windows.transitionCompanionOrb(
-            dockedExternal: true,
-            mascot: mascotId,
-            anchorLogicalX: anchor.dx,
-            anchorLogicalY: anchor.dy,
-            anchorSize: _lastStageHaloSize ?? haloSize,
-            reducedMotion: _lastStageReducedMotion,
-            statusLabel: statusLabel,
-          ),
+        final ok = await _windows.transitionCompanionOrb(
+          dockedExternal: true,
+          mascot: mascotId,
+          anchorLogicalX: anchor.dx,
+          anchorLogicalY: anchor.dy,
+          anchorSize: _lastStageHaloSize ?? haloSize,
+          reducedMotion: _lastStageReducedMotion,
+          statusLabel: statusLabel,
         );
+        if (!ok && !_disposed) {
+          _orbActuallyFloating = false;
+          orbDockedLocally.value = true;
+          onStateChanged?.call(mascotId, false);
+        }
       }
 
       if (delay == Duration.zero) {
-        fireStepOut();
+        unawaited(fireStepOut());
       } else {
         orbDockedLocally.value = true;
-        _stepOutDelayTimer = Timer(delay, fireStepOut);
+        _stepOutDelayTimer = Timer(delay, () => unawaited(fireStepOut()));
       }
     } else {
       _orbActuallyFloating = false;

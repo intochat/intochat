@@ -97,7 +97,8 @@ internal static class LocalDesktopSession
         string projectPath,
         IReadOnlyList<string> projectArgs,
         bool stopStale,
-        bool productionOnly = false)
+        bool productionOnly = false,
+        bool useDnxAspireCli = false)
     {
         if (stopStale) { StopStaleProcesses(); }
         var assemblyName = Path.GetFileNameWithoutExtension(projectPath);
@@ -105,6 +106,10 @@ internal static class LocalDesktopSession
         var start = File.Exists(prebuiltDll)
             ? CreateDotnetDllStartInfo(Path.GetDirectoryName(projectPath)!, prebuiltDll, projectArgs)
             : CreateDotnetRunStartInfo(projectPath, projectArgs, productionOnly);
+        if (useDnxAspireCli)
+        {
+            start.Environment["AspireCliInvocationMode"] = "Dnx";
+        }
         return await RunAndWaitAsync(start);
     }
 
@@ -125,12 +130,14 @@ internal static class LocalDesktopSession
 
     public static async Task<int> RunAspireAppHostAsync(string repoRoot, string appHostProject, IReadOnlyList<string> args, bool syncTools)
     {
+        var hasToolManifest = File.Exists(Path.Combine(repoRoot, ".config", "dotnet-tools.json"));
         if (syncTools && !string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
         {
             await SyncLocalDotnetToolsAsync(repoRoot);
         }
 
-        return await RunProjectAsync(appHostProject, args, stopStale: true, productionOnly: true);
+        var useDnxCli = hasToolManifest && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("AspireCliInvocationMode"));
+        return await RunProjectAsync(appHostProject, args, stopStale: true, productionOnly: true, useDnxAspireCli: useDnxCli);
     }
 
     public static async Task<int> RunAspirePipelineStepAsync(string repoRoot, string appHostProject, string stepName, IReadOnlyList<string> extraArgs)

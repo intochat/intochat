@@ -24,6 +24,9 @@ internal static class DevUiHosting
     public static void AddDevUIForAssistant(this WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        // DevUI / AG-UI host endpoints require an AIAgent registration; TurnPipeline owns the inner
+        // ChatClientAgent + OrleansChatHistoryProvider + ToolApprovalAgent execution loop, so this
+        // boundary adapter disables outer history persistence to avoid double-history conflicts.
         _ = builder.AddAIAgent(DefaultAgentId, (services, name) =>
             new ChatClientAgent(
                 services.GetRequiredKeyedService<IChatClient>(AssistantChatClientKey),
@@ -32,6 +35,7 @@ internal static class DevUiHosting
                     Name = name,
                     Description = "IntoChat OS Assistant with live OS tools and Aspire dev MCP.",
                     ClearOnChatHistoryProviderConflict = true,
+                    ChatHistoryProvider = null,
                 }));
         _ = builder.Services.AddAGUIServer();
 

@@ -31,7 +31,12 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
     self.isConsoleWindow = isConsole || isTray
     self.isSecondaryOrOrbWindow = isOrb || isSecondary || isTray
 
-    let flutterViewController = FlutterViewController()
+    let project = FlutterDartProject()
+    let cliArgs = Array(CommandLine.arguments.dropFirst())
+    if !cliArgs.isEmpty {
+      project.dartEntrypointArguments = cliArgs
+    }
+    let flutterViewController = FlutterViewController(project: project)
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
@@ -125,6 +130,7 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
     }
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    MacWebViewPlugin.register(with: flutterViewController.registrar(forPlugin: "MacWebViewPlugin"))
 
     super.awakeFromNib()
   }

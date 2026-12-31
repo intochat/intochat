@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -74,7 +73,7 @@ final class SurfaceHost extends StatelessWidget {
           final dockedPane = _DockedSurfaceFrame(
             surface: docked!,
             showBack: false,
-            onPopOut: (!kIsWeb && onPopOutDocked != null)
+            onPopOut: onPopOutDocked != null
                 ? () => onPopOutDocked!(docked!)
                 : null,
             onClose: onCloseDocked,
@@ -95,7 +94,7 @@ final class SurfaceHost extends StatelessWidget {
           base = _DockedSurfaceFrame(
             surface: docked!,
             showBack: true,
-            onPopOut: (!kIsWeb && onPopOutDocked != null)
+            onPopOut: onPopOutDocked != null
                 ? () => onPopOutDocked!(docked!)
                 : null,
             onClose: onCloseDocked,
