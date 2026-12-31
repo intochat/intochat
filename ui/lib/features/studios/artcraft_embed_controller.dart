@@ -4,6 +4,7 @@ final class ArtCraftEmbedController {
   Future<void> Function(String reqId, List<String> paths, {bool cancelled})?
   _completeFsOpen;
   Future<void> Function(String path)? _openDocumentPath;
+  Future<void> Function(bool hidden)? _setPlatformViewHidden;
 
   void attach({
     required Future<void> Function(
@@ -19,16 +20,19 @@ final class ArtCraftEmbedController {
     })
     completeFsOpen,
     required Future<void> Function(String path) openDocumentPath,
+    Future<void> Function(bool hidden)? setPlatformViewHidden,
   }) {
     _completeSaveTarget = completeSaveTarget;
     _completeFsOpen = completeFsOpen;
     _openDocumentPath = openDocumentPath;
+    _setPlatformViewHidden = setPlatformViewHidden;
   }
 
   void detach() {
     _completeSaveTarget = null;
     _completeFsOpen = null;
     _openDocumentPath = null;
+    _setPlatformViewHidden = null;
   }
 
   Future<void> completeSaveTarget(
@@ -57,6 +61,13 @@ final class ArtCraftEmbedController {
     final fn = _openDocumentPath;
     if (fn != null) {
       await fn(path);
+    }
+  }
+
+  Future<void> setPlatformViewHidden(bool hidden) async {
+    final fn = _setPlatformViewHidden;
+    if (fn != null) {
+      await fn(hidden);
     }
   }
 }

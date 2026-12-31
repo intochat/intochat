@@ -123,7 +123,28 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant ArtCraftViewportScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextDoc = widget.documentPath?.trim() ?? '';
+    final prevDoc = oldWidget.documentPath?.trim() ?? '';
+    if (nextDoc.isNotEmpty && nextDoc != prevDoc && nextDoc != _activeDocPath) {
+      _activeDocPath = nextDoc;
+      unawaited(_embedController.openDocumentPath(nextDoc));
+    }
+  }
+
+  void _setPickerRequest(_PickerRequest? next) {
+    if (mounted) {
+      setState(() => _pickerRequest = next);
+    } else {
+      _pickerRequest = next;
+    }
+    unawaited(_embedController.setPlatformViewHidden(next != null));
+  }
+
+  @override
   void dispose() {
+    unawaited(_embedController.setPlatformViewHidden(false));
     _installController.dispose();
     unawaited(_workspaceEventsSub?.cancel());
     super.dispose();
@@ -149,7 +170,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
           }
         }
       }
-      if (mounted) setState(() => _pickerRequest = null);
+      _setPickerRequest(null);
       if (paths.isNotEmpty) {
         if (req.reqId.isNotEmpty) {
           unawaited(_embedController.completeFsOpen(req.reqId, paths));
@@ -165,7 +186,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
       final target = rawTarget is Map
           ? rawTarget['value']?.toString() ?? ''
           : rawTarget?.toString() ?? '';
-      if (mounted) setState(() => _pickerRequest = null);
+      _setPickerRequest(null);
       if (target.isNotEmpty) {
         unawaited(_embedController.completeSaveTarget(req.saveId, target));
       }
@@ -173,7 +194,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
     }
 
     if (eventType == 'file-selection-cancelled') {
-      if (mounted) setState(() => _pickerRequest = null);
+      _setPickerRequest(null);
       if (req.mode == 'save' && req.saveId.isNotEmpty) {
         unawaited(
           _embedController.completeSaveTarget(
@@ -267,16 +288,14 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
         ),
       ),
     );
-    if (mounted) {
-      setState(() {
-        _pickerRequest = _PickerRequest(
-          mode: 'save',
-          saveId: resolvedSaveId,
-          suggestedName: suggestedName,
-          currentPath: currentPath,
-        );
-      });
-    }
+    _setPickerRequest(
+      _PickerRequest(
+        mode: 'save',
+        saveId: resolvedSaveId,
+        suggestedName: suggestedName,
+        currentPath: currentPath,
+      ),
+    );
   }
 
   void _handleRequestFsOpen(String reqId, String accept, bool multiple) {
@@ -310,17 +329,15 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
         ),
       ),
     );
-    if (mounted) {
-      setState(() {
-        _pickerRequest = _PickerRequest(
-          mode: 'open',
-          reqId: resolvedReqId,
-          accept: accept,
-          multiple: multiple,
-          currentPath: _activeDocPath ?? '',
-        );
-      });
-    }
+    _setPickerRequest(
+      _PickerRequest(
+        mode: 'open',
+        reqId: resolvedReqId,
+        accept: accept,
+        multiple: multiple,
+        currentPath: _activeDocPath ?? '',
+      ),
+    );
   }
 
   Future<void> _ensureLocalFolderLease(String path) async {
@@ -354,7 +371,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
       return;
     }
     await _ensureLocalFolderLease(chosen);
-    if (mounted) setState(() => _pickerRequest = null);
+    _setPickerRequest(null);
     await _embedController.completeSaveTarget(saveId, chosen);
   }
 
@@ -365,9 +382,18 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   }) async {
     final svc = widget.windowService ?? DesktopWindowService();
     final ext = _defaultExtForStudio(_studio);
+    final acceptedSpecs = accept
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.startsWith('.') && e.length > 1)
+        .map((e) => '*$e')
+        .toList(growable: false);
+    final filterSpec = acceptedSpecs.isNotEmpty
+        ? acceptedSpecs.join(';')
+        : '*.$ext';
     final files = await svc.pickFiles(
-      filterName: '$_title Documents (*.$ext)',
-      filterSpec: '*.$ext',
+      filterName: '$_title Files ($filterSpec)',
+      filterSpec: filterSpec,
       allowMultiple: multiple,
     );
     if (files.isEmpty) {
@@ -382,7 +408,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
     final activeReqId = reqId.isNotEmpty
         ? reqId
         : (_pickerRequest?.reqId ?? '');
-    if (mounted) setState(() => _pickerRequest = null);
+    _setPickerRequest(null);
     if (activeReqId.isNotEmpty) {
       await _embedController.completeFsOpen(activeReqId, files);
     } else {

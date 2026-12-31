@@ -40,6 +40,16 @@ public static class PathConfinement
             var norm = LexicalPathConfinement.NormRoot(root, flavor);
             if (IsInside(full, norm, flavor) && (best is null || norm.Length > best.Length)) { best = norm; }
         }
+        if (best is null && flavor == Current)
+        {
+            foreach (var root in roots)
+            {
+                var norm = LexicalPathConfinement.NormRoot(root, flavor);
+                if (!Exists(norm)) { continue; }
+                var canonical = Walk(norm);
+                if (IsInside(full, canonical, flavor) && (best is null || canonical.Length > best.Length)) { best = canonical; }
+            }
+        }
         return best ?? throw new ConfinementDenied(ConfinementReason.Outside);
     }
 

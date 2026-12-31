@@ -35,7 +35,7 @@ private final class MacWebViewContainer: NSView, WKScriptMessageHandler, WKNavig
     }
 
     let wv = WKWebView(frame: frame, configuration: config)
-    wv.autoresizingMask = [.width, .height]
+    wv.translatesAutoresizingMaskIntoConstraints = false
     #if DEBUG
     if #available(macOS 13.3, *) {
       wv.isInspectable = true
@@ -49,11 +49,18 @@ private final class MacWebViewContainer: NSView, WKScriptMessageHandler, WKNavig
 
     super.init(frame: frame)
 
+    self.autoresizesSubviews = true
     self.autoresizingMask = [.width, .height]
     wv.navigationDelegate = self
     wv.uiDelegate = self
     userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.bridgeHandlerName)
     addSubview(wv)
+    NSLayoutConstraint.activate([
+      wv.leadingAnchor.constraint(equalTo: leadingAnchor),
+      wv.trailingAnchor.constraint(equalTo: trailingAnchor),
+      wv.topAnchor.constraint(equalTo: topAnchor),
+      wv.bottomAnchor.constraint(equalTo: bottomAnchor),
+    ])
 
     channel.setMethodCallHandler { [weak self] call, result in
       self?.handleMethodCall(call, result: result)
@@ -125,6 +132,12 @@ private final class MacWebViewContainer: NSView, WKScriptMessageHandler, WKNavig
       }
       result(true)
 
+    case "setHidden":
+      let hidden = (args?["hidden"] as? Bool) ?? false
+      self.isHidden = hidden
+      webView.isHidden = hidden
+      result(true)
+
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -172,6 +185,26 @@ private final class MacWebViewContainer: NSView, WKScriptMessageHandler, WKNavig
       NSWorkspace.shared.open(url)
     }
     return nil
+  }
+
+  func webView(
+    _ webView: WKWebView,
+    runOpenPanelWith parameters: WKOpenPanelParameters,
+    initiatedByFrame frame: WKFrameInfo,
+    completionHandler: @escaping ([URL]?) -> Void
+  ) {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = parameters.allowsDirectories
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+    let finish: (NSApplication.ModalResponse) -> Void = { response in
+      completionHandler(response == .OK ? panel.urls : nil)
+    }
+    if let hostWindow = self.window, hostWindow.isVisible {
+      panel.beginSheetModal(for: hostWindow, completionHandler: finish)
+    } else {
+      finish(panel.runModal())
+    }
   }
 
   func webView(

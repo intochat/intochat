@@ -60,6 +60,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   bool _orbVisible = false;
   bool _onboardingActive = false;
   String _activeMascot = 'ino';
+  String? _windowDocOverride;
   StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
   late final CompanionStageController _companionStage;
 
@@ -236,6 +237,11 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         unawaited(_openSettings(app.substring('settings/'.length).trim()));
       } else if (app.isNotEmpty) {
         unawaited(_openApp(app));
+      }
+    } else if (cmd.startsWith('openDocument:')) {
+      final nextDoc = cmd.substring('openDocument:'.length).trim();
+      if (mounted && nextDoc.isNotEmpty) {
+        setState(() => _windowDocOverride = nextDoc);
       }
     } else if (cmd.startsWith('ask:')) {
       final prompt = cmd.substring('ask:'.length).trim();
@@ -446,7 +452,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (ArtCraftViewportScreen.isStudioApp(appId)) {
       return ArtCraftViewportScreen(
         studioId: appId,
-        documentPath: documentPath ?? IntoChatOSHostEnv.cliWindowUri,
+        documentPath:
+            documentPath ??
+            _windowDocOverride ??
+            IntoChatOSHostEnv.cliWindowUri,
         kernelClient: _client,
         screenRepository: _screenRepo,
         windowService: _windows,

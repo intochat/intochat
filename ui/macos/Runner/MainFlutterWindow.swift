@@ -140,6 +140,8 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
       self.title = "IntoChat Tray"
       self.setContentSize(NSSize(width: 348, height: 430))
     } else if isSecondary {
+      self.styleMask.formUnion([.titled, .closable, .miniaturizable, .resizable])
+      self.collectionBehavior = [.fullScreenPrimary]
       self.title = secondaryTitle?.isEmpty == false ? secondaryTitle! : "IntoChat"
       if isSecure {
         self.sharingType = .none
@@ -159,6 +161,8 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
         self.setContentSize(NSSize(width: targetW, height: targetH))
       }
     } else {
+      self.styleMask.formUnion([.titled, .closable, .miniaturizable, .resizable])
+      self.collectionBehavior = [.fullScreenPrimary]
       self.title = secondaryTitle?.isEmpty == false ? secondaryTitle! : "IntoChat"
       let minW = CGFloat(max(320, reqMinW > 0 ? reqMinW : 680))
       let minH = CGFloat(max(240, reqMinH > 0 ? reqMinH : 500))
@@ -262,6 +266,20 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
     if isOrbWindow && isOrbDragging && (NSEvent.pressedMouseButtons & 1) == 0 {
       finishOrbDrag()
     }
+  }
+
+  func windowDidResize(_ notification: Notification) {
+    contentView?.needsLayout = true
+  }
+
+  func windowDidEnterFullScreen(_ notification: Notification) {
+    contentView?.needsLayout = true
+    contentView?.layoutSubtreeIfNeeded()
+  }
+
+  func windowDidExitFullScreen(_ notification: Notification) {
+    contentView?.needsLayout = true
+    contentView?.layoutSubtreeIfNeeded()
   }
 
   func windowShouldClose(_ sender: NSWindow) -> Bool {

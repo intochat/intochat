@@ -1,5 +1,7 @@
+import AVFoundation
 import Cocoa
 import FlutterMacOS
+import UniformTypeIdentifiers
 
 @main
 class AppDelegate: FlutterAppDelegate {
@@ -23,6 +25,10 @@ class AppDelegate: FlutterAppDelegate {
   private var currentMascot: String = "ino"
   private var orbAnimTimer: DispatchSourceTimer?
   private var isTerminating = false
+  private var micEngine: AVAudioEngine?
+  private let micSamplesLock = NSLock()
+  private var micSamples: [Int16] = []
+  private var micSampleRate: Double = 16000
 
   private final class ChildWindowSession: NSObject, NSWindowDelegate {
     let appId: String
@@ -41,6 +47,24 @@ class AppDelegate: FlutterAppDelegate {
       self.channel = channel
       self.onClosed = onClosed
       super.init()
+    }
+
+    func windowDidResize(_ notification: Notification) {
+      (notification.object as? NSWindow)?.contentView?.needsLayout = true
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) {
+      if let win = notification.object as? NSWindow {
+        win.contentView?.needsLayout = true
+        win.contentView?.layoutSubtreeIfNeeded()
+      }
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+      if let win = notification.object as? NSWindow {
+        win.contentView?.needsLayout = true
+        win.contentView?.layoutSubtreeIfNeeded()
+      }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -522,9 +546,238 @@ class AppDelegate: FlutterAppDelegate {
     case "getStartAtLogin":
       result(menuBarController?.isStartAtLoginEnabled() ?? false)
 
+    case "getHotkeyLabel":
+      result(menuBarController?.currentHotkeyLabel ?? "⌥Space")
+
+    case "openExternalUrl":
+      guard let raw = args?["url"] as? String,
+            let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        result(false)
+        return
+      }
+      result(NSWorkspace.shared.open(url))
+
+    case "pickFiles":
+      presentOpenFilePanel(
+        filterSpec: args?["filterSpec"] as? String,
+        allowMultiple: (args?["allowMultiple"] as? Bool) ?? true,
+        hostWindow: sourceWindow ?? mainFlutterWindow,
+        completion: result
+      )
+
+    case "pickSaveFile":
+      presentSaveFilePanel(
+        suggestedName: args?["suggestedName"] as? String,
+        defaultExt: args?["defaultExt"] as? String,
+        filterSpec: args?["filterSpec"] as? String,
+        hostWindow: sourceWindow ?? mainFlutterWindow,
+        completion: result
+      )
+
+    case "startMicCapture":
+      result(startMicCaptureSession())
+
+    case "stopMicCapture":
+      result(stopMicCaptureAndEncodeWav())
+
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  private static func parseAllowedContentTypes(filterSpec: String?, defaultExt: String? = nil) -> [UTType] {
+    var tokens: [String] = []
+    if let filterSpec = filterSpec {
+      let separators = CharacterSet(charactersIn: ";, \t\n")
+      tokens.append(contentsOf: filterSpec.components(separatedBy: separators))
+    }
+    if let defaultExt = defaultExt, !defaultExt.isEmpty {
+      tokens.append(defaultExt)
+    }
+    var seen = Set<String>()
+    var types: [UTType] = []
+    for raw in tokens {
+      var ext = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      while ext.hasPrefix("*") || ext.hasPrefix(".") {
+        ext.removeFirst()
+      }
+      let lower = ext.lowercased()
+      if lower.isEmpty || lower == "*" || !seen.insert(lower).inserted {
+        continue
+      }
+      if let ut = UTType(filenameExtension: lower) {
+        types.append(ut)
+      }
+    }
+    return types
+  }
+
+  private func presentOpenFilePanel(
+    filterSpec: String?,
+    allowMultiple: Bool,
+    hostWindow: NSWindow?,
+    completion: @escaping FlutterResult
+  ) {
+    let present = {
+      let panel = NSOpenPanel()
+      panel.canChooseFiles = true
+      panel.canChooseDirectories = false
+      panel.allowsMultipleSelection = allowMultiple
+      panel.allowsOtherFileTypes = true
+      let allowedTypes = Self.parseAllowedContentTypes(filterSpec: filterSpec)
+      if !allowedTypes.isEmpty {
+        panel.allowedContentTypes = allowedTypes
+      }
+      let finish: (NSApplication.ModalResponse) -> Void = { response in
+        if response == .OK {
+          completion(panel.urls.map(\.path))
+        } else {
+          completion([String]())
+        }
+      }
+      if let hostWindow = hostWindow, hostWindow.isVisible {
+        panel.beginSheetModal(for: hostWindow, completionHandler: finish)
+      } else {
+        NSApp.activate(ignoringOtherApps: true)
+        finish(panel.runModal())
+      }
+    }
+    if Thread.isMainThread {
+      present()
+    } else {
+      DispatchQueue.main.async(execute: present)
+    }
+  }
+
+  private func presentSaveFilePanel(
+    suggestedName: String?,
+    defaultExt: String?,
+    filterSpec: String?,
+    hostWindow: NSWindow?,
+    completion: @escaping FlutterResult
+  ) {
+    let present = {
+      let panel = NSSavePanel()
+      panel.canCreateDirectories = true
+      panel.allowsOtherFileTypes = true
+      if let suggested = suggestedName?.trimmingCharacters(in: .whitespacesAndNewlines),
+         !suggested.isEmpty {
+        panel.nameFieldStringValue = suggested
+      }
+      let allowedTypes = Self.parseAllowedContentTypes(filterSpec: filterSpec, defaultExt: defaultExt)
+      if !allowedTypes.isEmpty {
+        panel.allowedContentTypes = allowedTypes
+      }
+      let finish: (NSApplication.ModalResponse) -> Void = { response in
+        completion(response == .OK ? (panel.url?.path ?? "") : "")
+      }
+      if let hostWindow = hostWindow, hostWindow.isVisible {
+        panel.beginSheetModal(for: hostWindow, completionHandler: finish)
+      } else {
+        NSApp.activate(ignoringOtherApps: true)
+        finish(panel.runModal())
+      }
+    }
+    if Thread.isMainThread {
+      present()
+    } else {
+      DispatchQueue.main.async(execute: present)
+    }
+  }
+
+  private func startMicCaptureSession() -> Bool {
+    stopMicCaptureEngineOnly()
+    let engine = AVAudioEngine()
+    let input = engine.inputNode
+    let format = input.outputFormat(forBus: 0)
+    guard format.channelCount > 0, format.sampleRate > 0 else {
+      return false
+    }
+
+    micSamplesLock.lock()
+    micSamples.removeAll(keepingCapacity: true)
+    micSampleRate = format.sampleRate
+    micSamplesLock.unlock()
+
+    input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+      guard let self = self,
+            let channelData = buffer.floatChannelData else { return }
+      let frameCount = Int(buffer.frameLength)
+      let channels = Int(buffer.format.channelCount)
+      guard frameCount > 0, channels > 0 else { return }
+      var chunk = [Int16](repeating: 0, count: frameCount)
+      for i in 0..<frameCount {
+        var sum: Float = 0
+        for c in 0..<channels {
+          sum += channelData[c][i]
+        }
+        let avg = max(-1.0, min(1.0, sum / Float(channels)))
+        chunk[i] = Int16(avg * Float(Int16.max))
+      }
+      self.micSamplesLock.lock()
+      self.micSamples.append(contentsOf: chunk)
+      self.micSamplesLock.unlock()
+    }
+
+    do {
+      try engine.start()
+      micEngine = engine
+      return true
+    } catch {
+      input.removeTap(onBus: 0)
+      return false
+    }
+  }
+
+  private func stopMicCaptureEngineOnly() {
+    if let engine = micEngine {
+      engine.inputNode.removeTap(onBus: 0)
+      engine.stop()
+      micEngine = nil
+    }
+  }
+
+  private func stopMicCaptureAndEncodeWav() -> String {
+    stopMicCaptureEngineOnly()
+    micSamplesLock.lock()
+    let samples = micSamples
+    let rate = UInt32(max(8000, Int(micSampleRate.rounded())))
+    micSamples.removeAll(keepingCapacity: false)
+    micSamplesLock.unlock()
+
+    guard !samples.isEmpty else { return "" }
+    let dataSize = UInt32(samples.count * MemoryLayout<Int16>.size)
+    let riffSize = UInt32(36) + dataSize
+    var wav = Data(capacity: 44 + Int(dataSize))
+    func appendLE(_ value: UInt32) {
+      var le = value.littleEndian
+      withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) }
+    }
+    func appendLE16(_ value: UInt16) {
+      var le = value.littleEndian
+      withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) }
+    }
+
+    wav.append("RIFF".data(using: .ascii)!)
+    appendLE(riffSize)
+    wav.append("WAVE".data(using: .ascii)!)
+    wav.append("fmt ".data(using: .ascii)!)
+    appendLE(16)
+    appendLE16(1)
+    appendLE16(1)
+    appendLE(rate)
+    appendLE(rate * 2)
+    appendLE16(2)
+    appendLE16(16)
+    wav.append("data".data(using: .ascii)!)
+    appendLE(dataSize)
+    samples.withUnsafeBufferPointer { buf in
+      wav.append(UnsafeBufferPointer(
+        start: UnsafeRawPointer(buf.baseAddress)?.assumingMemoryBound(to: UInt8.self),
+        count: Int(dataSize)
+      ))
+    }
+    return wav.base64EncodedString()
   }
 
   private func resolvePresenceToken() -> String {
@@ -728,8 +981,17 @@ class AppDelegate: FlutterAppDelegate {
     width: Int = 0, height: Int = 0, minWidth: Int = 0, minHeight: Int = 0, placement: String? = nil
   ) -> Bool {
     if let existing = spawnedWindows[appId] {
+      if existing.isMiniaturized {
+        existing.deminiaturize(nil)
+      }
       NSApp.activate(ignoringOtherApps: true)
       existing.makeKeyAndOrderFront(nil)
+      if let uri = uri, !uri.isEmpty {
+        spawnedWindowControllers[appId]?.channel.invokeMethod(
+          "onHostCommand",
+          arguments: ["command": "openDocument:\(uri)"]
+        )
+      }
       return true
     }
 
@@ -774,7 +1036,7 @@ class AppDelegate: FlutterAppDelegate {
     let ox = visibleFrame.minX + (visibleFrame.width - clampedW) / 2.0
     let oy = visibleFrame.minY + (visibleFrame.height - clampedH) / 2.0
     let targetRect = NSRect(x: ox, y: oy, width: clampedW, height: clampedH)
-    viewController.preferredContentSize = targetRect.size
+    viewController.view.autoresizingMask = [.width, .height]
 
     let window = NSWindow(
       contentRect: targetRect,
@@ -784,6 +1046,7 @@ class AppDelegate: FlutterAppDelegate {
     )
     window.title = title.isEmpty ? "IntoChat" : title
     window.minSize = NSSize(width: minW, height: minH)
+    window.collectionBehavior = [.fullScreenPrimary]
     window.isReleasedWhenClosed = false
     window.contentViewController = viewController
     window.setFrame(targetRect, display: true)

@@ -20,6 +20,10 @@ final class MenuBarController: NSObject {
   private var activeHotkeyLabel: String = "⌥Space"
   private var activeMascot: String = "Ino"
 
+  var currentHotkeyLabel: String {
+    activeHotkeyLabel
+  }
+
   private let onOpenDeepLink: (String) -> Void
   private let onHostCommand: (String) -> Void
   private let onSummonConsole: () -> Void

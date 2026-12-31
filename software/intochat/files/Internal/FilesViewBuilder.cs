@@ -216,7 +216,7 @@ internal static class FilesViewBuilder
                 "Search",
                 Kind: TextBoxKind.Search,
                 Value: s.SearchQuery,
-                Placeholder: "Search PC, Workspace, Drive & Mesh...",
+                Placeholder: $"Search {FilesCatalogBuilder.MachineDisplayName()}, Workspace, Drive & Mesh...",
                 LiveChange: true).Sends(new FilesSearch()),
             new DropDownButton(
                 Key: "btn:files-new",

@@ -620,6 +620,7 @@ internal sealed class FilesScreen(
         var assoc = FileAssociationCatalog.Resolve(msg.File.Value);
         var appId = string.IsNullOrWhiteSpace(msg.TargetAppId) ? assoc.AppId : msg.TargetAppId.Trim();
         IntoChatTelemetry.FilesOpens.Add(1, new KeyValuePair<string, object?>("app_id", appId));
+        await EnsureLocalFolderLeaseAsync(leaseBroker ?? Services?.GetService<ILocalFolderLeaseBroker>(), msg.File.Value, CancellationToken.None);
         var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
         if (sink is not null)
         {
@@ -640,6 +641,7 @@ internal sealed class FilesScreen(
         var sink = signalSink ?? Services?.GetService<IGrainSignalSink>();
         if (entry is not null && sink is not null)
         {
+            await EnsureLocalFolderLeaseAsync(leaseBroker ?? Services?.GetService<ILocalFolderLeaseBroker>(), entry.FullDisplayPath, CancellationToken.None);
             await sink.PublishAsync(
                 new NeuronId(Id.Brain, "app.files", "default"),
                 new WindowOpenRequested(entry.AppId, entry.FullDisplayPath, PopOut: true),

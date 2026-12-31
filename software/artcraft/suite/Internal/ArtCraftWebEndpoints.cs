@@ -282,6 +282,17 @@ internal static class ArtCraftWebEndpoints
                 return Results.NotFound();
             }
 
+            if (IsGitLfsPointer(bytes))
+            {
+                return Results.Json(
+                    new ArtCraftLeaseErrorResponse(
+                        "git_lfs_pointer",
+                        string.Empty,
+                        $"'{Path.GetFileName(trimmed)}' is an unfetched Git LFS pointer, not the actual studio file. Install git-lfs and run 'git lfs pull'."),
+                    ArtCraftBridgeJsonContext.Default.ArtCraftLeaseErrorResponse,
+                    statusCode: StatusCodes.Status422UnprocessableEntity);
+            }
+
             var neuron = proxies.Get<IArtCraftStudio>(new NeuronId(brainId, IArtCraftStudio.TypeName, desc.Id));
             var openUri = trimmed.StartsWith("storage://", StringComparison.OrdinalIgnoreCase)
                 ? trimmed
@@ -738,6 +749,10 @@ internal static class ArtCraftWebEndpoints
 
         return full;
     }
+
+    internal static bool IsGitLfsPointer(ReadOnlySpan<byte> bytes)
+        => bytes.Length is > 0 and <= 512
+            && bytes.StartsWith("version https://git-lfs.github.com/spec/v1"u8);
 
     internal static bool ShouldRevalidateAsset(string normalizedRel)
     {

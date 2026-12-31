@@ -131,6 +131,7 @@ final class _ArtCraftDesktopEmbedState extends State<_ArtCraftDesktopEmbed> {
       completeSaveTarget: _sendSaveTargetPicked,
       completeFsOpen: _sendFsOpenResult,
       openDocumentPath: _openDocument,
+      setPlatformViewHidden: _setPlatformViewHidden,
     );
     if (Platform.isWindows) {
       unawaited(_initWindows());
@@ -184,6 +185,11 @@ final class _ArtCraftDesktopEmbedState extends State<_ArtCraftDesktopEmbed> {
     unawaited(
       ch.invokeMethod('setBackgroundColor', {'argb': canvas.toARGB32()}),
     );
+  }
+
+  Future<void> _setPlatformViewHidden(bool hidden) async {
+    if (!Platform.isMacOS) return;
+    await _macChannel?.invokeMethod('setHidden', {'hidden': hidden});
   }
 
   Future<void> _postWebMessage(String rawJson) async {

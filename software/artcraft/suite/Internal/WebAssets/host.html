@@ -376,6 +376,15 @@ __STAGE_HTML__
               const mime = r.headers.get("content-type") || "application/octet-stream";
               files.push({ name, mime, bytes: buf });
               transfer.push(buf);
+            } else {
+              let errMsg = `Open failed with HTTP ${r.status}`;
+              let folder = "";
+              try {
+                const errJson = await r.json();
+                if (errJson && errJson.message) errMsg = errJson.message;
+                if (errJson && errJson.folder) folder = errJson.folder;
+              } catch (_) {}
+              postToHost({ type: studio + ":save-error", id: "", status: r.status, message: errMsg, folder });
             }
           } catch (_) {}
         }

@@ -123,6 +123,15 @@ public sealed class ArtCraftBundleProvisionerFacts : IDisposable
         Assert.Equal("0.25.0", provisioner.GetStatus("photocraft").InstalledVersion);
     }
 
+    [Fact]
+    public void IsGitLfsPointer_DetectsLfsPointersOnly()
+    {
+        var pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:90df5f704d6e1faeedad3074e338f38fc0963b509bece0b74731e030d1850a2f\nsize 10949196\n"u8;
+        Assert.True(ArtCraftWebEndpoints.IsGitLfsPointer(pointer));
+        Assert.False(ArtCraftWebEndpoints.IsGitLfsPointer([0x50, 0x4B, 0x03, 0x04]));
+        Assert.False(ArtCraftWebEndpoints.IsGitLfsPointer([0x89, 0x50, 0x4E, 0x47]));
+    }
+
     private static byte[] BuildValidWebZip(string studioId, string html)
     {
         using var ms = new MemoryStream();
