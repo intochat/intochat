@@ -402,6 +402,12 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
     'filmcraft' => 'filmcraft',
     'soundcraft' => 'soundcraft',
     'cadcraft' => 'cadcraft',
+    'lightcraft' => 'lcproj',
+    'designcraft' => 'dcproj',
+    'texturecraft' => 'tcproj',
+    'materialcraft' => 'mcproj',
+    'solidcraft' => 'glb',
+    'sculta' => 'sculta',
     _ => studio,
   };
 

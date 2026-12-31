@@ -109,6 +109,9 @@ public sealed class ArtCraftBundleProvisionerFacts : IDisposable
 
         var provisioner = new ArtCraftBundleProvisioner(factory, _tempRoot);
         Assert.True(provisioner.CanHandle("photocraft"));
+        Assert.False(provisioner.CanHandle("solidcraft"));
+        Assert.False(provisioner.CanHandle("sculta"));
+        Assert.False(provisioner.CanHandle("artcraft"));
         Assert.False(provisioner.GetStatus("photocraft").IsInstalled);
 
         var result = await provisioner.EnsureInstalledAsync("photocraft", ct);

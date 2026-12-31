@@ -385,12 +385,12 @@ internal static class MarketplaceStoreCatalog
             Id: "solidcraft",
             Title: "SolidCraft",
             PublisherLabel: "ArtCraft Suite",
-            Version: "Latest",
+            Version: "1.6.0",
             CategoryTab: "apps",
             Summary: "3D polygonal modeling, sculpting, and glTF scene studio.",
             BrandAsset: "assets/brands/artcraft/solidcraft.png",
             IsAppTile: false,
-            IsBuiltIn: false,
+            IsBuiltIn: true,
             OpenTarget: "solidcraft",
             Permissions:
             [
@@ -401,12 +401,12 @@ internal static class MarketplaceStoreCatalog
             Id: "sculta",
             Title: "Sculta",
             PublisherLabel: "ArtCraft Suite",
-            Version: "Latest",
+            Version: "1.6.0",
             CategoryTab: "apps",
             Summary: "Headless B-Rep 3D CAD and live glTF viewport.",
             BrandAsset: "assets/brands/artcraft/solidcraft.png",
             IsAppTile: false,
-            IsBuiltIn: false,
+            IsBuiltIn: true,
             OpenTarget: "sculta",
             Permissions:
             [

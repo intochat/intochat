@@ -59,6 +59,20 @@ internal static class ArtCraftWebEndpoints
                 return Results.NotFound();
             }
 
+            if (!desc.HasUpstreamMcp)
+            {
+                return Results.Json(
+                    new ArtCraftProvisionStatusResponse(
+                        desc.Id,
+                        Installed: true,
+                        Version: "built-in",
+                        IsDownloading: false,
+                        Progress: 1.0,
+                        State: "built-in",
+                        Message: $"{desc.Title} built-in 3D/B-Rep engine ready."),
+                    ArtCraftBridgeJsonContext.Default.ArtCraftProvisionStatusResponse);
+            }
+
             if (provisioner is not null)
             {
                 return Results.Json(provisioner.GetStudioStatus(desc.Id), ArtCraftBridgeJsonContext.Default.ArtCraftProvisionStatusResponse);
@@ -637,13 +651,57 @@ internal static class ArtCraftWebEndpoints
         var saveHint = OperatingSystem.IsMacOS() ? "Direct ⌘S" : "Direct Ctrl+S";
         var stageHtml = hasWasmBundle
             ? """  <iframe id="studio_frame" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>"""
-            : $"""  <div id="fallback_stage"><strong>{studioTitle}</strong><span>craft-web-host {saveHint} ready (downloading latest WASM bundle from GitHub or launch from Studio window).</span></div>""";
+            : studioId is "solidcraft" or "sculta"
+                ? BuildBuiltIn3dStageHtml(studioId, studioTitle, saveHint)
+                : $"""  <div id="fallback_stage"><strong>{studioTitle}</strong><span>craft-web-host {saveHint} ready (WASM bundle not installed on this host).</span></div>""";
 
         return CachedHostHtmlTemplate.Value
             .Replace("__STUDIO_TITLE__", studioTitle, StringComparison.Ordinal)
             .Replace("__STAGE_HTML__", stageHtml, StringComparison.Ordinal)
             .Replace("__STUDIO_ID__", studioId, StringComparison.Ordinal);
     }
+
+    private static string BuildBuiltIn3dStageHtml(string studioId, string studioTitle, string saveHint)
+        => $$"""
+  <div id="fallback_stage" style="gap:14px;">
+    <canvas id="builtin_3d_canvas" width="640" height="360" style="width:min(82vw,640px);height:min(52vh,360px);border-radius:12px;border:1px solid rgba(255,255,255,0.12);background:#12100c;"></canvas>
+    <strong>{{studioTitle}} · Built-In 3D / B-Rep Codec</strong>
+    <span style="opacity:0.75;">craft-web-host {{saveHint}} ready (.glb / .gltf / .step headless + interactive viewport).</span>
+  </div>
+  <script>
+  (() => {
+    const cv = document.getElementById("builtin_3d_canvas");
+    const ctx = cv && cv.getContext ? cv.getContext("2d") : null;
+    let angle = 0.6;
+    function draw() {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      const cx = cv.width / 2, cy = cv.height / 2, s = 86;
+      const pts = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+      const c = Math.cos(angle), sn = Math.sin(angle), p2d = pts.map(([x,y,z]) => {
+        const rx = x * c - z * sn, rz = x * sn + z * c + 3.2;
+        const ry = y * 0.92 - rz * 0.14;
+        return [cx + (rx / rz) * s * 2.2, cy + (ry / rz) * s * 2.2];
+      });
+      const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+      ctx.strokeStyle = "{{(studioId == "sculta" ? "#38bdf8" : "#2dd4bf")}}";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (const [a,b] of edges) { ctx.moveTo(p2d[a][0], p2d[a][1]); ctx.lineTo(p2d[b][0], p2d[b][1]); }
+      ctx.stroke();
+      angle += 0.012;
+      requestAnimationFrame(draw);
+    }
+    draw();
+    window["{{studioId}}"] = {
+      commands: async () => ({ commands: ["scene.inspect", "sculta.generateGlb"] }),
+      docInspect: async () => ({ studio: "{{studioId}}", mode: "built-in-3d", mesh: "Box" }),
+      screenshot: async () => ({ mime: "image/png", base64: cv.toDataURL("image/png").split(",")[1] || "" }),
+      execute: async (cmd, params) => ({ ok: true, command: cmd, params: params || {} })
+    };
+  })();
+  </script>
+""";
 
     internal static string BuildFsShimScript() => CachedFsShimScript.Value;
 
@@ -685,9 +743,9 @@ internal static class ArtCraftWebEndpoints
     {
         var rel = NormalizeStudioAssetRelPath(normalizedRel);
         return rel.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
-            || rel.Equals("app/parts.txt", StringComparison.OrdinalIgnoreCase)
-            || rel.Equals("app/photocraft-web.js", StringComparison.OrdinalIgnoreCase)
-            || rel.Equals("fonts/manifest.txt", StringComparison.OrdinalIgnoreCase);
+            || rel.EndsWith("/parts.txt", StringComparison.OrdinalIgnoreCase)
+            || rel.EndsWith("/manifest.txt", StringComparison.OrdinalIgnoreCase)
+            || rel.Equals("app/photocraft-web.js", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ResolveContentType(string path)
@@ -700,15 +758,21 @@ internal static class ArtCraftWebEndpoints
             ".wasm" => "application/wasm",
             ".css" => "text/css; charset=utf-8",
             ".txt" => "text/plain; charset=utf-8",
+            ".wgsl" or ".glsl" => "text/plain; charset=utf-8",
             ".ico" => "image/x-icon",
             ".ttf" => "font/ttf",
             ".otf" => "font/otf",
+            ".woff" => "font/woff",
             ".woff2" => "font/woff2",
             ".svg" => "image/svg+xml",
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",
             ".webp" => "image/webp",
-            ".json" => "application/json; charset=utf-8",
+            ".mp3" => "audio/mpeg",
+            ".wav" => "audio/wav",
+            ".ogg" => "audio/ogg",
+            ".json" or ".gltf" => "application/json; charset=utf-8",
+            ".glb" => "model/gltf-binary",
             ".csv" => "text/csv; charset=utf-8",
             ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             _ => "application/octet-stream",

@@ -39,7 +39,9 @@ __STAGE_HTML__
       figcraft: "figcraft", effectcraft: "ecproj", gridcraft: "xlsx",
       pdfcraft: "pdf", wordcraft: "wordcraft", deckcraft: "deckcraft",
       vectorcraft: "vectorcraft", photocraft: "photocraft", filmcraft: "filmcraft",
-      soundcraft: "soundcraft", cadcraft: "cadcraft"
+      soundcraft: "soundcraft", cadcraft: "cadcraft",
+      lightcraft: "lcproj", designcraft: "dcproj", texturecraft: "tcproj",
+      materialcraft: "mcproj", solidcraft: "glb", sculta: "sculta"
     };
     const primaryExtsByStudio = {
       figcraft: [".figcraft", ".fig"],
@@ -52,7 +54,13 @@ __STAGE_HTML__
       photocraft: [".photocraft"],
       filmcraft: [".filmcraft", ".fcproj"],
       soundcraft: [".soundcraft"],
-      cadcraft: [".cadcraft", ".step", ".stl"]
+      cadcraft: [".cadcraft", ".step", ".stl"],
+      lightcraft: [".lcproj", ".dng", ".cr2", ".cr3", ".nef", ".arw"],
+      designcraft: [".dcproj", ".designcraft", ".idml"],
+      texturecraft: [".tcproj", ".texturecraft"],
+      materialcraft: [".mcproj", ".materialcraft"],
+      solidcraft: [".glb", ".gltf", ".obj", ".fbx", ".usdz"],
+      sculta: [".sculta", ".glb", ".gltf", ".step"]
     };
     const defaultExt = defaultExtMap[studio] || studio;
     function isPrimaryStudioDoc(path) {
@@ -165,7 +173,7 @@ __STAGE_HTML__
         if (!msg || !msg.action) return;
         if (msg.action === "request") {
           try {
-            const api = frame && frame.contentWindow && frame.contentWindow[studio];
+            const api = (frame && frame.contentWindow && frame.contentWindow[studio]) || window[studio];
             if (!api) {
               sendBridgeReply(msg.rpcId, false, null, `craft-web-api window.${studio} is not available.`);
               return;
@@ -196,7 +204,7 @@ __STAGE_HTML__
             sendBridgeReply(msg.rpcId, false, null, "No target file path specified for save.");
             return;
           }
-          const api = frame && frame.contentWindow && frame.contentWindow[studio];
+          const api = (frame && frame.contentWindow && frame.contentWindow[studio]) || window[studio];
           if (!api || typeof api.execute !== "function") {
             sendBridgeReply(msg.rpcId, false, null, `craft-web-api window.${studio}.execute is not available.`);
             return;
@@ -466,8 +474,23 @@ __STAGE_HTML__
     });
 
     if (frame) {
-      const webgl = (navigator.webdriver || params.has("webgl")) ? "&webgl" : "";
-      frame.src = `./index.html?host=parent&save=managed&chrome=notitlebar&author=${encodeURIComponent(author)}${webgl}`;
+      const isWebKit = hasWebKitBridge || (/AppleWebKit/i.test(navigator.userAgent) && !/Chrome|Chromium|Edg/i.test(navigator.userAgent));
+      const webkitNeedsWebGl = isWebKit && (studio === "vectorcraft" || studio === "figcraft" || studio === "cadcraft");
+      const webgl = (navigator.webdriver || params.has("webgl") || webkitNeedsWebGl) ? "&webgl" : "";
+      const targetSrc = `./index.html?host=parent&save=managed&chrome=notitlebar&nosw=1&author=${encodeURIComponent(author)}${webgl}`;
+      const loadFrame = () => {
+        if (!frame.getAttribute("src")) frame.src = targetSrc;
+      };
+      if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === "function") {
+        Promise.race([
+          navigator.serviceWorker.getRegistrations()
+            .then((regs) => Promise.all(regs.map((r) => r.unregister().catch(() => false))))
+            .catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 350))
+        ]).finally(loadFrame);
+      } else {
+        loadFrame();
+      }
     } else {
       studioReady = true;
       if (bridgeAuthReady) {

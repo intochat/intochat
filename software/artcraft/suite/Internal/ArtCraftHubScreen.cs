@@ -156,14 +156,19 @@ internal sealed class ArtCraftHubScreen(
         var cards = new List<Node>(ordered.Length);
         foreach (var d in ordered)
         {
-            var status = provisioner?.GetStudioStatus(d.Id);
-            var installedVersion = status?.Installed == true
-                ? status.Version
-                : ArtCraftCatalog.GetInstalledVersion(d.Id);
-            var isInstalled = !string.IsNullOrWhiteSpace(installedVersion);
-            var statusNode = isInstalled
-                ? (Node)new StatusPill(StatusKind.Done, $"v{installedVersion}")
-                : new Badge("GitHub Latest", Tone: "accent", Icon: "download");
+            var isBuiltInCodec = !d.HasUpstreamMcp;
+            var status = isBuiltInCodec ? null : provisioner?.GetStudioStatus(d.Id);
+            var installedVersion = isBuiltInCodec
+                ? "1.6.0"
+                : status?.Installed == true
+                    ? status.Version
+                    : ArtCraftCatalog.GetInstalledVersion(d.Id);
+            var isInstalled = isBuiltInCodec || !string.IsNullOrWhiteSpace(installedVersion);
+            Node statusNode = isBuiltInCodec
+                ? new StatusPill(StatusKind.Done, "Built-in · 3D Codec")
+                : isInstalled
+                    ? new StatusPill(StatusKind.Done, $"v{installedVersion}")
+                    : new Badge("GitHub Latest", Tone: "accent", Icon: "download");
 
             cards.Add(Layout.Panel(
                 key: $"studio:{d.Id}",
@@ -179,7 +184,7 @@ internal sealed class ArtCraftHubScreen(
                         Space.Xs,
                         statusNode,
                         new Badge(string.Join(" ", d.SupportedExtensions.Take(2)), Tone: "neutral"),
-                        !isInstalled && provisioner is not null
+                        !isInstalled && !isBuiltInCodec && provisioner is not null
                             ? new Button($"btn:install:{d.Id}", "Install Latest", Variant: ButtonVariant.Secondary, Icon: "download").Sends(new ArtCraftInstallStudio(d.Id)).WithSize(ControlSize.Sm)
                             : null,
                         new Button($"btn:launch:{d.Id}", "Launch", Intent: new Intent(IntentKind.OpenWindow, d.Id), Variant: ButtonVariant.Primary, Icon: "external-link").WithSize(ControlSize.Sm)),

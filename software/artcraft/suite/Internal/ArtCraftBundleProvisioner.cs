@@ -21,20 +21,20 @@ internal sealed class ArtCraftBundleProvisioner : ISoftwarePackageProvisioner
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["photocraft"] = "0.25.0",
-            ["filmcraft"] = "0.18.0",
-            ["vectorcraft"] = "0.22.0",
-            ["lightcraft"] = "0.19.0",
-            ["effectcraft"] = "0.22.0",
-            ["designcraft"] = "0.18.0",
-            ["pdfcraft"] = "0.19.0",
-            ["wordcraft"] = "0.16.0",
-            ["soundcraft"] = "0.18.0",
-            ["deckcraft"] = "0.16.0",
-            ["cadcraft"] = "0.18.0",
+            ["filmcraft"] = "0.21.1",
+            ["vectorcraft"] = "0.27.0",
+            ["lightcraft"] = "0.24.0",
+            ["effectcraft"] = "0.27.0",
+            ["designcraft"] = "0.23.0",
+            ["pdfcraft"] = "0.23.2",
+            ["wordcraft"] = "0.22.0",
+            ["soundcraft"] = "0.21.0",
+            ["deckcraft"] = "0.21.0",
+            ["cadcraft"] = "0.22.1",
             ["gridcraft"] = "0.20.0",
-            ["figcraft"] = "0.16.0",
-            ["texturecraft"] = "0.4.0",
-            ["materialcraft"] = "0.2.0",
+            ["figcraft"] = "0.21.0",
+            ["texturecraft"] = "0.7.4",
+            ["materialcraft"] = "0.5.0",
         };
 
     private readonly IHttpClientFactory _httpClientFactory;
@@ -59,7 +59,7 @@ internal sealed class ArtCraftBundleProvisioner : ISoftwarePackageProvisioner
     public bool CanHandle(string packageId)
     {
         var desc = ArtCraftCatalog.Find(NormalizeId(packageId));
-        return desc is not null && !string.Equals(desc.Id, "artcraft", StringComparison.OrdinalIgnoreCase);
+        return desc is { HasUpstreamMcp: true };
     }
 
     public SoftwareProvisionStatus GetStatus(string packageId)

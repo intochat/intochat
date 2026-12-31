@@ -18,7 +18,7 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
   }
 }
 
-private final class MacWebViewContainer: NSView, WKScriptMessageHandler, WKNavigationDelegate {
+private final class MacWebViewContainer: NSView, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
   private static let bridgeHandlerName = "intochatBridge"
 
   private let webView: WKWebView
@@ -29,9 +29,18 @@ private final class MacWebViewContainer: NSView, WKScriptMessageHandler, WKNavig
     let config = WKWebViewConfiguration()
     config.userContentController = userContentController
     config.preferences.javaScriptCanOpenWindowsAutomatically = false
+    config.mediaTypesRequiringUserActionForPlayback = []
+    if #available(macOS 12.3, *) {
+      config.preferences.isElementFullscreenEnabled = true
+    }
 
     let wv = WKWebView(frame: frame, configuration: config)
     wv.autoresizingMask = [.width, .height]
+    #if DEBUG
+    if #available(macOS 13.3, *) {
+      wv.isInspectable = true
+    }
+    #endif
     self.webView = wv
     self.channel = FlutterMethodChannel(
       name: "intochat.os/macos_webview_\(viewId)",
@@ -42,6 +51,7 @@ private final class MacWebViewContainer: NSView, WKScriptMessageHandler, WKNavig
 
     self.autoresizingMask = [.width, .height]
     wv.navigationDelegate = self
+    wv.uiDelegate = self
     userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.bridgeHandlerName)
     addSubview(wv)
 
@@ -141,11 +151,77 @@ private final class MacWebViewContainer: NSView, WKScriptMessageHandler, WKNavig
   }
 
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    NSLog("[IntoChatOS] MacWebView didFail: %@", error.localizedDescription)
     channel.invokeMethod("onLoadError", arguments: error.localizedDescription)
   }
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    NSLog("[IntoChatOS] MacWebView didFailProvisionalNavigation: %@", error.localizedDescription)
     channel.invokeMethod("onLoadError", arguments: error.localizedDescription)
+  }
+
+  // MARK: - WKUIDelegate
+
+  func webView(
+    _ webView: WKWebView,
+    createWebViewWith configuration: WKWebViewConfiguration,
+    for navigationAction: WKNavigationAction,
+    windowFeatures: WKWindowFeatures
+  ) -> WKWebView? {
+    if let url = navigationAction.request.url {
+      NSWorkspace.shared.open(url)
+    }
+    return nil
+  }
+
+  func webView(
+    _ webView: WKWebView,
+    runJavaScriptAlertPanelWithMessage message: String,
+    initiatedByFrame frame: WKFrameInfo,
+    completionHandler: @escaping () -> Void
+  ) {
+    let alert = NSAlert()
+    alert.messageText = "IntoChat Studio"
+    alert.informativeText = message
+    alert.addButton(withTitle: "OK")
+    alert.runModal()
+    completionHandler()
+  }
+
+  func webView(
+    _ webView: WKWebView,
+    runJavaScriptConfirmPanelWithMessage message: String,
+    initiatedByFrame frame: WKFrameInfo,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    let alert = NSAlert()
+    alert.messageText = "IntoChat Studio"
+    alert.informativeText = message
+    alert.addButton(withTitle: "OK")
+    alert.addButton(withTitle: "Cancel")
+    completionHandler(alert.runModal() == .alertFirstButtonReturn)
+  }
+
+  func webView(
+    _ webView: WKWebView,
+    runJavaScriptTextInputPanelWithPrompt prompt: String,
+    defaultText: String?,
+    initiatedByFrame frame: WKFrameInfo,
+    completionHandler: @escaping (String?) -> Void
+  ) {
+    let alert = NSAlert()
+    alert.messageText = "IntoChat Studio"
+    alert.informativeText = prompt
+    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+    field.stringValue = defaultText ?? ""
+    alert.accessoryView = field
+    alert.addButton(withTitle: "OK")
+    alert.addButton(withTitle: "Cancel")
+    if alert.runModal() == .alertFirstButtonReturn {
+      completionHandler(field.stringValue)
+    } else {
+      completionHandler(nil)
+    }
   }
 }
 
