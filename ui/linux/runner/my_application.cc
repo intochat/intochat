@@ -337,35 +337,6 @@ static gboolean console_sigusr1_cb(gpointer user_data) {
   return G_SOURCE_CONTINUE;
 }
 
-static void snap_orb_to_screen_edge(GtkWindow* window) {
-  if (window == nullptr) {
-    return;
-  }
-  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
-  GdkWindow* gdk_win = gtk_widget_get_window(GTK_WIDGET(window));
-  if (display == nullptr || gdk_win == nullptr) {
-    return;
-  }
-  GdkMonitor* monitor = gdk_display_get_monitor_at_window(display, gdk_win);
-  if (monitor == nullptr) {
-    return;
-  }
-  GdkRectangle workarea{};
-  gdk_monitor_get_workarea(monitor, &workarea);
-  gint x = 0, y = 0, w = 148, h = 164;
-  gtk_window_get_position(window, &x, &y);
-  gtk_window_get_size(window, &w, &h);
-  constexpr gint kMargin = 16;
-  const gint dist_left = ABS(x - workarea.x);
-  const gint dist_right = ABS((workarea.x + workarea.width) - (x + w));
-  const gint snapped_x = (dist_left <= dist_right)
-                             ? (workarea.x + kMargin)
-                             : (workarea.x + workarea.width - w - kMargin);
-  const gint clamped_y =
-      CLAMP(y, workarea.y + kMargin, workarea.y + workarea.height - h - kMargin);
-  gtk_window_move(window, snapped_x, clamped_y);
-}
-
 #ifdef GDK_WINDOWING_X11
 static GdkFilterReturn x11_hotkey_filter(GdkXEvent* xevent,
                                          GdkEvent* event,
@@ -1088,7 +1059,7 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
           fl_method_success_response_new(fl_value_new_bool(TRUE)));
     }
   } else if (g_strcmp0(method, "snapOrbToEdge") == 0) {
-    snap_orb_to_screen_edge(self->main_window);
+    // Free-floating placement: do not magnetically yank the mascot to a screen edge.
     response = FL_METHOD_RESPONSE(
         fl_method_success_response_new(fl_value_new_bool(TRUE)));
   } else if (g_strcmp0(method, "setGlobalHotkey") == 0) {

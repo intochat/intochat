@@ -4,9 +4,44 @@ import FlutterMacOS
 class MainFlutterWindow: NSPanel, NSWindowDelegate {
   private var isSecondaryOrOrbWindow = false
   private var isConsoleWindow = false
+  private var isOrbWindow = false
+  private var isOrbDragging = false
+  private var dragStartMouse = NSPoint.zero
+  private var dragStartOrigin = NSPoint.zero
+  private var lastMouseDownScreen: NSPoint?
+  private var lastMouseDownOrigin: NSPoint?
 
   override var canBecomeKey: Bool {
     return true
+  }
+
+  override func sendEvent(_ event: NSEvent) {
+    if isOrbWindow {
+      switch event.type {
+      case .leftMouseDown:
+        isOrbDragging = false
+        lastMouseDownScreen = NSEvent.mouseLocation
+        lastMouseDownOrigin = frame.origin
+      case .leftMouseDragged:
+        if isOrbDragging {
+          updateOrbDragPosition()
+          return
+        }
+      case .leftMouseUp:
+        lastMouseDownScreen = nil
+        lastMouseDownOrigin = nil
+        if isOrbDragging {
+          finishOrbDrag()
+        }
+      case .mouseMoved:
+        if isOrbDragging && (NSEvent.pressedMouseButtons & 1) == 0 {
+          finishOrbDrag()
+        }
+      default:
+        break
+      }
+    }
+    super.sendEvent(event)
   }
 
   override func awakeFromNib() {
@@ -29,6 +64,7 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
       KernelSupervisor.shared.bootstrapConcurrently()
     }
     self.isConsoleWindow = isConsole || isTray
+    self.isOrbWindow = isOrb
     self.isSecondaryOrOrbWindow = isOrb || isSecondary || isTray
 
     let project = FlutterDartProject()
@@ -50,7 +86,7 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
       self.hasShadow = false
       self.level = .floating
       self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-      self.isMovableByWindowBackground = true
+      self.isMovableByWindowBackground = false
       self.title = "Ino"
       let orbSize = NSSize(width: 148, height: 164)
       let defaults = UserDefaults.standard
@@ -60,7 +96,18 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
           x: defaults.double(forKey: "intochat.orb.x"),
           y: defaults.double(forKey: "intochat.orb.y")
         )
-        self.setFrame(NSRect(origin: savedOrigin, size: orbSize), display: true)
+        let savedRect = NSRect(origin: savedOrigin, size: orbSize)
+        if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(savedRect) }) {
+          self.setFrame(savedRect, display: true)
+        } else if let visibleFrame = NSScreen.main?.visibleFrame {
+          let origin = NSPoint(
+            x: visibleFrame.maxX - orbSize.width - 24,
+            y: visibleFrame.minY + 24
+          )
+          self.setFrame(NSRect(origin: origin, size: orbSize), display: true)
+        } else {
+          self.setContentSize(orbSize)
+        }
       } else if let visibleFrame = NSScreen.main?.visibleFrame {
         let origin = NSPoint(
           x: visibleFrame.maxX - orbSize.width - 24,
@@ -152,27 +199,68 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
     self.setFrame(NSRect(origin: NSPoint(x: originX, y: clampedY), size: consoleSize), display: true)
   }
 
-  func snapOrbToEdge() {
-    guard let screenFrame = (self.screen ?? NSScreen.main)?.visibleFrame else { return }
-    let margin: CGFloat = 16
+  func beginOrbDrag() {
+    guard (NSEvent.pressedMouseButtons & 1) != 0 else {
+      isOrbDragging = false
+      lastMouseDownScreen = nil
+      lastMouseDownOrigin = nil
+      return
+    }
+    dragStartMouse = lastMouseDownScreen ?? NSEvent.mouseLocation
+    dragStartOrigin = lastMouseDownOrigin ?? frame.origin
+    isOrbDragging = true
+    updateOrbDragPosition()
+  }
+
+  private func updateOrbDragPosition() {
+    guard (NSEvent.pressedMouseButtons & 1) != 0 else {
+      finishOrbDrag()
+      return
+    }
+    let mouse = NSEvent.mouseLocation
+    setFrameOrigin(NSPoint(
+      x: dragStartOrigin.x + (mouse.x - dragStartMouse.x),
+      y: dragStartOrigin.y + (mouse.y - dragStartMouse.y)
+    ))
+  }
+
+  func finishOrbDrag() {
+    guard isOrbDragging else { return }
+    isOrbDragging = false
+    clampOrbToVisibleScreenAndPersist()
+  }
+
+  func clampOrbToVisibleScreenAndPersist() {
     let current = self.frame
-    let distLeft = abs(current.minX - screenFrame.minX)
-    let distRight = abs(screenFrame.maxX - current.maxX)
-    let snappedX = distLeft <= distRight
-      ? screenFrame.minX + margin
-      : screenFrame.maxX - current.width - margin
-    let clampedY = min(
-      max(current.minY, screenFrame.minY + margin),
-      screenFrame.maxY - current.height - margin
-    )
-    self.setFrameOrigin(NSPoint(x: snappedX, y: clampedY))
-    UserDefaults.standard.set(Double(snappedX), forKey: "intochat.orb.x")
-    UserDefaults.standard.set(Double(clampedY), forKey: "intochat.orb.y")
+    let center = NSPoint(x: current.midX, y: current.midY)
+    let targetScreen = NSScreen.screens.first { $0.frame.contains(center) }
+      ?? self.screen
+      ?? NSScreen.main
+    var origin = current.origin
+    if let visible = targetScreen?.visibleFrame {
+      let margin: CGFloat = 8
+      let minX = visible.minX + margin
+      let maxX = max(minX, visible.maxX - current.width - margin)
+      let minY = visible.minY + margin
+      let maxY = max(minY, visible.maxY - current.height - margin)
+      origin = NSPoint(
+        x: min(max(origin.x, minX), maxX),
+        y: min(max(origin.y, minY), maxY)
+      )
+      if origin != current.origin {
+        self.setFrameOrigin(origin)
+      }
+    }
+    UserDefaults.standard.set(Double(origin.x), forKey: "intochat.orb.x")
+    UserDefaults.standard.set(Double(origin.y), forKey: "intochat.orb.y")
   }
 
   func windowDidResignKey(_ notification: Notification) {
     if isConsoleWindow {
       self.orderOut(nil)
+    }
+    if isOrbWindow && isOrbDragging && (NSEvent.pressedMouseButtons & 1) == 0 {
+      finishOrbDrag()
     }
   }
 

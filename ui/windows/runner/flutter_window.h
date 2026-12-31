@@ -78,7 +78,6 @@ class FlutterWindow : public Win32Window {
   bool RegisterConsoleHotkey(UINT modifiers, UINT vk, const std::string& label);
   void RegisterDefaultConsoleHotkey();
   void UnregisterConsoleHotkey();
-  void SnapOrbToScreenEdge();
   void SaveOrbPosition(int x, int y);
   bool ForwardToOrbWindow(const std::string& payload);
   bool ForwardCommandToMainWindow(const std::string& command);

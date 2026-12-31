@@ -1112,40 +1112,6 @@ void FlutterWindow::ApplyPerAppWindowIcon() {
   }
 }
 
-void FlutterWindow::SnapOrbToScreenEdge() {
-  HWND hwnd = GetHandle();
-  if (!hwnd) {
-    return;
-  }
-  RECT rect{};
-  if (!GetWindowRect(hwnd, &rect)) {
-    return;
-  }
-  HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-  MONITORINFO mi{};
-  mi.cbSize = sizeof(mi);
-  if (!GetMonitorInfoW(monitor, &mi)) {
-    return;
-  }
-  const RECT& work = mi.rcWork;
-  const int width = rect.right - rect.left;
-  const int height = rect.bottom - rect.top;
-  constexpr int kMargin = 16;
-
-  const int dist_left = std::abs(rect.left - work.left);
-  const int dist_right = std::abs(work.right - rect.right);
-  const int snapped_x =
-      (dist_left <= dist_right) ? (work.left + kMargin) : (work.right - width - kMargin);
-  const int clamped_y =
-      std::clamp(static_cast<int>(rect.top),
-                 static_cast<int>(work.top + kMargin),
-                 static_cast<int>(work.bottom - height - kMargin));
-
-  SetWindowPos(hwnd, HWND_TOPMOST, snapped_x, clamped_y, 0, 0,
-               SWP_NOSIZE | SWP_NOACTIVATE);
-  SaveOrbPosition(snapped_x, clamped_y);
-}
-
 void FlutterWindow::SaveOrbPosition(int x, int y) {
   wchar_t local_app_data[MAX_PATH]{};
   DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", local_app_data, MAX_PATH);
