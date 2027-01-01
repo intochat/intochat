@@ -103,6 +103,7 @@
     <ProjectReference Include="../../software/intochat/perception/IntoChat.Software.Perception.csproj" />
     <ProjectReference Include="../../software/microsoft/foundry-local/Microsoft.Software.FoundryLocal.csproj" />
     <ProjectReference Include="../../software/apple/mlx/Apple.Software.Mlx.csproj" />
+    <ProjectReference Include="../../software/nvidia/spark/Nvidia.Software.Spark.csproj" />
     <ProjectReference Include="../../software/qdrant/qdrant/Qdrant.Software.Qdrant.csproj" />
     <ProjectReference Include="../../software/hanzhad/devtools/Hanzhad.Software.DevTools.csproj" />
     <ProjectReference Include="../../software/artcraft/suite/ArtCraft.Software.Suite.csproj" />

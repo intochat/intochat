@@ -1,101 +1,101 @@
-# IntoChat + 2x Lenovo ThinkStation PGX Cluster — Live MCP E2E Report
+# IntoChat + 2x Lenovo ThinkStation PGX Cluster — Native IntoChat OS Delivery & Verification Report
 
-> **Status:** Checkpoint Report — **Suite 1 Complete (`100 / 400` Live IntoChat MCP Verifications)** · Suites 2–4 Pending  
-> **Execution Method:** 100% Live `dotnet intochat.cs --dev` (`IntoChat.app` on macOS + `IntoChat.Kernel` on `http://127.0.0.1:65386`) driven directly through Antigravity IntoChat MCP (`intochat-dev` at `/brains/owner/mcp`, zero Python scripts)  
-> **PGX Cluster Gateway:** `http://192.168.50.38:8000/v1` (`2x PGX Spark · 235/243 GiB UMA · 4/4 ready`)
+> **Architecture:** Pure `.NET 11` / IntoChat OS (`Nvidia.Software.Spark`) deployed natively (`linux-arm64`, `-p:IntoChatOSProductionOnly=true`) onto `pgx-1:8000` (`intochat-spark-kernel.service`) — **zero Python gateway/shim files (`deploy/pgx/` deleted locally and on PGX)**
+> **PGX Cluster State:** `http://192.168.50.38:8000/v1` · `2x PGX Spark · 211/243 GiB UMA · 4/4 ready` (`231/243 GiB` with on-demand `Muse` resident)
+> **Live Execution:** Verified across direct PGX cluster benchmarks, macOS standalone `dotnet intochat.cs` (cold UDP discovery + visual UI check), and live `dotnet intochat.cs --dev` via Antigravity MCP + `/ai/talk` PersonaPlex voice round-trip
 
 ---
 
-## 1. Executive Summary
+## 1. Executive Summary & Architectural Shift (Option B Delivered)
 
-| Metric | Measured Result |
+| Dimension | Legacy Pre-Refactor State | Option B Native IntoChat OS State |
+| :--- | :--- | :--- |
+| **PGX Edge Service** | Python FastAPI gateway + Python FLUX shim (`deploy/pgx/`) | Native C# `IntoChat.Kernel` (`Nvidia.Software.Spark`) systemd service (`~235.3 MiB` RSS, `0B` swap, `ZERO_PYTHON_PROCESSES`) |
+| **vLLM Collective & Flags** | `EP=2` / `PYNCCL` + `MTP=2` (`0/358` acceptance) | `B12X_ROCENANTE` `TP=2` + `VLLM_ENABLE_ROCE_ALLREDUCE=1` (`rocep1s0f1,roceP2p1s0f1`), `-MTP`, `--kv-cache-dtype fp8`, `--block-size 256` |
+| **DeepSeek-V4-Flash Single Stream** | `18.32–19.29 tok/s` | **`27.61 tok/s`** (`+43%..+51%`, `300.2 ms` TTFT, `1,188` reasoning chars via `delta.reasoning`) |
+| **DeepSeek-V4-Flash Batch (`C=4`)** | `32.77 tok/s` aggregate | **`72.95 tok/s`** aggregate (`+123%`, `18.28 tok/s` mean) · `C=2`: **`45.98 tok/s`** (`23.01 tok/s` mean) |
+| **Muse Glimmer 1.5 Uncensored** | `3.26 tok/s` (swap-thrashing) | **`12.38–12.60 tok/s` decode** (`11.83 tok/s` warm wall, `563 ms` warm TTFT) on-demand on `pgx-1` |
+| **FLUX.1-schnell (`512x512`, `4` steps)** | CUDA OOM on `pgx-2` | **`HTTP 200` valid PNG (`397,259 B`) in `55.5–57.0s`** on `pgx-1` (`sd-cli`) while DeepSeek + PersonaPlex stay resident |
+| **PersonaPlex-7B Voice WS** | Python WebSocket shim | Pure-C# `Concentus` RFC-3533 `OggOpusDemuxer` (`ws://192.168.50.38:8000/v1/voice/ws`) + live `/ai/talk` round-trip |
+| **macOS Cold Discovery** | Required `--dev` or manual endpoint entry | Cold `dotnet intochat.cs` discovered PGX over UDP `41234` and auto-populated `~/.intochat/spark-cluster.json` |
+
+### Key Implementation Highlights (`software/nvidia/spark` & `eng/spark`)
+- **Zero-Python Software (`software/nvidia/spark/`):** Implemented `NvidiaSparkSoftware`, `NvidiaSparkClusterService`, `NvidiaSparkEndpoints`, `NvidiaSparkDiscoveryResponder`, `NvidiaSparkPersonaPlexBridge`, `NvidiaSparkMetrics`, `NvidiaSparkAccelerator`, and `NvidiaSparkJsonContext` with Native AOT (`0` first-party `IL` warnings) and architecture ratchet coverage in `tests/IntoChat.Architecture.Tests.Unit/AiSupplyChainAndLicenseRatchetFacts.cs`.
+- **Non-Blocking Ogg/Opus Bridge:** Fixed `NvidiaSparkPersonaPlexBridge.cs` to flush initial Ogg/Opus BOS + OpusTags pages from offset `0` and replaced blocking `OpusOggReadStream` (`CanSeek == false` spin bug) with a non-blocking RFC-3533 `OggOpusDemuxer` + direct `Concentus` `IOpusDecoder.Decode`.
+- **Clean On-Demand & Cross-Node Coexistence:** `pgx-1` runs `intochat-spark-kernel.service` (`:8000`), `pgx-vllm-head` (`:8001`), on-demand `llamacpp-muse`, and local `sd-cli` (stopping idle `pgx-muse-uncensored` before FLUX); `pgx-2` runs `pgx-vllm-worker` and `pgx-personaplex.service` (`:8998`).
+
+---
+
+## 2. PGX Cluster Direct Performance & Node Telemetry
+
+### 2.1 Direct PGX Cluster Benchmarks (`http://192.168.50.38:8000`)
+
+| Benchmark Case | Model | Result | Measured Metrics |
+| :--- | :--- | :---: | :--- |
+| Warmup Chat | `deepseek-v4-flash` | PASS | `1,331 ms` wall, `585 ms` TTFT |
+| Single-Stream Decode | `deepseek-v4-flash` | PASS | **`27.61 tok/s`** (`300` tokens, `10,866 ms` wall, `300.2 ms` TTFT, `reasonChars=1,188`) |
+| Native Tool Calling | `deepseek-v4-flash` | PASS | `3,223 ms` wall, `823.6 ms` TTFT, `finish=tool_calls` (`4` tool calls) |
+| Concurrent Batch `C=2` | `deepseek-v4-flash` | PASS | **`45.98 tok/s` aggregate** (`23.01 tok/s` mean per stream) |
+| Concurrent Batch `C=4` | `deepseek-v4-flash` | PASS | **`72.95 tok/s` aggregate** (`18.28 tok/s` mean per stream) |
+| Uncensored Cold + Decode | `muse-glimmer-1.5-uncensored` | PASS | `86,771 ms` cold wall (`79,149 ms` cold container spin-up, **`12.60 tok/s` gen**) |
+| Uncensored Warm Decode | `muse-glimmer-1.5-uncensored` | PASS | `12,683 ms` wall (`563 ms` TTFT, **`12.38 tok/s` gen**, `11.83 tok/s` wall) |
+| Concurrent Image Gen | `flux-schnell` (`512x512`, `4` steps) | PASS | `HTTP 200` valid PNG in `57s` while DeepSeek + PersonaPlex stayed resident (`0` OOM) |
+| Direct Voice WS (`Concentus`) | `personaplex-7b` | PASS | `gotReady=True`, `188,160 B` (`3.92s` @ 24 kHz PCM16) + text `" Hi Yes, hi there"` |
+| LAN Discovery Responder | UDP `:41234` | PASS | Responded live as `intochat-pgx-spark` |
+
+### 2.2 Live Node Memory Snapshot (`/cluster/health` & `free -h`)
+
+| Node | `/cluster/health` Reported UMA | `free -h` Total / Used / Available | Swap Used | Active Services |
+| :--- | :--- | :--- | :--- | :--- |
+| `pgx-1` (`192.168.50.38`) | `95.9 / 121.7 GiB` (`25.8 GiB` free) | `121 GiB` / `95 GiB` / `25 GiB` | `5.5 GiB` | `intochat-spark-kernel` (`:8000`), `pgx-vllm-head` (`:8001`), on-demand `llamacpp-muse`, `sd-cli` |
+| `pgx-2` (`192.168.100.2`) | `115.2 / 121.7 GiB` (`6.5 GiB` free) | `121 GiB` / `115 GiB` / `6.4 GiB` | `4.2 GiB` | `pgx-vllm-worker`, `pgx-personaplex` (`:8998`) |
+| **Cluster Summary** | **`211 / 243 GiB` UMA · `4/4 ready`** | — | `9.76 GiB` | `ZERO_PYTHON_PROCESSES` confirmed via `ps aux` |
+
+---
+
+## 3. Standalone macOS Verification (`dotnet intochat.cs`)
+
+| Verification Check | Observed Result |
 | :--- | :--- |
-| **Live Cases Executed** | **`100 / 400`** (Suite 1 complete; `100` unique IDs `S1-001`..`S1-100`) |
-| **Suite 1 Pass Rate** | **`80 / 100` (`80.0%`) passed · `20 / 100` (`20.0%`) failed** |
-| **Live PGX Gateway Requests** | **`50`** (`35` DeepSeek-V4-Flash TP=2, `13` Muse-Glimmer-1.5-Uncensored, `2` FLUX.1-schnell) |
-| **Total Tokens Generated / Processed** | **`44,106` tokens** (`13,144` prompt + `30,962` completion) |
-| **DeepSeek-V4-Flash (284B NVFP4 TP=2)** | **`25.06 tok/s` avg** (`27.31 tok/s` peak) · **`2,120 ms` avg TTFT** (`4` streaming turns) |
-| **Muse-Glimmer-1.5-30B-Uncensored** | **`11.89 tok/s` avg** (`12.02 tok/s` peak) |
-| **Cluster Memory Snapshot (`free -h`)** | `pgx-1`: `118 GiB` used / `3.0 GiB` avail (`8.1 GiB` swap) · `pgx-2`: `116 GiB` used / `5.5 GiB` avail (`6.1 GiB` swap) |
-
-### Key Live Bug Discovered & Fixed Immediately
-While connecting live `dotnet intochat.cs --dev` to `http://192.168.50.38:8000/v1` via `IModelRegistry.SetIntoChatEndpointAsync`, `IntoChat.Kernel` threw:
-`InvalidOperationException: MCP HTTP endpoint 'http://192.168.50.38:8000/v1/models' must use HTTPS.`
-- **Root Cause:** `SecretSlotAuthHandler` in `sdk/IntoChat.Sdk.Connectors/Http/SoftwareHttpClientExtensions.cs` unconditionally attached `Authorization: Bearer secret://<brain>/provider.intochat.api_key` to `IntoChatInferenceHttpClient`, causing Ring-0 `SlotProxyAuthBridge` / `McpTransportSecurity.ValidateHttpEndpoint` to reject private-LAN cleartext HTTP (`192.168.50.38`).
-- **Fix & Verification:** Scoped `SecretSlotAuthHandler` so `secret://` headers are injected only on `https://` or loopback URIs, never over cleartext private-LAN HTTP. Added regression unit test `SecretSlotAuthHandler_SkipsSecretInjectionOnCleartextPrivateLanHttp_WhilePreservingHttpsAndLoopback` in `tests/IntoChat.Tests.Unit/Security/Wave1SdkSecretsAndHttpFacts.cs` (`5/5` passed), verified `IntoChat.Architecture.Tests.Unit` (`97/97` passed), rebuilt `IntoChat.Kernel` Debug & Release (`0 warnings, 0 errors`), and confirmed live `SetIntoChatEndpointAsync` + `DescribeCapabilitiesAsync` immediately detected all 4 PGX Spark models.
+| Cold UDP Discovery (`~/.intochat/spark-cluster.json` deleted beforehand) | Auto-discovered `http://192.168.50.38:8000/v1` and `ws://192.168.50.38:8000/v1/voice/ws` without `--dev` |
+| Router Model Mapping (`/brains/owner/mcp`) | `IntoChat Auto` -> `DeepSeek V4 Flash`, `IntoChat Fast` -> `DeepSeek V4 Flash` (`bge-m3` excluded from chat routes) |
+| Engine Backing Setting | `ai/segmented:intochat-engine-backing = spark` |
+| Live Visual Screenshot Inspection (`standalone_model_picker.png`) | Single-chrome Model Picker popover intact; `2x PGX Spark · 231/243...` + Ollama `2 local model(s)` (zero `bge-m3`); macOS `⌥Space` badge intact |
 
 ---
 
-## 2. Suite 1 Breakdown (`S1-001`..`S1-100`)
+## 4. Live `--dev` (`dotnet intochat.cs --dev`) + Antigravity MCP + `/ai/talk` Results
 
-### 2.1 By Functional Category
+### 4.1 Gateway `/cluster/metrics` During Live MCP Verification
 
-| Category | Total | Passed | Failed | Pass Rate | Notes |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **ArtCraft Cross-Studio UI** | 24 | 22 | 2 | `91.7%` | 13 live `screen_act` search/tab ops (`13/13`); 2 DeepSeek CoT budget truncations (`S1-066`, `S1-077`) |
-| **Core Software** | 29 | 28 | 1 | `96.6%` | 10 live `screen_read` + 4 live `screen_act` + 14/15 live AI turns (`S1-086` truncated in CoT) |
-| **FigCraft & Studios** | 27 | 22 | 5 | `81.5%` | 18 studios discovered, 15 studio tool schemas listed; 1 `artcraft_workspace_write` dev-mode gap; 4 Muse@350 empty-text failures |
-| **Structured Classification** | 4 | 4 | 0 | `100.0%` | All 4 `IModelFabric.ClassifyJsonAsync` calls returned valid structured JSON |
-| **EffectCraft & Tool Calls** | 14 | 4 | 10 | `28.6%` | 5 `artcraft_tool_call` failed (upstream WASM containers off in `--dev`); 5 CoT budget failures (`S1-036..038`, `S1-040..041`) |
-| **FLUX ImageGen** | 2 | 0 | 2 | `0.0%` | Both concurrent (`S1-091`) and isolated (`S1-092`) `GenerateImageAsync` hit CUDA OOM on `pgx-2` |
-| **Total (Suite 1)** | **100** | **80** | **20** | **`80.0%`** | Measured verbatim from `mcp_400_log.jsonl` via `jq -s` |
-
-### 2.2 By Target Engine / Model
-
-| Engine / Model Label | Total | Passed | Failed | Pass Rate |
-| :--- | :---: | :---: | :---: | :---: |
-| `kernel-mcp` (`screen_*`, `artcraft_studios_list`, `artcraft_tools_list`, `artcraft_workspace_*`) | 46 | 45 | 1 | `97.8%` |
-| `deepseek-v4-flash` (`intochat/auto`, TP=2) | 34 | 28 | 6 | `82.4%` |
-| `intochat/uncensored` (`muse-glimmer-1.5-uncensored`) | 13 | 7 | 6 | `53.8%` |
-| `artcraft-figcraft` / `artcraft-effectcraft` / `artcraft-gridcraft` (`artcraft_tool_call`) | 5 | 0 | 5 | `0.0%` |
-| `flux-schnell` (`IModelFabric.GenerateImageAsync`) | 2 | 0 | 2 | `0.0%` |
-
----
-
-## 3. PGX Cluster Telemetry (Live Gateway & Node Memory)
-
-### 3.1 Gateway `/cluster/metrics` Aggregation (50 Calls During Test)
-
-| Model | Calls | Prompt Tokens | Completion Tokens | Total Tokens | Avg TTFT | p50 / p95 TTFT | Avg `tok/s` | Peak `tok/s` |
+| Model | Calls | Errors | Prompt Tokens | Completion Tokens | Total Tokens | Tool Calls | Mean `tok/s` (Peak) | Mean TTFT |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `deepseek-v4-flash` | 35 | 10,775 | 24,019 | 34,794 | `2,120 ms` *(4 streaming turns)* | `3,021.02 ms` / `3,021.02 ms` | **`25.06`** | **`27.31`** |
-| `muse-glimmer-1.5-uncensored` | 13 | 2,369 | 6,943 | 9,312 | — *(non-stream CompleteAsync)* | — | **`11.89`** | **`12.02`** |
-| `flux-schnell` | 2 | 0 | 0 | 0 | — | — | — | — |
-| **Total** | **50** | **13,144** | **30,962** | **44,106** | — | — | — | — |
+| `deepseek-v4-flash` | 11 | 1* | 10,367 | 9,609 | 19,976 | 7 | `25.58` (`28.10`) | `653.13 ms` (`276.64 ms` best) |
+| `muse-glimmer-1.5-uncensored` | 1 | 0 | 1,402 | 341 | 1,743 | 0 | `11.04` | `2,242.49 ms` |
+| `flux-schnell` | 1 | 0 | 0 | 0 | 0 | 0 | — (`55,520.69 ms` wall) | — |
+| **Total** | **13** | **1*** | **11,769** | **9,950** | **21,719** | **7** | — | — |
 
-### 3.2 PGX Node Memory & Swap (`cluster/health` + `ssh free -h`)
+*\*The single `HTTP 400` occurred when `IOrchestrator.Spawn` sent a `4,097`-token prompt + `8,192` `max_tokens` (`12,289` total) against vLLM's `--max-model-len 12288` limit.*
 
-| Node | IP (LAN) | Total UMA | Used | Free / Available | Swap Used | Co-Resident Services |
-| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| **`pgx-1`** | `192.168.50.38` | `121.7 GiB` | `118.7 GiB` | `3.0 GiB` avail | `8.08 GiB` (`8.1 GiB`) | `vLLM TP=2` head (`:8001`), `llama-server` Muse (`:8002`), Gateway (`:8000`) |
-| **`pgx-2`** | `192.168.50.186` | `121.7 GiB` | `116.2 GiB` | `5.5 GiB` avail | `6.11 GiB` (`6.1 GiB`) | `vLLM TP=2` worker, `PersonaPlex 7B` (`:8998`), `FLUX` shim (`:8003`, on-demand) |
+### 4.2 End-to-End MCP & Voice Functional Matrix
 
----
-
-## 4. Complete Verbatim Failure List (`20 / 100`)
-
-1. **`S1-012`** (`kernel-mcp`, FigCraft & Studios): `artcraft_workspace_write` -> `InvalidOperationException: Workspace storage is not mounted and HostWorkspaceRoot is not configured.`
-2. **`S1-022`..`S1-025`** (`intochat/uncensored`, FigCraft & Studios): `IModelFabric.CompleteAsync` with `maxOutputTokens=350` exhausted all 350 tokens inside `reasoning`, returning empty `text`.
-3. **`S1-026`..`S1-030`** (`artcraft_tool_call` on `figcraft`, `effectcraft`, `gridcraft`): Failed in default `dotnet intochat.cs --dev` because upstream studio WASM MCP containers are not configured (`mcpConfigured: false`).
-4. **`S1-036`..`S1-038`** (`deepseek-v4-flash`, EffectCraft): `IModelFabric.CompleteAsync` with `maxOutputTokens=1024` exhausted tokens inside thinking preamble before completing final answer.
-5. **`S1-040`..`S1-041`** (`intochat/uncensored`, EffectCraft): `IModelFabric.CompleteAsync` with `maxOutputTokens=1024` spent all tokens inside `reasoning` trying to satisfy a 2-sentence constraint, returning empty `text`.
-6. **`S1-066`** (`deepseek-v4-flash`, ArtCraft Cross-Studio UI): DeckCraft 3-slide pitch truncated mid-bullet at `maxOutputTokens=1500` after long CoT.
-7. **`S1-077`** (`deepseek-v4-flash`, ArtCraft Cross-Studio UI): VectorCraft 24x24 SVG icon exhausted `maxOutputTokens=2048` in geometric reasoning before emitting `<svg>`.
-8. **`S1-086`** (`deepseek-v4-flash`, Core Software): macOS shortcuts recommendation exhausted `maxOutputTokens=1800` inside reasoning before final bullets.
-9. **`S1-091` & `S1-092`** (`flux-schnell`, FLUX ImageGen): Both concurrent and isolated `GenerateImageAsync` failed with `HTTP 500 sd-cli failed (-6): ggml_cuda_init ... CUDA error: out of memory` on `pgx-2` (`5.5 GiB` available UMA).
+| Surface / Contract | Exercised Operation | Measured Outcome |
+| :--- | :--- | :--- |
+| **Calls `/ai/talk` Voice** | WebSocket `?conversation=direct` streaming `hello_ino_16k.pcm` | **PASS** — `listening` -> `speaking` -> `30,720 B` (`0.64s` @ 24 kHz PCM16) + `" Hello, welcome"` through `pgx-1:8000` -> `pgx-2:8998` |
+| **Model Registry (`os.ai.registry`)** | `ReadRouterAsync(key="default")` | **PASS** — `selectedModelId="auto"`, `Light/Medium/Hard -> deepseek-v4-flash`, `Vision -> muse-glimmer-1.5-uncensored`, all `6` Spark modes ready, `bge-m3:latest` isolated as `["embedding"]` |
+| **Model Fabric (`os.ai.fabric`)** | `DescribeCapabilitiesAsync`, `ClassifyJsonAsync`, `GenerateImageAsync` | **PASS** (9 modalities ready; strict JSON `"{\"nodes\":2,\"status\":\"ready\"}"`; `512x512` `397,259 B` PNG in `55.52s`) · *Note: `EmbedAsync` returned `2x256-D` zero vectors without local ONNX weights* |
+| **Ino Composer (`screen_act`)** | Live chat ask (`appId="ino"`, `key="composer:chat"`) | **PASS** — `deepseek-v4-flash` accurately reported active PGX models/modes |
+| **Agent Ask (`IAgentAsk`)** | `AskAgent` on `intochat/deep` & `intochat/uncensored` | **PASS** — `deepseek-v4-flash` (`1m35s`) and `intochat/uncensored` (`1m02s`) replied cleanly · *Note: `responseSchemaJson` test (`2m08s`) returned prose rather than strict JSON* |
+| **Screen & Neuron Discovery** | `screen_list`, `neurons_list`, `ai.capability-index` (`ListAllAsync`) | **PASS** — `22` screen surfaces, `54` registered capabilities |
+| **ArtCraft Studios** | `artcraft_studios_list`, `artcraft_tools_list(figcraft)`, `artcraft_workspace_write/read/list` | **PASS** — `18` studios listed, exact `63 B` round-trip on `verify/pgx-e2e.txt` |
+| **Orchestrator (`ai.orchestrator`)** | `Active`, `Spawn` + `Steer` (`runId: 4740114b6cd44b5dbcc17277c1aaf9d4`) | **PARTIAL** — Control plane (`Spawn`/`Steer`) succeeded; background agent request hit `12288` context limit (`4097 + 8192 = 12289`) |
+| **Memory (`os.memory`)** | `RememberPreferenceAsync` -> `GetContextAsync` -> `ForgetAsync` | **PASS** — Stored `mem-e39049c8e59f4cbf819e69648015c972`, recalled verbatim, and cleaned up (`true`) |
 
 ---
 
-## 5. Findings & Actionable Recommendations
+## 5. Follow-Ups & Observed Risks
 
-1. **CoT Token Budgets & Reasoning Parser:** Both `DeepSeek-V4-Flash` (without a vLLM `--reasoning-parser`) and `Muse-Glimmer-1.5-Uncensored` burn `350–1,800+` reasoning tokens before outputting concise answers when short limits are requested. With `systemPrompt` instructing direct answers + `maxOutputTokens >= 1600`, `Muse` jumped from `0/6` to **`7/7` (`100%`)** pass rate and `DeepSeek` hit **`28/34`** (including `4/4` `ClassifyJsonAsync`). Enabling a vLLM reasoning parser or setting higher default `MaxOutputTokens` on thinking models prevents empty/truncated replies in `IModelFabric`.
-2. **`pgx-2` UMA Headroom for On-Demand `FLUX.1-schnell`:** Co-locating `vLLM TP=2` worker + `PersonaPlex 7B` leaves `5.5 GiB` available UMA on `pgx-2`, which causes `sd-cli` Q4_0 to OOM at CUDA init. Adding `--offload-to-cpu` / `--vae-tiling` in `flux-shim.py` or lowering `vllm --gpu-memory-utilization` slightly on `pgx-2` will restore `FLUX.1-schnell` availability alongside resident chat and voice.
-3. **Default `--dev` ArtCraft Experience:** Setting a default dev `HostWorkspaceRoot` (or auto-mounting a workspace under `.intochat-os`) enables `artcraft_workspace_write` out of the box without manual config.
-
----
-
-## 6. Pending Suites (`300 / 400` Remaining)
-
-- **Suite 2 (`100` cases):** Memory E2E (`IMemory` Remember/Search/Supersedes/Forget, 256/768-D MRL `EmbedAsync`, live `IAiAsk` canary memory recall)
-- **Suite 3 (`100` cases):** Ino Capabilities (`IOrchestrator` Spawn/Steer/Get, `ISkyDiveSession` + SSRF checks, `screen_list`/`screen_read`/`screen_act` Computer Use, `DescribeCapabilitiesAsync` / `OpenVoiceSessionAsync` / `TranscribeAsync` Mode-Awareness)
-- **Suite 4 (`100` cases):** Multi-Model PGX Stress (`40` DeepSeek TP=2, `20` Muse Uncensored + `10` Muse Vision PNG, `20` PersonaPlex 7B voice sessions, `10` live cluster telemetry checks)
+1. **Orchestrator Prompt + `max_tokens` vs `--max-model-len 12288`:** `IOrchestrator.Spawn` sent `4,097` input tokens + `8,192` `max_tokens` (`12,289` > `12,288`). Increase `pgx` `--max-model-len` to `16384` (headroom exists with FP8 KV cache) or clamp `max_tokens` dynamically to remaining context in `NvidiaSparkEndpoints.ProxyChatCompletionsAsync`.
+2. **Local ONNX Embedding Fallback:** `os.ai.fabric` `EmbedAsync` returned `2x256-D` zero vectors in dev without downloaded ONNX weights; Spark cluster or Ollama `bge-m3:latest` routing can back `EmbedAsync` when local ONNX isn't cached.
+3. **`IAgentAsk` `responseSchemaJson` Enforcement:** `IModelFabric.ClassifyJsonAsync` produced strict JSON reliably, whereas `IAgentAsk.AskAgent` with `responseSchemaJson` returned narrative prose; propagate `response_format` consistently through `IAgentAsk`.
+4. **`ai.brain-memory` Bridge Alias:** `neurons_call(contract="ai.brain-memory", method="SearchMemory")` threw `No grain or service contract bridge is registered` on `owner/ai.brain-memory/main`, while `os.memory` (`IMemory`) worked end-to-end.

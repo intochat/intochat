@@ -161,7 +161,7 @@ public sealed partial class AiSupplyChainAndLicenseRatchetFacts
     [Fact]
     public void PlatformAcceleratorsAndZoneCGplIsolationObeyZeroPeerReferenceAndZeroGplLaws()
     {
-        string[] acceleratorAssemblies = ["Microsoft.Software.FoundryLocal", "Apple.Software.Mlx"];
+        string[] acceleratorAssemblies = ["Microsoft.Software.FoundryLocal", "Apple.Software.Mlx", "Nvidia.Software.Spark"];
         foreach (var asmName in acceleratorAssemblies)
         {
             var asm = ProductionArchitecture.Assemblies.FirstOrDefault(a =>
@@ -183,10 +183,11 @@ public sealed partial class AiSupplyChainAndLicenseRatchetFacts
             Assert.DoesNotContain(refs, static r => r.Contains("espeak", StringComparison.OrdinalIgnoreCase));
         }
 
-        // Zero Python scripts inside Apple.Software.Mlx or Microsoft.Software.FoundryLocal.
+        // Zero Python scripts inside Apple.Software.Mlx, Microsoft.Software.FoundryLocal, or Nvidia.Software.Spark.
         var root = ArchitectureSourceScanner.FindRepoRoot();
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(root, "software", "apple", "mlx"), "*.py", SearchOption.AllDirectories));
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(root, "software", "microsoft", "foundry-local"), "*.py", SearchOption.AllDirectories));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(root, "software", "nvidia", "spark"), "*.py", SearchOption.AllDirectories));
     }
 
     private static void AssertPinnedAsset(string owner, LlamaCppAssetFile asset)

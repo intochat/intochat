@@ -124,6 +124,9 @@
   <Folder Name="/software/mlx/">
     <Project Path="software/apple/mlx/Apple.Software.Mlx.csproj" />
   </Folder>
+  <Folder Name="/software/spark/">
+    <Project Path="software/nvidia/spark/Nvidia.Software.Spark.csproj" />
+  </Folder>
   <Folder Name="/software/orleans/">
     <Project Path="software/microsoft/orleans/Microsoft.Software.Orleans.csproj" />
   </Folder>

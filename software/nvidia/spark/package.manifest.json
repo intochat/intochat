@@ -1,0 +1,21 @@
+{
+  "id": {
+    "owner": "nvidia",
+    "name": "spark"
+  },
+  "version": "1.0.0",
+  "title": "NVIDIA DGX Spark Cluster",
+  "description": "Zero-Python IntoChat OS host & accelerator for paired NVIDIA GB10 / ThinkStation PGX nodes (B12X RoCEnante TP=2, on-demand Muse Glimmer & FLUX, native Concentus PersonaPlex 7B).",
+  "category": "App",
+  "isolation": "HostTrusted",
+  "allowOsNativeFallback": true,
+  "hosting": {
+    "resourceName": "spark",
+    "optionsSection": "IntoChatOS:Software:nvidia:spark"
+  },
+  "providedCapabilities": [
+    "ai.runtime.nvidia-spark@1",
+    "ai.voice.personaplex-7b@1",
+    "ai.image.flux-schnell@1"
+  ]
+}
