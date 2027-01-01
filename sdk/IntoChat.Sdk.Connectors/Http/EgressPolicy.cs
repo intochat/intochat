@@ -7,6 +7,7 @@ public enum EgressReach
     Public,
     LoopbackAllowed,
     FixedHosts,
+    PrivateNetworkAllowed,
 }
 
 public sealed class EgressPolicy
@@ -20,6 +21,8 @@ public sealed class EgressPolicy
     public static EgressPolicy Public { get; } = new(EgressReach.Public, []);
 
     public static EgressPolicy LoopbackAllowed { get; } = new(EgressReach.LoopbackAllowed, []);
+
+    public static EgressPolicy PrivateNetworkAllowed { get; } = new(EgressReach.PrivateNetworkAllowed, []);
 
     public EgressReach Reach { get; }
 
@@ -65,7 +68,13 @@ public sealed class EgressPolicy
     public bool ReachesLoopback(EgressHost host)
     {
         ArgumentNullException.ThrowIfNull(host);
-        return Reach == EgressReach.LoopbackAllowed && host.LoopbackReachable;
+        return Reach is EgressReach.LoopbackAllowed or EgressReach.PrivateNetworkAllowed && host.LoopbackReachable;
+    }
+
+    public bool ReachesPrivateNetwork(EgressHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        return Reach == EgressReach.PrivateNetworkAllowed && host.LoopbackReachable;
     }
 
     public override string ToString() => Reach == EgressReach.FixedHosts ? $"FixedHosts({string.Join(", ", Hosts)})" : Reach.ToString();

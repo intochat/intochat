@@ -195,8 +195,20 @@ internal sealed class SmartRoutingChatClientFactory(
                 "intochat/spark" or "intochat/light" => (ModelRole?)ModelRole.Light,
                 "intochat/medium" => ModelRole.Medium,
                 "intochat/deep" or "intochat/hard" => ModelRole.Hard,
+                "intochat/vision" => ModelRole.Vision,
                 _ => null,
             };
+
+            if (string.Equals(explicitId.Value.Trim(), "intochat/uncensored", StringComparison.OrdinalIgnoreCase))
+            {
+                var policy = options?.Value.GetEffectiveEnterprisePolicy();
+                if (policy?.DisallowUncensoredModels == true)
+                {
+                    throw new InvalidOperationException("enterprise_policy_blocked: Uncensored models are disallowed by enterprise policy.");
+                }
+
+                return (CreateIntoChatClient(ResolveIntoChatUncensoredUpstreamModel(), routerSnapshot), "intochat/uncensored");
+            }
 
             if (mappedRole is { } mapped)
             {
@@ -204,7 +216,7 @@ internal sealed class SmartRoutingChatClientFactory(
             }
             else
             {
-                return BuildExplicit(explicitId.Value);
+                return BuildExplicit(explicitId.Value, routerSnapshot);
             }
         }
 
@@ -212,7 +224,7 @@ internal sealed class SmartRoutingChatClientFactory(
         var bound = routerSnapshot?.RoleBindings?.FirstOrDefault(b => b.Role == effectiveRole);
         if (bound is { IsReady: true, ResolvedModelId.Length: > 0 })
         {
-            return BuildExplicit(bound.ResolvedModelId);
+            return BuildExplicit(bound.ResolvedModelId, routerSnapshot);
         }
 
         var local = discovery is not null
@@ -223,17 +235,20 @@ internal sealed class SmartRoutingChatClientFactory(
 
         if (profile == RoutingProfile.LocalOnly)
         {
+            AddIntoChatSparkIfConfigured(candidates, routerSnapshot, effectiveRole);
             AddLocalCandidates(candidates, local, effectiveRole);
         }
         else if (profile == RoutingProfile.LocalFirst
             || (profile == RoutingProfile.Balanced && effectiveRole != ModelRole.Hard))
         {
+            AddIntoChatSparkIfConfigured(candidates, routerSnapshot, effectiveRole);
             AddLocalCandidates(candidates, local, effectiveRole);
-            await AddCloudCandidatesAsync(candidates, brain, effectiveRole, ct).ConfigureAwait(false);
+            await AddCloudCandidatesAsync(candidates, brain, effectiveRole, routerSnapshot, ct).ConfigureAwait(false);
         }
         else
         {
-            await AddCloudCandidatesAsync(candidates, brain, effectiveRole, ct).ConfigureAwait(false);
+            AddIntoChatSparkIfConfigured(candidates, routerSnapshot, effectiveRole);
+            await AddCloudCandidatesAsync(candidates, brain, effectiveRole, routerSnapshot, ct).ConfigureAwait(false);
             AddLocalCandidates(candidates, local, effectiveRole);
         }
 
@@ -250,16 +265,42 @@ internal sealed class SmartRoutingChatClientFactory(
         return (new OrderedFailoverChatClient(candidates), candidates[0].ModelId);
     }
 
+    private void AddIntoChatSparkIfConfigured(
+        List<(IChatClient Client, string ModelId)> candidates,
+        ProviderRouterSnapshotDto? routerSnapshot,
+        ModelRole role)
+    {
+        if (!(options?.Value.PreferPrivateIntoChatServer ?? true))
+        {
+            return;
+        }
+
+        var endpoint = ResolveIntoChatEndpoint(routerSnapshot);
+        if (endpoint is null
+            || string.Equals(endpoint.Host, "generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var upstreamModel = ResolveIntoChatUpstreamModel(role, endpoint);
+        candidates.Add((CreateIntoChatClient(upstreamModel, routerSnapshot), upstreamModel));
+    }
+
     private async Task AddCloudCandidatesAsync(
         List<(IChatClient Client, string ModelId)> candidates,
         BrainId brain,
         ModelRole role,
+        ProviderRouterSnapshotDto? routerSnapshot,
         CancellationToken ct)
     {
-        if (await HasIntoChatInferenceAsync(brain, ct).ConfigureAwait(false))
+        if (await HasIntoChatInferenceAsync(brain, routerSnapshot, ct).ConfigureAwait(false))
         {
-            var upstreamModel = ResolveIntoChatUpstreamModel(role);
-            candidates.Add((CreateIntoChatClient(upstreamModel), upstreamModel));
+            var endpoint = ResolveIntoChatEndpoint(routerSnapshot);
+            var upstreamModel = ResolveIntoChatUpstreamModel(role, endpoint);
+            if (!candidates.Any(c => string.Equals(c.ModelId, upstreamModel, StringComparison.OrdinalIgnoreCase)))
+            {
+                candidates.Add((CreateIntoChatClient(upstreamModel, routerSnapshot), upstreamModel));
+            }
         }
 
         if (await HasSecretAsync(brain, "provider.openrouter.api_key", ct).ConfigureAwait(false))
@@ -326,14 +367,34 @@ internal sealed class SmartRoutingChatClientFactory(
         }
     }
 
-    private (IChatClient Client, string ModelId) BuildExplicit(string modelId)
+    private (IChatClient Client, string ModelId) BuildExplicit(string modelId, ProviderRouterSnapshotDto? routerSnapshot)
     {
+        var policy = options?.Value.GetEffectiveEnterprisePolicy();
+        var endpoint = ResolveIntoChatEndpoint(routerSnapshot);
+
+        if (string.Equals(modelId, "intochat/uncensored", StringComparison.OrdinalIgnoreCase))
+        {
+            if (policy?.DisallowUncensoredModels == true)
+            {
+                throw new InvalidOperationException("enterprise_policy_blocked: Uncensored models are disallowed by enterprise policy.");
+            }
+
+            return (CreateIntoChatClient(ResolveIntoChatUncensoredUpstreamModel(), routerSnapshot), modelId);
+        }
+
+        if (string.Equals(modelId, "intochat/vision", StringComparison.OrdinalIgnoreCase))
+        {
+            return (CreateIntoChatClient(ResolveIntoChatVisionUpstreamModel(), routerSnapshot), modelId);
+        }
+
         if (modelId.StartsWith("intochat/", StringComparison.OrdinalIgnoreCase))
         {
             var role = string.Equals(modelId, "intochat/deep", StringComparison.OrdinalIgnoreCase)
                 ? ModelRole.Hard
-                : ModelRole.Medium;
-            return (CreateIntoChatClient(ResolveIntoChatUpstreamModel(role)), modelId);
+                : string.Equals(modelId, "intochat/spark", StringComparison.OrdinalIgnoreCase)
+                    ? ModelRole.Light
+                    : ModelRole.Medium;
+            return (CreateIntoChatClient(ResolveIntoChatUpstreamModel(role, endpoint), routerSnapshot), modelId);
         }
 
         if (modelId.StartsWith("llamacpp/", StringComparison.OrdinalIgnoreCase)
@@ -342,6 +403,17 @@ internal sealed class SmartRoutingChatClientFactory(
         {
             var alias = modelId["llamacpp/".Length..];
             return (CreateLlamaCppClient(alias, preferSmallest: false), modelId);
+        }
+
+        if (IsIntoChatClusterModel(modelId, routerSnapshot, endpoint))
+        {
+            if (policy?.DisallowUncensoredModels == true
+                && modelId.Contains("uncensored", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"enterprise_policy_blocked: Model '{modelId}' is disallowed by enterprise policy.");
+            }
+
+            return (CreateIntoChatClient(modelId, routerSnapshot), modelId);
         }
 
         if (modelId.StartsWith("antigravity/", StringComparison.OrdinalIgnoreCase))
@@ -383,9 +455,51 @@ internal sealed class SmartRoutingChatClientFactory(
         return (CreateOpenAiCompatible(cloudPro.Http, modelId, "cloudpro"), modelId);
     }
 
-    private async Task<bool> HasIntoChatInferenceAsync(BrainId brain, CancellationToken ct)
+    private Uri? ResolveIntoChatEndpoint(ProviderRouterSnapshotDto? routerSnapshot)
     {
-        if (options?.Value.IntoChatEndpoint is not null)
+        if (!string.IsNullOrWhiteSpace(routerSnapshot?.IntoChatEndpoint)
+            && Uri.TryCreate(routerSnapshot.IntoChatEndpoint, UriKind.Absolute, out var parsed))
+        {
+            return parsed;
+        }
+
+        return options?.Value.IntoChatEndpoint;
+    }
+
+    private static bool IsIntoChatClusterModel(
+        string modelId,
+        ProviderRouterSnapshotDto? routerSnapshot,
+        Uri? endpoint)
+    {
+        if (string.Equals(modelId, "deepseek-v4-flash", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (endpoint is null)
+        {
+            return false;
+        }
+
+        if (string.Equals(modelId, "muse-glimmer-1.5-uncensored", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(modelId, "muse-glimmer-1.5", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(modelId, "flux-schnell", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var intoChatModels = routerSnapshot?.Providers?
+            .FirstOrDefault(static p => string.Equals(p.ProviderId, "intochat", StringComparison.OrdinalIgnoreCase))
+            ?.Models;
+        return intoChatModels?.Any(m => string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase)) == true;
+    }
+
+    private async Task<bool> HasIntoChatInferenceAsync(
+        BrainId brain,
+        ProviderRouterSnapshotDto? routerSnapshot,
+        CancellationToken ct)
+    {
+        if (ResolveIntoChatEndpoint(routerSnapshot) is not null)
         {
             return true;
         }
@@ -394,8 +508,37 @@ internal sealed class SmartRoutingChatClientFactory(
             || await HasSecretAsync(brain, "provider.google.api_key", ct);
     }
 
-    private string ResolveIntoChatUpstreamModel(ModelRole role)
+    private string ResolveIntoChatUpstreamModel(ModelRole role, Uri? endpoint)
     {
+        var isPrivateSpark = endpoint is not null
+            && !string.Equals(endpoint.Host, "generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase);
+
+        if (role == ModelRole.Vision)
+        {
+            return ResolveIntoChatVisionUpstreamModel();
+        }
+
+        if (isPrivateSpark)
+        {
+            var medium = string.IsNullOrWhiteSpace(options?.Value.IntoChatMediumModel)
+                ? "deepseek-v4-flash"
+                : options.Value.IntoChatMediumModel.Trim();
+            if (role == ModelRole.Light)
+            {
+                return medium;
+            }
+
+            if (role == ModelRole.Hard)
+            {
+                return string.IsNullOrWhiteSpace(options?.Value.IntoChatDeepModel)
+                    || string.Equals(options.Value.IntoChatDeepModel, "gemini-2.5-pro", StringComparison.OrdinalIgnoreCase)
+                    ? "deepseek-v4-flash"
+                    : options.Value.IntoChatDeepModel.Trim();
+            }
+
+            return medium;
+        }
+
         var fast = string.IsNullOrWhiteSpace(options?.Value.IntoChatFastModel)
             ? "gemini-2.5-flash"
             : options.Value.IntoChatFastModel.Trim();
@@ -405,12 +548,25 @@ internal sealed class SmartRoutingChatClientFactory(
         return role == ModelRole.Hard ? deep : fast;
     }
 
-    private IChatClient CreateIntoChatClient(string upstreamModel)
+    private string ResolveIntoChatUncensoredUpstreamModel()
+        => string.IsNullOrWhiteSpace(options?.Value.IntoChatUncensoredModel)
+            ? "muse-glimmer-1.5-uncensored"
+            : options.Value.IntoChatUncensoredModel.Trim();
+
+    private string ResolveIntoChatVisionUpstreamModel()
+        => string.IsNullOrWhiteSpace(options?.Value.IntoChatVisionModel)
+            ? "muse-glimmer-1.5-uncensored"
+            : options.Value.IntoChatVisionModel.Trim();
+
+    private IChatClient CreateIntoChatClient(string upstreamModel, ProviderRouterSnapshotDto? routerSnapshot)
     {
         var http = intoChat?.Http ?? google.Http;
-        var endpoint = options?.Value.IntoChatEndpoint
+        var rawEndpoint = ResolveIntoChatEndpoint(routerSnapshot)
             ?? http.BaseAddress
             ?? new Uri("https://generativelanguage.googleapis.com/v1beta/openai/");
+        var endpoint = string.Equals(rawEndpoint.Host, "generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase)
+            ? rawEndpoint
+            : IntoChatClusterDiscovery.EnsureV1Base(rawEndpoint);
         var clientOptions = new OpenAIClientOptions
         {
             Endpoint = endpoint,

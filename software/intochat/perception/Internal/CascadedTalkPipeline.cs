@@ -62,11 +62,11 @@ internal sealed class CascadedTalkPipeline(
     public bool IsSpeaking { get { lock (_gate) { return _isSpeaking; } } }
     public bool IsCapturingNewUtterance { get { lock (_gate) { return _isCapturingNewUtterance; } } }
 
-    public TalkSessionHandle OpenSession(TalkSessionConfig config)
+    public VoiceSessionHandle OpenSession(VoiceSessionConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
         preemptionHook.RenewSession(config.SessionId);
-        return new TalkSessionHandle(config.SessionId, "cascaded-local", Ready: vad.Ready);
+        return new VoiceSessionHandle(config.SessionId, "cascaded-local", Ready: vad.Ready);
     }
 
     public async Task<int> StreamSpeakSentencesAsync(

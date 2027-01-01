@@ -2,6 +2,7 @@ using IntoChat.Capabilities;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices.Voice;
 using IntoChat.Sdk.AI.Voice;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Software.Perception.Contracts;
 using IntoChat.Software.Perception.Internal;
 using Microsoft.Extensions.AI;
@@ -26,15 +27,9 @@ public sealed class PerceptionSoftware : ISoftware<PerceptionOptions, Perception
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(PerceptionSoftware),
-        NeuronTypes =
-        [
-            typeof(HearModel),
-            typeof(SpeakModel),
-            typeof(TalkModel),
-            typeof(EmbedModel),
-        ],
+        NeuronTypes = [],
         ConfigureServicesAction = ConfigureServices,
-        ContractsAssembly = typeof(IHearModel).Assembly,
+        ContractsAssembly = typeof(IModelFabric).Assembly,
         Provides = [new CapabilityId("perception", 1)],
         ProvidedCapabilities = ["ai.perception", "ai.hear", "ai.speak", "ai.talk", "ai.embed"],
     };
@@ -76,9 +71,14 @@ public sealed class PerceptionSoftware : ISoftware<PerceptionOptions, Perception
         services.TryAddSingleton<KokoroSherpaTtsProvider>();
         services.TryAddSingleton<ITextToSpeechClient>(static sp => sp.GetRequiredService<KokoroSherpaTtsProvider>());
 
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddEgressClient(PersonaPlexVoiceBackend.HttpClientName, EgressPolicy.PrivateNetworkAllowed);
+
         services.TryAddSingleton<OwnerVoicePreemptionTracker>();
         services.TryAddSingleton<IOwnerVoicePreemptionHook>(static sp => sp.GetRequiredService<OwnerVoicePreemptionTracker>());
 
         services.TryAddSingleton<CascadedTalkPipeline>();
+        services.TryAddSingleton<PersonaPlexVoiceBackend>();
+        services.TryAddSingleton<IPerceptionPort, PerceptionPort>();
     }
 }

@@ -146,6 +146,10 @@ internal static class RingZeroSecretLookup
                     configCandidates.Add(config["GEMINI_API_KEY"]);
                     configCandidates.Add(config["GOOGLE_API_KEY"]);
                     break;
+                case "huggingface":
+                    configCandidates.Add(config["HF_TOKEN"]);
+                    configCandidates.Add(config["HUGGING_FACE_HUB_TOKEN"]);
+                    break;
             }
 
             foreach (var candidate in configCandidates)

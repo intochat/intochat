@@ -19,8 +19,9 @@ internal sealed class LiveBrainContextProvider(INeuronProxies? neuronProxies) : 
     public const string BrainKey = "intochat.context.live-brain.brain";
     public const string HandleKey = "intochat.context.live-brain.handle";
     public const string RouteSummaryKey = "intochat.context.live-brain.route";
+    public const string ModesSummaryKey = "intochat.context.live-brain.modes";
 
-    private static readonly string[] s_stateKeys = [StateKey, BrainKey, HandleKey, RouteSummaryKey];
+    private static readonly string[] s_stateKeys = [StateKey, BrainKey, HandleKey, RouteSummaryKey, ModesSummaryKey];
 
     public override IReadOnlyList<string> StateKeys => s_stateKeys;
 
@@ -28,12 +29,14 @@ internal sealed class LiveBrainContextProvider(INeuronProxies? neuronProxies) : 
         AgentSession session,
         BrainId brain,
         string? requestedAgentHandle,
-        string? activeRouteSummary)
+        string? activeRouteSummary,
+        string? availableModesSummary = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         session.StateBag.SetValue(BrainKey, brain.Value, AgentAbstractionsJsonUtilities.DefaultOptions);
         session.StateBag.SetValue(HandleKey, requestedAgentHandle ?? string.Empty, AgentAbstractionsJsonUtilities.DefaultOptions);
         session.StateBag.SetValue(RouteSummaryKey, activeRouteSummary ?? string.Empty, AgentAbstractionsJsonUtilities.DefaultOptions);
+        session.StateBag.SetValue(ModesSummaryKey, availableModesSummary ?? string.Empty, AgentAbstractionsJsonUtilities.DefaultOptions);
     }
 
     public static string NormalizeAssistantName(AgentDefinition def)
@@ -95,6 +98,7 @@ internal sealed class LiveBrainContextProvider(INeuronProxies? neuronProxies) : 
         var brain = new BrainId(brainValue);
         _ = session.StateBag.TryGetValue<string>(HandleKey, out var requestedAgentHandle, AgentAbstractionsJsonUtilities.DefaultOptions);
         _ = session.StateBag.TryGetValue<string>(RouteSummaryKey, out var activeRouteSummary, AgentAbstractionsJsonUtilities.DefaultOptions);
+        _ = session.StateBag.TryGetValue<string>(ModesSummaryKey, out var availableModesSummary, AgentAbstractionsJsonUtilities.DefaultOptions);
 
         var def = await ResolveDefinitionAsync(brain, requestedAgentHandle, cancellationToken);
         string? userName = null;
@@ -206,6 +210,11 @@ internal sealed class LiveBrainContextProvider(INeuronProxies? neuronProxies) : 
         if (pulse.Count > 0)
         {
             lines.Add($"Live status: {string.Join(" | ", pulse)}.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(availableModesSummary))
+        {
+            lines.Add($"Available IntoChat modes & models right now: {availableModesSummary}");
         }
 
         return new AIContext { Instructions = string.Join("\n", lines) };

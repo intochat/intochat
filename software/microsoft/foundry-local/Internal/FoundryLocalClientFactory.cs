@@ -319,7 +319,7 @@ internal sealed class FoundryLocalSettingsContributor : ISettingsContributor
         "cpu",
         [
             new SettingField("foundry-local.enabled", "Enable Copilot+ NPU Acceleration", "toggle", "Prioritize Phi-4-mini (MIT) on Windows NPU without waking the dGPU."),
-            new SettingField("foundry-local.prefer-battery", "Prefer NPU on Battery", "toggle", "Automatically route ILightModel turns to NPU when running on battery."),
+            new SettingField("foundry-local.prefer-battery", "Prefer NPU on Battery", "toggle", "Automatically route lightweight IModelFabric turns to NPU when running on battery."),
         ],
         SettingsSectionId.Ai);
 }

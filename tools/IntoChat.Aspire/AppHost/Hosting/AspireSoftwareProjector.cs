@@ -363,11 +363,12 @@ public static class AspireSoftwareProjector
 
             if (!brain.ApplicationBuilder.ExecutionContext.IsPublishMode)
             {
-                foreach (var providerId in new[] { "openai", "openrouter" })
+                foreach (var providerId in new[] { "openai", "openrouter", "intochat", "huggingface" })
                 {
                     var param = brain.ApplicationBuilder.AddOptionalParameter($"{providerId}-api-key", secret: true);
                     builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(IntegrationSchema.Key(providerId, "ApiKey")), param);
                     if (providerId == "openai") { builder.WithEnvironment("OpenAI__ApiKey", param); }
+                    if (providerId == "huggingface") { builder.WithEnvironment("HF_TOKEN", param); }
                 }
             }
         }

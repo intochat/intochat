@@ -3,7 +3,7 @@ using System.Net.Sockets;
 
 namespace IntoChat.Sdk.Connectors.Http;
 
-public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoopback = false, EgressPolicy? fixedHosts = null)
+public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoopback = false, EgressPolicy? fixedHosts = null, bool allowPrivate = false)
 {
     public delegate Task<IPAddress[]> Resolver(string host, CancellationToken ct);
 
@@ -27,7 +27,7 @@ public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoop
         if (fixedHosts is not null && !fixedHosts.Lists(host)) { throw new HostNotAllowedException(host); }
         var addresses = IPAddress.TryParse(host.Trim('[', ']'), out var literal) ? [literal] : await resolve(host, ct).ConfigureAwait(false);
         Exception? last = null;
-        foreach (var address in Allowed(host, addresses, allowLoopback))
+        foreach (var address in Allowed(host, addresses, allowLoopback, allowPrivate))
         {
             var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             try { await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), ct).ConfigureAwait(false); return new NetworkStream(socket, ownsSocket: true); }
@@ -39,10 +39,15 @@ public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoop
 
     public static IPAddress[] Public(string host, IReadOnlyList<IPAddress> addresses) => Allowed(host, addresses, allowLoopback: false);
 
-    public static IPAddress[] Allowed(string host, IReadOnlyList<IPAddress> addresses, bool allowLoopback)
+    public static IPAddress[] Allowed(string host, IReadOnlyList<IPAddress> addresses, bool allowLoopback, bool allowPrivate = false)
     {
         ArgumentNullException.ThrowIfNull(addresses);
-        var vetted = addresses.Where(allowLoopback ? HttpHosts.IsPublicOrLoopback : HttpHosts.IsPublic).ToArray();
+        var predicate = allowPrivate
+            ? (Func<IPAddress, bool>)HttpHosts.IsPublicOrPrivate
+            : allowLoopback
+                ? HttpHosts.IsPublicOrLoopback
+                : HttpHosts.IsPublic;
+        var vetted = addresses.Where(predicate).ToArray();
         return vetted.Length > 0 ? vetted : throw new HostNotAllowedException(host);
     }
 }

@@ -49,7 +49,7 @@ public sealed class NotesSteps : IAsyncDisposable
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(_clock);
                 services.AddSingleton<IStorageMounts>(new SingleMountStorageMounts(user, _storage));
-                services.AddSingleton<IHearModel>(new FakeHearModel("Discussed Q4 roadmap and agreed to ship Slice 3A."));
+                services.AddSingleton<IModelFabric>(new FakeModelFabric("Discussed Q4 roadmap and agreed to ship Slice 3A."));
                 services.AddSingleton<IAiAsk>(new FakeAiAsk("# Q4 Roadmap\n- Ship Slice 3A"));
             });
 
@@ -197,8 +197,23 @@ public sealed class NotesSteps : IAsyncDisposable
         public void Advance(TimeSpan delta) => _now += delta;
     }
 
-    private sealed class FakeHearModel(string text) : FakeNeuronBase, IHearModel
+    private sealed class FakeModelFabric(string text) : FakeNeuronBase, IModelFabric
     {
+        public Task<ModelFabricCapabilitiesDto> DescribeCapabilitiesAsync(CancellationToken ct = default)
+            => Task.FromResult(new ModelFabricCapabilitiesDto("Test", []));
+
+        public Task<ModelReply> CompleteAsync(FabricChatRequest request, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public async IAsyncEnumerable<ModelDelta> StreamAsync(FabricChatRequest request, [EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public Task<string> ClassifyJsonAsync(string prompt, string jsonSchema, string? systemPrompt = null, ModelRole role = ModelRole.Light, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task<TranscriptResult> TranscribeAsync(AudioClip clip, SttOptions? options = null, CancellationToken ct = default)
             => Task.FromResult(new TranscriptResult(text, "en", "whisper-fake"));
 
@@ -210,6 +225,21 @@ public sealed class NotesSteps : IAsyncDisposable
             await Task.CompletedTask;
             yield return new TranscriptDelta(text, IsFinal: true, Language: "en");
         }
+
+        public async IAsyncEnumerable<AudioChunk> SynthesizeAsync(string text, TtsOptions? options = null, [EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public Task<VoiceSessionHandle> OpenVoiceSessionAsync(VoiceSessionConfig config, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<IntoChat.Sdk.AI.Media.ImageGenerationResult> GenerateImageAsync(IntoChat.Sdk.AI.Media.ImageGenerationRequest request, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<float[][]> EmbedAsync(IReadOnlyList<string> inputs, int? targetDimensions = null, CancellationToken ct = default)
+            => throw new NotSupportedException();
     }
 
     private sealed class FakeAiAsk(string response) : FakeNeuronBase, IAiAsk

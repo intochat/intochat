@@ -1,0 +1,83 @@
+services:
+  llamacpp-muse:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: pgx-muse-uncensored
+    restart: unless-stopped
+    network_mode: host
+    gpus: all
+    volumes:
+      - /data/models/gguf:/models:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8002/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    command:
+      - -m
+      - /models/muse-glimmer-1.5-uncensored/Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf
+      - --mmproj
+      - /models/muse-glimmer-1.5-uncensored/mmproj-Muse-Glimmer-1.5-30B-Uncensored-BF16.gguf
+      - --alias
+      - muse-glimmer-1.5-uncensored
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8002"
+      - -c
+      - "32768"
+      - -ngl
+      - "999"
+      - -fa
+      - "on"
+      - -ctk
+      - q8_0
+      - -ctv
+      - q8_0
+      - --jinja
+
+  vllm-ray-head:
+    image: ${VLLM_IMAGE:-eugr/spark-vllm-b12x:latest}
+    container_name: pgx-vllm-head
+    restart: unless-stopped
+    network_mode: host
+    ipc: host
+    devices:
+      - /dev/infiniband:/dev/infiniband
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    cap_add:
+      - IPC_LOCK
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    env_file:
+      - /home/jeff/pgx-cluster.env
+    environment:
+      - VLLM_HOST_IP=192.168.100.1
+      - GLOO_SOCKET_IFNAME=enp1s0f1np1
+      - TP_SOCKET_IFNAME=enp1s0f1np1
+      - RAY_memory_monitor_refresh_ms=0
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+    volumes:
+      - /data/models/hf:/models:ro
+    entrypoint: ["/bin/bash", "-lc"]
+    command:
+      - >
+        ray start --head --node-ip-address=192.168.100.1 --port=6379 --object-store-memory=2147483648 --disable-usage-stats &&
+        sleep 10 &&
+        vllm serve /models/DeepSeek-V4-Flash-NVFP4
+        --served-model-name deepseek-v4-flash
+        --host 0.0.0.0 --port 8001
+        --tensor-parallel-size 2
+        --distributed-executor-backend ray
+        --gpu-memory-utilization 0.74
+        --max-model-len 32768
+        --max-cudagraph-capture-size 64
+        --trust-remote-code
+        --enable-auto-tool-choice
+        --tool-call-parser deepseek_v3

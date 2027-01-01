@@ -39,12 +39,12 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
         {
             await using var mcp1 = await CreateMcpClientAsync(kernel1, ct);
 
-            // Step 4: Exercise IEmbedModel (256-D MRL CPU ONNX) via live /mcp
+            // Step 4: Exercise IModelFabric Embed (256-D MRL CPU ONNX) via live /mcp
             using (var embedDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
             {
-                ["contract"] = typeof(IEmbedModel).FullName,
-                ["key"] = $"{kernel1.Scope}/{IEmbedModel.DefaultKey}",
-                ["method"] = nameof(IEmbedModel.EmbedBatchAsync),
+                ["contract"] = typeof(IModelFabric).FullName,
+                ["key"] = $"{kernel1.Scope}/{IModelFabric.DefaultKey}",
+                ["method"] = nameof(IModelFabric.EmbedAsync),
                 ["arguments"] = JsonSerializer.Serialize(new
                 {
                     inputs = new[] { "Open Book1.xlsx and sum column B", "Configure AI settings" },
@@ -59,13 +59,13 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
                 Assert.Equal(256, vectors[1].GetArrayLength());
             }
 
-            // Exercise IHearModel (Moonshine/Parakeet CPU STT) via live /mcp
+            // Exercise IModelFabric Transcribe (Moonshine/Parakeet CPU STT) via live /mcp
             var clipBytes = BuildCuedWav("Open Book1.xlsx");
             using (var hearDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
             {
-                ["contract"] = typeof(IHearModel).FullName,
-                ["key"] = $"{kernel1.Scope}/{IHearModel.DefaultKey}",
-                ["method"] = nameof(IHearModel.TranscribeAsync),
+                ["contract"] = typeof(IModelFabric).FullName,
+                ["key"] = $"{kernel1.Scope}/{IModelFabric.DefaultKey}",
+                ["method"] = nameof(IModelFabric.TranscribeAsync),
                 ["arguments"] = JsonSerializer.Serialize(new
                 {
                     clip = new { bytes = Convert.ToBase64String(clipBytes), mediaType = "audio/wav", sampleRateHz = 16_000 },
@@ -75,12 +75,12 @@ public sealed class Stage04PerceptionAndToolBeltE2EFacts
                 Assert.Equal("Open Book1.xlsx", hearDoc.RootElement.GetProperty("text").GetString());
             }
 
-            // Exercise ITalkModel (Cascaded local voice pipeline) via live /mcp
+            // Exercise IModelFabric OpenVoiceSession (Cascaded local voice pipeline) via live /mcp
             using (var talkDoc = await CallToolJsonAsync(mcp1, "neurons_call", new Dictionary<string, object?>
             {
-                ["contract"] = typeof(ITalkModel).FullName,
-                ["key"] = $"{kernel1.Scope}/{ITalkModel.DefaultKey}",
-                ["method"] = nameof(ITalkModel.OpenSessionAsync),
+                ["contract"] = typeof(IModelFabric).FullName,
+                ["key"] = $"{kernel1.Scope}/{IModelFabric.DefaultKey}",
+                ["method"] = nameof(IModelFabric.OpenVoiceSessionAsync),
                 ["arguments"] = JsonSerializer.Serialize(new
                 {
                     config = new { sessionId = "stage04-live", enableBargeIn = true },

@@ -81,7 +81,7 @@ public sealed class AiSettingsAndOnboardingUxSteps : IAsyncDisposable
         Assert.Contains(rowKey, _lastChildView.View.GetRawText(), StringComparison.Ordinal);
     }
 
-    [Then(@"the owner can bind {string} to Medium \(IMediumModel\)")]
+    [Then(@"the owner can bind {string} to Medium \(IModelFabric\)")]
     public async Task ThenOwnerCanBindModelToMedium(string modelId)
     {
         long roleChangedCount = 0;

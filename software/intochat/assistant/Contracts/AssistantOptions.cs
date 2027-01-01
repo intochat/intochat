@@ -8,7 +8,12 @@ public sealed class AssistantOptions
 {
     public Uri? IntoChatEndpoint { get; set; }
     public string IntoChatFastModel { get; set; } = "gemini-2.5-flash";
+    public string IntoChatMediumModel { get; set; } = "deepseek-v4-flash";
     public string IntoChatDeepModel { get; set; } = "gemini-2.5-pro";
+    public string IntoChatUncensoredModel { get; set; } = "muse-glimmer-1.5-uncensored";
+    public string IntoChatVisionModel { get; set; } = "muse-glimmer-1.5-uncensored";
+    public string IntoChatImageModel { get; set; } = "flux-schnell";
+    public bool PreferPrivateIntoChatServer { get; set; } = true;
     public Uri? CloudComputeEndpoint { get; set; }
     public Uri? OllamaEndpoint { get; set; }
     public Uri? OpenAiEndpoint { get; set; }

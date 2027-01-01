@@ -26,6 +26,7 @@ internal sealed class ModelCatalogState
     [Id(7)] public RoutingProfile Profile { get; set; } = Sdk.AI.RoutingProfile.LocalFirst;
     [Id(8)] public List<ModelManifest> CustomManifests { get; set; } = [];
     [Id(9)] public string? OpenAiBaseUrl { get; set; }
+    [Id(10)] public string? IntoChatBaseUrl { get; set; }
 }
 
 [GrainType(IModelRegistry.TypeName)]
@@ -36,7 +37,8 @@ internal sealed class ModelRegistry(
     IOptions<AssistantOptions>? options = null,
     ILocalInferenceDiscovery? discovery = null,
     AntigravityCliDiscovery? antigravity = null,
-    OpenAiModelDiscovery? openAiDiscovery = null)
+    OpenAiModelDiscovery? openAiDiscovery = null,
+    IntoChatClusterDiscovery? clusterDiscovery = null)
     : Neuron<ModelCatalogState>(state), IModelRegistry
 {
     private sealed record ProviderTemplate(
@@ -275,6 +277,49 @@ internal sealed class ModelRegistry(
         await Save(State, []);
     }
 
+    public async Task<ProviderRouterSnapshotDto> SetIntoChatEndpointAsync(string? endpointUrl, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(endpointUrl))
+        {
+            State.IntoChatBaseUrl = null;
+        }
+        else
+        {
+            if (!Uri.TryCreate(endpointUrl.Trim(), UriKind.Absolute, out var parsed)
+                || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new ArgumentException("IntoChat server URL must be a valid http:// or https:// URI.", nameof(endpointUrl));
+            }
+
+            State.IntoChatBaseUrl = parsed.AbsoluteUri.TrimEnd('/');
+        }
+
+        await Save(State, []);
+        clusterDiscovery?.Invalidate();
+        return await BuildRouterSnapshotAsync(forceRefreshDiscovery: true, ct);
+    }
+
+    public async Task<ProviderRouterSnapshotDto> SetOpenAiEndpointAsync(string? endpointUrl, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(endpointUrl))
+        {
+            State.OpenAiBaseUrl = null;
+        }
+        else
+        {
+            if (!Uri.TryCreate(endpointUrl.Trim(), UriKind.Absolute, out var parsed)
+                || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new ArgumentException("OpenAI-compatible server URL must be a valid http:// or https:// URI.", nameof(endpointUrl));
+            }
+
+            State.OpenAiBaseUrl = parsed.AbsoluteUri.TrimEnd('/');
+        }
+
+        await Save(State, []);
+        return await BuildRouterSnapshotAsync(forceRefreshDiscovery: true, ct);
+    }
+
     public async Task<ProviderProbeResultDto> ProbeAsync(string? providerId = null, CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
@@ -311,8 +356,16 @@ internal sealed class ModelRegistry(
             latencyMs);
     }
 
+    private Uri? ResolveEffectiveIntoChatEndpoint()
+        => !string.IsNullOrWhiteSpace(State.IntoChatBaseUrl) && Uri.TryCreate(State.IntoChatBaseUrl, UriKind.Absolute, out var parsed)
+            ? parsed
+            : options?.Value.IntoChatEndpoint;
+
     private async Task<ProviderRouterSnapshotDto> BuildRouterSnapshotAsync(bool forceRefreshDiscovery, CancellationToken ct)
     {
+        var policy = EffectivePolicy;
+        var effectiveIntoChatEndpoint = ResolveEffectiveIntoChatEndpoint();
+
         Task<LocalDiscoverySnapshot?> localTask = discovery is not null
             ? ReadLocalOrNullAsync(discovery, forceRefreshDiscovery, ct)
             : Task.FromResult<LocalDiscoverySnapshot?>(null);
@@ -320,6 +373,10 @@ internal sealed class ModelRegistry(
         Task<AntigravityDiscoverySnapshot?> agyTask = antigravity is not null
             ? ReadAntigravityOrNullAsync(antigravity, forceRefreshDiscovery, ct)
             : Task.FromResult<AntigravityDiscoverySnapshot?>(null);
+
+        Task<IntoChatClusterSnapshot?> clusterTask = clusterDiscovery is not null
+            ? ReadClusterOrNullAsync(clusterDiscovery, effectiveIntoChatEndpoint, forceRefreshDiscovery, ct)
+            : Task.FromResult<IntoChatClusterSnapshot?>(null);
 
         var configuredFlags = await Task.WhenAll(
             CloudTemplates.Select(tpl => IsCloudProviderConfiguredAsync(tpl, ct)));
@@ -355,11 +412,12 @@ internal sealed class ModelRegistry(
             ? ReadOpenAiModelsOrNullAsync(openAiDiscovery, customOpenAiUri, forceRefreshDiscovery, ct)
             : Task.FromResult<ModelDescriptorDto[]?>(null);
 
-        await Task.WhenAll(localTask, agyTask, openAiModelsTask);
+        await Task.WhenAll(localTask, agyTask, openAiModelsTask, clusterTask);
 
         var local = await localTask;
         var agy = await agyTask;
         var liveOpenAiModels = await openAiModelsTask;
+        var cluster = await clusterTask;
         if (liveOpenAiModels is { Length: > 0 })
         {
             var oIdx = cloudStatuses.FindIndex(static p => string.Equals(p.ProviderId, "openai", StringComparison.OrdinalIgnoreCase));
@@ -395,9 +453,11 @@ internal sealed class ModelRegistry(
             : [];
         var llamaConfigured = ResolveLlamaConfigured(local);
 
+        var sparkConnected = cluster is { IsReachable: true };
+        var preferSpark = sparkConnected && (options?.Value.PreferPrivateIntoChatServer ?? true);
         var hasCloudIntoChat = await HasDedicatedIntoChatCloudAsync(ct);
         var anyCloud = hasCloudIntoChat || cloudStatuses.Any(static p => p.IsConfigured);
-        var anyLocal = ollamaConfigured || llamaConfigured;
+        var anyLocal = sparkConnected || ollamaConfigured || llamaConfigured;
         var anyReady = anyCloud || anyLocal;
 
         if (agy is not null)
@@ -438,14 +498,62 @@ internal sealed class ModelRegistry(
             });
         }
 
-        var lightBinding = ResolveRoleBinding(ModelRole.Light, profile, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
-        var mediumBinding = ResolveRoleBinding(ModelRole.Medium, profile, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
-        var hardBinding = ResolveRoleBinding(ModelRole.Hard, profile, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
-        ModelRoleBindingDto[] roleBindings = [lightBinding, mediumBinding, hardBinding];
+        var lightBinding = ResolveRoleBinding(ModelRole.Light, profile, preferSpark, cluster, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
+        var mediumBinding = ResolveRoleBinding(ModelRole.Medium, profile, preferSpark, cluster, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
+        var hardBinding = ResolveRoleBinding(ModelRole.Hard, profile, preferSpark, cluster, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
+        var visionBinding = ResolveRoleBinding(ModelRole.Vision, profile, preferSpark, cluster, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
+        ModelRoleBindingDto[] roleBindings = [lightBinding, mediumBinding, hardBinding, visionBinding];
 
         var activeRouteSummary = mediumBinding.IsReady
             ? $"Auto · {mediumBinding.EngineLabel} {mediumBinding.ResolvedDisplayName}"
             : "No AI engine configured";
+
+        var intoChatModels = new List<ModelDescriptorDto>
+        {
+            new("intochat/auto", "IntoChat Auto", activeRouteSummary) { Tags = ["Auto"] },
+            new("intochat/spark", "IntoChat Fast", lightBinding.IsReady ? $"Fast · {lightBinding.ResolvedDisplayName}" : "Fast titles & everyday chat") { Tags = ["Fast"] },
+            new("intochat/deep", "IntoChat Deep", hardBinding.IsReady ? $"Deep · {hardBinding.ResolvedDisplayName}" : "Deep reasoning, coding & tools") { Tags = ["Reasoning"] },
+        };
+
+        if (!policy.DisallowUncensoredModels)
+        {
+            intoChatModels.Add(new(
+                "intochat/uncensored",
+                "IntoChat Uncensored",
+                sparkConnected
+                    ? "Muse Glimmer 1.5 Uncensored (1M Multimodal · PGX Spark)"
+                    : "Uncensored local/private route") { Tags = ["Uncensored"] });
+        }
+
+        intoChatModels.Add(new(
+            "intochat/vision",
+            "IntoChat Vision",
+            visionBinding.IsReady ? $"Vision · {visionBinding.ResolvedDisplayName}" : "Multimodal vision analysis") { Tags = ["Vision"] });
+
+        if (cluster is { DiscoveredModelIds.Length: > 0 })
+        {
+            var seenIds = new HashSet<string>(intoChatModels.Select(static m => m.ModelId), StringComparer.OrdinalIgnoreCase);
+            foreach (var cid in cluster.DiscoveredModelIds)
+            {
+                if (policy.DisallowUncensoredModels && cid.Contains("uncensored", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (seenIds.Add(cid))
+                {
+                    var card = KnownModels.Find(cid);
+                    intoChatModels.Add(new ModelDescriptorDto(
+                        cid,
+                        card?.Name ?? cid,
+                        card is { IsUncensored: true } ? "PGX Spark · Uncensored" : "PGX Spark Cluster",
+                        IsLocal: true)
+                    {
+                        Tags = card is { IsUncensored: true } ? ["PGX Spark", "Uncensored"] : ["PGX Spark"],
+                    });
+                }
+            }
+        }
 
         var intoChatStatus = new ModelProviderStatusDto(
             ProviderId: "intochat",
@@ -453,16 +561,13 @@ internal sealed class ModelRegistry(
             BrandAsset: "assets/icons/svg/intochat.svg",
             IsConfigured: anyReady,
             IsLocal: !anyCloud && anyLocal,
-            Models:
-            [
-                new("intochat/auto", "IntoChat Auto", activeRouteSummary) { Tags = ["Auto"] },
-                new("intochat/spark", "IntoChat Fast", lightBinding.IsReady ? $"Fast · {lightBinding.ResolvedDisplayName}" : "Fast titles & everyday chat") { Tags = ["Fast"] },
-                new("intochat/deep", "IntoChat Deep", hardBinding.IsReady ? $"Deep · {hardBinding.ResolvedDisplayName}" : "Deep reasoning, coding & tools") { Tags = ["Reasoning"] },
-            ])
+            Models: [.. intoChatModels])
         {
-            StatusDetail = anyReady
-                ? (anyLocal && anyCloud ? "Local + Cloud" : anyLocal ? "Local AI" : "Cloud AI")
-                : "Setup needed",
+            StatusDetail = sparkConnected
+                ? (cluster?.ClusterSummary ?? "PGX Spark Connected")
+                : anyReady
+                    ? (anyLocal && anyCloud ? "Local + Cloud" : anyLocal ? "Local AI" : "Cloud AI")
+                    : "Setup needed",
         };
 
         var allStatuses = new List<ModelProviderStatusDto>(allProvidersForLookup.Count + 1) { intoChatStatus };
@@ -487,6 +592,10 @@ internal sealed class ModelRegistry(
             ? [local.Ollama, local.LlamaCpp]
             : [];
 
+        var filteredModes = cluster?.Modes is { Length: > 0 } rawModes
+            ? rawModes.Where(m => !policy.DisallowUncensoredModels || !m.IsUncensored).ToArray()
+            : [];
+
         var selected = string.IsNullOrWhiteSpace(State.SelectedRouterModelId) ? "auto" : State.SelectedRouterModelId;
         return new ProviderRouterSnapshotDto(
             SelectedModelId: selected,
@@ -494,12 +603,19 @@ internal sealed class ModelRegistry(
             ActiveRouteSummary: activeRouteSummary,
             RoleBindings: roleBindings,
             LocalRuntimes: localRuntimes,
-            RoutingProfile: profile);
+            RoutingProfile: profile)
+        {
+            IntoChatEndpoint = effectiveIntoChatEndpoint?.ToString().TrimEnd('/'),
+            AvailableModes = filteredModes,
+            ClusterSummary = cluster?.ClusterSummary,
+        };
     }
 
     private ModelRoleBindingDto ResolveRoleBinding(
         ModelRole role,
         string profile,
+        bool preferSpark,
+        IntoChatClusterSnapshot? cluster,
         bool hasCloudIntoChat,
         List<ModelProviderStatusDto> cloudStatuses,
         LocalDiscoverySnapshot? local,
@@ -521,6 +637,11 @@ internal sealed class ModelRegistry(
             }
 
             return new ModelRoleBindingDto(role, configured, configured, configured, InferEngineLabel(configured), true);
+        }
+
+        if (preferSpark && TryPickSpark(role, cluster) is { } sparkPick)
+        {
+            return sparkPick;
         }
 
         if (string.Equals(profile, "local-only", StringComparison.OrdinalIgnoreCase))
@@ -558,6 +679,44 @@ internal sealed class ModelRegistry(
         }
 
         return new ModelRoleBindingDto(role, "auto", string.Empty, "Not configured", "None", false);
+    }
+
+    private ModelRoleBindingDto? TryPickSpark(ModelRole role, IntoChatClusterSnapshot? cluster)
+    {
+        if (cluster is not { IsReachable: true })
+        {
+            return null;
+        }
+
+        var ids = cluster.DiscoveredModelIds;
+        var deepTarget = string.IsNullOrWhiteSpace(options?.Value.IntoChatDeepModel)
+            || string.Equals(options.Value.IntoChatDeepModel, "gemini-2.5-pro", StringComparison.OrdinalIgnoreCase)
+            ? "deepseek-v4-flash"
+            : options.Value.IntoChatDeepModel.Trim();
+        var medTarget = string.IsNullOrWhiteSpace(options?.Value.IntoChatMediumModel)
+            ? "deepseek-v4-flash"
+            : options.Value.IntoChatMediumModel.Trim();
+        var visionTarget = string.IsNullOrWhiteSpace(options?.Value.IntoChatVisionModel)
+            ? "muse-glimmer-1.5-uncensored"
+            : options.Value.IntoChatVisionModel.Trim();
+
+        var chosen = role switch
+        {
+            ModelRole.Vision => ids.FirstOrDefault(id => string.Equals(id, visionTarget, StringComparison.OrdinalIgnoreCase))
+                ?? ids.FirstOrDefault(static id => id.Contains("muse", StringComparison.OrdinalIgnoreCase)),
+            ModelRole.Hard => ids.FirstOrDefault(id => string.Equals(id, deepTarget, StringComparison.OrdinalIgnoreCase))
+                ?? ids.FirstOrDefault(static id => id.Contains("deepseek", StringComparison.OrdinalIgnoreCase)),
+            _ => ids.FirstOrDefault(id => string.Equals(id, medTarget, StringComparison.OrdinalIgnoreCase))
+                ?? ids.FirstOrDefault(static id => id.Contains("deepseek", StringComparison.OrdinalIgnoreCase) || id.Contains("muse", StringComparison.OrdinalIgnoreCase)),
+        };
+
+        if (string.IsNullOrWhiteSpace(chosen))
+        {
+            return null;
+        }
+
+        var displayName = KnownModels.Find(chosen)?.Name ?? chosen;
+        return new ModelRoleBindingDto(role, "auto", chosen, displayName, "IntoChat Spark", true);
     }
 
     private ModelRoleBindingDto? TryPickLocal(
@@ -758,4 +917,7 @@ internal sealed class ModelRegistry(
 
     private static async Task<ModelDescriptorDto[]?> ReadOpenAiModelsOrNullAsync(OpenAiModelDiscovery o, Uri? endpoint, bool forceRefresh, CancellationToken ct)
         => await o.DiscoverModelsAsync(endpoint, forceRefresh, ct);
+
+    private static async Task<IntoChatClusterSnapshot?> ReadClusterOrNullAsync(IntoChatClusterDiscovery c, Uri? endpoint, bool forceRefresh, CancellationToken ct)
+        => await c.DiscoverAsync(endpoint, forceRefresh, ct);
 }

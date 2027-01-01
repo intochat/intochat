@@ -16,6 +16,17 @@ public sealed class AiSdkConsolidationRatchetFacts
         "IAiAudio",
         "IDevice",
         "IDeviceInstallReports",
+        "ILightModel",
+        "IMediumModel",
+        "IHardModel",
+        "IVisionModel",
+        "IHearModel",
+        "ISpeakModel",
+        "ITalkModel",
+        "IEmbedModel",
+        "IImageGeneration",
+        "IImageGenerator",
+        "IEmbeddingModel",
     ];
 
     [Fact]
@@ -42,6 +53,8 @@ public sealed class AiSdkConsolidationRatchetFacts
 
         var sdkRefs = sdkAiAssembly.GetReferencedAssemblies().Select(static r => r.Name ?? string.Empty).ToArray();
         Assert.DoesNotContain(sdkRefs, static r => r.StartsWith("Microsoft.Extensions.AI", StringComparison.OrdinalIgnoreCase));
+
+        Assert.NotNull(sdkAiAssembly.GetType(typeof(IModelFabric).FullName!));
     }
 
     [Fact]

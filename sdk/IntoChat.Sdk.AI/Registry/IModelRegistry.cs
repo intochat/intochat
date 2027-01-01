@@ -58,7 +58,12 @@ public sealed record ProviderRouterSnapshotDto(
     [property: Id(2)] string ActiveRouteSummary = "",
     [property: Id(3)] ModelRoleBindingDto[]? RoleBindings = null,
     [property: Id(4)] LocalRuntimeStatusDto[]? LocalRuntimes = null,
-    [property: Id(5)] string RoutingProfile = "balanced");
+    [property: Id(5)] string RoutingProfile = "balanced")
+{
+    [Id(6)] public string? IntoChatEndpoint { get; init; }
+    [Id(7)] public ModelModeDescriptorDto[]? AvailableModes { get; init; }
+    [Id(8)] public string? ClusterSummary { get; init; }
+}
 
 [GenerateSerializer, Immutable, Alias("ai.resolved-route")]
 public sealed record ResolvedRoute(
@@ -111,4 +116,8 @@ public interface IModelRegistry : INeuron
     Task<ProviderProbeResultDto> ProbeAsync(string? providerId = null, CancellationToken ct = default);
 
     Task SetProviderConfiguredAsync(string providerId, bool configured, CancellationToken ct = default);
+
+    Task<ProviderRouterSnapshotDto> SetIntoChatEndpointAsync(string? endpointUrl, CancellationToken ct = default);
+
+    Task<ProviderRouterSnapshotDto> SetOpenAiEndpointAsync(string? endpointUrl, CancellationToken ct = default);
 }

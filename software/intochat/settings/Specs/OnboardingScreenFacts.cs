@@ -498,5 +498,11 @@ public sealed class OnboardingScreenFacts
 
         public Task SetProviderConfiguredAsync(string providerId, bool configured, CancellationToken ct = default)
             => Task.CompletedTask;
+
+        public Task<ProviderRouterSnapshotDto> SetIntoChatEndpointAsync(string? endpointUrl, CancellationToken ct = default)
+            => Task.FromResult(new ProviderRouterSnapshotDto(string.Empty, []) { IntoChatEndpoint = endpointUrl });
+
+        public Task<ProviderRouterSnapshotDto> SetOpenAiEndpointAsync(string? endpointUrl, CancellationToken ct = default)
+            => Task.FromResult(new ProviderRouterSnapshotDto(string.Empty, []));
     }
 }

@@ -24,6 +24,7 @@ internal static class SettingsWorkspaceAndSystemPanes
 
     private static readonly ComboBoxOption[] TalkModes =
     [
+        new("personaplex", "PGX PersonaPlex 7B (Full-Duplex)"),
         new("cascaded-local", "Cascaded Local (<50ms barge-in)"),
         new("cloud-realtime", "Cloud Realtime"),
     ];
@@ -47,12 +48,12 @@ internal static class SettingsWorkspaceAndSystemPanes
                     Space.Sm,
                     new SettingRow(
                         Key: "row:voice-stt",
-                        Title: "Speech-to-Text (IHearModel)",
+                        Title: "Speech-to-Text (IModelFabric)",
                         Description: "In-process Sherpa-ONNX transcription for calls, dictation, and notes.",
                         Control: new Select("select:voice-stt", "STT Model", s.VoiceSttModel, SttModels, ScreenCommands.Sends(new SetVoiceSttModelSignal()))),
                     new SettingRow(
                         Key: "row:voice-tts",
-                        Title: "Text-to-Speech (ISpeakModel)",
+                        Title: "Text-to-Speech (IModelFabric)",
                         Description: "Non-GPL G2P neural synthesis running on CPU.",
                         Control: new Select("select:voice-tts", "TTS Model", s.VoiceTtsModel, TtsModels, ScreenCommands.Sends(new SetVoiceTtsModelSignal()))),
                     new SettingRow(
@@ -62,8 +63,8 @@ internal static class SettingsWorkspaceAndSystemPanes
                         Control: new Slider("slider:voice-vad", "Sensitivity", s.VadSensitivity, 0, 100, ScreenCommands.Sends(new SetVoiceVadSensitivitySignal()))),
                     new SettingRow(
                         Key: "row:voice-talk-mode",
-                        Title: "Live Talk Pipeline (ITalkModel)",
-                        Description: "Choose between 100% local cascaded voice or cloud realtime.",
+                        Title: "Live Talk Pipeline (IModelFabric)",
+                        Description: "Choose PGX PersonaPlex 7B, 100% local cascaded voice, or cloud realtime.",
                         Control: new SegmentedControl("segmented:voice-talk-mode", TalkModes, SelectedId: s.TalkPipelineMode, OnSelect: ScreenCommands.Sends(new SetVoiceTalkModeSignal()))),
                     new SettingRow(
                         Key: "row:voice-caramel2",

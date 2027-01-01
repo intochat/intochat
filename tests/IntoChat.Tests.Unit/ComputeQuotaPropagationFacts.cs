@@ -266,7 +266,7 @@ public sealed class ComputeQuotaPropagationFacts
         var screen = new AiProvidersScreen(state);
         var viewJson = SerializeView(screen.Preview(state.State));
 
-        Assert.Contains("section:plan-quota-billing", viewJson, StringComparison.Ordinal);
+        Assert.Contains("section:cloud-billing", viewJson, StringComparison.Ordinal);
         Assert.Contains("Plan, Quota \\u0026 Billing", viewJson, StringComparison.Ordinal);
         Assert.Contains("Approaching Cap (82%)", viewJson, StringComparison.Ordinal);
         Assert.Contains("Oct 1, 2026", viewJson, StringComparison.Ordinal);

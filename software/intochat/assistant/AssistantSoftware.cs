@@ -52,10 +52,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             typeof(ModelRegistry),
             typeof(ModelProvisioner),
             typeof(ModelTransfer),
-            typeof(LightModel),
-            typeof(MediumModel),
-            typeof(HardModel),
-            typeof(VisionModel),
+            typeof(ModelFabric),
             typeof(ToolApprovalPolicy),
             typeof(Orchestrator),
             typeof(OrchestrationRun),
@@ -114,11 +111,23 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
 
         services.AddSoftwareHttpClient<IntoChatInferenceHttpClient>(
             PackageId,
-            EgressPolicy.LoopbackAllowed,
+            EgressPolicy.PrivateNetworkAllowed,
             SecretHeaderBinding.Bearer("provider.intochat.api_key"),
             resilience: HttpResilienceProfile.None,
             configure: static c => c.BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/openai/"))
             .AddHttpMessageHandler<QuotaCapturingDelegatingHandler>();
+
+        services.AddSoftwareHttpClient<HuggingFaceArtifactHttpClient>(
+            PackageId,
+            EgressPolicy.FixedHosts(
+                "huggingface.co",
+                "cdn-lfs.huggingface.co",
+                "cdn-lfs-us-1.huggingface.co",
+                "cdn-lfs-eu-1.huggingface.co",
+                "cas-bridge.xethub.hf.co"),
+            SecretHeaderBinding.Bearer("provider.huggingface.api_key"),
+            resilience: HttpResilienceProfile.None,
+            configure: static c => c.Timeout = Timeout.InfiniteTimeSpan);
 
         services.AddSoftwareHttpClient<OpenRouterHttpClient>(
             PackageId,
@@ -143,7 +152,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
 
         services.AddSoftwareHttpClient<OpenAiCompatibleHttpClient>(
             PackageId,
-            EgressPolicy.LoopbackAllowed,
+            EgressPolicy.PrivateNetworkAllowed,
             SecretHeaderBinding.Bearer("provider.openai.api_key"),
             resilience: HttpResilienceProfile.None,
             configure: static c => c.BaseAddress = new Uri("https://api.openai.com/v1/"));
@@ -179,6 +188,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.AddHostedService<OrchestrationExecutionWorker>();
         services.TryAddSingleton<LocalLlamaCppRuntime>();
         services.TryAddSingleton<ILocalInferenceDiscovery, LocalInferenceDiscovery>();
+        services.TryAddSingleton<IntoChatClusterDiscovery>();
         services.TryAddSingleton<AntigravityCliDiscovery>();
         services.TryAddSingleton<OpenAiModelDiscovery>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Sdk.Settings.ISettingsContributor, AssistantSettingsContributor>());

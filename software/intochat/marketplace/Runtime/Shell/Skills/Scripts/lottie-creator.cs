@@ -63,10 +63,11 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var title = $"Lottie Creator ({archetype})";
     await Brain.SendAsync(new WorkUpdated(runId, "intochat/lottie-creator", title, WorkStatus.Running, 0, 4), ct);
 
-    var plan = (await Brain.Get<IMediumModel>().AskAsync(
-        new ModelPrompt(
+    var plan = (await Brain.Get<IModelFabric>().CompleteAsync(
+        new FabricChatRequest(
             $"Design a {width}x{height} @ 60fps {archetype} .lottie animation plan for EffectCraft (comp.new + batch commands + file.exportLottie) for: {brief}",
-            "You are @lottie-creator. Produce a concise layer breakdown, palette, and 60fps EffectCraft batch animation spec."),
+            Role: ModelRole.Medium,
+            SystemPrompt: "You are @lottie-creator. Produce a concise layer breakdown, palette, and 60fps EffectCraft batch animation spec."),
         ct)).Text;
     await Brain.SendAsync(new WorkUpdated(runId, "intochat/lottie-creator", title, WorkStatus.Running, 1, 4), ct);
 

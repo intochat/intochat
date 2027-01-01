@@ -1,0 +1,151 @@
+using System.Net;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Devices.Voice;
+using IntoChat.Sdk.AI.Voice;
+using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Software.Perception.Contracts;
+using Microsoft.Extensions.Options;
+
+namespace IntoChat.Software.Perception.Internal;
+
+/// <summary>
+/// Full-duplex voice-to-voice backend backed by NVIDIA PersonaPlex 7B (<c>moshi.server</c>)
+/// over private LAN / Tailscale HTTP+WebSocket, with short-TTL health caching via <see cref="TimeProvider"/>.
+/// </summary>
+internal sealed class PersonaPlexVoiceBackend(
+    IOptions<PerceptionOptions> options,
+    IEgress egress,
+    IOwnerVoicePreemptionHook preemptionHook,
+    TimeProvider? timeProvider = null)
+{
+    public const string HttpClientName = "IntoChat.Perception.PersonaPlex";
+    private static readonly TimeSpan ProbeTtl = TimeSpan.FromSeconds(15);
+
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly SemaphoreSlim _probeLock = new(1, 1);
+    private DateTimeOffset _cachedAt = DateTimeOffset.MinValue;
+    private bool _cachedHealthy;
+    private Uri? _cachedEndpoint;
+
+    public Uri? Endpoint => options.Value.PersonaPlexEndpoint;
+
+    public async Task<bool> IsHealthyAsync(CancellationToken ct = default)
+    {
+        var endpoint = Endpoint;
+        if (endpoint is null)
+        {
+            return false;
+        }
+
+        var now = _timeProvider.GetUtcNow();
+        if (_cachedEndpoint == endpoint && now - _cachedAt < ProbeTtl)
+        {
+            return _cachedHealthy;
+        }
+
+        await _probeLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            now = _timeProvider.GetUtcNow();
+            if (_cachedEndpoint == endpoint && now - _cachedAt < ProbeTtl)
+            {
+                return _cachedHealthy;
+            }
+
+            var healthy = await ProbeAsync(endpoint, ct).ConfigureAwait(false);
+            _cachedEndpoint = endpoint;
+            _cachedHealthy = healthy;
+            _cachedAt = _timeProvider.GetUtcNow();
+            return healthy;
+        }
+        finally
+        {
+            _probeLock.Release();
+        }
+    }
+
+    public async Task<VoiceSessionHandle?> TryOpenSessionAsync(VoiceSessionConfig config, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        var endpoint = Endpoint;
+        if (endpoint is null)
+        {
+            return null;
+        }
+
+        var forcePersonaPlex = string.Equals(config.PreferredBackend, "personaplex", StringComparison.OrdinalIgnoreCase);
+        var healthy = await IsHealthyAsync(ct).ConfigureAwait(false);
+        if (!healthy && !forcePersonaPlex)
+        {
+            return null;
+        }
+
+        preemptionHook.RenewSession(config.SessionId);
+        var wsUri = ToWebSocketUri(endpoint);
+        return new VoiceSessionHandle(
+            config.SessionId,
+            "NVIDIA PersonaPlex 7B (Full-Duplex)",
+            Ready: healthy,
+            EndpointUrl: wsUri.ToString());
+    }
+
+    private async Task<bool> ProbeAsync(Uri endpoint, CancellationToken ct)
+    {
+        var http = egress.Client(HttpClientName);
+        foreach (var path in new[] { "/health", "/" })
+        {
+            try
+            {
+                var target = new Uri(EnsureHttpScheme(endpoint), path);
+                using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                probeCts.CancelAfter(TimeSpan.FromSeconds(2));
+                using var response = await http.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, probeCts.Token).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.UpgradeRequired)
+                {
+                    return true;
+                }
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+            }
+            catch (HttpRequestException)
+            {
+            }
+            catch (UriFormatException)
+            {
+            }
+        }
+
+        return false;
+    }
+
+    private static Uri EnsureHttpScheme(Uri endpoint)
+    {
+        if (endpoint.Scheme.Equals("ws", StringComparison.OrdinalIgnoreCase))
+        {
+            return new UriBuilder(endpoint) { Scheme = "http" }.Uri;
+        }
+
+        if (endpoint.Scheme.Equals("wss", StringComparison.OrdinalIgnoreCase))
+        {
+            return new UriBuilder(endpoint) { Scheme = "https" }.Uri;
+        }
+
+        return endpoint;
+    }
+
+    internal static Uri ToWebSocketUri(Uri endpoint)
+    {
+        var builder = new UriBuilder(endpoint);
+        if (builder.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase))
+        {
+            builder.Scheme = "ws";
+        }
+        else if (builder.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase))
+        {
+            builder.Scheme = "wss";
+        }
+
+        return builder.Uri;
+    }
+}

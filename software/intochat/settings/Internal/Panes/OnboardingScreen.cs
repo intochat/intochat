@@ -40,10 +40,11 @@ internal sealed record OnboardingState(
     [property: Id(16)] string[]? SelectedFolders = null,
     [property: Id(17)] string? ErrorMessage = null,
     [property: Id(18)] string? ActiveSetupPath = null,
-    [property: Id(19)] bool HardwareProbeFailed = false)
+    [property: Id(19)] bool HardwareProbeFailed = false,
+    [property: Id(20)] string SparkEndpointUrl = "")
 {
     public OnboardingState()
-        : this(false, "Probing hardware…", "", "", null, false, null, 1, "ino", "Ino", "Owner", "local", false, true, false, "full-local", null, null, null, false) { }
+        : this(false, "Probing hardware…", "", "", null, false, null, 1, "ino", "Ino", "Owner", "local", false, true, false, "full-local", null, null, null, false, "") { }
 }
 
 [Signal("onboarding.select-model")]
@@ -105,6 +106,9 @@ public sealed record CloudProviderSavedSignal(string ProviderId = "", string Sec
 
 [Signal("onboarding.dismiss-error")]
 public sealed record DismissOnboardingError() : Signal;
+
+[Signal("onboarding.connect-spark")]
+public sealed record ConnectSparkOnboarding(string Value = "") : Signal;
 
 [GrainType("app.onboarding")]
 [Screen("app.onboarding", Title = "Welcome to IntoChat", Icon = "sparkles", Category = "System", Role = WindowRole.Workspace, Width = 1040, Height = 720)]
@@ -411,6 +415,74 @@ internal sealed partial class OnboardingScreen(
             ActiveSetupPath = "existing_runtime",
             ErrorMessage = null,
             StatusMessage = $"Using existing local model ({modelId}).",
+        });
+    }
+
+    [On]
+    public async Task On(ConnectSparkOnboarding msg)
+    {
+        var url = (msg.Value ?? string.Empty).Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed)
+            || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+        {
+            await Show(State with
+            {
+                SparkEndpointUrl = url,
+                IsStarting = false,
+                Completed = false,
+                ActiveSetupPath = "spark_cluster",
+                ErrorMessage = "Enter a valid IntoChat Spark URL (e.g. http://192.168.50.38:8000/v1).",
+                StatusMessage = null,
+            });
+            return;
+        }
+
+        await Show(State with
+        {
+            SparkEndpointUrl = parsed.AbsoluteUri.TrimEnd('/'),
+            IsStarting = true,
+            Completed = false,
+            ActiveSetupPath = "spark_cluster",
+            ErrorMessage = null,
+            StatusMessage = $"Connecting IntoChat Spark at {parsed.Host}:{parsed.Port}…",
+        });
+
+        try
+        {
+            if (IsAttached)
+            {
+                var registry = ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey));
+                _ = await registry.SetIntoChatEndpointAsync(parsed.AbsoluteUri.TrimEnd('/'));
+            }
+
+            await MarkUserSettingsOnboardingCompletedAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogOnboardingWarning(_logger, "connect IntoChat Spark cluster", ex);
+            await Show(State with
+            {
+                SparkEndpointUrl = parsed.AbsoluteUri.TrimEnd('/'),
+                IsStarting = false,
+                Completed = false,
+                ActiveSetupPath = "spark_cluster",
+                ErrorMessage = FormatSetupError($"Could not connect IntoChat Spark ({url}).", ex),
+                StatusMessage = null,
+            });
+            return;
+        }
+
+        IntoChatTelemetry.OnboardingPathSelected.Add(1, new KeyValuePair<string, object?>("path", "spark_cluster"));
+        IntoChatTelemetry.OnboardingCompleted.Add(1, new KeyValuePair<string, object?>("path", "spark_cluster"));
+
+        await Show(State with
+        {
+            SparkEndpointUrl = parsed.AbsoluteUri.TrimEnd('/'),
+            IsStarting = false,
+            Completed = true,
+            ActiveSetupPath = "spark_cluster",
+            ErrorMessage = null,
+            StatusMessage = $"IntoChat Spark connected ({parsed.Host}:{parsed.Port}).",
         });
     }
 

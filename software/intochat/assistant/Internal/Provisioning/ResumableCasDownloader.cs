@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Telemetry;
@@ -12,6 +14,11 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.Software.Assistant.Internal.Provisioning;
 
 internal sealed class ArtifactDownloadHttpClient(HttpClient http)
+{
+    public HttpClient Http { get; } = http;
+}
+
+internal sealed class HuggingFaceArtifactHttpClient(HttpClient http)
 {
     public HttpClient Http { get; } = http;
 }
@@ -34,7 +41,9 @@ internal sealed class ResumableCasDownloader(
     IConfiguration? configuration = null,
     IOptions<AssistantOptions>? options = null,
     IFastCdcInformationStore? cas = null,
-    IPeerModelBlobSource? peerBlobSource = null)
+    IPeerModelBlobSource? peerBlobSource = null,
+    HuggingFaceArtifactHttpClient? hfClient = null,
+    ISecretStatus? secretStatus = null)
 {
     private const int BufferSize = 524_288;
     private const long FlushIntervalBytes = 32L * 1024L * 1024L;
@@ -133,19 +142,17 @@ internal sealed class ResumableCasDownloader(
             var uri = ResolveDownloadUri(manifest.Id, artifact);
             var existingPartBytes = File.Exists(partPath) ? new FileInfo(partPath).Length : 0L;
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            if (existingPartBytes > 0 && (artifact.Bytes <= 0 || existingPartBytes < artifact.Bytes))
-            {
-                request.Headers.Range = new RangeHeaderValue(existingPartBytes, null);
-                if (!string.IsNullOrWhiteSpace(knownETag) && EntityTagHeaderValue.TryParse(knownETag, out var parsedTag))
-                {
-                    request.Headers.IfRange = new RangeConditionHeaderValue(parsedTag);
-                }
-            }
-
-            using var response = await downloadClient.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var response = await SendArtifactGetWithRedirectsAsync(uri, existingPartBytes, artifact.Bytes, knownETag, ct);
             if (response.StatusCode != HttpStatusCode.PartialContent && !response.IsSuccessStatusCode)
             {
+                if (IsHuggingFaceUri(uri) && response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                {
+                    throw new HttpRequestException(
+                        "huggingface_auth_required: Accept the model license on huggingface.co and set your Hugging Face token in Settings -> AI & Providers (or dotnet user-secrets).",
+                        null,
+                        response.StatusCode);
+                }
+
                 throw new HttpRequestException($"Artifact download failed with HTTP {(int)response.StatusCode} ({response.ReasonPhrase}) for '{artifact.FileName}'.");
             }
 
@@ -272,6 +279,88 @@ internal sealed class ResumableCasDownloader(
         }
 
         return new string(chars);
+    }
+
+    private async Task<HttpResponseMessage> SendArtifactGetWithRedirectsAsync(
+        Uri initialUri,
+        long existingPartBytes,
+        long expectedArtifactBytes,
+        string? knownETag,
+        CancellationToken ct)
+    {
+        var hasHfSecret = hfClient is not null
+            && secretStatus is not null
+            && await HasHuggingFaceTokenAsync(ct);
+
+        var currentUri = initialUri;
+        for (var hop = 0; hop < 6; hop++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
+            if (existingPartBytes > 0 && (expectedArtifactBytes <= 0 || existingPartBytes < expectedArtifactBytes))
+            {
+                request.Headers.Range = new RangeHeaderValue(existingPartBytes, null);
+                if (!string.IsNullOrWhiteSpace(knownETag) && EntityTagHeaderValue.TryParse(knownETag, out var parsedTag))
+                {
+                    request.Headers.IfRange = new RangeConditionHeaderValue(parsedTag);
+                }
+            }
+
+            var client = hasHfSecret && IsPinnedHuggingFaceAuthHost(currentUri)
+                ? hfClient!.Http
+                : downloadClient.Http;
+
+            var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!Egress.IsRedirect(response.StatusCode))
+            {
+                return response;
+            }
+
+            var next = Egress.RedirectTarget(currentUri, response);
+            response.Dispose();
+            if (next is null)
+            {
+                throw new HttpRequestException($"Artifact download redirect from '{currentUri.Host}' did not include a valid Location header.");
+            }
+
+            currentUri = next;
+        }
+
+        throw new HttpRequestException($"Artifact download exceeded maximum redirects starting from '{initialUri}'.");
+    }
+
+    private async Task<bool> HasHuggingFaceTokenAsync(CancellationToken ct)
+    {
+        if (secretStatus is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await secretStatus.IsConfiguredAsync(new BrainId("local"), "provider.huggingface.api_key", ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsHuggingFaceUri(Uri uri)
+    {
+        var host = uri.Host;
+        return host.Equals("huggingface.co", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".huggingface.co", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".hf.co", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsPinnedHuggingFaceAuthHost(Uri uri)
+    {
+        var host = uri.Host;
+        return host.Equals("huggingface.co", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("cdn-lfs.huggingface.co", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("cdn-lfs-us-1.huggingface.co", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("cdn-lfs-eu-1.huggingface.co", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("cas-bridge.xethub.hf.co", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void TryDeleteFile(string path)

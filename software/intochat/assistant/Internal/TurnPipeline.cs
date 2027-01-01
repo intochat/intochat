@@ -196,7 +196,8 @@ internal sealed partial class TurnPipeline(
 
             var incomingHistoryFingerprint = ComputeHistoryFingerprint(history, req.Prompt);
             var session = await LoadOrCreateSessionAsync(agent, brain, sessionKey, incomingHistoryFingerprint, ct);
-            LiveBrainContextProvider.BindTurnContext(session, brain, req.AgentHandle, routerSnapshot?.ActiveRouteSummary);
+            var modesSummary = await ResolveAvailableModesSummaryAsync(brain, routerSnapshot, ct);
+            LiveBrainContextProvider.BindTurnContext(session, brain, req.AgentHandle, routerSnapshot?.ActiveRouteSummary, modesSummary);
             MemoryContextProvider.BindTurnContext(session, brain, req);
             CapabilityRoutingContextProvider.BindTurnContext(session, req.Prompt);
             if (sessionKey is not null)
@@ -779,6 +780,51 @@ internal sealed partial class TurnPipeline(
                 writer.WriteStringValue(value.ToString() ?? string.Empty);
                 break;
         }
+    }
+
+    private async Task<string?> ResolveAvailableModesSummaryAsync(
+        BrainId brain,
+        ProviderRouterSnapshotDto? routerSnapshot,
+        CancellationToken ct)
+    {
+        ModelFabricCapabilitiesDto? caps = null;
+        if (neuronProxies is not null)
+        {
+            try
+            {
+                caps = await neuronProxies
+                    .Get<IModelFabric>(new NeuronId(brain, IModelFabric.TypeName, IModelFabric.DefaultKey))
+                    .DescribeCapabilitiesAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        var modes = caps?.Modes is { Length: > 0 } capModes
+            ? capModes
+            : routerSnapshot?.AvailableModes;
+        if (modes is not { Length: > 0 })
+        {
+            return !string.IsNullOrWhiteSpace(routerSnapshot?.ClusterSummary)
+                ? routerSnapshot.ClusterSummary
+                : null;
+        }
+
+        var readyParts = modes
+            .Where(static m => m.IsReady)
+            .Select(static m => $"{m.DisplayName} [{m.Modality}: {m.ModelId} via {m.EngineLabel}]")
+            .ToArray();
+        if (readyParts.Length == 0)
+        {
+            return null;
+        }
+
+        var header = !string.IsNullOrWhiteSpace(caps?.ClusterSummary ?? routerSnapshot?.ClusterSummary)
+            ? $"({caps?.ClusterSummary ?? routerSnapshot?.ClusterSummary}) "
+            : string.Empty;
+        return header + string.Join("; ", readyParts);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to read ModelRegistry router snapshot; falling back to default candidate order.")]

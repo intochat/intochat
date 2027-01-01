@@ -674,6 +674,31 @@ public static partial class OfficialModelCatalog
         EmitsThinkTags: true,
         IsUncensored: true);
 
+    public static readonly ModelManifest MuseGlimmer15Uncensored = new(
+        Id: new("muse-glimmer-1.5-uncensored"),
+        DisplayName: "Muse Glimmer 1.5 30B Uncensored (1M Context Multimodal, Apache-2.0)",
+        PreferredRuntime: RuntimeId.LlamaCpp,
+        Abilities: ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision | ModelAbilities.Reasoning,
+        LicenseSpdx: "Apache-2.0",
+        Zone: DistributionZone.PostInstallVerified,
+        MinReliableContextTokens: 32_768,
+        MaxContextTokens: 1_048_576,
+        MinVramOrUnifiedBytes: 24L * GiB,
+        Artifacts:
+        [
+            new(
+                "Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf",
+                new Uri("https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF/resolve/c4b679d3abdb77d18bfb3c8bab7cf8848471c458/Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf"),
+                16_935_316_192L,
+                "8550cacbb313e343263de526873a3b2300da712b92e7600be4e3b1301c7381a3"),
+            new(
+                "mmproj-Muse-Glimmer-1.5-30B-Uncensored-BF16.gguf",
+                new Uri("https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF/resolve/c4b679d3abdb77d18bfb3c8bab7cf8848471c458/mmproj-Muse-Glimmer-1.5-30B-Uncensored-BF16.gguf"),
+                3_852_786_720L,
+                "96ae317bb6741636efe642451abe709c223b6d435977b0ba3134e0483ad2f057"),
+        ],
+        IsUncensored: true);
+
     public static readonly IReadOnlyList<ModelManifest> All =
     [
         // Zone A (Bundled)
@@ -710,6 +735,7 @@ public static partial class OfficialModelCatalog
         MiniCpm515BA25BUncensored,
         Qwen435BA3BUncensored,
         Qwen3Abliterated14B,
+        MuseGlimmer15Uncensored,
     ];
 
     public static readonly IReadOnlyList<ModelManifest> CuratedDownloads =

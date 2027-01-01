@@ -21,6 +21,8 @@ public sealed class PerceptionOptions
 
     [Range(1, 32)]
     public int IntraOpNumThreads { get; set; } = 2;
+
+    public Uri? PersonaPlexEndpoint { get; set; }
 }
 
 internal sealed class PerceptionOptionsValidator : IValidateOptions<PerceptionOptions>

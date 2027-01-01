@@ -8,6 +8,7 @@ public static class KnownModels
     private static readonly ModelPrice FreePrice = new(0m, 0m, 0m, 0m);
 
     public static readonly ModelCard CloudProDefault = new(new("intochat-cloud-pro"), AiProvider.Host, "IntoChat Cloud Pro", "IntoChat Cloud Pro", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision | ModelAbilities.Reasoning, ModelRole.Medium);
+    public static readonly ModelCard DeepSeekV4Flash = new(new("deepseek-v4-flash"), AiProvider.Host, "DeepSeek V4", "DeepSeek V4 Flash (284B MoE NVFP4)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard, FreePrice, 168_310_000_000L, 131_072) { LicenseSpdx = "MIT" };
     public static readonly ModelCard DeepSeekV41Flash = new(new("deepseek/deepseek-v4.1-flash"), AiProvider.OpenRouter, "DeepSeek V4", "DeepSeek V4.1 Flash", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools, ModelRole.Medium);
     public static readonly ModelCard Gemma412B = new(new("gemma4:12b"), AiProvider.Ollama, "Gemma 4", "Gemma 4 12B", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision, ModelRole.Hard, FreePrice, 8_100_000_000L, 131_072);
     public static readonly ModelCard Gemma4 = new(new("gemma4:e2b"), AiProvider.Ollama, "Gemma 4", "Gemma 4 E2B", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision, ModelRole.Light, FreePrice, 5_200_000_000L);
@@ -50,6 +51,7 @@ public static class KnownModels
     public static readonly ModelCard Lfm317BQ8 = new(new("lfm3-1.7b-q8"), AiProvider.LlamaCpp, "LFM 3", "LFM 3 1.7B Q8_0 (LiquidAI GGUF)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Talk, ModelRole.Light, FreePrice, 1_932_735_283L, 32_768) { LicenseSpdx = "LFM-1.0" };
     public static readonly ModelCard Lfm317BUncensored = new(new("lfm3-1.7b-uncensored"), AiProvider.LlamaCpp, "LFM 3 Uncensored", "LFM 3 1.7B Uncensored (On-Device GGUF)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning | ModelAbilities.Talk, ModelRole.Light, FreePrice, 1_132_208_000L, 32_768) { LicenseSpdx = "LFM-1.0", IsUncensored = true };
     public static readonly ModelCard MuseGlimmer15 = new(new("muse-glimmer-1.5"), AiProvider.LlamaCpp, "Muse Glimmer 1.5", "Muse Glimmer 1.5 30B (1M Context, Multimodal, Apache 2.0)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision | ModelAbilities.Reasoning, ModelRole.Hard, FreePrice, 17_000_000_000L, 1_048_576);
+    public static readonly ModelCard MuseGlimmer15Uncensored = new(new("muse-glimmer-1.5-uncensored"), AiProvider.LlamaCpp, "Muse Glimmer 1.5 Uncensored", "Muse Glimmer 1.5 30B Uncensored (1M Context, Multimodal)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision | ModelAbilities.Reasoning, ModelRole.Hard, FreePrice, 16_935_316_192L, 1_048_576) { IsUncensored = true, LicenseSpdx = "Apache-2.0" };
     public static readonly ModelCard FoundryDeepSeekV41Flash = new(new("foundry/DeepSeek-V4.1-Flash"), AiProvider.AzureFoundry, "DeepSeek V4", "DeepSeek V4.1 Flash (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools, ModelRole.Medium);
     public static readonly ModelCard FoundryDeepSeekV32 = new(new("DeepSeek-V3.2"), AiProvider.AzureFoundry, "DeepSeek V3", "DeepSeek-V3.2 (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools, ModelRole.Light);
     public static readonly ModelCard FoundryDeepSeekR1 = new(new("DeepSeek-R1"), AiProvider.AzureFoundry, "DeepSeek R1", "DeepSeek-R1 (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
@@ -131,6 +133,7 @@ public static class KnownModels
         }
 
         Add(CloudProDefault, "intochat-cloud", "cloud-pro");
+        Add(DeepSeekV4Flash, "nvidia/DeepSeek-V4-Flash-NVFP4", "deepseek-v4-flash-nvfp4");
         Add(DeepSeekV41Flash, "IDeepSeekV41Flash", "DeepSeekV41Flash", "deepseekv41flash");
         Add(Gemma412B, "IGemma412B", "Gemma412B", "gemma4-12b");
         Add(Gemma4, "IGemma4", "Gemma4", "gemma4");
@@ -173,6 +176,7 @@ public static class KnownModels
         Add(Lfm317B, "lfm3", "LiquidAI/LFM3-1.7B");
         Add(Lfm317BUncensored, "lfm3-uncensored", "AtomicChat/LFM3-1.7B-Uncensored-GGUF");
         Add(MuseGlimmer15, "meta-models/Muse-Glimmer-1.5-30B", "muse-glimmer-1.5-30b", "MuseGlimmer15");
+        Add(MuseGlimmer15Uncensored, "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF", "muse-glimmer-uncensored", "muse-uncensored");
         Add(FoundryDeepSeekV41Flash, "FoundryDeepSeekV41Flash");
         Add(FoundryDeepSeekV32, "FoundryDeepSeekV32", "foundry/DeepSeek-V3.2", "deepseek-v3.2");
         Add(FoundryDeepSeekR1, "FoundryDeepSeekR1", "foundry/DeepSeek-R1", "deepseek-r1");

@@ -162,6 +162,12 @@ internal static class OnboardingViewBuilder
                     Variant: ButtonVariant.Secondary,
                     Icon: "shield-check"),
             ]) { Justify = "center", Gap = 10 },
+            new TextBox(
+                Key: "textbox:onboarding-spark-endpoint",
+                Label: "Connect IntoChat Spark / Private Server (Optional)",
+                Value: s.SparkEndpointUrl,
+                Placeholder: "http://192.168.50.38:8000/v1",
+                OnSubmit: ScreenCommands.Sends(new ConnectSparkOnboarding())),
         };
 
         if (s.IsStarting)

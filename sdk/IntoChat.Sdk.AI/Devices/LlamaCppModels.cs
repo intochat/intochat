@@ -107,6 +107,26 @@ public static class LlamaCppModels
         TotalLayers: 52,
         KvHeads: 2);
 
+    public static readonly LlamaCppModelSpec MuseGlimmer15Uncensored = new(
+        Id: KnownModels.MuseGlimmer15Uncensored.Id,
+        Weights: new LlamaCppAssetFile(
+            "Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf",
+            new Uri("https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF/resolve/c4b679d3abdb77d18bfb3c8bab7cf8848471c458/Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf"),
+            16_935_316_192L,
+            "8550cacbb313e343263de526873a3b2300da712b92e7600be4e3b1301c7381a3"),
+        Mmproj: new LlamaCppAssetFile(
+            "mmproj-Muse-Glimmer-1.5-30B-Uncensored-BF16.gguf",
+            new Uri("https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF/resolve/c4b679d3abdb77d18bfb3c8bab7cf8848471c458/mmproj-Muse-Glimmer-1.5-30B-Uncensored-BF16.gguf"),
+            3_852_786_720L,
+            "96ae317bb6741636efe642451abe709c223b6d435977b0ba3134e0483ad2f057"),
+        IsSparseMoe: false,
+        UsesLazyMmap: true,
+        MaxContextTokens: 1_048_576,
+        UsesHybridGlobalAttention: true,
+        GlobalAttentionLayers: 13,
+        TotalLayers: 52,
+        KvHeads: 2);
+
     public static readonly FrozenDictionary<string, LlamaCppModelSpec> Catalog =
         new Dictionary<string, LlamaCppModelSpec>(StringComparer.OrdinalIgnoreCase)
         {
@@ -115,6 +135,7 @@ public static class LlamaCppModels
             [MiniCpm515BA25BUncensored.Id.Value] = MiniCpm515BA25BUncensored,
             [Lfm317BUncensored.Id.Value] = Lfm317BUncensored,
             [MuseGlimmer15.Id.Value] = MuseGlimmer15,
+            [MuseGlimmer15Uncensored.Id.Value] = MuseGlimmer15Uncensored,
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     public static LlamaCppBinaryPackage SelectBinaryPackage(Hardware hardware)

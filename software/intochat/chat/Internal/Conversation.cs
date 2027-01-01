@@ -612,9 +612,11 @@ internal sealed partial class Conversation(
         {
             using var titleCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             titleCts.CancelAfter(TimeSpan.FromSeconds(6));
-            var light = Get<ILightModel>(this.PeerId<ILightModel>(ILightModel.DefaultKey));
+            var fabric = Get<IModelFabric>(this.PeerId<IModelFabric>(IModelFabric.DefaultKey));
             var prompt = $"Write a short 3 to 5 word title for this conversation. Return ONLY the title with no quotes or punctuation.\n\nUser: {firstUser}";
-            var res = await light.AskAsync(prompt, "You generate concise chat titles.", titleCts.Token);
+            var res = await fabric.CompleteAsync(
+                new FabricChatRequest(prompt, Role: ModelRole.Light, SystemPrompt: "You generate concise chat titles."),
+                titleCts.Token);
             var candidate = CleanGeneratedTitle(res.Text);
             if (!string.IsNullOrWhiteSpace(candidate)
                 && !string.Equals(candidate, State.Meta.Title, StringComparison.Ordinal))

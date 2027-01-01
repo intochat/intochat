@@ -11,7 +11,11 @@ public static class Egress
     {
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(host);
-        var connect = new VettedConnect(resolve ?? VettedConnect.Dns, policy.ReachesLoopback(host), policy.Reach == EgressReach.FixedHosts ? policy : null);
+        var connect = new VettedConnect(
+            resolve ?? VettedConnect.Dns,
+            policy.ReachesLoopback(host),
+            policy.Reach == EgressReach.FixedHosts ? policy : null,
+            policy.ReachesPrivateNetwork(host));
         return new() { AllowAutoRedirect = false, UseProxy = false, ConnectCallback = connect.Connect };
     }
 

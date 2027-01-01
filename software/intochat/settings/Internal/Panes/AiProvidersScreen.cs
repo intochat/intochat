@@ -84,7 +84,12 @@ internal sealed record AiProvidersState(
     [property: Id(62)] ComputeQuotaNotice? ActiveQuota = null,
     [property: Id(63)] DateTimeOffset? QuotaResetAt = null,
     [property: Id(64)] long MonthlySpendMicros = 0,
-    [property: Id(65)] long MonthlyBudgetMicros = 0)
+    [property: Id(65)] long MonthlyBudgetMicros = 0,
+    [property: Id(66)] string IntoChatEngineBacking = "auto",
+    [property: Id(67)] string? ClusterSummary = null,
+    [property: Id(68)] int ReadyModesCount = 0,
+    [property: Id(69)] bool HasHuggingFaceToken = false,
+    [property: Id(70)] string DownloadModalityFilter = "all")
 {
     public AiProvidersState()
         : this(true, "local-first", false, false, false, false, true, null, false, false, false, true, true, false, "intochat/auto", "", "http://127.0.0.1:11434") { }
@@ -162,6 +167,12 @@ public sealed record StartCloudUpgradeSignal(string Tier = "pro") : Signal;
 [Signal("settings.ai.open-cloud-portal")]
 public sealed record OpenCloudBillingPortalSignal() : Signal;
 
+[Signal("settings.ai.set-engine-backing")]
+public sealed record SetIntoChatEngineBacking(string Value = "auto") : Signal;
+
+[Signal("settings.ai.set-download-filter")]
+public sealed record SetDownloadModalityFilter(string Value = "all") : Signal;
+
 [GrainType("settings.ai")]
 internal sealed class AiProvidersScreen(
     [PersistentState("settings-ai", "brain-state")] IPersistentState<AiProvidersState> state,
@@ -178,8 +189,26 @@ internal sealed class AiProvidersScreen(
         new("frontier", "Cloud Frontier"),
     ];
 
+    private static readonly ComboBoxOption[] EngineBackings =
+    [
+        new("spark", "Spark Cluster"),
+        new("local", "On-Device Local"),
+        new("cloud", "Cloud"),
+    ];
+
+    private static readonly ComboBoxOption[] ModalityFilters =
+    [
+        new("all", "All"),
+        new("chat", "Chat"),
+        new("voice", "Voice"),
+        new("image", "Image"),
+        new("embedding", "Embedding"),
+    ];
+
     private static readonly (string Id, string Name, string License, long Bytes)[] CuratedDownloads =
         OfficialModelCatalog.CuratedDownloads
+            .Append(OfficialModelCatalog.MuseGlimmer15Uncensored)
+            .DistinctBy(static m => m.Id.Value, StringComparer.OrdinalIgnoreCase)
             .Select(static m => (
                 m.Id.Value,
                 m.DisplayName,
@@ -215,14 +244,87 @@ internal sealed class AiProvidersScreen(
     public async Task On(SetOpenAiEndpoint msg)
     {
         var url = (msg.Value ?? string.Empty).Trim();
-        await TrySetVariableAsync("ai.openai.endpoint", url);
-        await Show(State with
+        ProviderRouterSnapshotDto? snap = null;
+        if (IsAttached)
+        {
+            try
+            {
+                snap = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
+                    .SetOpenAiEndpointAsync(url);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await Show(State with { LastProbeOk = false, LastProbeText = $"Invalid OpenAI Base URL: {ex.Message}" });
+                return;
+            }
+        }
+
+        var next = State with
         {
             OpenAiEndpointUrl = url,
             LastProbeOk = true,
             LastProbeText = url.Length > 0 ? $"OpenAI Base URL set to {url}." : "Reset OpenAI Base URL to default (api.openai.com).",
-        });
-        await HydrateFromRuntimeAsync(CancellationToken.None);
+        };
+        if (snap is not null)
+        {
+            next = ApplyRouterSnapshot(next, snap);
+        }
+
+        await Show(next);
+    }
+
+    [On]
+    public async Task On(SetIntoChatEngineBacking msg)
+    {
+        var backing = msg.Value.Trim().ToLowerInvariant() switch
+        {
+            "spark" => "spark",
+            "local" => "local",
+            "cloud" => "cloud",
+            _ => "auto",
+        };
+        var targetProfile = backing switch
+        {
+            "local" => "local-only",
+            "cloud" => "frontier",
+            _ => "local-first",
+        };
+
+        ProviderRouterSnapshotDto? snap = null;
+        if (IsAttached)
+        {
+            try
+            {
+                snap = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
+                    .SetProfileAsync(RoutingProfiles.Parse(targetProfile));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _ = ex;
+            }
+        }
+
+        var next = State with { IntoChatEngineBacking = backing, Profile = targetProfile };
+        if (snap is not null)
+        {
+            next = ApplyRouterSnapshot(next, snap);
+        }
+
+        await Show(next with { LastProbeOk = true, LastProbeText = $"IntoChat Engine Backing set to {backing}." });
+    }
+
+    [On]
+    public Task On(SetDownloadModalityFilter msg)
+    {
+        var filter = msg.Value.Trim().ToLowerInvariant() switch
+        {
+            "chat" => "chat",
+            "voice" => "voice",
+            "image" => "image",
+            "embedding" => "embedding",
+            _ => "all",
+        };
+        return Show(State with { DownloadModalityFilter = filter });
     }
 
     [On]
@@ -365,10 +467,16 @@ internal sealed class AiProvidersScreen(
             BuildProviderRow("anthropic", "Anthropic", "Claude Sonnet 4.6 & Opus 4.6", "assets/icons/svg/anthropic.svg", s.HasAnthropicKey),
             BuildProviderRow("openrouter", "OpenRouter", "Multi-provider smart failover via a single API key", "assets/icons/svg/openrouter.svg", s.HasOpenRouterKey));
 
+        var selectedBacking = string.IsNullOrWhiteSpace(s.IntoChatEngineBacking) || string.Equals(s.IntoChatEngineBacking, "auto", StringComparison.OrdinalIgnoreCase)
+            ? (!string.IsNullOrWhiteSpace(s.IntoChatEndpointUrl) || !string.IsNullOrWhiteSpace(s.ClusterSummary)
+                ? "spark"
+                : string.Equals(s.Profile, "frontier", StringComparison.OrdinalIgnoreCase) ? "cloud" : "local")
+            : s.IntoChatEngineBacking;
+
         return new("AI & Providers",
             Layout.VStack(
                 Space.Lg,
-                new Heading("AI & Providers", 2, "Local models run privately by default. Connect OpenAI anytime for hybrid or cloud reasoning."),
+                new Heading("AI & Providers", 2, "IntoChat Spark & local models run privately by default. Connect cloud providers or Hugging Face anytime."),
                 s.LastProbeText is { Length: > 0 } probeText
                     ? new StatusPill(s.LastProbeOk ? StatusKind.Done : StatusKind.Error, probeText)
                     : null,
@@ -385,12 +493,26 @@ internal sealed class AiProvidersScreen(
                             Control: Layout.HStack(
                                 Space.Xs,
                                 new StatusPill(s.AnyEngineReady ? StatusKind.Done : StatusKind.Idle, statusLabel),
+                                !string.IsNullOrWhiteSpace(s.ClusterSummary)
+                                    ? new StatusPill(StatusKind.Done, s.ReadyModesCount > 0 ? $"{s.ClusterSummary} · {s.ReadyModesCount} modes ready" : s.ClusterSummary!)
+                                    : null,
                                 new Button("btn:verify-router", "Test", Variant: ButtonVariant.Secondary, Icon: Icons.Check).Sends(new VerifyProviderConnection("intochat")).WithSize(ControlSize.Sm),
                                 new Button("btn:refresh-ai", "Refresh", Variant: ButtonVariant.Ghost, Icon: "refresh-cw").Sends(new RefreshAiDiscovery()).WithSize(ControlSize.Sm))),
                         new SettingRow(
+                            Key: "row:intochat-engine-backing",
+                            Title: "IntoChat Engine Backing",
+                            Description: "Spark Cluster powers IntoChat Auto across paired DGX Spark / ThinkStation PGX nodes before falling back on-device.",
+                            Control: new SegmentedControl("segmented:intochat-engine-backing", EngineBackings, SelectedId: selectedBacking, OnSelect: Sends(new SetIntoChatEngineBacking()))),
+                        new TextBox(
+                            Key: "textbox:intochat-endpoint",
+                            Label: "IntoChat Spark / Private Server URL",
+                            Value: s.IntoChatEndpointUrl,
+                            Placeholder: "http://192.168.50.38:8000/v1",
+                            OnSubmit: Sends(new SetIntoChatEndpoint())),
+                        new SettingRow(
                             Key: "row:routing-profile",
                             Title: "Intelligence Mode",
-                            Description: "Local First keeps everything on-device; Balanced uses OpenAI for Deep Reasoning.",
+                            Description: "Local First keeps everything on-device or private Spark; Balanced uses Cloud for Deep Reasoning.",
                             Control: new SegmentedControl("segmented:routing-profile", Profiles, SelectedId: s.Profile, OnSelect: Sends(new SetRoutingProfile()))),
                         new SettingRow(
                             Key: "row:auto-route",
@@ -415,12 +537,8 @@ internal sealed class AiProvidersScreen(
                     ]),
                 new SettingSection(
                     Key: "section:cloud-billing",
-                    Eyebrow: "Cloud Subscription & Billing",
-                    Children: BuildCloudBillingSectionChildren(s)),
-                new SettingSection(
-                    Key: "section:plan-quota-billing",
                     Eyebrow: "Plan, Quota & Billing",
-                    Children: [.. BuildPlanQuotaSection(s)]),
+                    Children: [.. BuildUnifiedBillingAndQuotaSection(s)]),
                 new SettingSection(
                     Key: "section:local-runtimes",
                     Eyebrow: "Local Models (Default)",
@@ -460,13 +578,38 @@ internal sealed class AiProvidersScreen(
                     ]),
                 new Expander(
                     Key: "expander:model-downloads",
-                    Title: "On-Device Model Library & Offline Packs",
+                    Title: "On-Device Model Library & Downloads",
                     Subtitle: $"SHA-256 verified local models · {s.ModelCachePath}",
                     Icon: "download",
                     Expanded: (s.ActiveTransfers?.Length ?? 0) > 0,
                     Content: Layout.VStack(
                         Space.Sm,
                         [
+                            new SettingRow(
+                                Key: "row:huggingface-token",
+                                Title: "Hugging Face Token (Gated Models)",
+                                Description: s.HasHuggingFaceToken
+                                    ? "Configured in Ring-0 PIN-Vault (used for gated checkpoints like PersonaPlex 7B)."
+                                    : "Optional token for gated Hugging Face downloads (or set via dotnet user-secrets).",
+                                Icon: "key",
+                                Control: Layout.HStack(
+                                    Space.Xs,
+                                    new Badge(s.HasHuggingFaceToken ? "Configured" : "Optional", s.HasHuggingFaceToken ? "done" : "neutral"),
+                                    s.HasHuggingFaceToken
+                                        ? new Button("btn:remove:huggingface", "Remove", Variant: ButtonVariant.Ghost, Icon: "trash-2").Sends(new RemoveProviderKey("huggingface")).WithSize(ControlSize.Sm)
+                                        : null)),
+                            new TextBox(
+                                Key: "textbox:key:huggingface",
+                                Label: "Hugging Face Token",
+                                Kind: TextBoxKind.Secret,
+                                Value: "",
+                                Placeholder: s.HasHuggingFaceToken ? "Stored in PIN-Vault — paste new hf_... token to rotate" : "Paste Hugging Face token (hf_...) & press Enter",
+                                OnSubmit: Sends(new SaveProviderKey("huggingface"))),
+                            new SettingRow(
+                                Key: "row:download-filter",
+                                Title: "Modality Filter",
+                                Description: "Filter verified local models by modality.",
+                                Control: new SegmentedControl("segmented:download-filter", ModalityFilters, SelectedId: s.DownloadModalityFilter, OnSelect: Sends(new SetDownloadModalityFilter()))),
                             .. BuildDownloadRows(s),
                             new TextBox(
                                 Key: "textbox:import-pack",
@@ -770,8 +913,12 @@ internal sealed class AiProvidersScreen(
 
         var installedLocal = s.DiscoveredLocalGgufModels ?? [];
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var rows = new List<Node>(OfficialModelCatalog.CuratedDownloads.Count);
-        foreach (var manifest in OfficialModelCatalog.CuratedDownloads)
+        var filter = (s.DownloadModalityFilter ?? "all").Trim().ToLowerInvariant();
+        var catalogPool = filter == "all"
+            ? OfficialModelCatalog.CuratedDownloads.Append(OfficialModelCatalog.MuseGlimmer15Uncensored).DistinctBy(static m => m.Id.Value, StringComparer.OrdinalIgnoreCase)
+            : OfficialModelCatalog.All.Where(m => MatchesModalityFilter(m, filter));
+        var rows = new List<Node>();
+        foreach (var manifest in catalogPool)
         {
             var id = manifest.Id.Value;
             seenIds.Add(id);
@@ -803,6 +950,16 @@ internal sealed class AiProvidersScreen(
                 OnCancel: ScreenCommands.Sends(new UninstallLocalModel(id))));
         }
 
+        if (rows.Count == 0 && filter == "image")
+        {
+            rows.Add(new SettingRow(
+                Key: "row:download:flux-info",
+                Title: "FLUX.1-schnell (PGX Cluster On-Demand)",
+                Description: "Runs on-demand via IntoChat Spark / PGX server (0 GiB idle RAM).",
+                Icon: "image",
+                Control: new Badge(!string.IsNullOrWhiteSpace(s.ClusterSummary) ? "Spark Ready" : "Connect Spark", !string.IsNullOrWhiteSpace(s.ClusterSummary) ? "done" : "neutral")));
+        }
+
         foreach (var snap in s.ActiveTransfers ?? [])
         {
             var id = snap.ModelId.Value;
@@ -827,6 +984,16 @@ internal sealed class AiProvidersScreen(
 
         return [.. rows];
     }
+
+    private static bool MatchesModalityFilter(ModelManifest manifest, string filter)
+        => filter switch
+        {
+            "chat" => (manifest.Abilities & ModelAbilities.Text) != 0,
+            "voice" => (manifest.Abilities & (ModelAbilities.Hear | ModelAbilities.Speak | ModelAbilities.Talk)) != 0,
+            "image" => (manifest.Abilities & ModelAbilities.Image) != 0,
+            "embedding" => (manifest.Abilities & ModelAbilities.Embed) != 0,
+            _ => true,
+        };
 
     private static ComboBoxOption[] BuildRoleSelectOptions(AiProvidersState s)
     {
@@ -1093,16 +1260,36 @@ internal sealed class AiProvidersScreen(
     public async Task On(SetIntoChatEndpoint msg)
     {
         var url = (msg.Value ?? string.Empty).Trim();
-        await TrySetVariableAsync("ai.intochat.endpoint", url);
+        ProviderRouterSnapshotDto? snap = null;
+        if (IsAttached)
+        {
+            try
+            {
+                snap = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
+                    .SetIntoChatEndpointAsync(url);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await Show(State with { LastProbeOk = false, LastProbeText = $"Invalid IntoChat server URL: {ex.Message}" });
+                return;
+            }
+        }
+
         var hasKey = State.HasIntoChatKey || url.Length > 0;
-        await TrySetProviderConfiguredAsync("intochat", hasKey);
-        await Show(State with
+        var next = State with
         {
             IntoChatEndpointUrl = url,
             HasIntoChatKey = hasKey,
+            IntoChatEngineBacking = url.Length > 0 ? "spark" : State.IntoChatEngineBacking,
             LastProbeOk = true,
-            LastProbeText = url.Length > 0 ? $"IntoChat Inference endpoint set to {url}." : "Reset to managed IntoChat Inference endpoint.",
-        });
+            LastProbeText = url.Length > 0 ? $"IntoChat Spark server set to {url}." : "Cleared custom IntoChat server URL.",
+        };
+        if (snap is not null)
+        {
+            next = ApplyRouterSnapshot(next, snap);
+        }
+
+        await Show(next);
     }
 
     [On]
@@ -1202,11 +1389,12 @@ internal sealed class AiProvidersScreen(
             "openai" => State with { HasOpenAiKey = true },
             "anthropic" => State with { HasAnthropicKey = true },
             "google" => State with { HasGoogleKey = true, HasIntoChatKey = true },
+            "huggingface" => State with { HasHuggingFaceToken = true },
             "xai" => State with { HasXaiKey = true },
             "ollama" => State with { HasOllamaEndpoint = true },
             _ => State,
         };
-        await Show(next with { AnyEngineReady = true, LastProbeOk = true, LastProbeText = $"Saved {provider} key to PIN-Vault." });
+        await Show(next with { AnyEngineReady = next.AnyEngineReady || provider != "huggingface", LastProbeOk = true, LastProbeText = $"Saved {provider} key to PIN-Vault." });
         await HydrateFromRuntimeAsync(CancellationToken.None);
     }
 
@@ -1229,6 +1417,7 @@ internal sealed class AiProvidersScreen(
             "openai" => State with { HasOpenAiKey = false },
             "anthropic" => State with { HasAnthropicKey = false },
             "google" => State with { HasGoogleKey = false },
+            "huggingface" => State with { HasHuggingFaceToken = false },
             _ => State,
         };
         await Show(next with { LastProbeOk = true, LastProbeText = $"Disconnected {provider}." });
@@ -1280,6 +1469,7 @@ internal sealed class AiProvidersScreen(
                 var hasOpenRouter = next.HasOpenRouterKey || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.openrouter.api_key", ct);
                 var hasOpenAi = next.HasOpenAiKey || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.openai.api_key", ct);
                 var hasAnthropic = next.HasAnthropicKey || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.anthropic.api_key", ct);
+                var hasHuggingFace = next.HasHuggingFaceToken || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.huggingface.api_key", ct);
 
                 next = next with
                 {
@@ -1288,6 +1478,7 @@ internal sealed class AiProvidersScreen(
                     HasOpenAiKey = hasOpenAi,
                     HasAnthropicKey = hasAnthropic,
                     HasGoogleKey = hasGoogle,
+                    HasHuggingFaceToken = hasHuggingFace,
                 };
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1362,6 +1553,13 @@ internal sealed class AiProvidersScreen(
         {
             await Show(next);
         }
+    }
+
+    private Node[] BuildUnifiedBillingAndQuotaSection(AiProvidersState s)
+    {
+        var nodes = new List<Node>(BuildCloudBillingSectionChildren(s));
+        nodes.AddRange(BuildPlanQuotaSection(s));
+        return [.. nodes];
     }
 
     private Node[] BuildPlanQuotaSection(AiProvidersState s)
@@ -1456,12 +1654,21 @@ internal sealed class AiProvidersScreen(
             .ToArray();
 
         var anyReady = snap.Providers.Any(static p => p.IsConfigured);
+        var readyModesCount = snap.AvailableModes?.Count(static m => m.IsReady) ?? 0;
+        var intoChatUrl = !string.IsNullOrWhiteSpace(snap.IntoChatEndpoint) ? snap.IntoChatEndpoint : s.IntoChatEndpointUrl;
+        var backing = !string.IsNullOrWhiteSpace(snap.ClusterSummary) || !string.IsNullOrWhiteSpace(snap.IntoChatEndpoint)
+            ? "spark"
+            : s.IntoChatEngineBacking;
 
         return s with
         {
             Profile = string.IsNullOrWhiteSpace(snap.RoutingProfile) ? s.Profile : snap.RoutingProfile,
             ActiveRouteSummary = snap.ActiveRouteSummary,
             AnyEngineReady = anyReady,
+            IntoChatEndpointUrl = intoChatUrl,
+            ClusterSummary = snap.ClusterSummary,
+            ReadyModesCount = readyModesCount,
+            IntoChatEngineBacking = backing,
             HasOllamaEndpoint = ollamaRt?.IsAvailable == true || s.HasOllamaEndpoint,
             HasOpenAiKey = openAiProvider?.IsConfigured == true || s.HasOpenAiKey,
             DiscoveredOllamaModels = ollamaNames,

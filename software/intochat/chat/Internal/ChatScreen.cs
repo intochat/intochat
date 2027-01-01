@@ -1926,6 +1926,16 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             return "IntoChat Deep";
         }
 
+        if (string.Equals(selectedModelId, "intochat/uncensored", StringComparison.OrdinalIgnoreCase))
+        {
+            return "IntoChat Uncensored";
+        }
+
+        if (string.Equals(selectedModelId, "intochat/vision", StringComparison.OrdinalIgnoreCase))
+        {
+            return "IntoChat Vision";
+        }
+
         foreach (var p in _providers)
         {
             foreach (var m in p.Models)

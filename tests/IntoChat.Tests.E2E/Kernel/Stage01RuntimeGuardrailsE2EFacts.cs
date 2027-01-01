@@ -84,13 +84,13 @@ public sealed class Stage01RuntimeGuardrailsE2EFacts
 
             var askResult = await mcp1.CallToolAsync("neurons_call", new Dictionary<string, object?>
             {
-                ["contract"] = typeof(ILightModel).FullName,
-                ["key"] = $"{kernel1.Scope}/{ILightModel.DefaultKey}",
-                ["method"] = nameof(ILightModel.AskAsync),
-                ["arguments"] = JsonSerializer.Serialize(new { request = new { prompt = "Say hello cleanly.", systemPrompt = (string?)null } }, Json),
+                ["contract"] = typeof(IModelFabric).FullName,
+                ["key"] = $"{kernel1.Scope}/{IModelFabric.DefaultKey}",
+                ["method"] = nameof(IModelFabric.CompleteAsync),
+                ["arguments"] = JsonSerializer.Serialize(new { request = new { prompt = "Say hello cleanly.", role = "Light", systemPrompt = (string?)null } }, Json),
             }, cancellationToken: ct);
             var askText = string.Join('\n', askResult.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-            Assert.False(askResult.IsError == true, $"ILightModel.AskAsync failed: {askText} | ScriptedOllama paths=[{string.Join(", ", ollama.RequestedPaths)}]");
+            Assert.False(askResult.IsError == true, $"IModelFabric.CompleteAsync failed: {askText} | ScriptedOllama paths=[{string.Join(", ", ollama.RequestedPaths)}]");
             using (var askRes = JsonDocument.Parse(askText))
             {
                 var visibleText = askRes.RootElement.GetProperty("text").GetString() ?? string.Empty;

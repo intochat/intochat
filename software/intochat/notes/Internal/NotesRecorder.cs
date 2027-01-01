@@ -48,7 +48,7 @@ internal sealed class NotesRecorder(
     IStorageMounts mounts,
     IOptions<NotesOptions> options,
     TimeProvider? timeProvider = null,
-    IHearModel? hearModel = null,
+    IModelFabric? modelFabric = null,
     IAiAsk? aiAsk = null) : Neuron<NotesRecorderState>(state), INotesRecorder
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
@@ -97,8 +97,8 @@ internal sealed class NotesRecorder(
         var duration = stoppedAt - clip.StartedAtUtc;
         var audioBytes = CombineChunks(clip.Chunks);
 
-        var hear = hearModel ?? Get<IHearModel>(this.PeerId<IHearModel>(IHearModel.DefaultKey));
-        var transcript = await hear.TranscribeAsync(new AudioClip(audioBytes, clip.ContentType), ct: ct);
+        var fabric = modelFabric ?? Get<IModelFabric>(this.PeerId<IModelFabric>(IModelFabric.DefaultKey));
+        var transcript = await fabric.TranscribeAsync(new AudioClip(audioBytes, clip.ContentType), ct: ct);
 
         if (duration < TimeSpan.FromSeconds(options.Value.AutoMemoryThresholdSeconds))
         {

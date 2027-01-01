@@ -1,0 +1,35 @@
+services:
+  vllm-ray-worker:
+    image: ${VLLM_IMAGE:-eugr/spark-vllm-b12x:latest}
+    container_name: pgx-vllm-worker
+    restart: unless-stopped
+    network_mode: host
+    ipc: host
+    devices:
+      - /dev/infiniband:/dev/infiniband
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    cap_add:
+      - IPC_LOCK
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    env_file:
+      - /home/jeff/pgx-cluster.env
+    environment:
+      - VLLM_HOST_IP=192.168.100.2
+      - GLOO_SOCKET_IFNAME=enp1s0f1np1
+      - TP_SOCKET_IFNAME=enp1s0f1np1
+      - RAY_memory_monitor_refresh_ms=0
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+    volumes:
+      - /data/models/hf:/models:ro
+    entrypoint: ["/bin/bash", "-lc"]
+    command:
+      - >
+        ray start --address=192.168.100.1:6379 --node-ip-address=192.168.100.2 --object-store-memory=2147483648 --block
