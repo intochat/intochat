@@ -97,6 +97,47 @@ public sealed class Wave1SdkSecretsAndHttpFacts
         Assert.Contains("api.tavily.com", descriptor.AllowedEgressSniHosts);
     }
 
+    [Fact]
+    public async Task SecretSlotAuthHandler_SkipsSecretInjectionOnCleartextPrivateLanHttp_WhilePreservingHttpsAndLoopback()
+    {
+        string? observedPrivateLanAuth = "unexpected";
+        string? observedHttpsAuth = null;
+        string? observedLoopbackAuth = null;
+
+        var stubTransport = new StubHandler(req =>
+        {
+            var authHeader = req.Headers.Authorization?.ToString();
+            if (req.RequestUri?.Host == "192.168.50.38")
+            {
+                observedPrivateLanAuth = authHeader;
+            }
+            else if (string.Equals(req.RequestUri?.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                observedHttpsAuth = authHeader;
+            }
+            else if (req.RequestUri?.IsLoopback == true)
+            {
+                observedLoopbackAuth = authHeader;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var authHandler = new SecretSlotAuthHandler(SecretHeaderBinding.Bearer("provider.intochat.api_key"))
+        {
+            InnerHandler = stubTransport,
+        };
+
+        using var http = new HttpClient(authHandler);
+        using var r1 = await http.GetAsync("http://192.168.50.38:8000/v1/models", TestContext.Current.CancellationToken);
+        using var r2 = await http.GetAsync("https://spark.example.com/v1/models", TestContext.Current.CancellationToken);
+        using var r3 = await http.GetAsync("http://127.0.0.1:8000/v1/models", TestContext.Current.CancellationToken);
+
+        Assert.Null(observedPrivateLanAuth);
+        Assert.Equal("Bearer secret://owner/provider.intochat.api_key", observedHttpsAuth);
+        Assert.Equal("Bearer secret://owner/provider.intochat.api_key", observedLoopbackAuth);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

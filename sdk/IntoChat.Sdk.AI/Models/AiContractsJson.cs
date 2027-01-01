@@ -37,6 +37,15 @@ namespace IntoChat.Sdk.AI.Models;
 [JsonSerializable(typeof(OrchestrationStepDto[]))]
 [JsonSerializable(typeof(OrchestrationRunDto))]
 [JsonSerializable(typeof(OrchestrationRunDto[]))]
+[JsonSerializable(typeof(AiModality))]
+[JsonSerializable(typeof(ModelModeDescriptorDto))]
+[JsonSerializable(typeof(ModelModeDescriptorDto[]))]
+[JsonSerializable(typeof(ModelFabricCapabilitiesDto))]
+[JsonSerializable(typeof(FabricChatRequest))]
+[JsonSerializable(typeof(VoiceSessionConfig))]
+[JsonSerializable(typeof(VoiceSessionHandle))]
+[JsonSerializable(typeof(ProviderRouterSnapshotDto))]
+[JsonSerializable(typeof(SparkClusterConfig))]
 public sealed partial class AiContractsJson : JsonSerializerContext
 {
     public static bool TryGetMetadata<T>(JsonSerializerOptions options, out JsonTypeInfo<T>? info)

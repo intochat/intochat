@@ -30,6 +30,7 @@ final class IcChatComposer extends StatefulWidget {
     this.onVoice,
     this.popoverContent,
     this.popoverOpen = false,
+    this.popoverHasOwnChrome = false,
     this.onDismissPopover,
     this.onEditLast,
     this.maxWidth = 760,
@@ -50,6 +51,7 @@ final class IcChatComposer extends StatefulWidget {
   final VoidCallback? onVoice;
   final Widget? popoverContent;
   final bool popoverOpen;
+  final bool popoverHasOwnChrome;
   final VoidCallback? onDismissPopover;
   final VoidCallback? onEditLast;
   final double? maxWidth;
@@ -345,7 +347,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
     );
 
     Widget buildPopoverCard() {
-      if (widget.popoverContent is IcProviderModelPicker) {
+      if (widget.popoverHasOwnChrome || widget.popoverContent is IcProviderModelPicker) {
         return ConstrainedBox(
           constraints: BoxConstraints(maxWidth: widget.maxWidth ?? 760),
           child: DecoratedBox(

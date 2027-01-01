@@ -158,6 +158,125 @@ public sealed class ModelFabricAndSparkRoutingFacts
         Assert.Contains("personaplex-7b-v1", combined, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task OllamaDiscoveryPopulatesDeclaredCapabilitiesFromApiShow()
+    {
+        var handler = new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/api/tags", StringComparison.Ordinal))
+            {
+                return JsonResponse("""
+                {
+                  "models": [
+                    {"name":"bge-m3:latest","digest":"sha256:embed1","size":1200000000,"details":{"parameter_size":"567M"}},
+                    {"name":"qwen3:8b","digest":"sha256:chat1","size":5200000000,"details":{"parameter_size":"8B"}}
+                  ]
+                }
+                """);
+            }
+
+            if (req.RequestUri!.AbsolutePath.EndsWith("/api/show", StringComparison.Ordinal))
+            {
+                var body = req.Content is null ? string.Empty : req.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                return body.Contains("bge-m3", StringComparison.Ordinal)
+                    ? JsonResponse("""{"capabilities":["embedding"]}""")
+                    : JsonResponse("""{"capabilities":["completion","tools","thinking"]}""");
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var http = Egress.InvokerClient(handler, disposeHandler: false);
+        var clock = new FixedClock(new DateTimeOffset(2027, 1, 1, 8, 5, 0, TimeSpan.Zero));
+        var discovery = new LocalInferenceDiscovery(
+            new OllamaHttpClient(http),
+            new LocalLlamaCppRuntime(new LocalLlamaCppHttpClient(http)),
+            clock,
+            Options.Create(new AssistantOptions { OllamaEndpoint = new Uri("http://localhost:11434/") }));
+
+        var snap = await discovery.DiscoverAsync(forceRefresh: true, ct: TestContext.Current.CancellationToken);
+
+        Assert.True(snap.Ollama.IsAvailable);
+        var embed = Assert.Single(snap.Ollama.Models, static m => m.DisplayName == "bge-m3:latest");
+        Assert.True(embed.HasCapability("embedding"));
+        Assert.False(embed.HasCapability("completion"));
+
+        var chat = Assert.Single(snap.Ollama.Models, static m => m.DisplayName == "qwen3:8b");
+        Assert.True(chat.HasCapability("completion"));
+        Assert.True(chat.HasCapability("thinking"));
+    }
+
+    [Fact]
+    public async Task SparkDiscoveryParsesTypedCapabilitiesAndVoiceWsUrl()
+    {
+        var handler = new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/v1/models", StringComparison.Ordinal))
+            {
+                return JsonResponse("""
+                {
+                  "voice_ws_url": "ws://192.168.50.38:8000/v1/voice/ws",
+                  "data": [
+                    {"id":"deepseek-v4-flash","capabilities":["chat","tools","reasoning"]},
+                    {"id":"nvidia/personaplex-7b-v1","capabilities":["voice_to_voice","audio_in","audio_out"],"voice_ws_url":"ws://192.168.50.38:8000/v1/voice/ws"}
+                  ]
+                }
+                """);
+            }
+
+            if (req.RequestUri!.AbsolutePath.EndsWith("/cluster/health", StringComparison.Ordinal))
+            {
+                return JsonResponse("""{"summary":"2x PGX Spark · 4/4 ready","voice_ws_url":"ws://192.168.50.38:8000/v1/voice/ws"}""");
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var http = Egress.InvokerClient(handler, disposeHandler: false);
+        var clock = new FixedClock(new DateTimeOffset(2027, 1, 1, 8, 10, 0, TimeSpan.Zero));
+        var discovery = new IntoChatClusterDiscovery(
+            new IntoChatInferenceHttpClient(http),
+            clock,
+            Options.Create(new AssistantOptions { IntoChatEndpoint = new Uri("http://192.168.50.38:8000/v1") }));
+
+        var snap = await discovery.DiscoverAsync(forceRefresh: true, ct: TestContext.Current.CancellationToken);
+
+        Assert.True(snap.IsReachable);
+        Assert.Equal(new Uri("ws://192.168.50.38:8000/v1/voice/ws"), snap.VoiceWsUrl);
+        Assert.NotNull(snap.ModelCapabilities);
+        Assert.Contains("reasoning", snap.ModelCapabilities!["deepseek-v4-flash"]);
+        Assert.Contains(snap.Modes, static m => m.Modality == AiModality.VoiceToVoice && m.ModeId == "voice.talk");
+    }
+
+    [Fact]
+    public void SparkClusterStoreRoundTripsEndpointAndVoiceWsUriWhenStateFileIsScoped()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"ic-spark-{Guid.NewGuid():N}.json");
+        var prev = Environment.GetEnvironmentVariable("INTOCHAT_SPARK_STATE_FILE");
+        Environment.SetEnvironmentVariable("INTOCHAT_SPARK_STATE_FILE", tempFile);
+        try
+        {
+            var ep = new Uri("http://192.168.50.38:8000/v1");
+            var ws = new Uri("ws://192.168.50.38:8000/v1/voice/ws");
+            SparkClusterStore.Save(ep, ws, new FixedClock(new DateTimeOffset(2027, 1, 1, 8, 0, 0, TimeSpan.Zero)));
+
+            var loaded = SparkClusterStore.TryRead();
+            Assert.NotNull(loaded);
+            Assert.Equal("http://192.168.50.38:8000/v1", loaded!.Endpoint);
+            Assert.Equal("ws://192.168.50.38:8000/v1/voice/ws", loaded.VoiceWsUrl);
+            Assert.Equal(ep, SparkClusterStore.TryResolveStoredEndpoint());
+            Assert.Equal(ws, SparkClusterStore.TryResolveVoiceWsUri());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("INTOCHAT_SPARK_STATE_FILE", prev);
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
     private static HttpResponseMessage JsonResponse(string json)
         => new(HttpStatusCode.OK)
         {

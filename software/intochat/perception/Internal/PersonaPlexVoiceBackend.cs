@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices.Voice;
 using IntoChat.Sdk.AI.Voice;
@@ -27,7 +28,7 @@ internal sealed class PersonaPlexVoiceBackend(
     private bool _cachedHealthy;
     private Uri? _cachedEndpoint;
 
-    public Uri? Endpoint => options.Value.PersonaPlexEndpoint;
+    public Uri? Endpoint => options.Value.PersonaPlexEndpoint ?? SparkClusterStore.TryResolveVoiceWsUri();
 
     public async Task<bool> IsHealthyAsync(CancellationToken ct = default)
     {
@@ -92,11 +93,44 @@ internal sealed class PersonaPlexVoiceBackend(
     private async Task<bool> ProbeAsync(Uri endpoint, CancellationToken ct)
     {
         var http = egress.Client(HttpClientName);
+        var httpEndpoint = EnsureHttpScheme(endpoint);
+
+        // If configured with the Spark gateway WS bridge (/v1/voice/ws), probe gateway /cluster/health directly.
+        if (httpEndpoint.AbsolutePath.Contains("/v1/voice/ws", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var healthUri = new Uri(httpEndpoint, "/cluster/health");
+                using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                probeCts.CancelAfter(TimeSpan.FromSeconds(2));
+                using var response = await http.GetAsync(healthUri, probeCts.Token).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode)
+                {
+                    var body = await response.Content.ReadAsStringAsync(probeCts.Token).ConfigureAwait(false);
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("backends", out var backends)
+                        && backends.TryGetProperty("personaplex-7b", out var ppProp)
+                        && ppProp.ValueKind == JsonValueKind.True)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or UriFormatException)
+            {
+            }
+
+            return false;
+        }
+
         foreach (var path in new[] { "/health", "/" })
         {
             try
             {
-                var target = new Uri(EnsureHttpScheme(endpoint), path);
+                var target = new Uri(httpEndpoint, path);
                 using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 probeCts.CancelAfter(TimeSpan.FromSeconds(2));
                 using var response = await http.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, probeCts.Token).ConfigureAwait(false);

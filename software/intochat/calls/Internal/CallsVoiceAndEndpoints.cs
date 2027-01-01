@@ -1,20 +1,49 @@
-// Consolidated by IntoChat OS v1.6 Slice 10.
-using IntoChat.Access;
-using IntoChat.Invocation;
-using IntoChat.Sdk.AI.Voice;
-using IntoChat.Sdk.Identity;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Orleans;
-using IntoChat.Software.Calls.Domain;
-using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Logging;
+// Refactored Calls voice pipeline (including PersonaPlexRealtimeClient) and Talk/Calls HTTP endpoints.
 
-// Source: Infrastructure/Voice/CallRecord.cs
 namespace IntoChat.Software.Calls.Infrastructure.Voice
 {
+    using IntoChat.Access;
+    using IntoChat.Invocation;
+    using IntoChat.Sdk.AI.Voice;
+    using IntoChat.Sdk.Identity;
+    using IntoChat.Sdk.Identity.Access;
+    using IntoChat.Sdk.Orleans;
+    using IntoChat.Software.Calls.Domain;
+    using Microsoft.Extensions.AI;
+    using Microsoft.Extensions.Logging;
     using IntoChat.Sdk.AI.Agents;
     using IntoChat.Sdk.AI.Knowledge;
     using IntoChat.Sdk.AI.Models;
+    using System.Text;
+    using System.Threading.Channels;
+    using IntoChat.Software.Calls.Contracts;
+    using IntoChat.Software.Calls.Application;
+    using IntoChat.Software.Calls.Infrastructure;
+    using IntoChat.Software.Calls.Infrastructure.Media;
+    using IntoChat.Software.Calls.Infrastructure.Wire;
+    using IntoChat.Software.Calls.Presentation;
+    using IntoChat.Sdk.AI;
+    using IntoChat.Sdk.AI.Devices.Voice;
+    using System.Net.WebSockets;
+    using System.Runtime.CompilerServices;
+    using System.Text.Json;
+    using System.Buffers.Binary;
+    using IntoChat.Sdk.Secrets;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
+    using OpenAI;
+    using System.Text.Json.Serialization;
+    using System.Buffers.Text;
+    using System.Collections.Concurrent;
+    using System.Diagnostics.CodeAnalysis;
+    using System.Security.Cryptography;
+    using IntoChat.Sdk.Identity.Friends;
+    using IntoChat.Software.Calls.Infrastructure.Voice;
+    using Concentus;
+    using Concentus.Oggfile;
+    using NAudio.Wave;
+    using NLayer;
+    using IntoChat.Sdk.Settings;
 
     internal sealed class CallRecord(TimeProvider? clock = null)
     {
@@ -115,11 +144,7 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             return text.ToString().TrimEnd();
         }
     }
-}
 
-// Source: Infrastructure/Voice/CallTranscript.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
     internal sealed record CallTranscriptLine(
         string TurnId,
         string SpeakerId,
@@ -172,22 +197,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             }
         }
     }
-}
-
-// Source: Infrastructure/Voice/CascadedBrainResponder.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using System.Text;
-    using System.Threading.Channels;
-    using IntoChat.Software.Calls.Contracts;
-    using IntoChat.Software.Calls.Application;
-    using IntoChat.Software.Calls.Domain;
-    using IntoChat.Software.Calls.Infrastructure;
-    using IntoChat.Software.Calls.Infrastructure.Media;
-    using IntoChat.Software.Calls.Infrastructure.Wire;
-    using IntoChat.Software.Calls.Presentation;
-    using Microsoft.Extensions.AI;
-    using Microsoft.Extensions.Logging;
 
     internal sealed class CascadedBrainResponder(
         string agentIdentity,
@@ -393,16 +402,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             catch (ObjectDisposedException ex) { _ = ex; }
         }
     }
-}
-
-// Source: Infrastructure/Voice/CascadedPcmPacer.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using IntoChat.Software.Calls.Infrastructure;
-    using IntoChat.Software.Calls.Infrastructure.Media;
-    using IntoChat.Software.Calls.Infrastructure.Wire;
-    using IntoChat.Software.Calls.Presentation;
-    using Microsoft.Extensions.AI;
 
     internal static class CascadedPcmPacer
     {
@@ -461,15 +460,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             }
         }
     }
-}
-
-// Source: Infrastructure/Voice/ChatThreadHandle.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using IntoChat.Sdk.AI;
-    using IntoChat.Sdk.AI.Models;
-    using IntoChat.Sdk.AI.Agents;
-    using IntoChat.Sdk.AI.Knowledge;
 
     internal readonly record struct ChatThreadHandle(INeuronProxies? Proxies, NeuronId Id)
     {
@@ -567,16 +557,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             await proxy.CompleteReplyAsync(replyId, cards, ct: ct).ConfigureAwait(false);
         }
     }
-}
-
-// Source: Infrastructure/Voice/IVoiceClients.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using IntoChat.Sdk.AI.Agents;
-    using IntoChat.Sdk.AI;
-    using IntoChat.Sdk.AI.Models;
-    using IntoChat.Sdk.AI.Devices.Voice;
-    using Microsoft.Extensions.AI;
 
     internal static class VoiceRealtimeMessageTypes
     {
@@ -623,22 +603,207 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
     {
         public bool IsReady => Client is not null || Cascaded is not null;
     }
-}
 
-// Source: Infrastructure/Voice/SdkVoiceClients.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using System.Buffers.Binary;
-    using IntoChat.Sdk.AI;
-    using IntoChat.Sdk.AI.Agents;
-    using IntoChat.Sdk.AI.Devices.Voice;
-    using IntoChat.Sdk.AI.Models;
-    using IntoChat.Sdk.Secrets;
-    using Microsoft.Extensions.AI;
-    using Microsoft.Extensions.Configuration;
-    using Microsoft.Extensions.DependencyInjection;
-    using Microsoft.Extensions.Logging;
-    using OpenAI;
+    internal sealed class PersonaPlexRealtimeClient(Uri voiceWsEndpoint) : IRealtimeClient
+    {
+        internal const int SampleRateHz = 24_000;
+        private const string DefaultPersonaPlexVoice = "NATF2.pt";
+
+        private readonly Uri _voiceWsEndpoint = voiceWsEndpoint ?? throw new ArgumentNullException(nameof(voiceWsEndpoint));
+
+        public async Task<IRealtimeClientSession> CreateSessionAsync(
+            RealtimeSessionOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            var session = new PersonaPlexRealtimeSession(_voiceWsEndpoint, options);
+            await session.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            return session;
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null)
+            => serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+
+        public void Dispose()
+        {
+        }
+
+        internal static Uri BuildConnectionUri(Uri baseEndpoint, RealtimeSessionOptions? options)
+        {
+            var rawVoice = options?.Voice?.Trim();
+            var voice = !string.IsNullOrWhiteSpace(rawVoice) && rawVoice.EndsWith(".pt", StringComparison.OrdinalIgnoreCase)
+                ? rawVoice
+                : DefaultPersonaPlexVoice;
+            var prompt = string.IsNullOrWhiteSpace(options?.Instructions)
+                ? "You are Ino, the user's personal AI assistant in IntoChat. Respond naturally and concisely in live voice."
+                : options.Instructions.Trim();
+
+            var builder = new UriBuilder(baseEndpoint)
+            {
+                Query = $"voice={Uri.EscapeDataString(voice)}&prompt={Uri.EscapeDataString(prompt)}&input_rate={SampleRateHz}&output_rate={SampleRateHz}",
+            };
+            return builder.Uri;
+        }
+
+        private sealed class PersonaPlexRealtimeSession(Uri baseEndpoint, RealtimeSessionOptions? options) : IRealtimeClientSession
+        {
+            private readonly ClientWebSocket _ws = new();
+            private readonly SemaphoreSlim _sendLock = new(1, 1);
+
+            public RealtimeSessionOptions? Options { get; } = options;
+
+            public async Task ConnectAsync(CancellationToken ct)
+            {
+                var target = BuildConnectionUri(baseEndpoint, Options);
+                await _ws.ConnectAsync(target, ct).ConfigureAwait(false);
+            }
+
+            public async Task SendAsync(RealtimeClientMessage message, CancellationToken cancellationToken = default)
+            {
+                ArgumentNullException.ThrowIfNull(message);
+                if (_ws.State != WebSocketState.Open)
+                {
+                    return;
+                }
+
+                if (message is InputAudioBufferAppendRealtimeClientMessage audio && audio.Content.Data.Length >= 2)
+                {
+                    await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        if (_ws.State == WebSocketState.Open)
+                        {
+                            await _ws.SendAsync(audio.Content.Data, WebSocketMessageType.Binary, endOfMessage: true, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                    finally
+                    {
+                        _sendLock.Release();
+                    }
+                }
+            }
+
+            public async IAsyncEnumerable<RealtimeServerMessage> GetStreamingResponseAsync(
+                [EnumeratorCancellation] CancellationToken cancellationToken = default)
+            {
+                var buffer = new byte[64 * 1024];
+                using var frameBuffer = new MemoryStream();
+
+                while (_ws.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
+                {
+                    frameBuffer.SetLength(0);
+                    WebSocketReceiveResult result;
+                    do
+                    {
+                        result = await _ws.ReceiveAsync(buffer, cancellationToken).ConfigureAwait(false);
+                        if (result.MessageType == WebSocketMessageType.Close)
+                        {
+                            yield break;
+                        }
+
+                        frameBuffer.Write(buffer, 0, result.Count);
+                    }
+                    while (!result.EndOfMessage);
+
+                    if (frameBuffer.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    if (result.MessageType == WebSocketMessageType.Binary)
+                    {
+                        var pcmBytes = frameBuffer.ToArray();
+                        yield return new OutputTextAudioRealtimeServerMessage(RealtimeServerMessageType.OutputAudioDelta)
+                        {
+                            Audio = Convert.ToBase64String(pcmBytes),
+                        };
+                        continue;
+                    }
+
+                    if (result.MessageType == WebSocketMessageType.Text)
+                    {
+                        var json = Encoding.UTF8.GetString(frameBuffer.GetBuffer(), 0, (int)frameBuffer.Length);
+                        if (TryParseControlMessage(json) is { } serverMessage)
+                        {
+                            yield return serverMessage;
+                        }
+                    }
+                }
+            }
+
+            public object? GetService(Type serviceType, object? serviceKey = null)
+                => serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+
+            public async ValueTask DisposeAsync()
+            {
+                try
+                {
+                    if (_ws.State is WebSocketState.Open or WebSocketState.CloseReceived)
+                    {
+                        using var closeCts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+                        await _ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "session closed", closeCts.Token).ConfigureAwait(false);
+                    }
+                }
+                catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException or IOException)
+                {
+                }
+                finally
+                {
+                    _ws.Dispose();
+                    _sendLock.Dispose();
+                }
+            }
+
+            private static RealtimeServerMessage? TryParseControlMessage(string json)
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(json);
+                    if (doc.RootElement.ValueKind != JsonValueKind.Object
+                        || !doc.RootElement.TryGetProperty("type", out var typeProp)
+                        || typeProp.ValueKind != JsonValueKind.String)
+                    {
+                        return null;
+                    }
+
+                    var kind = typeProp.GetString();
+                    if (string.Equals(kind, "ready", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new ResponseCreatedRealtimeServerMessage(RealtimeServerMessageType.ResponseDone);
+                    }
+
+                    if (string.Equals(kind, "text", StringComparison.OrdinalIgnoreCase)
+                        && doc.RootElement.TryGetProperty("text", out var textProp)
+                        && textProp.ValueKind == JsonValueKind.String)
+                    {
+                        var text = textProp.GetString();
+                        if (!string.IsNullOrEmpty(text))
+                        {
+                            return new OutputTextAudioRealtimeServerMessage(RealtimeServerMessageType.OutputTextDelta)
+                            {
+                                Text = text,
+                            };
+                        }
+                    }
+
+                    if (string.Equals(kind, "error", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var msg = doc.RootElement.TryGetProperty("message", out var msgProp) && msgProp.ValueKind == JsonValueKind.String
+                            ? msgProp.GetString()
+                            : "PersonaPlex voice session error.";
+                        return new ErrorRealtimeServerMessage
+                        {
+                            Error = new ErrorContent(msg ?? "PersonaPlex voice session error."),
+                        };
+                    }
+                }
+                catch (JsonException)
+                {
+                }
+
+                return null;
+            }
+        }
+    }
 
     internal sealed class EnergyVoiceActivityDetector(float speechThreshold = 0.018f, int endSilenceMs = 280) : IVoiceActivityDetector
     {
@@ -781,7 +946,20 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
 
         public async Task<TalkVoice> Talk(string brain, ConversationId conversation, CancellationToken ct)
         {
-            var localOnly = await IsLocalOnlyAsync(brain, ct).ConfigureAwait(false);
+            var router = await ReadRouterSnapshotSafeAsync(brain, ct).ConfigureAwait(false);
+            var localOnly = RoutingProfiles.Parse(router?.RoutingProfile) == RoutingProfile.LocalOnly;
+
+            var personaPlexUri = ResolvePersonaPlexWsUri(router);
+            if (personaPlexUri is not null)
+            {
+                return new TalkVoice(
+                    new PersonaPlexRealtimeClient(personaPlexUri),
+                    new ModelId("nvidia/personaplex-7b-v1"),
+                    RecordsItself: false,
+                    InputRate: PersonaPlexRealtimeClient.SampleRateHz,
+                    Unavailable: null);
+            }
+
             var localHearReady = IsLocalClientLoaded(stt);
             var localSpeakReady = IsLocalClientLoaded(tts);
 
@@ -881,28 +1059,51 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
                 : new OpenAIClient(fallbackKey).GetAudioClient(model).AsITextToSpeechClient();
         }
 
-        private async Task<bool> IsLocalOnlyAsync(string brain, CancellationToken ct)
+        private Uri? ResolvePersonaPlexWsUri(ProviderRouterSnapshotDto? router)
+        {
+            var configured = configuration?["IntoChatOS:Software:intochat:calls:PersonaPlexEndpoint"]?.Trim();
+            if (!string.IsNullOrWhiteSpace(configured) && Uri.TryCreate(configured, UriKind.Absolute, out var cfgUri))
+            {
+                return SparkClusterStore.DeriveVoiceWsUri(cfgUri);
+            }
+
+            if (!string.IsNullOrWhiteSpace(router?.VoiceWsUrl) && Uri.TryCreate(router.VoiceWsUrl, UriKind.Absolute, out var routerWs))
+            {
+                return routerWs;
+            }
+
+            if (neuronProxies is not null)
+            {
+                return SparkClusterStore.TryResolveVoiceWsUri();
+            }
+
+            return null;
+        }
+
+        private async Task<ProviderRouterSnapshotDto?> ReadRouterSnapshotSafeAsync(string brain, CancellationToken ct)
         {
             if (neuronProxies is null)
             {
-                return false;
+                return null;
             }
 
             try
             {
                 var bid = BrainId.IsValid(brain) ? new BrainId(brain) : new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
-                var snap = await neuronProxies
+                return await neuronProxies
                     .Get<IModelRegistry>(new NeuronId(bid, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
                     .ReadRouterAsync(ct)
                     .ConfigureAwait(false);
-                return RoutingProfiles.Parse(snap.RoutingProfile) == RoutingProfile.LocalOnly;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger?.LogDebug(ex, "ModelRegistry routing profile lookup failed for voice.");
-                return false;
+                logger?.LogDebug(ex, "ModelRegistry router lookup failed for voice.");
+                return null;
             }
         }
+
+        private async Task<bool> IsLocalOnlyAsync(string brain, CancellationToken ct)
+            => RoutingProfiles.Parse((await ReadRouterSnapshotSafeAsync(brain, ct).ConfigureAwait(false))?.RoutingProfile) == RoutingProfile.LocalOnly;
 
         private async Task<bool> IsOpenAiConfiguredAsync(string brain, CancellationToken ct)
         {
@@ -992,12 +1193,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             }
         }
     }
-}
-
-// Source: Infrastructure/Voice/SentenceChunker.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using System.Text;
 
     internal static class SentenceChunker
     {
@@ -1068,12 +1263,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             start = i;
         }
     }
-}
-
-// Source: Infrastructure/Voice/TalkJson.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using System.Text.Json.Serialization;
 
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
     [JsonDerivedType(typeof(TalkState), "state")]
@@ -1101,20 +1290,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
     internal sealed record TranscriptionResponse(string Text, string Model);
     internal sealed record TalkTicketRequest(string Conversation);
     internal sealed record TalkTicketResponse(string Ticket, int ExpiresInSeconds);
-}
-
-// Source: Infrastructure/Voice/TalkTicketStore.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using IntoChat.Sdk.AI.Agents;
-    using System.Buffers.Text;
-    using System.Collections.Concurrent;
-    using System.Diagnostics.CodeAnalysis;
-    using System.Security.Cryptography;
-    using IntoChat.Access;
-    using IntoChat.Sdk.Identity;
-    using IntoChat.Sdk.Identity.Access;
-    using IntoChat.Sdk.Identity.Friends;
 
     internal sealed class TalkTicketStore(TimeProvider? clock = null)
     {
@@ -1184,20 +1359,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             }
         }
     }
-}
-
-// Source: Infrastructure/Voice/TalkToolDispatcher.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using System.Collections.Concurrent;
-    using System.Text.Json;
-    using IntoChat.Access;
-    using IntoChat.Sdk.Identity;
-    using IntoChat.Sdk.Identity.Access;
-    using IntoChat.Sdk.Identity.Friends;
-    using IntoChat.Software.Calls.Infrastructure.Voice;
-    using Microsoft.Extensions.AI;
-    using Microsoft.Extensions.Logging;
 
     internal interface ITalkToolSessionCallbacks
     {
@@ -1421,17 +1582,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
         [LoggerMessage(Level = LogLevel.Warning, Message = "cancelling already-disposed voice tool token")]
         private static partial void WarnDisposedCts(ILogger logger, Exception exception);
     }
-}
-
-// Source: Infrastructure/Voice/VoiceAudioDecoder.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using System.Buffers.Binary;
-    using Concentus;
-    using Concentus.Oggfile;
-    using Microsoft.Extensions.AI;
-    using NAudio.Wave;
-    using NLayer;
 
     internal static class VoiceAudioDecoder
     {
@@ -1576,13 +1726,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             return rawPcm;
         }
     }
-}
-
-// Source: Infrastructure/Voice/VoiceRealtimeSessionCommands.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using Microsoft.Extensions.AI;
-    using Microsoft.Extensions.Logging;
 
     internal static class VoiceRealtimeSessionCommands
     {
@@ -1635,20 +1778,7 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             => message.Type == VoiceRealtimeMessageTypes.Interrupted
                 || message.RawRepresentation is OpenAI.Realtime.RealtimeServerUpdateInputAudioBufferSpeechStarted;
     }
-}
 
-// Source: Infrastructure/Voice/VoiceRuntimeHelpers.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using IntoChat.Access;
-    using IntoChat.Sdk.Identity;
-    using IntoChat.Sdk.Identity.Access;
-    using IntoChat.Sdk.Identity.Friends;
-    using IntoChat.Software.Calls.Contracts;
-    using IntoChat.Software.Calls.Domain;
-    using IntoChat.Software.Calls.Infrastructure.Voice;
-    using Microsoft.Extensions.AI;
-    using Microsoft.Extensions.Logging;
     internal sealed record ConversationToolEvent(string Id, string Name, string Status, string? Label = null);
 
     internal sealed class ConversationChatClient(
@@ -1706,10 +1836,7 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
 
         public void Dispose() { }
     }
-}
 
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
     internal interface IInterruptibleRealtimeSession
     {
         Task InterruptAndTruncateAsync(string? itemId, int audioEndMs, CancellationToken ct = default);
@@ -1861,19 +1988,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             };
         }
     }
-}
-
-// Source: Infrastructure/Voice/VoiceSessionTurnCoordinator.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using IntoChat.Software.Calls.Domain;
-    using IntoChat.Software.Calls.Infrastructure;
-    using IntoChat.Software.Calls.Infrastructure.Media;
-    using IntoChat.Software.Calls.Infrastructure.Wire;
-    using IntoChat.Software.Calls.Presentation;
-    using IntoChat.Software.Calls.Infrastructure.Voice;
-    using Microsoft.Extensions.AI;
-    using Microsoft.Extensions.Logging;
 
     internal interface IVoiceTurnCallbacks
     {
@@ -2099,13 +2213,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             tools.DispatchInBackground(allCalls.ToArray(), () => heardAtDispatch, _turnState.MarkDelegatedToBrain, ct, () => speakerAtDispatch);
         }
     }
-}
-
-// Source: Infrastructure/Voice/VoiceSessionTurnState.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using System.Text;
-    using Microsoft.Extensions.AI;
 
     internal sealed class VoiceSessionTurnState
     {
@@ -2229,14 +2336,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
             _pendingToolCalls.Clear();
         }
     }
-}
-
-// Source: Infrastructure/Voice/VoiceSettings.cs
-namespace IntoChat.Software.Calls.Infrastructure.Voice
-{
-    using IntoChat.Sdk.Settings;
-    using IntoChat.Software.Calls.Contracts;
-    using Microsoft.Extensions.Logging;
 
     internal static partial class VoiceSettings
     {
@@ -2297,20 +2396,39 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
     }
 }
 
-// Source: Presentation/CallActivityNotifier.cs
 namespace IntoChat.Software.Calls.Presentation
 {
-    using IntoChat.Sdk.Settings;
-    using IntoChat.Software.Calls.Infrastructure.Voice;
     using IntoChat.Access;
+    using IntoChat.Invocation;
+    using IntoChat.Sdk.AI.Voice;
     using IntoChat.Sdk.Identity;
     using IntoChat.Sdk.Identity.Access;
+    using IntoChat.Sdk.Orleans;
+    using IntoChat.Software.Calls.Domain;
+    using Microsoft.Extensions.AI;
+    using Microsoft.Extensions.Logging;
+    using IntoChat.Sdk.Settings;
+    using IntoChat.Software.Calls.Infrastructure.Voice;
     using IntoChat.Sdk.Identity.Friends;
     using IntoChat.Sdk.AI;
     using IntoChat.Sdk.AI.Models;
-    using IntoChat.Sdk.AI.Voice;
     using Microsoft.Extensions.DependencyInjection;
-    using Microsoft.Extensions.Logging;
+    using IntoChat.Sdk.AI.Agents;
+    using IntoChat.Sdk.AI.Knowledge;
+    using IntoChat.Software.Calls.Infrastructure.Wire;
+    using IntoChat.Software.Calls.Application;
+    using IntoChat.Software.Calls.Infrastructure;
+    using IntoChat.Software.Calls.Infrastructure.Media;
+    using IntoChat.Software.Calls.Presentation;
+    using IntoChat.Sdk.AI.Media;
+    using Microsoft.AspNetCore.Builder;
+    using Microsoft.AspNetCore.Http;
+    using Microsoft.AspNetCore.Routing;
+    using IntoChat.Software.Calls.Contracts;
+    using System.Net;
+    using System.Net.WebSockets;
+    using System.Text;
+    using System.Threading.Channels;
 
     internal static class CallActivityNotifier
     {
@@ -2381,24 +2499,102 @@ namespace IntoChat.Software.Calls.Presentation
             }
         }
     }
-}
 
-// Source: Presentation/CallsArchiveAndInviteEndpoints.cs
-namespace IntoChat.Software.Calls.Presentation
-{
-    using IntoChat.Software.Calls.Infrastructure.Wire;
-    using IntoChat.Software.Calls.Application;
-    using IntoChat.Software.Calls.Domain;
-    using IntoChat.Software.Calls.Infrastructure;
-    using IntoChat.Software.Calls.Infrastructure.Media;
-    using IntoChat.Software.Calls.Presentation;
-    using IntoChat.Sdk.AI.Media;
-    using IntoChat.Sdk.Identity;
-    using IntoChat.Sdk.Identity.Access;
-    using Microsoft.AspNetCore.Builder;
-    using Microsoft.AspNetCore.Http;
-    using Microsoft.AspNetCore.Routing;
-    using Microsoft.Extensions.DependencyInjection;
+    internal static class CallTargetResolver
+    {
+        public static bool TryResolveHostBrain(string? requestedHostBrain, BrainId callerBrain, out BrainId hostBrain)
+        {
+            if (string.IsNullOrWhiteSpace(requestedHostBrain))
+            {
+                hostBrain = callerBrain;
+                return true;
+            }
+
+            var trimmed = requestedHostBrain.Trim();
+            if (!BrainId.IsValid(trimmed))
+            {
+                hostBrain = default;
+                return false;
+            }
+
+            hostBrain = new BrainId(trimmed);
+            return true;
+        }
+
+        public static bool TryResolveSharedCallTarget(
+            string? requestedHostBrain, string rawConversationId, BrainId callerBrain, out BrainId hostBrain, out string canonicalConversationId)
+        {
+            var cleanConv = (rawConversationId ?? string.Empty).Trim();
+            if (ThreadRef.TryParse(cleanConv, out var thread) && thread.Key.StartsWith(ThreadRef.KeyPrefix, StringComparison.Ordinal))
+            {
+                hostBrain = thread.Host;
+                if (!string.IsNullOrWhiteSpace(requestedHostBrain)
+                    && !string.Equals(requestedHostBrain.Trim(), thread.Host.Value, StringComparison.Ordinal)
+                    && !TryResolveHostBrain(requestedHostBrain, callerBrain, out hostBrain))
+                {
+                    canonicalConversationId = string.Empty;
+                    return false;
+                }
+                canonicalConversationId = thread.ShortKey;
+                return true;
+            }
+            if (!TryResolveHostBrain(requestedHostBrain, callerBrain, out hostBrain))
+            {
+                canonicalConversationId = string.Empty;
+                return false;
+            }
+            canonicalConversationId = ThreadRef.Local(hostBrain, cleanConv).ShortKey;
+            return true;
+        }
+
+        public static string NormalizeRoomId(string rawRoomId, string canonicalConversationId)
+        {
+            var trimmed = (rawRoomId ?? string.Empty).Trim();
+            if (trimmed.StartsWith("call-", StringComparison.OrdinalIgnoreCase))
+            {
+                var body = trimmed["call-".Length..];
+                if (ThreadRef.TryParse(body, out var parsed))
+                {
+                    return $"call-{SanitizeRunSegment(parsed.ShortKey)}";
+                }
+            }
+
+            return trimmed.Contains('/', StringComparison.Ordinal)
+                ? $"call-{SanitizeRunSegment(canonicalConversationId)}"
+                : trimmed;
+        }
+
+        public static string FormatCallMessageId(string? roomId, string turnOrCallId)
+        {
+            var safeRoom = SanitizeRunSegment(string.IsNullOrWhiteSpace(roomId) ? "room" : roomId);
+            var safeTurn = SanitizeRunSegment(turnOrCallId);
+            return $"call-{safeRoom}-{safeTurn}/user";
+        }
+
+        public static string NormalizeConversationKey(string conversationId, string brainId)
+        {
+            var clean = (conversationId ?? string.Empty).Trim().TrimStart('/');
+            if (!string.IsNullOrWhiteSpace(brainId))
+            {
+                var brainPrefix = brainId.Trim() + "/";
+                if (clean.StartsWith(brainPrefix, StringComparison.Ordinal))
+                {
+                    clean = clean[brainPrefix.Length..].TrimStart('/');
+                }
+            }
+
+            const string conversationsPrefix = "conversations/";
+            while (clean.StartsWith(conversationsPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                clean = clean[conversationsPrefix.Length..].TrimStart('/');
+            }
+
+            if (string.IsNullOrWhiteSpace(clean)) { clean = "main"; }
+            return $"{conversationsPrefix}{clean}";
+        }
+
+        private static string SanitizeRunSegment(string value) => value.Trim().Replace('/', '-');
+    }
 
     internal static class CallsArchiveAndInviteEndpoints
     {
@@ -2501,17 +2697,6 @@ namespace IntoChat.Software.Calls.Presentation
             catch (UnauthorizedAccessException ex) { return CallsEndpoints.Forbidden(ex); }
         }
     }
-}
-
-// Source: Presentation/CallsCallerExtensions.cs
-namespace IntoChat.Software.Calls.Presentation
-{
-    using IntoChat.Access;
-    using IntoChat.Sdk.Identity;
-    using IntoChat.Sdk.Identity.Access;
-    using IntoChat.Sdk.Identity.Friends;
-    using Microsoft.AspNetCore.Http;
-    using Microsoft.Extensions.DependencyInjection;
 
     internal static class CallsCallerHttpExtensions
     {
@@ -2521,26 +2706,6 @@ namespace IntoChat.Software.Calls.Presentation
             return http.RequestServices.GetService<ICallerAmbient>()?.Current;
         }
     }
-}
-
-// Source: Presentation/CallsEndpoints.cs
-namespace IntoChat.Software.Calls.Presentation
-{
-    using IntoChat.Software.Calls.Infrastructure.Wire;
-    using IntoChat.Access;
-    using IntoChat.Sdk.Identity;
-    using IntoChat.Sdk.Identity.Access;
-    using IntoChat.Sdk.Identity.Friends;
-    using IntoChat.Software.Calls.Application;
-    using IntoChat.Software.Calls.Domain;
-    using IntoChat.Software.Calls.Infrastructure;
-    using IntoChat.Software.Calls.Infrastructure.Media;
-    using IntoChat.Software.Calls.Presentation;
-    using IntoChat.Sdk.AI.Media;
-    using Microsoft.AspNetCore.Builder;
-    using Microsoft.AspNetCore.Http;
-    using Microsoft.AspNetCore.Routing;
-    using Microsoft.Extensions.Logging;
 
     internal static class CallsEndpoints
     {
@@ -2708,11 +2873,7 @@ namespace IntoChat.Software.Calls.Presentation
             catch (UnauthorizedAccessException ex) { return Forbidden(ex); }
         }
     }
-}
 
-// Source: Presentation/CallsRequestDtos.cs
-namespace IntoChat.Software.Calls.Presentation
-{
     internal sealed record JoinCallRequest(
         string RoomId,
         string ConversationId,
@@ -2748,140 +2909,6 @@ namespace IntoChat.Software.Calls.Presentation
         string? RoomId = null,
         bool VideoEnabled = false,
         string? HostBrain = null);
-}
-
-// Source: Presentation/CallTargetResolver.cs
-namespace IntoChat.Software.Calls.Presentation
-{
-    using IntoChat.Sdk.AI.Agents;
-    using IntoChat.Sdk.AI.Knowledge;
-    using IntoChat.Sdk.AI.Models;
-
-    internal static class CallTargetResolver
-    {
-        public static bool TryResolveHostBrain(string? requestedHostBrain, BrainId callerBrain, out BrainId hostBrain)
-        {
-            if (string.IsNullOrWhiteSpace(requestedHostBrain))
-            {
-                hostBrain = callerBrain;
-                return true;
-            }
-
-            var trimmed = requestedHostBrain.Trim();
-            if (!BrainId.IsValid(trimmed))
-            {
-                hostBrain = default;
-                return false;
-            }
-
-            hostBrain = new BrainId(trimmed);
-            return true;
-        }
-
-        public static bool TryResolveSharedCallTarget(
-            string? requestedHostBrain, string rawConversationId, BrainId callerBrain, out BrainId hostBrain, out string canonicalConversationId)
-        {
-            var cleanConv = (rawConversationId ?? string.Empty).Trim();
-            if (ThreadRef.TryParse(cleanConv, out var thread) && thread.Key.StartsWith(ThreadRef.KeyPrefix, StringComparison.Ordinal))
-            {
-                hostBrain = thread.Host;
-                if (!string.IsNullOrWhiteSpace(requestedHostBrain)
-                    && !string.Equals(requestedHostBrain.Trim(), thread.Host.Value, StringComparison.Ordinal)
-                    && !TryResolveHostBrain(requestedHostBrain, callerBrain, out hostBrain))
-                {
-                    canonicalConversationId = string.Empty;
-                    return false;
-                }
-                canonicalConversationId = thread.ShortKey;
-                return true;
-            }
-            if (!TryResolveHostBrain(requestedHostBrain, callerBrain, out hostBrain))
-            {
-                canonicalConversationId = string.Empty;
-                return false;
-            }
-            canonicalConversationId = ThreadRef.Local(hostBrain, cleanConv).ShortKey;
-            return true;
-        }
-
-        public static string NormalizeRoomId(string rawRoomId, string canonicalConversationId)
-        {
-            var trimmed = (rawRoomId ?? string.Empty).Trim();
-            if (trimmed.StartsWith("call-", StringComparison.OrdinalIgnoreCase))
-            {
-                var body = trimmed["call-".Length..];
-                if (ThreadRef.TryParse(body, out var parsed))
-                {
-                    return $"call-{SanitizeRunSegment(parsed.ShortKey)}";
-                }
-            }
-
-            return trimmed.Contains('/', StringComparison.Ordinal)
-                ? $"call-{SanitizeRunSegment(canonicalConversationId)}"
-                : trimmed;
-        }
-
-        public static string FormatCallMessageId(string? roomId, string turnOrCallId)
-        {
-            var safeRoom = SanitizeRunSegment(string.IsNullOrWhiteSpace(roomId) ? "room" : roomId);
-            var safeTurn = SanitizeRunSegment(turnOrCallId);
-            return $"call-{safeRoom}-{safeTurn}/user";
-        }
-
-        public static string NormalizeConversationKey(string conversationId, string brainId)
-        {
-            var clean = (conversationId ?? string.Empty).Trim().TrimStart('/');
-            if (!string.IsNullOrWhiteSpace(brainId))
-            {
-                var brainPrefix = brainId.Trim() + "/";
-                if (clean.StartsWith(brainPrefix, StringComparison.Ordinal))
-                {
-                    clean = clean[brainPrefix.Length..].TrimStart('/');
-                }
-            }
-
-            const string conversationsPrefix = "conversations/";
-            while (clean.StartsWith(conversationsPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                clean = clean[conversationsPrefix.Length..].TrimStart('/');
-            }
-
-            if (string.IsNullOrWhiteSpace(clean)) { clean = "main"; }
-            return $"{conversationsPrefix}{clean}";
-        }
-
-        private static string SanitizeRunSegment(string value) => value.Trim().Replace('/', '-');
-    }
-}
-
-// Source: Presentation/TalkWebSocketEndpoint.cs
-namespace IntoChat.Software.Calls.Presentation
-{
-    using IntoChat.Sdk.AI.Agents;
-    using IntoChat.Software.Calls.Application;
-    using IntoChat.Software.Calls.Contracts;
-    using IntoChat.Software.Calls.Domain;
-    using IntoChat.Software.Calls.Infrastructure.Wire;
-    using IntoChat.Software.Calls.Infrastructure.Voice;
-    using System.Net;
-    using System.Net.WebSockets;
-    using System.Text;
-    using System.Threading.Channels;
-    using IntoChat.Access;
-    using IntoChat.Sdk.Identity;
-    using IntoChat.Sdk.Identity.Access;
-    using IntoChat.Sdk.Identity.Friends;
-    using IntoChat.Software.Calls.Infrastructure;
-    using IntoChat.Software.Calls.Infrastructure.Media;
-    using IntoChat.Software.Calls.Presentation;
-    using IntoChat.Sdk.AI.Media;
-    using IntoChat.Sdk.AI.Voice;
-    using Microsoft.AspNetCore.Builder;
-    using Microsoft.AspNetCore.Http;
-    using Microsoft.AspNetCore.Routing;
-    using Microsoft.Extensions.AI;
-    using Microsoft.Extensions.DependencyInjection;
-    using Microsoft.Extensions.Logging;
 
     internal static class TalkWebSocketEndpoint
     {
@@ -3092,7 +3119,8 @@ namespace IntoChat.Software.Calls.Presentation
 
             if (talk.Client is { } realtimeClient)
             {
-                await RunRealtimeDuplexAsync(socket, caller, conversation, talk, realtimeClient, clock, logger, ct).ConfigureAwait(false);
+                var proxies = http.RequestServices?.GetService<INeuronProxies>();
+                await RunRealtimeDuplexAsync(socket, caller, conversation, talk, realtimeClient, proxies, logger, ct).ConfigureAwait(false);
             }
             else if (talk.Cascaded is { } cascaded)
             {
@@ -3131,17 +3159,25 @@ namespace IntoChat.Software.Calls.Presentation
             ConversationId conversation,
             TalkVoice talk,
             IRealtimeClient realtimeClient,
-            TimeProvider clock,
+            INeuronProxies? neuronProxies,
             ILogger logger,
             CancellationToken ct)
         {
             var sendGate = new SemaphoreSlim(1, 1);
             try
             {
+                var instructions = await BuildInoVoiceInstructionsAsync(neuronProxies, caller.Brain, logger, ct).ConfigureAwait(false);
+                var preferredVoice = await VoiceSettings.ReadVoicePersonaAsync(neuronProxies, caller.Brain, ct, logger).ConfigureAwait(false);
+                var resolvedVoice = realtimeClient is PersonaPlexRealtimeClient
+                    ? (!string.IsNullOrWhiteSpace(preferredVoice) && preferredVoice.EndsWith(".pt", StringComparison.OrdinalIgnoreCase)
+                        ? preferredVoice
+                        : "NATF2.pt")
+                    : VoiceSettings.ResolveOpenAiRealtimeVoice(preferredVoice);
+
                 var options = new RealtimeSessionOptions
                 {
-                    Voice = VoiceSettings.DefaultOpenAiRealtimeVoice,
-                    Instructions = "You are Assistant in a live voice call. Respond concisely and naturally.",
+                    Voice = resolvedVoice,
+                    Instructions = instructions,
                 };
                 await using var session = await realtimeClient.CreateSessionAsync(options, ct).ConfigureAwait(false);
                 await SendEventSafeAsync(socket, sendGate, new TalkState("listening"), ct).ConfigureAwait(false);
@@ -3220,9 +3256,55 @@ namespace IntoChat.Software.Calls.Presentation
             }
             finally
             {
-                _ = clock;
                 realtimeClient.Dispose();
                 sendGate.Dispose();
+            }
+        }
+
+        private static async Task<string> BuildInoVoiceInstructionsAsync(
+            INeuronProxies? neuronProxies,
+            BrainId brain,
+            ILogger logger,
+            CancellationToken ct)
+        {
+            const string basePrompt = "You are Ino, the user's personal AI assistant in IntoChat. Respond naturally and concisely in live voice.";
+            if (neuronProxies is null || !BrainId.IsValid(brain.Value))
+            {
+                return basePrompt;
+            }
+
+            try
+            {
+                var snap = await neuronProxies
+                    .Get<IModelRegistry>(new NeuronId(brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
+                    .ReadRouterAsync(ct)
+                    .ConfigureAwait(false);
+
+                var parts = new List<string>(2);
+                if (!string.IsNullOrWhiteSpace(snap.ClusterSummary))
+                {
+                    parts.Add($"Connected hardware: {snap.ClusterSummary}.");
+                }
+
+                if (snap.AvailableModes is { Length: > 0 })
+                {
+                    var modeNames = snap.AvailableModes
+                        .Where(static m => m.IsReady)
+                        .Select(static m => $"{m.DisplayName} ({m.ModelId})")
+                        .Take(6)
+                        .ToArray();
+                    if (modeNames.Length > 0)
+                    {
+                        parts.Add($"Available modes: {string.Join(", ", modeNames)}.");
+                    }
+                }
+
+                return parts.Count == 0 ? basePrompt : $"{basePrompt} {string.Join(" ", parts)}";
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Could not enrich voice instructions from ModelRegistry.");
+                return basePrompt;
             }
         }
 

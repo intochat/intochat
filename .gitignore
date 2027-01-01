@@ -76,3 +76,6 @@ design/exports/previews/
 
 # Transient Flutter Lottie visual QA contact sheets
 ui/test/.lottie_qa/
+
+# macOS Finder metadata
+.DS_Store

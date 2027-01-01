@@ -164,6 +164,35 @@ public sealed class Wave6CallsAndTalkFacts
         Assert.False(stt.Disposed);
     }
 
+    [Fact]
+    public async Task SdkVoiceClients_prefers_personaplex_realtime_when_endpoint_is_configured()
+    {
+        var stt = new FakeSttClient("Hello");
+        var tts = new FakeTtsClient();
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["IntoChatOS:Software:intochat:calls:PersonaPlexEndpoint"] = "http://192.168.50.38:8000/v1",
+            })
+            .Build();
+
+        var clients = new SdkVoiceClients(stt: stt, tts: tts, configuration: config);
+        Assert.True(ConversationId.TryParse("conv-pp", out var conv));
+        var talk = await clients.Talk("owner", conv, TestContext.Current.CancellationToken);
+
+        Assert.True(talk.IsReady);
+        Assert.Null(talk.Cascaded);
+        Assert.IsType<PersonaPlexRealtimeClient>(talk.Client);
+        Assert.Equal("nvidia/personaplex-7b-v1", talk.Model?.Value);
+        Assert.Equal(24_000, talk.InputRate);
+
+        var builtUri = PersonaPlexRealtimeClient.BuildConnectionUri(
+            new Uri("ws://192.168.50.38:8000/v1/voice/ws"),
+            new Microsoft.Extensions.AI.RealtimeSessionOptions { Voice = "alloy", Instructions = "You are Ino." });
+        Assert.Contains("voice=NATF2.pt", builtUri.Query, StringComparison.Ordinal);
+        Assert.Contains("input_rate=24000", builtUri.Query, StringComparison.Ordinal);
+    }
+
     private sealed class FakeSttClient(string transcript) : Microsoft.Extensions.AI.ISpeechToTextClient
     {
         public bool Disposed { get; private set; }

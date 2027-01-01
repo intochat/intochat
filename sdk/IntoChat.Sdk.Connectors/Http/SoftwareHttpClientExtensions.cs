@@ -99,7 +99,12 @@ internal sealed class SecretSlotAuthHandler(SecretHeaderBinding binding, ICaller
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        if (!request.Headers.Contains(binding.HeaderName))
+        // Never send Ring-0 secret slots over cleartext non-loopback HTTP (e.g., private LAN Spark clusters).
+        var transportPermitsSecret = request.RequestUri is null
+            || string.Equals(request.RequestUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || request.RequestUri.IsLoopback;
+
+        if (transportPermitsSecret && !request.Headers.Contains(binding.HeaderName))
         {
             var brain = callerAmbient?.Current?.Brain.Value;
             if (string.IsNullOrWhiteSpace(brain)) { brain = "owner"; }

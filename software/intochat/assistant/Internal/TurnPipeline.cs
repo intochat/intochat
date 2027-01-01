@@ -187,7 +187,7 @@ internal sealed partial class TurnPipeline(
             AIAgent agent = baseAgent.AsBuilder()
                 .UseToolApproval(new ToolApprovalAgentOptions
                 {
-                    MaxAutoApprovalIterations = 10,
+                    MaxAutoApprovalIterations = 5,
                 })
                 .UseOpenTelemetry(
                     sourceName: IntoChatTelemetry.ServiceName,

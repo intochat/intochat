@@ -11,7 +11,9 @@ internal sealed record IntoChatClusterSnapshot(
     string[] DiscoveredModelIds,
     string? ClusterSummary,
     ModelModeDescriptorDto[] Modes,
-    DateTimeOffset CapturedUtc);
+    DateTimeOffset CapturedUtc,
+    IReadOnlyDictionary<string, string[]>? ModelCapabilities = null,
+    Uri? VoiceWsUrl = null);
 
 internal sealed class IntoChatClusterDiscovery(
     IntoChatInferenceHttpClient intoChatHttp,
@@ -29,7 +31,17 @@ internal sealed class IntoChatClusterDiscovery(
         bool forceRefresh = false,
         CancellationToken ct = default)
     {
-        var endpoint = runtimeEndpoint ?? options?.Value.IntoChatEndpoint;
+        var endpoint = runtimeEndpoint ?? options?.Value.IntoChatEndpoint ?? SparkClusterStore.TryResolveStoredEndpoint();
+        if (endpoint is null)
+        {
+            var lan = await SparkClusterStore.DiscoverLanAsync(ct: ct).ConfigureAwait(false);
+            if (lan is not null)
+            {
+                endpoint = lan.GatewayEndpoint;
+                SparkClusterStore.Save(endpoint, lan.VoiceWsEndpoint, clock);
+            }
+        }
+
         if (endpoint is null
             || string.Equals(endpoint.Host, "generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase))
         {
@@ -63,7 +75,10 @@ internal sealed class IntoChatClusterDiscovery(
                 return hit2;
             }
 
-            var snapshot = await ProbeAsync(endpoint, ct).ConfigureAwait(false);
+            var snapshot = await ProbeAsync(
+                endpoint,
+                persistDiscovered: runtimeEndpoint is null && options?.Value.IntoChatEndpoint is null,
+                ct).ConfigureAwait(false);
             _cached = snapshot;
             return snapshot;
         }
@@ -73,14 +88,16 @@ internal sealed class IntoChatClusterDiscovery(
         }
     }
 
-    private async Task<IntoChatClusterSnapshot> ProbeAsync(Uri endpoint, CancellationToken ct)
+    private async Task<IntoChatClusterSnapshot> ProbeAsync(Uri endpoint, bool persistDiscovered, CancellationToken ct)
     {
         var v1Base = EnsureV1Base(endpoint);
         var rootBase = StripV1Suffix(v1Base);
 
         var discoveredIds = new List<string>();
+        var capabilities = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         var reachable = false;
         string? clusterSummary = null;
+        Uri? voiceWsUrl = null;
 
         try
         {
@@ -91,7 +108,7 @@ internal sealed class IntoChatClusterDiscovery(
             {
                 reachable = true;
                 var json = await modelsResp.Content.ReadAsStringAsync(probeCts.Token).ConfigureAwait(false);
-                ParseModels(json, discoveredIds);
+                voiceWsUrl = ParseModels(json, discoveredIds, capabilities);
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -114,7 +131,8 @@ internal sealed class IntoChatClusterDiscovery(
                 if (healthResp.IsSuccessStatusCode)
                 {
                     var healthJson = await healthResp.Content.ReadAsStringAsync(healthCts.Token).ConfigureAwait(false);
-                    clusterSummary = ParseClusterSummary(healthJson);
+                    (clusterSummary, var healthVoiceWs) = ParseClusterHealth(healthJson);
+                    voiceWsUrl ??= healthVoiceWs;
                 }
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -126,23 +144,48 @@ internal sealed class IntoChatClusterDiscovery(
             catch (JsonException)
             {
             }
+
+            if (voiceWsUrl is not null || discoveredIds.Any(static id => id.Contains("personaplex", StringComparison.OrdinalIgnoreCase)))
+            {
+                voiceWsUrl ??= SparkClusterStore.DeriveVoiceWsUri(endpoint);
+            }
+
+            if (persistDiscovered)
+            {
+                SparkClusterStore.Save(endpoint, voiceWsUrl, clock);
+            }
+            else if (voiceWsUrl is not null && !SparkClusterStore.IsIsolatedTestEnvironment())
+            {
+                var existing = SparkClusterStore.TryRead();
+                if (existing is null || !string.Equals(existing.Endpoint, endpoint.ToString().TrimEnd('/'), StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(existing.VoiceWsUrl, voiceWsUrl.ToString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    SparkClusterStore.Save(endpoint, voiceWsUrl, clock);
+                }
+            }
         }
 
         clusterSummary ??= reachable
             ? $"IntoChat Spark ({endpoint.Host}:{endpoint.Port}) · {discoveredIds.Count} model(s)"
             : null;
 
-        var modes = BuildModes(reachable, discoveredIds);
+        var modes = BuildModes(reachable, discoveredIds, capabilities, voiceWsUrl);
         return new IntoChatClusterSnapshot(
             reachable,
             endpoint,
             [.. discoveredIds],
             clusterSummary,
             modes,
-            clock.GetUtcNow());
+            clock.GetUtcNow(),
+            capabilities,
+            voiceWsUrl);
     }
 
-    private ModelModeDescriptorDto[] BuildModes(bool reachable, IReadOnlyList<string> discoveredIds)
+    private ModelModeDescriptorDto[] BuildModes(
+        bool reachable,
+        IReadOnlyList<string> discoveredIds,
+        IReadOnlyDictionary<string, string[]> capabilities,
+        Uri? voiceWsUrl)
     {
         if (!reachable)
         {
@@ -155,6 +198,9 @@ internal sealed class IntoChatClusterDiscovery(
         var uncensoredModel = ResolveBestMatch(discoveredIds, options?.Value.IntoChatUncensoredModel, "muse-glimmer-1.5-uncensored", "intochat/uncensored");
         var visionModel = ResolveBestMatch(discoveredIds, options?.Value.IntoChatVisionModel, "muse-glimmer-1.5-uncensored", "intochat/vision");
         var imageModel = ResolveBestMatch(discoveredIds, options?.Value.IntoChatImageModel, "flux-schnell");
+        var voiceModel = discoveredIds.FirstOrDefault(id =>
+            HasDeclaredCapability(capabilities, id, "voice_to_voice")
+            || string.Equals(id, "nvidia/personaplex-7b-v1", StringComparison.OrdinalIgnoreCase));
 
         modes.Add(new(
             "intochat/auto",
@@ -215,8 +261,27 @@ internal sealed class IntoChatClusterDiscovery(
                 Summary: "On-demand FLUX.1-schnell image generation (0 GiB idle)."));
         }
 
+        if (voiceModel is not null || voiceWsUrl is not null)
+        {
+            modes.Add(new(
+                "voice.talk",
+                "PersonaPlex 7B Voice",
+                AiModality.VoiceToVoice,
+                voiceModel ?? "nvidia/personaplex-7b-v1",
+                "PGX Spark (pgx-2)",
+                IsReady: true,
+                Summary: "Full-duplex low-latency voice-to-voice conversation over WebSocket."));
+        }
+
         return [.. modes];
     }
+
+    private static bool HasDeclaredCapability(
+        IReadOnlyDictionary<string, string[]> capabilities,
+        string modelId,
+        string capability)
+        => capabilities.TryGetValue(modelId, out var list)
+        && list.Contains(capability, StringComparer.OrdinalIgnoreCase);
 
     private static string? ResolveBestMatch(IReadOnlyList<string> discovered, params string?[] candidates)
     {
@@ -237,49 +302,94 @@ internal sealed class IntoChatClusterDiscovery(
         return candidates.FirstOrDefault(static c => !string.IsNullOrWhiteSpace(c));
     }
 
-    private static void ParseModels(string json, List<string> target)
+    private static Uri? ParseModels(string json, List<string> target, Dictionary<string, string[]> capabilities)
     {
+        Uri? voiceWsUrl = null;
         try
         {
             using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+            var root = doc.RootElement;
+            if (root.TryGetProperty("voice_ws_url", out var rootWs) && rootWs.ValueKind == JsonValueKind.String
+                && Uri.TryCreate(rootWs.GetString(), UriKind.Absolute, out var parsedRootWs))
             {
-                return;
+                voiceWsUrl = parsedRootWs;
+            }
+
+            if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+            {
+                return voiceWsUrl;
             }
 
             foreach (var item in data.EnumerateArray())
             {
-                if (item.TryGetProperty("id", out var idProp))
+                if (!item.TryGetProperty("id", out var idProp))
                 {
-                    var id = idProp.GetString()?.Trim();
-                    if (!string.IsNullOrWhiteSpace(id))
+                    continue;
+                }
+
+                var id = idProp.GetString()?.Trim();
+                if (string.IsNullOrWhiteSpace(id))
+                {
+                    continue;
+                }
+
+                target.Add(id);
+                if (item.TryGetProperty("capabilities", out var capsProp) && capsProp.ValueKind == JsonValueKind.Array)
+                {
+                    var caps = new List<string>();
+                    foreach (var cap in capsProp.EnumerateArray())
                     {
-                        target.Add(id);
+                        if (cap.ValueKind == JsonValueKind.String)
+                        {
+                            var val = cap.GetString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(val)) { caps.Add(val); }
+                        }
                     }
+
+                    if (caps.Count > 0)
+                    {
+                        capabilities[id] = [.. caps];
+                    }
+                }
+
+                if (voiceWsUrl is null
+                    && item.TryGetProperty("voice_ws_url", out var itemWs)
+                    && itemWs.ValueKind == JsonValueKind.String
+                    && Uri.TryCreate(itemWs.GetString(), UriKind.Absolute, out var parsedItemWs))
+                {
+                    voiceWsUrl = parsedItemWs;
                 }
             }
         }
         catch (JsonException)
         {
         }
+
+        return voiceWsUrl;
     }
 
-    private static string? ParseClusterSummary(string json)
+    private static (string? Summary, Uri? VoiceWsUrl) ParseClusterHealth(string json)
     {
         try
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            if (root.TryGetProperty("summary", out var summaryProp) && summaryProp.ValueKind == JsonValueKind.String)
+            var summary = root.TryGetProperty("summary", out var summaryProp) && summaryProp.ValueKind == JsonValueKind.String
+                ? summaryProp.GetString()
+                : null;
+            Uri? voiceWs = null;
+            if (root.TryGetProperty("voice_ws_url", out var wsProp) && wsProp.ValueKind == JsonValueKind.String)
             {
-                return summaryProp.GetString();
+                Uri.TryCreate(wsProp.GetString(), UriKind.Absolute, out voiceWs);
             }
+
+            return (summary, voiceWs);
         }
         catch (JsonException)
         {
         }
 
-        return null;
+        return (null, null);
     }
 
     internal static Uri EnsureV1Base(Uri endpoint)

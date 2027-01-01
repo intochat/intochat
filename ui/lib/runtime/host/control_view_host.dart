@@ -342,10 +342,9 @@ abstract final class IcV8ViewHost {
               onVoice: n.enabled && n.onVoice != null
                   ? () => onDispatch(n.onVoice!)
                   : null,
-              popoverContent: n.popoverContent != null
-                  ? child(n.popoverContent!)
-                  : null,
-              popoverOpen: n.popoverOpen,
+                popoverContent: n.popoverContent != null ? child(n.popoverContent!) : null,
+                popoverOpen: n.popoverOpen,
+                popoverHasOwnChrome: n.popoverContent is ProviderModelPickerUiNode,
               onDismissPopover: n.onDismissPopover != null
                   ? () => onDispatch(n.onDismissPopover!)
                   : null,

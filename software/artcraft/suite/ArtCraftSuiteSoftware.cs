@@ -113,7 +113,24 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddOptions<ArtCraftOptions>()
-            .Bind(configuration.GetSection("IntoChatOS:Software:artcraft:suite"));
+            .Bind(configuration.GetSection("IntoChatOS:Software:artcraft:suite"))
+            .PostConfigure(opts =>
+            {
+                if (string.IsNullOrWhiteSpace(opts.HostWorkspaceRoot))
+                {
+                    var home = configuration["IntoChatOS:Home"];
+                    if (string.IsNullOrWhiteSpace(home))
+                    {
+                        home = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                            ".intochat");
+                    }
+
+                    var workspacesDir = Path.Combine(Path.GetFullPath(home), "artcraft-workspaces");
+                    Directory.CreateDirectory(workspacesDir);
+                    opts.HostWorkspaceRoot = workspacesDir;
+                }
+            });
         services.AddHttpClient(ArtCraftBundleProvisioner.HttpClientName, static client =>
         {
             client.Timeout = TimeSpan.FromMinutes(5);

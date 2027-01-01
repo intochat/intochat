@@ -24,7 +24,7 @@ services:
       - --port
       - "8002"
       - -c
-      - "32768"
+      - "8192"
       - -ngl
       - "999"
       - -fa
@@ -63,8 +63,12 @@ services:
       - TP_SOCKET_IFNAME=enp1s0f1np1
       - RAY_memory_monitor_refresh_ms=0
       - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+      - MAX_JOBS=2
+      - CMAKE_BUILD_PARALLEL_LEVEL=2
     volumes:
       - /data/models/hf:/models:ro
+      - /data/cache/flashinfer:/root/.cache/flashinfer
+      - /data/cache/vllm:/root/.cache/vllm
     entrypoint: ["/bin/bash", "-lc"]
     command:
       - >
@@ -75,9 +79,14 @@ services:
         --host 0.0.0.0 --port 8001
         --tensor-parallel-size 2
         --distributed-executor-backend ray
-        --gpu-memory-utilization 0.74
-        --max-model-len 32768
-        --max-cudagraph-capture-size 64
+        --enable-expert-parallel
+        --gpu-memory-utilization 0.72
+        --max-model-len 16384
+        --max-num-seqs 16
+        --max-cudagraph-capture-size 32
+        --speculative-config '{"method":"mtp","num_speculative_tokens":1}'
+        --reasoning-parser deepseek_v4
+        --no-enable-flashinfer-autotune
         --trust-remote-code
         --enable-auto-tool-choice
         --tool-call-parser deepseek_v3

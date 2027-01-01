@@ -19,7 +19,7 @@ VAE_MODEL = os.path.join(MODEL_DIR, "ae.safetensors")
 CLIP_L = os.path.join(MODEL_DIR, "clip_l.safetensors")
 T5_XXL = os.path.join(MODEL_DIR, "t5xxl_fp8_e4m3fn.safetensors")
 
-app = FastAPI(title="IntoChat PGX FLUX Shim", version="1.0.0")
+app = FastAPI(title="IntoChat PGX FLUX Shim", version="1.1.0")
 _lock = asyncio.Lock()
 
 
@@ -66,7 +66,7 @@ async def generate(request: Request) -> dict[str, Any]:
             width = max(256, min(1536, (int(w_s) // 16) * 16))
             height = max(256, min(1536, (int(h_s) // 16) * 16))
 
-    steps = int(body.get("steps") or 4)
+    steps = max(1, min(12, int(body.get("steps") or 4)))
     out_path = f"/tmp/flux-{uuid.uuid4().hex}.png"
     cmd = [
         SD_CLI,
@@ -80,6 +80,10 @@ async def generate(request: Request) -> dict[str, Any]:
         "--cfg-scale", "1.0",
         "--steps", str(steps),
         "--sampling-method", "euler",
+        "--offload-to-cpu",
+        "--clip-on-cpu",
+        "--vae-tiling",
+        "--flash-attn", "auto",
         "-o", out_path,
     ]
 

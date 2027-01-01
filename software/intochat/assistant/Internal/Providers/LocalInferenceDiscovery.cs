@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using IntoChat.Sdk.AI;
 using IntoChat.Software.Assistant.Contracts;
@@ -30,6 +32,7 @@ internal sealed class LocalInferenceDiscovery(
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(15);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly ConcurrentDictionary<string, string[]> _ollamaCapabilitiesCache = new(StringComparer.Ordinal);
     private LocalDiscoverySnapshot? _cached;
 
     public async Task<LocalDiscoverySnapshot> DiscoverAsync(
@@ -151,19 +154,26 @@ internal sealed class LocalInferenceDiscovery(
                 }
 
                 var size = item.TryGetProperty("size", out var sEl) && sEl.TryGetInt64(out var bytes) ? bytes : 0L;
+                var digest = item.TryGetProperty("digest", out var digEl) ? digEl.GetString() : null;
                 var paramSize = item.TryGetProperty("details", out var dEl)
                     && dEl.ValueKind == JsonValueKind.Object
                     && dEl.TryGetProperty("parameter_size", out var pEl)
                     ? pEl.GetString()
                     : null;
 
+                var capabilities = await ProbeOllamaCapabilitiesAsync(baseUri, name, digest, ct).ConfigureAwait(false);
+
                 var subtitleParts = new List<string>(3);
                 if (!string.IsNullOrWhiteSpace(paramSize)) { subtitleParts.Add(paramSize); }
                 if (size > 0) { subtitleParts.Add(FormatGb(size)); }
                 subtitleParts.Add("Ollama Local");
 
-                var tags = new List<string>(2) { "Ollama" };
+                var tags = new List<string>(2 + capabilities.Length) { "Ollama" };
                 if (!string.IsNullOrWhiteSpace(paramSize)) { tags.Add(paramSize); }
+                foreach (var cap in capabilities)
+                {
+                    if (!tags.Contains(cap, StringComparer.OrdinalIgnoreCase)) { tags.Add(cap); }
+                }
 
                 list.Add((new ModelDescriptorDto(
                     ModelId: $"ollama/{name}",
@@ -172,6 +182,7 @@ internal sealed class LocalInferenceDiscovery(
                     IsLocal: true)
                 {
                     Tags = [.. tags],
+                    Capabilities = capabilities,
                 }, size));
             }
 
@@ -184,6 +195,69 @@ internal sealed class LocalInferenceDiscovery(
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException)
         {
             return (false, []);
+        }
+    }
+
+    private async Task<string[]> ProbeOllamaCapabilitiesAsync(Uri baseUri, string modelName, string? digest, CancellationToken ct)
+    {
+        var cacheKey = string.IsNullOrWhiteSpace(digest) ? modelName : $"{modelName}@{digest}";
+        if (_ollamaCapabilitiesCache.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        try
+        {
+            using var showCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            showCts.CancelAfter(TimeSpan.FromSeconds(2));
+            using var ms = new MemoryStream();
+            await using (var writer = new Utf8JsonWriter(ms))
+            {
+                writer.WriteStartObject();
+                writer.WriteString("model", modelName);
+                writer.WriteEndObject();
+            }
+
+            using var content = new ByteArrayContent(ms.ToArray());
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            using var resp = await ollamaHttp.Http.PostAsync(new Uri(baseUri, "api/show"), content, showCts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            var json = await resp.Content.ReadAsStringAsync(showCts.Token).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("capabilities", out var capsEl) || capsEl.ValueKind != JsonValueKind.Array)
+            {
+                _ollamaCapabilitiesCache[cacheKey] = [];
+                return [];
+            }
+
+            var caps = new List<string>();
+            foreach (var c in capsEl.EnumerateArray())
+            {
+                if (c.ValueKind == JsonValueKind.String)
+                {
+                    var val = c.GetString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        caps.Add(val);
+                    }
+                }
+            }
+
+            var arr = caps.ToArray();
+            _ollamaCapabilitiesCache[cacheKey] = arr;
+            return arr;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or InvalidOperationException)
+        {
+            return [];
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return [];
         }
     }
 

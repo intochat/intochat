@@ -27,8 +27,12 @@ services:
       - TP_SOCKET_IFNAME=enp1s0f1np1
       - RAY_memory_monitor_refresh_ms=0
       - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+      - MAX_JOBS=2
+      - CMAKE_BUILD_PARALLEL_LEVEL=2
     volumes:
       - /data/models/hf:/models:ro
+      - /data/cache/flashinfer:/root/.cache/flashinfer
+      - /data/cache/vllm:/root/.cache/vllm
     entrypoint: ["/bin/bash", "-lc"]
     command:
       - >

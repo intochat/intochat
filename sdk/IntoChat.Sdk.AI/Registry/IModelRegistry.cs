@@ -12,6 +12,11 @@ public sealed record ModelDescriptorDto(
     [property: Id(3)] bool IsLocal = false)
 {
     [Id(4)] public string[]? Tags { get; init; }
+    [Id(5)] public string[]? Capabilities { get; init; }
+
+    public bool HasCapability(string capability)
+        => Capabilities is { Length: > 0 }
+        && Capabilities.Contains(capability, StringComparer.OrdinalIgnoreCase);
 }
 
 [GenerateSerializer, Immutable, Alias("ai.provider-status")]
@@ -63,6 +68,7 @@ public sealed record ProviderRouterSnapshotDto(
     [Id(6)] public string? IntoChatEndpoint { get; init; }
     [Id(7)] public ModelModeDescriptorDto[]? AvailableModes { get; init; }
     [Id(8)] public string? ClusterSummary { get; init; }
+    [Id(9)] public string? VoiceWsUrl { get; init; }
 }
 
 [GenerateSerializer, Immutable, Alias("ai.resolved-route")]

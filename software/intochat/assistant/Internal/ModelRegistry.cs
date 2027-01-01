@@ -295,6 +295,9 @@ internal sealed class ModelRegistry(
         }
 
         await Save(State, []);
+        SparkClusterStore.Save(
+            string.IsNullOrWhiteSpace(State.IntoChatBaseUrl) ? null : new Uri(State.IntoChatBaseUrl),
+            clock: TimeProvider.System);
         clusterDiscovery?.Invalidate();
         return await BuildRouterSnapshotAsync(forceRefreshDiscovery: true, ct);
     }
@@ -359,7 +362,7 @@ internal sealed class ModelRegistry(
     private Uri? ResolveEffectiveIntoChatEndpoint()
         => !string.IsNullOrWhiteSpace(State.IntoChatBaseUrl) && Uri.TryCreate(State.IntoChatBaseUrl, UriKind.Absolute, out var parsed)
             ? parsed
-            : options?.Value.IntoChatEndpoint;
+            : options?.Value.IntoChatEndpoint ?? SparkClusterStore.TryResolveStoredEndpoint();
 
     private async Task<ProviderRouterSnapshotDto> BuildRouterSnapshotAsync(bool forceRefreshDiscovery, CancellationToken ct)
     {
@@ -432,7 +435,7 @@ internal sealed class ModelRegistry(
         }
 
         var ollamaModels = local is { Ollama.Models.Length: > 0 }
-            ? local.Ollama.Models
+            ? local.Ollama.Models.Where(IsChatCapable).ToArray()
             : FallbackOllamaModels;
         var ollamaConfigured = ResolveOllamaConfigured(local);
         var ollamaStatus = new ModelProviderStatusDto(
@@ -443,8 +446,8 @@ internal sealed class ModelRegistry(
             IsLocal: true,
             Models: ollamaModels)
         {
-            StatusDetail = ollamaConfigured && local is { Ollama.Models.Length: > 0 }
-                ? $"{local.Ollama.Models.Length} local model(s)"
+            StatusDetail = ollamaConfigured && ollamaModels.Length > 0
+                ? $"{ollamaModels.Length} local model(s)"
                 : "Not running",
         };
 
@@ -543,6 +546,9 @@ internal sealed class ModelRegistry(
                 if (seenIds.Add(cid))
                 {
                     var card = KnownModels.Find(cid);
+                    string[]? declaredCaps = null;
+                    cluster.ModelCapabilities?.TryGetValue(cid, out declaredCaps);
+
                     intoChatModels.Add(new ModelDescriptorDto(
                         cid,
                         card?.Name ?? cid,
@@ -550,6 +556,7 @@ internal sealed class ModelRegistry(
                         IsLocal: true)
                     {
                         Tags = card is { IsUncensored: true } ? ["PGX Spark", "Uncensored"] : ["PGX Spark"],
+                        Capabilities = declaredCaps,
                     });
                 }
             }
@@ -596,6 +603,10 @@ internal sealed class ModelRegistry(
             ? rawModes.Where(m => !policy.DisallowUncensoredModels || !m.IsUncensored).ToArray()
             : [];
 
+        effectiveIntoChatEndpoint ??= cluster?.Endpoint;
+        var resolvedVoiceWsUrl = cluster?.VoiceWsUrl?.ToString()
+            ?? SparkClusterStore.TryResolveVoiceWsUri(effectiveIntoChatEndpoint)?.ToString();
+
         var selected = string.IsNullOrWhiteSpace(State.SelectedRouterModelId) ? "auto" : State.SelectedRouterModelId;
         return new ProviderRouterSnapshotDto(
             SelectedModelId: selected,
@@ -608,6 +619,7 @@ internal sealed class ModelRegistry(
             IntoChatEndpoint = effectiveIntoChatEndpoint?.ToString().TrimEnd('/'),
             AvailableModes = filteredModes,
             ClusterSummary = cluster?.ClusterSummary,
+            VoiceWsUrl = resolvedVoiceWsUrl,
         };
     }
 
@@ -689,6 +701,24 @@ internal sealed class ModelRegistry(
         }
 
         var ids = cluster.DiscoveredModelIds;
+        var caps = cluster.ModelCapabilities;
+        static bool HasCap(IReadOnlyDictionary<string, string[]>? map, string id, string cap)
+            => map is not null && map.TryGetValue(id, out var arr) && arr.Contains(cap, StringComparer.OrdinalIgnoreCase);
+
+        static bool IsSparkChatModel(IReadOnlyDictionary<string, string[]>? map, string id)
+        {
+            if (map is not null && map.TryGetValue(id, out var arr) && arr.Length > 0)
+            {
+                return arr.Contains("chat", StringComparer.OrdinalIgnoreCase)
+                    || arr.Contains("completion", StringComparer.OrdinalIgnoreCase)
+                    || arr.Contains("vision", StringComparer.OrdinalIgnoreCase);
+            }
+
+            return !string.Equals(id, "flux-schnell", StringComparison.OrdinalIgnoreCase)
+                && !id.Contains("personaplex", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var chatIds = ids.Where(id => IsSparkChatModel(caps, id)).ToArray();
         var deepTarget = string.IsNullOrWhiteSpace(options?.Value.IntoChatDeepModel)
             || string.Equals(options.Value.IntoChatDeepModel, "gemini-2.5-pro", StringComparison.OrdinalIgnoreCase)
             ? "deepseek-v4-flash"
@@ -702,12 +732,15 @@ internal sealed class ModelRegistry(
 
         var chosen = role switch
         {
-            ModelRole.Vision => ids.FirstOrDefault(id => string.Equals(id, visionTarget, StringComparison.OrdinalIgnoreCase))
-                ?? ids.FirstOrDefault(static id => id.Contains("muse", StringComparison.OrdinalIgnoreCase)),
-            ModelRole.Hard => ids.FirstOrDefault(id => string.Equals(id, deepTarget, StringComparison.OrdinalIgnoreCase))
-                ?? ids.FirstOrDefault(static id => id.Contains("deepseek", StringComparison.OrdinalIgnoreCase)),
-            _ => ids.FirstOrDefault(id => string.Equals(id, medTarget, StringComparison.OrdinalIgnoreCase))
-                ?? ids.FirstOrDefault(static id => id.Contains("deepseek", StringComparison.OrdinalIgnoreCase) || id.Contains("muse", StringComparison.OrdinalIgnoreCase)),
+            ModelRole.Vision => chatIds.FirstOrDefault(id => string.Equals(id, visionTarget, StringComparison.OrdinalIgnoreCase))
+                ?? chatIds.FirstOrDefault(id => HasCap(caps, id, "vision"))
+                ?? chatIds.FirstOrDefault(static id => id.Contains("muse", StringComparison.OrdinalIgnoreCase)),
+            ModelRole.Hard => chatIds.FirstOrDefault(id => string.Equals(id, deepTarget, StringComparison.OrdinalIgnoreCase))
+                ?? chatIds.FirstOrDefault(id => HasCap(caps, id, "reasoning"))
+                ?? chatIds.FirstOrDefault(static id => id.Contains("deepseek", StringComparison.OrdinalIgnoreCase)),
+            _ => chatIds.FirstOrDefault(id => string.Equals(id, medTarget, StringComparison.OrdinalIgnoreCase))
+                ?? chatIds.FirstOrDefault(id => HasCap(caps, id, "chat"))
+                ?? chatIds.FirstOrDefault(),
         };
 
         if (string.IsNullOrWhiteSpace(chosen))
@@ -730,7 +763,13 @@ internal sealed class ModelRegistry(
         {
             for (var i = 0; i < local.Ollama.Models.Length; i++)
             {
-                pool.Add((local.Ollama.Models[i], "Ollama", EstimateModelRank(local.Ollama.Models[i], isOllama: true)));
+                var candidate = local.Ollama.Models[i];
+                if (!IsChatCapable(candidate))
+                {
+                    continue;
+                }
+
+                pool.Add((candidate, "Ollama", EstimateModelRank(candidate, isOllama: true)));
             }
         }
 
@@ -757,6 +796,12 @@ internal sealed class ModelRegistry(
 
         return null;
     }
+
+    private static bool IsChatCapable(ModelDescriptorDto model)
+        => model.Capabilities is not { Length: > 0 }
+        || model.HasCapability("completion")
+        || model.HasCapability("vision")
+        || model.HasCapability("chat");
 
     private static int EstimateModelRank(ModelDescriptorDto model, bool isOllama)
     {

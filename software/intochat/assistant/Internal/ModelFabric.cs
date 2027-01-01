@@ -67,7 +67,7 @@ internal sealed class ModelFabric(
         var router = await TryReadRouterAsync(ct);
         var (client, modelId) = await clientFactory.CreateAsync(Id.Brain, request.Role, request.ExplicitModel, router, ct);
         var messages = BuildMessages(request);
-        var chatOptions = BuildChatOptions(request);
+        var chatOptions = BuildChatOptions(request, router, modelId);
         var response = await client.GetResponseAsync(messages, chatOptions, cancellationToken: ct);
         var reasoning = string.Concat(response.Messages.SelectMany(static m => m.Contents).OfType<TextReasoningContent>().Select(static r => r.Text));
         return new ModelReply(response.Text ?? string.Empty, modelId, string.IsNullOrEmpty(reasoning) ? null : reasoning);
@@ -82,7 +82,7 @@ internal sealed class ModelFabric(
         var router = await TryReadRouterAsync(ct);
         var (client, modelId) = await clientFactory.CreateAsync(Id.Brain, request.Role, request.ExplicitModel, router, ct);
         var messages = BuildMessages(request);
-        var chatOptions = BuildChatOptions(request);
+        var chatOptions = BuildChatOptions(request, router, modelId);
 
         await foreach (var update in client.GetStreamingResponseAsync(messages, chatOptions, cancellationToken: ct))
         {
@@ -125,6 +125,7 @@ internal sealed class ModelFabric(
         {
             chatOptions = new ChatOptions
             {
+                MaxOutputTokens = 1024,
                 ResponseFormat = ChatResponseFormat.ForJsonSchema(
                     schemaElement,
                     schemaName: "classification_result",
@@ -133,7 +134,34 @@ internal sealed class ModelFabric(
         }
 
         var response = await client.GetResponseAsync(messages, chatOptions, cancellationToken: ct);
-        return response.Text ?? string.Empty;
+        return UnwrapJsonPayload(response.Text);
+    }
+
+    private static string UnwrapJsonPayload(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = text.Trim();
+        if (trimmed.StartsWith("```", StringComparison.Ordinal))
+        {
+            var firstNewline = trimmed.IndexOf('\n');
+            if (firstNewline >= 0)
+            {
+                trimmed = trimmed[(firstNewline + 1)..];
+            }
+
+            if (trimmed.EndsWith("```", StringComparison.Ordinal))
+            {
+                trimmed = trimmed[..^3];
+            }
+
+            trimmed = trimmed.Trim();
+        }
+
+        return trimmed;
     }
 
     public Task<TranscriptResult> TranscribeAsync(AudioClip clip, SttOptions? options = null, CancellationToken ct = default)
@@ -160,7 +188,7 @@ internal sealed class ModelFabric(
         var endpoint = !string.IsNullOrWhiteSpace(router?.IntoChatEndpoint)
             && Uri.TryCreate(router.IntoChatEndpoint, UriKind.Absolute, out var parsed)
             ? parsed
-            : options?.Value.IntoChatEndpoint;
+            : options?.Value.IntoChatEndpoint ?? SparkClusterStore.TryResolveStoredEndpoint();
         if (endpoint is null || intoChatHttp is null)
         {
             throw new InvalidOperationException("image_generation_unavailable: Configure IntoChat Spark server URL in Settings -> AI & Providers to generate images.");
@@ -243,14 +271,65 @@ internal sealed class ModelFabric(
         return messages;
     }
 
-    private static ChatOptions? BuildChatOptions(FabricChatRequest request)
-        => request.MaxOutputTokens is null && request.Temperature is null
+    private static ChatOptions? BuildChatOptions(
+        FabricChatRequest request,
+        ProviderRouterSnapshotDto? router,
+        string resolvedModel)
+    {
+        var minThinkingTokens = IsThinkingRoute(router, resolvedModel, request.ExplicitModel?.Value) ? 1024 : (int?)null;
+        var maxTokens = request.MaxOutputTokens is { } requested
+            ? (minThinkingTokens is { } floor ? Math.Max(requested, floor) : requested)
+            : (int?)null;
+
+        return maxTokens is null && request.Temperature is null
             ? null
             : new ChatOptions
             {
-                MaxOutputTokens = request.MaxOutputTokens,
+                MaxOutputTokens = maxTokens,
                 Temperature = request.Temperature,
             };
+    }
+
+    private static bool IsThinkingRoute(
+        ProviderRouterSnapshotDto? router,
+        string resolvedModel,
+        string? explicitModel)
+    {
+        var target = string.IsNullOrWhiteSpace(explicitModel) ? resolvedModel : explicitModel.Trim();
+        if (router?.Providers is { Length: > 0 })
+        {
+            foreach (var provider in router.Providers)
+            {
+                foreach (var model in provider.Models)
+                {
+                    if (string.Equals(model.ModelId, target, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(model.ModelId, resolvedModel, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (model.HasCapability("thinking") || model.HasCapability("reasoning"))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (router?.AvailableModes is { Length: > 0 })
+        {
+            var deepMode = router.AvailableModes.FirstOrDefault(static m =>
+                string.Equals(m.ModeId, "intochat/deep", StringComparison.OrdinalIgnoreCase));
+            if (deepMode is not null
+                && (string.Equals(target, "intochat/auto", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(target, "intochat/deep", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(target, deepMode.ModelId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(resolvedModel, deepMode.ModelId, StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool TryParseJsonSchema(string? jsonSchema, out JsonElement schemaElement)
     {
