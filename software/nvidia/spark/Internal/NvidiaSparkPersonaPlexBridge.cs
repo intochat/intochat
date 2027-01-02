@@ -7,15 +7,15 @@ using Concentus.Oggfile;
 
 namespace Nvidia.Software.Spark.Internal;
 
-internal static class NvidiaSparkPersonaPlexBridge
+internal sealed class NvidiaSparkPersonaPlexBridge : IDisposable
 {
     private const int MoshiSampleRate = 24_000;
     private const int FrameSamples = 960; // 40 ms @ 24 kHz
-    private static readonly SemaphoreSlim SessionGate = new(1, 1);
-    private static readonly object ActiveCtsLock = new();
-    private static CancellationTokenSource? s_activeSessionCts;
+    private readonly SemaphoreSlim _sessionGate = new(1, 1);
+    private readonly Lock _activeCtsLock = new();
+    private CancellationTokenSource? _activeSessionCts;
 
-    public static async Task RunAsync(
+    public async Task RunAsync(
         WebSocket clientSocket,
         Uri personaplexWsBase,
         string voice,
@@ -28,9 +28,9 @@ internal static class NvidiaSparkPersonaPlexBridge
         var outRate = Math.Clamp(outputRate, 8_000, 48_000);
 
         CancellationTokenSource? priorCts;
-        lock (ActiveCtsLock)
+        lock (_activeCtsLock)
         {
-            priorCts = s_activeSessionCts;
+            priorCts = _activeSessionCts;
         }
 
         if (priorCts is not null)
@@ -39,11 +39,11 @@ internal static class NvidiaSparkPersonaPlexBridge
             catch (ObjectDisposedException) { }
         }
 
-        await SessionGate.WaitAsync(ct).ConfigureAwait(false);
+        await _sessionGate.WaitAsync(ct).ConfigureAwait(false);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        lock (ActiveCtsLock)
+        lock (_activeCtsLock)
         {
-            s_activeSessionCts = cts;
+            _activeSessionCts = cts;
         }
 
         ClientWebSocket? upstream = null;
@@ -235,17 +235,21 @@ internal static class NvidiaSparkPersonaPlexBridge
         finally
         {
             upstream?.Dispose();
-            lock (ActiveCtsLock)
+            lock (_activeCtsLock)
             {
-                if (ReferenceEquals(s_activeSessionCts, cts))
+                if (ReferenceEquals(_activeSessionCts, cts))
                 {
-                    s_activeSessionCts = null;
+                    _activeSessionCts = null;
                 }
             }
 
-            SessionGate.Release();
+            // A call can outlive the kernel's shutdown wait, and then the gate is already gone.
+            try { _sessionGate.Release(); }
+            catch (ObjectDisposedException) { }
         }
     }
+
+    public void Dispose() => _sessionGate.Dispose();
 
     private static async Task CloseGracefullyAsync(WebSocket ws)
     {

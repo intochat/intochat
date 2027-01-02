@@ -266,6 +266,7 @@ internal static class NvidiaSparkEndpoints
     private static async Task<IResult> HandleVoiceWebSocketAsync(
         HttpContext http,
         NvidiaSparkClusterService cluster,
+        NvidiaSparkPersonaPlexBridge bridge,
         CancellationToken ct)
     {
         if (!cluster.Options.HostMode) { return Results.NotFound(); }
@@ -282,7 +283,7 @@ internal static class NvidiaSparkEndpoints
         using var ws = await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
         try
         {
-            await NvidiaSparkPersonaPlexBridge.RunAsync(ws, cluster.Options.PersonaPlexWsEndpoint, voice, prompt, inRate, outRate, ct).ConfigureAwait(false);
+            await bridge.RunAsync(ws, cluster.Options.PersonaPlexWsEndpoint, voice, prompt, inRate, outRate, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is OperationCanceledException or System.Net.WebSockets.WebSocketException or IOException)
         {

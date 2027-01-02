@@ -1,0 +1,95 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Options;
+
+namespace Nvidia.Software.Spark.Internal;
+
+internal readonly record struct SparkProcessResult(int ExitCode, string StdOut, string StdErr);
+
+internal interface ISparkProcessRunner
+{
+    Task<SparkProcessResult> RunAsync(string fileName, IEnumerable<string> args, TimeSpan timeout, CancellationToken ct);
+}
+
+internal interface ISparkNodeMemoryReader
+{
+    SparkNodeMemoryWire ReadLocal();
+
+    /// <summary>Null when this machine has no worker node to ask, or the worker did not answer.</summary>
+    Task<SparkNodeMemoryWire?> ReadWorkerAsync(CancellationToken ct);
+}
+
+internal interface ISparkFileProbe
+{
+    bool Exists(string path);
+}
+
+internal sealed class SparkProcessRunner : ISparkProcessRunner
+{
+    public async Task<SparkProcessResult> RunAsync(string fileName, IEnumerable<string> args, TimeSpan timeout, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(fileName)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in args) { psi.ArgumentList.Add(arg); }
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {fileName}.");
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeout);
+
+        var outTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
+        var errTask = proc.StandardError.ReadToEndAsync(cts.Token);
+        try
+        {
+            await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try { proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            throw;
+        }
+
+        return new SparkProcessResult(proc.ExitCode, await outTask.ConfigureAwait(false), await errTask.ConfigureAwait(false));
+    }
+}
+
+internal sealed class SparkNodeMemoryReader(ISparkProcessRunner processes, IOptions<NvidiaSparkOptions> options) : ISparkNodeMemoryReader
+{
+    private readonly NvidiaSparkOptions _opts = options.Value;
+
+    public SparkNodeMemoryWire ReadLocal()
+    {
+        if (OperatingSystem.IsLinux() && File.Exists("/proc/meminfo"))
+        {
+            return NvidiaSparkClusterService.ParseMemInfo(File.ReadAllText("/proc/meminfo"));
+        }
+
+        return new SparkNodeMemoryWire(0, 0, 0, 0);
+    }
+
+    public async Task<SparkNodeMemoryWire?> ReadWorkerAsync(CancellationToken ct)
+    {
+        if (!OperatingSystem.IsLinux() || string.IsNullOrWhiteSpace(_opts.WorkerSshHost))
+        {
+            return null;
+        }
+
+        var res = await processes.RunAsync(
+            "ssh",
+            ["-o", "BatchMode=yes", "-o", "ConnectTimeout=2", $"{_opts.WorkerSshUser}@{_opts.WorkerSshHost}", "cat /proc/meminfo"],
+            TimeSpan.FromSeconds(3),
+            ct).ConfigureAwait(false);
+
+        return res.ExitCode == 0 && !string.IsNullOrWhiteSpace(res.StdOut)
+            ? NvidiaSparkClusterService.ParseMemInfo(res.StdOut)
+            : null;
+    }
+}
+
+internal sealed class SparkFileProbe : ISparkFileProbe
+{
+    public bool Exists(string path) => File.Exists(path);
+}

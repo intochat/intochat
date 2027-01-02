@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -12,6 +11,9 @@ namespace Nvidia.Software.Spark.Internal;
 internal sealed class NvidiaSparkClusterService(
     IHttpClientFactory httpClientFactory,
     IOptions<NvidiaSparkOptions> options,
+    ISparkProcessRunner processes,
+    ISparkNodeMemoryReader memory,
+    ISparkFileProbe files,
     TimeProvider? clock = null,
     ILogger<NvidiaSparkClusterService>? logger = null) : IDisposable
 {
@@ -61,16 +63,6 @@ internal sealed class NvidiaSparkClusterService(
             Math.Round(Math.Max(0.0, swapTotal - swapFree), 2));
     }
 
-    public SparkNodeMemoryWire ReadLocalMemInfo()
-    {
-        if (OperatingSystem.IsLinux() && File.Exists("/proc/meminfo"))
-        {
-            return ParseMemInfo(File.ReadAllText("/proc/meminfo"));
-        }
-
-        return new SparkNodeMemoryWire(0, 0, 0, 0);
-    }
-
     public async Task<SparkClusterHealthWire> GetHealthAsync(string? hostHeader = null, CancellationToken ct = default)
     {
         var vllmTask = ProbeHttpAsync(new Uri(_opts.VllmEndpoint, "/v1/models"), ct);
@@ -80,14 +72,14 @@ internal sealed class NvidiaSparkClusterService(
 
         await Task.WhenAll(vllmTask, llamaTask, ppTask, workerMemTask).ConfigureAwait(false);
 
-        var pgx1 = ReadLocalMemInfo();
+        var pgx1 = memory.ReadLocal();
         var pgx2 = workerMemTask.Result;
         var totalGib = pgx1.TotalGib + (pgx2?.TotalGib ?? 0.0);
         var usedGib = pgx1.UsedGib + (pgx2?.UsedGib ?? 0.0);
         var swapGib = pgx1.SwapUsedGib + (pgx2?.SwapUsedGib ?? 0.0);
 
         var museReady = llamaTask.Result || HasOnDemandMuseAssets();
-        var fluxReady = !string.IsNullOrWhiteSpace(_opts.SdCliPath) && (pgx2 is not null || File.Exists(_opts.SdCliPath));
+        var fluxReady = !string.IsNullOrWhiteSpace(_opts.SdCliPath) && (pgx2 is not null || files.Exists(_opts.SdCliPath));
         var backends = new SparkBackendsStatusWire(
             DeepSeekV4Flash: vllmTask.Result,
             MuseGlimmerUncensored: museReady,
@@ -166,16 +158,16 @@ internal sealed class NvidiaSparkClusterService(
             }
 
             var composeFile = Path.Combine(_opts.ComposeDir, "docker-compose.pgx1.yml");
-            if (!File.Exists(composeFile))
+            if (!files.Exists(composeFile))
             {
                 composeFile = Path.Combine(_opts.ComposeDir, "docker-compose.yml");
             }
-            if (!File.Exists(composeFile))
+            if (!files.Exists(composeFile))
             {
                 return false;
             }
 
-            var start = await RunProcessAsync(
+            var start = await processes.RunAsync(
                 "docker",
                 ["compose", "-f", composeFile, "--profile", "on-demand", "up", "-d", "llamacpp-muse"],
                 TimeSpan.FromSeconds(30),
@@ -229,14 +221,14 @@ internal sealed class NvidiaSparkClusterService(
         try
         {
             var runLocally = IsLoopbackHost(_opts.WorkerSshHost)
-                || (File.Exists(_opts.SdCliPath) && File.Exists(Path.Combine(_opts.FluxModelDir, "flux1-schnell-Q4_0.gguf")));
+                || (files.Exists(_opts.SdCliPath) && files.Exists(Path.Combine(_opts.FluxModelDir, "flux1-schnell-Q4_0.gguf")));
 
             if (runLocally && OperatingSystem.IsLinux())
             {
                 await _museLock.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
-                    await RunProcessAsync("docker", ["stop", "pgx-muse-uncensored"], TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
+                    await processes.RunAsync("docker", ["stop", "pgx-muse-uncensored"], TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -245,8 +237,8 @@ internal sealed class NvidiaSparkClusterService(
             }
 
             var res = runLocally
-                ? await RunProcessAsync("/bin/bash", ["-c", remoteCmd], TimeSpan.FromSeconds(180), ct).ConfigureAwait(false)
-                : await RunProcessAsync(
+                ? await processes.RunAsync("/bin/bash", ["-c", remoteCmd], TimeSpan.FromSeconds(180), ct).ConfigureAwait(false)
+                : await processes.RunAsync(
                     "ssh",
                     ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", $"{_opts.WorkerSshUser}@{_opts.WorkerSshHost}", remoteCmd],
                     TimeSpan.FromSeconds(180),
@@ -317,11 +309,6 @@ internal sealed class NvidiaSparkClusterService(
 
     private async Task<SparkNodeMemoryWire?> ReadWorkerMemInfoCachedAsync(CancellationToken ct)
     {
-        if (!OperatingSystem.IsLinux() || string.IsNullOrWhiteSpace(_opts.WorkerSshHost))
-        {
-            return null;
-        }
-
         var now = _clock.GetUtcNow();
         if (_cachedWorkerMem is { } cached && now - _cachedWorkerMemAt < WorkerMemCacheTtl)
         {
@@ -337,18 +324,11 @@ internal sealed class NvidiaSparkClusterService(
                 return hit;
             }
 
-            var res = await RunProcessAsync(
-                "ssh",
-                ["-o", "BatchMode=yes", "-o", "ConnectTimeout=2", $"{_opts.WorkerSshUser}@{_opts.WorkerSshHost}", "cat /proc/meminfo"],
-                TimeSpan.FromSeconds(3),
-                ct).ConfigureAwait(false);
-
-            if (res.ExitCode == 0 && !string.IsNullOrWhiteSpace(res.StdOut))
+            if (await memory.ReadWorkerAsync(ct).ConfigureAwait(false) is { } read)
             {
-                var parsed = ParseMemInfo(res.StdOut);
-                _cachedWorkerMem = parsed;
+                _cachedWorkerMem = read;
                 _cachedWorkerMemAt = _clock.GetUtcNow();
-                return parsed;
+                return read;
             }
 
             return _cachedWorkerMem;
@@ -378,7 +358,7 @@ internal sealed class NvidiaSparkClusterService(
                 await Task.Delay(TimeSpan.FromSeconds(_opts.MuseIdleTimeoutSeconds), _clock, token).ConfigureAwait(false);
                 if (_clock.GetUtcNow() - _lastMuseUseUtc >= TimeSpan.FromSeconds(_opts.MuseIdleTimeoutSeconds))
                 {
-                    await RunProcessAsync("docker", ["stop", "pgx-muse-uncensored"], TimeSpan.FromSeconds(20), CancellationToken.None).ConfigureAwait(false);
+                    await processes.RunAsync("docker", ["stop", "pgx-muse-uncensored"], TimeSpan.FromSeconds(20), CancellationToken.None).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -389,8 +369,8 @@ internal sealed class NvidiaSparkClusterService(
 
     private bool HasOnDemandMuseAssets()
         => OperatingSystem.IsLinux()
-        && File.Exists("/data/models/gguf/muse-glimmer-1.5-uncensored/Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf")
-        && File.Exists(Path.Combine(_opts.ComposeDir, "docker-compose.pgx1.yml"));
+        && files.Exists("/data/models/gguf/muse-glimmer-1.5-uncensored/Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf")
+        && files.Exists(Path.Combine(_opts.ComposeDir, "docker-compose.pgx1.yml"));
 
     private static Uri ToHttpUri(Uri wsUri)
     {
@@ -405,38 +385,6 @@ internal sealed class NvidiaSparkClusterService(
     private static bool IsLoopbackHost(string host)
         => string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
         || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
-
-    private readonly record struct ProcessResult(int ExitCode, string StdOut, string StdErr);
-
-    private static async Task<ProcessResult> RunProcessAsync(string fileName, IEnumerable<string> args, TimeSpan timeout, CancellationToken ct)
-    {
-        var psi = new ProcessStartInfo(fileName)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in args) { psi.ArgumentList.Add(arg); }
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {fileName}.");
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(timeout);
-
-        var outTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
-        var errTask = proc.StandardError.ReadToEndAsync(cts.Token);
-        try
-        {
-            await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            try { proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            throw;
-        }
-
-        return new ProcessResult(proc.ExitCode, await outTask.ConfigureAwait(false), await errTask.ConfigureAwait(false));
-    }
 
     public void Dispose()
     {

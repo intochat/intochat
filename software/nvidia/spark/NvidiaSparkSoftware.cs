@@ -60,7 +60,11 @@ public sealed class NvidiaSparkSoftware : ISoftware<NvidiaSparkOptions, NvidiaSp
         });
 
         services.TryAddSingleton<NvidiaSparkMetrics>();
+        services.TryAddSingleton<ISparkProcessRunner, SparkProcessRunner>();
+        services.TryAddSingleton<ISparkNodeMemoryReader, SparkNodeMemoryReader>();
+        services.TryAddSingleton<ISparkFileProbe, SparkFileProbe>();
         services.TryAddSingleton<NvidiaSparkClusterService>();
+        services.TryAddSingleton<NvidiaSparkPersonaPlexBridge>();
         services.TryAddSingleton<NvidiaSparkAccelerator>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeAccelerator, NvidiaSparkAccelerator>(
             static sp => sp.GetRequiredService<NvidiaSparkAccelerator>()));
