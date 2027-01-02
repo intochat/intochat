@@ -359,7 +359,7 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
                         using var b = await probe.GetAsync("/_instances/os-b/ready", ct).ConfigureAwait(false);
                         return a.StatusCode == HttpStatusCode.OK && b.StatusCode == HttpStatusCode.OK;
                     }
-                    catch (HttpRequestException)
+                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                     {
                         return false;
                     }
@@ -414,6 +414,10 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
                     catch (HttpRequestException)
                     {
                         return true;
+                    }
+                    catch (TaskCanceledException)
+                    {
+                        return false;
                     }
                 },
                 timeout: TimeSpan.FromSeconds(10),
@@ -511,7 +515,7 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
                         using var ready = await direct.GetAsync("/ready", ct).ConfigureAwait(false);
                         return ready.StatusCode == HttpStatusCode.OK;
                     }
-                    catch (HttpRequestException)
+                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                     {
                         return false;
                     }

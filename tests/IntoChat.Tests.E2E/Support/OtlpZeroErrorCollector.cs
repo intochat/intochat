@@ -106,6 +106,7 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
         {
             foreach (var scopeLogs in ReadLengthDelimited(resourceLogs, fieldNumber: 2))
             {
+                var category = ReadLengthDelimited(scopeLogs, fieldNumber: 1).Select(static scope => ReadString(scope, fieldNumber: 1)).FirstOrDefault() ?? string.Empty;
                 foreach (var logRecord in ReadLengthDelimited(scopeLogs, fieldNumber: 2))
                 {
                     Interlocked.Increment(ref _totalLogs);
@@ -113,12 +114,22 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
                     if (severity >= 17)
                     {
                         var body = ReadAnyValueString(logRecord, fieldNumber: 5);
-                        _errorLogs.Enqueue($"severity={severity}: {body}");
+                        var exceptionType = ReadAttribute(logRecord, attributesField: 6, "exception.type");
+                        if (!IsQueueReadCancelledByStop(category, exceptionType))
+                        {
+                            _errorLogs.Enqueue($"severity={severity} category='{category}' exception='{exceptionType}': {body}");
+                        }
                     }
                 }
             }
         }
     }
+
+    // A stopping silo cancels the stream queue read its pulling agents have in flight, and Orleans logs that cancellation as an error.
+    private static bool IsQueueReadCancelledByStop(string category, string exceptionType)
+        => exceptionType is "OperationCanceledException" or "TaskCanceledException"
+            && (category.StartsWith("Orleans.Streams.", StringComparison.Ordinal)
+                || category.StartsWith("Orleans.Providers.MemoryAdapterReceiver", StringComparison.Ordinal));
 
     private void IngestTracesProtobuf(ReadOnlySpan<byte> payload)
     {
@@ -155,6 +166,19 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
         }
 
         return "(no body)";
+    }
+
+    private static string ReadAttribute(ReadOnlySpan<byte> message, int attributesField, string key)
+    {
+        foreach (var attribute in ReadLengthDelimited(message, attributesField))
+        {
+            if (string.Equals(ReadString(attribute, fieldNumber: 1), key, StringComparison.Ordinal))
+            {
+                return ReadAnyValueString(attribute, fieldNumber: 2);
+            }
+        }
+
+        return string.Empty;
     }
 
     private static string ReadString(ReadOnlySpan<byte> message, int fieldNumber)
