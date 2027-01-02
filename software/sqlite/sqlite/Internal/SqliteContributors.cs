@@ -12,7 +12,8 @@ internal sealed class SqliteDataSourceContributor : IDataSourceContributor
             BrandAsset: "assets/icons/brands/sqlite.png",
             Kind: DataEngineKind.Sql,
             ConnectionSummary: "sqlite://local/orleans.db (WAL)",
-            IsHealthy: true));
+            IsHealthy: true,
+            SqlNeuronType: SqliteDatabase.TypeName));
 }
 
 internal sealed class SqliteSettingsContributor : ISettingsContributor

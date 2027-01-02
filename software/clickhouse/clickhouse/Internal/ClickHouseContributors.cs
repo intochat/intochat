@@ -1,3 +1,4 @@
+using ClickHouse.Software.ClickHouse.Contracts;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Settings;
 
@@ -12,7 +13,8 @@ internal sealed class ClickHouseDataSourceContributor : IDataSourceContributor
             BrandAsset: "assets/icons/brands/clickhouse.png",
             Kind: DataEngineKind.TimeSeries,
             ConnectionSummary: "http://localhost:8123 (Analytical)",
-            IsHealthy: true));
+            IsHealthy: true,
+            SqlNeuronType: IClickHouseDatabase.TypeName));
 }
 
 internal sealed class ClickHouseSettingsContributor : ISettingsContributor

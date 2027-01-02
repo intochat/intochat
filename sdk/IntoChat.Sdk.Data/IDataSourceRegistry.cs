@@ -11,6 +11,7 @@ public enum DataEngineKind
     TimeSeries = 3,
 }
 
+/// <param name="SqlNeuronType">The neuron type answering <see cref="ISqlDatabase"/> for this source; null when it takes no SQL.</param>
 [GenerateSerializer, Immutable, Alias("data.source-descriptor")]
 public sealed record DataSourceDescriptor(
     [property: Id(0)] string Id,
@@ -18,7 +19,8 @@ public sealed record DataSourceDescriptor(
     [property: Id(2)] string BrandAsset,
     [property: Id(3)] DataEngineKind Kind,
     [property: Id(4)] string ConnectionSummary,
-    [property: Id(5)] bool IsHealthy);
+    [property: Id(5)] bool IsHealthy,
+    [property: Id(6)] string? SqlNeuronType = null);
 
 public interface IDataSourceContributor
 {

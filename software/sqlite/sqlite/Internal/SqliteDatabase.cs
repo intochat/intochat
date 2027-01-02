@@ -14,12 +14,14 @@ internal sealed class SqliteDatabaseState
     [Id(0)] public string DatabaseName { get; set; } = "sqlite";
 }
 
-[GrainType("data.sql.sqlite")]
+[GrainType(TypeName)]
 internal sealed class SqliteDatabase(
     [PersistentState("state", BrainStorage.Store)] IPersistentState<SqliteDatabaseState> state,
     [PersistentState("synapses", BrainStorage.Store)] IPersistentState<SynapseTable> synapses)
     : Neuron<SqliteDatabaseState>(state, synapses), ISqlDatabase
 {
+    public const string TypeName = "data.sql.sqlite";
+
     public async Task<SqlQueryResult> QueryReadOnlyAsync(
         string sql,
         IReadOnlyDictionary<string, string?>? parameters = null,

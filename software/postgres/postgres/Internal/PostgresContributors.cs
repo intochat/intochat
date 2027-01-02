@@ -12,7 +12,8 @@ internal sealed class PostgresDataSourceContributor : IDataSourceContributor
             BrandAsset: "assets/icons/brands/postgresql.png",
             Kind: DataEngineKind.Sql,
             ConnectionSummary: "postgresql://localhost:5432/intochat",
-            IsHealthy: true));
+            IsHealthy: true,
+            SqlNeuronType: ISqlDatabase.TypeName));
 }
 
 internal sealed class PostgresSettingsContributor : ISettingsContributor

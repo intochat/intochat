@@ -22,6 +22,8 @@ public sealed class DataStudioSteps : IAsyncDisposable
     private string _lastScreenJson = string.Empty;
     private int _queryTelemetrySamples;
     private MeterListener? _meterListener;
+    private string? _answer;
+    private Exception? _refusal;
 
     private IDataStudio Studio => _harness!.Get<IDataStudio>();
 
@@ -30,7 +32,31 @@ public sealed class DataStudioSteps : IAsyncDisposable
     {
         _harness = await SoftwareTestHarness<DataStudioSoftware>.StartAsync(
             SoftwareRuntimeMode.OrleansTestCluster,
-            defaultBrain: user);
+            defaultBrain: user,
+            configureFakes: FakeDatabases.AddTo);
+    }
+
+    [When(@"""(.*)"" asks ""(.*)"" with SQL")]
+    public async Task WhenAsksWithSql(string person, string source)
+        => _refusal = await Record.ExceptionAsync(async () =>
+            _answer = (await _harness!.Get<IDataStudio>(brain: person).QuerySqlAsync(source, "SELECT 1")).Rows[0][0]);
+
+    [When(@"""(.*)"" asks the graph")]
+    public async Task WhenAsksGraph(string person)
+        => _answer = (await _harness!.Get<IDataStudio>(brain: person).QueryCypherAsync("MATCH (n) RETURN n")).Rows[0]["answer"];
+
+    [Then(@"""(.*)"" answers for ""(.*)""")]
+    public void ThenAnswersFor(string neuronType, string person)
+    {
+        Assert.Null(_refusal);
+        Assert.Equal($"{neuronType} of {person}", _answer);
+    }
+
+    [Then(@"it is refused because ""(.*)""")]
+    public void ThenRefused(string reason)
+    {
+        Assert.NotNull(_refusal);
+        Assert.Equal(reason, _refusal.Message);
     }
 
     [When(@"""(.*)"" queries ""(.*)"" on ""(.*)"" via IDataStudio")]
@@ -133,88 +159,4 @@ public sealed class DataStudioSteps : IAsyncDisposable
             await _harness.DisposeAsync();
         }
     }
-}
-
-[GrainType("test.datastudio.sql")]
-internal sealed class TestSqlDatabase : Neuron, ISqlDatabase
-{
-    public Task<SqlQueryResult> QueryReadOnlyAsync(
-        string sql,
-        IReadOnlyDictionary<string, string?>? parameters = null,
-        int maxRows = 200,
-        CancellationToken ct = default)
-    {
-        if (!sql.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("Only read-only SELECT queries are allowed.");
-        }
-
-        return Task.FromResult(new SqlQueryResult(["count"], [["42"]], 1, false, 1.0));
-    }
-
-    public Task<long> ExecuteAsync(
-        string sql,
-        IReadOnlyDictionary<string, string?>? parameters = null,
-        CancellationToken ct = default)
-        => Task.FromResult(1L);
-
-    public Task<SqlSchemaDto> ReadSchemaAsync(string? table = null, CancellationToken ct = default)
-        => Task.FromResult(new SqlSchemaDto("sqlite", []));
-
-    public Task<SqlQueryResult> InspectSqliteFileAsync(
-        StorageRef sqliteFile,
-        string sql,
-        int maxRows = 200,
-        CancellationToken ct = default)
-    {
-        if (!sql.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("Only read-only SELECT queries are allowed.");
-        }
-
-        return Task.FromResult(new SqlQueryResult(["count"], [["42"]], 1, false, 1.0));
-    }
-}
-
-[GrainType("test.datastudio.graph")]
-internal sealed class TestGraphDatabase : Neuron, IGraphDatabase
-{
-    public Task<GraphQueryResult> QueryReadAsync(
-        string cypher,
-        IReadOnlyDictionary<string, object?>? parameters = null,
-        int maxRows = 1000,
-        CancellationToken ct = default)
-        => Task.FromResult(new GraphQueryResult([], [], 0, 0, 1.0));
-
-    public Task<GraphQueryResult> MutateAsync(
-        string cypher,
-        IReadOnlyDictionary<string, object?>? parameters = null,
-        CancellationToken ct = default)
-        => Task.FromResult(new GraphQueryResult([], [], 0, 0, 1.0));
-
-    public Task<GraphQueryResult> UpsertNodeAsync(
-        string label,
-        string keyProperty,
-        object keyValue,
-        IReadOnlyDictionary<string, object?>? properties = null,
-        CancellationToken ct = default)
-        => Task.FromResult(new GraphQueryResult([], [], 1, 0, 1.0));
-
-    public Task<GraphQueryResult> UpsertRelationshipAsync(
-        string fromLabel,
-        string fromKeyProperty,
-        object fromKeyValue,
-        string relationshipType,
-        string toLabel,
-        string toKeyProperty,
-        object toKeyValue,
-        IReadOnlyDictionary<string, object?>? properties = null,
-        CancellationToken ct = default)
-        => Task.FromResult(new GraphQueryResult([], [], 0, 1, 1.0));
-
-    public Task<GraphSnapshot> SnapshotAsync(int maxNodes = 250, int maxRelationships = 500, CancellationToken ct = default)
-        => Task.FromResult(new GraphSnapshot([], []));
-
-    public Task FlushCheckpointAsync(CancellationToken ct = default)
-        => Task.CompletedTask;
 }
