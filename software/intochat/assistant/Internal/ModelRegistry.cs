@@ -464,7 +464,7 @@ internal sealed class ModelRegistry(
         if (liveOpenAiModels is { Length: > 0 })
         {
             // A custom server may list any id. A choice is saved by id alone, so an id that another provider
-            // owns stays with that provider.
+            // or an IntoChat route owns stays there.
             var oIdx = cloudStatuses.FindIndex(static p => string.Equals(p.ProviderId, "openai", StringComparison.OrdinalIgnoreCase));
             var taken = cloudStatuses.Where((_, i) => i != oIdx).SelectMany(static p => p.Models)
                 .Concat(ollamaModels)
@@ -472,7 +472,7 @@ internal sealed class ModelRegistry(
                 .Select(static m => m.ModelId)
                 .Concat(cluster?.DiscoveredModelIds ?? [])
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            ModelDescriptorDto[] own = [.. liveOpenAiModels.Where(m => !taken.Contains(m.ModelId) && KnownModels.CommandLineId(m.ModelId) is null)];
+            ModelDescriptorDto[] own = [.. liveOpenAiModels.Where(m => !taken.Contains(m.ModelId) && !IsRoute(m.ModelId) && KnownModels.CommandLineId(m.ModelId) is null)];
             cloudStatuses[oIdx] = cloudStatuses[oIdx] with
             {
                 Models = own,
@@ -517,14 +517,12 @@ internal sealed class ModelRegistry(
             new("intochat/deep", "IntoChat Deep", hardBinding.IsReady ? $"Deep · {hardBinding.ResolvedDisplayName}" : "Deep reasoning, coding & tools") { Tags = ["Reasoning"] },
         };
 
-        if (!policy.DisallowUncensoredModels)
+        if (sparkConnected && !policy.DisallowUncensoredModels)
         {
             intoChatModels.Add(new(
                 "intochat/uncensored",
                 "IntoChat Uncensored",
-                sparkConnected
-                    ? "Muse Glimmer 1.5 Uncensored (1M Multimodal · PGX Spark)"
-                    : "Uncensored local/private route")
+                "Muse Glimmer 1.5 Uncensored (1M Multimodal · PGX Spark)")
             { Tags = ["Uncensored"] });
         }
 
@@ -621,6 +619,7 @@ internal sealed class ModelRegistry(
             AvailableModes = filteredModes,
             ClusterSummary = cluster?.ClusterSummary,
             VoiceWsUrl = resolvedVoiceWsUrl,
+            OpenAiEndpoint = customOpenAiUri?.AbsoluteUri,
         };
     }
 
@@ -794,6 +793,10 @@ internal sealed class ModelRegistry(
         return new ModelRoleBindingDto(role, "auto", chosen.Model.ModelId, chosen.Model.DisplayName, chosen.Engine, true);
     }
 
+    private static bool IsRoute(string modelId)
+        => modelId.StartsWith("intochat/", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(modelId, "auto", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsChatCapable(ModelDescriptorDto model)
         => model.Capabilities is not { Length: > 0 }
         || model.HasCapability("completion")
@@ -834,6 +837,11 @@ internal sealed class ModelRegistry(
                 "openrouter" => role == ModelRole.Hard ? "anthropic/claude-sonnet-4.5" : "openrouter/auto",
                 _ => provider.Models.FirstOrDefault()?.ModelId ?? string.Empty,
             };
+            if (provider.ProviderId == "openai" && !provider.Models.Any(m => string.Equals(m.ModelId, model, StringComparison.OrdinalIgnoreCase)))
+            {
+                model = provider.Models.FirstOrDefault()?.ModelId ?? string.Empty;
+            }
+
             if (!string.IsNullOrEmpty(model))
             {
                 return new ModelRoleBindingDto(role, "auto", model, model, provider.DisplayName, true);

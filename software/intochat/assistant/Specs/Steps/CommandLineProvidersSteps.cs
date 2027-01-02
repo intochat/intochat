@@ -37,8 +37,28 @@ public sealed class CommandLineProvidersSteps(AssistantWorld world) : IDisposabl
     public void GivenOllamaHasTheModelWithCapabilities(string name, string capabilities)
         => world.OllamaModels = [OllamaModel(name, Split(capabilities))];
 
-    [Given("the custom OpenAI server lists the models {string}")]
-    public void GivenTheCustomOpenAiServerLists(string ids) => world.CustomOpenAiModels = Split(ids);
+    [Given("the custom OpenAI server from the configuration lists the models {string}")]
+    public void GivenTheConfiguredOpenAiServerLists(string ids) => world.CustomOpenAiModels = Split(ids);
+
+    [Given("the custom OpenAI server from Settings lists the models {string}")]
+    public void GivenTheSavedOpenAiServerLists(string ids)
+    {
+        world.CustomOpenAiModels = Split(ids);
+        world.CustomOpenAiIsSavedInSettings = true;
+    }
+
+    [Given("no IntoChat cluster is connected")]
+    public void GivenNoClusterIsConnected() => world.ClusterModels = [];
+
+    [Given("the IntoChat cluster lists the models {string}")]
+    public void GivenTheClusterLists(string ids) => world.ClusterModels = Split(ids);
+
+    [Given("the IntoChat cluster lists the models {string} with the capabilities {string}")]
+    public void GivenTheClusterListsWithCapabilities(string ids, string capabilities)
+    {
+        world.ClusterModels = Split(ids);
+        world.ClusterModelCapabilities = Split(capabilities);
+    }
 
     [Given("every cloud provider is connected")]
     public async Task GivenEveryCloudProviderIsConnected()
@@ -48,6 +68,14 @@ public sealed class CommandLineProvidersSteps(AssistantWorld world) : IDisposabl
         {
             await world.Models.SetProviderConfiguredAsync(provider, true);
         }
+    }
+
+    [When("only the {string} provider is connected")]
+    public async Task WhenOnlyTheProviderIsConnected(string provider)
+    {
+        await world.BootAsync();
+        await world.Models.SetProviderConfiguredAsync(provider, true);
+        _router = await world.Models.ReadRouterAsync();
     }
 
     [Given("the owner has chosen the model {string}")]
@@ -123,11 +151,11 @@ public sealed class CommandLineProvidersSteps(AssistantWorld world) : IDisposabl
     [Then("every listed model resolves to the client of the provider that lists it")]
     public async Task ThenEveryListedModelResolvesToItsProvider()
     {
-        // The "intochat" row holds routes such as Auto, which pick a model of another row by design.
+        // Four entries of the "intochat" row are routes to a model of another row. The next step checks them.
         var misrouted = new List<string>();
-        foreach (var provider in _router!.Providers.Where(static p => p.ProviderId != "intochat"))
+        foreach (var provider in _router!.Providers)
         {
-            foreach (var model in provider.Models)
+            foreach (var model in provider.Models.Where(m => provider.ProviderId != "intochat" || !Routes.ContainsKey(m.ModelId)))
             {
                 var (client, _) = await ResolveAsync(ModelRole.Medium, model.ModelId);
                 if (ProviderOf(client) is var actual && actual != provider.ProviderId)
@@ -139,6 +167,29 @@ public sealed class CommandLineProvidersSteps(AssistantWorld world) : IDisposabl
 
         Assert.Empty(misrouted);
     }
+
+    [Then("every IntoChat route resolves to the model that it names")]
+    public async Task ThenEveryRouteResolvesToTheModelItNames()
+    {
+        foreach (var (route, role) in Routes)
+        {
+            Assert.Contains(Provider("intochat").Models, m => m.ModelId == route);
+            var named = Binding(role.ToString());
+            Assert.True(named.IsReady);
+            var owner = Assert.Single(
+                _router!.Providers,
+                p => p.Models.Any(m => m.ModelId == named.ResolvedModelId));
+
+            var (client, modelId) = await ResolveAsync(ModelRole.Medium, route);
+
+            Assert.Equal(named.ResolvedModelId, modelId);
+            Assert.Equal(owner.ProviderId, ProviderOf(client));
+        }
+    }
+
+    [Then("the picker does not list {string}")]
+    public void ThenThePickerDoesNotList(string modelId)
+        => Assert.DoesNotContain(_router!.Providers.SelectMany(static p => p.Models), m => m.ModelId == modelId);
 
     [Then("the picker marks {string} as the chosen model")]
     public void ThenThePickerMarks(string modelId) => Assert.Equal(modelId, _router!.SelectedModelId);
@@ -175,6 +226,13 @@ public sealed class CommandLineProvidersSteps(AssistantWorld world) : IDisposabl
         Assert.True(Binding(role).IsReady);
         var (client, _) = await ResolveAsync(Enum.Parse<ModelRole>(role), modelId: null);
         Assert.Equal(provider, ProviderOf(client));
+    }
+
+    [Then("the {string} role resolves to the model {string}")]
+    public async Task ThenTheRoleResolvesToTheModel(string role, string modelId)
+    {
+        var (_, resolvedId) = await ResolveAsync(Enum.Parse<ModelRole>(role), modelId: null);
+        Assert.Equal(modelId, resolvedId);
     }
 
     [Then("the cards of {string} are shown")]
@@ -247,6 +305,14 @@ public sealed class CommandLineProvidersSteps(AssistantWorld world) : IDisposabl
 
     public void Dispose() => _program?.Dispose();
 
+    private static readonly Dictionary<string, ModelRole> Routes = new()
+    {
+        ["intochat/auto"] = ModelRole.Medium,
+        ["intochat/spark"] = ModelRole.Light,
+        ["intochat/deep"] = ModelRole.Hard,
+        ["intochat/vision"] = ModelRole.Vision,
+    };
+
     private ModelProviderStatusDto Provider(string id) => Assert.Single(_router!.Providers, p => p.ProviderId == id);
 
     private ModelRoleBindingDto Binding(string role) => Assert.Single(_router!.RoleBindings!, b => b.Role == Enum.Parse<ModelRole>(role));
@@ -254,7 +320,7 @@ public sealed class CommandLineProvidersSteps(AssistantWorld world) : IDisposabl
     private Task<(IChatClient Client, string ModelId)> ResolveAsync(ModelRole role, string? modelId)
         => world.Clients.CreateAsync(new BrainId("owner"), role, modelId is null ? null : new ModelId(modelId), _router, TestContext.Current.CancellationToken);
 
-    private static string ProviderOf(IChatClient client)
+    private string ProviderOf(IChatClient client)
     {
         if (client.GetService<AntigravityCliChatClient>() is not null)
         {
@@ -265,7 +331,9 @@ public sealed class CommandLineProvidersSteps(AssistantWorld world) : IDisposabl
         return metadata?.ProviderUri?.Host switch
         {
             "openrouter.ai" => "openrouter",
-            "api.openai.com" or AssistantWorld.CustomOpenAiHost => "openai",
+            AssistantWorld.CustomOpenAiHost => "openai",
+            "api.openai.com" => world.CustomOpenAiModels.Length == 0 ? "openai" : "the public OpenAI server",
+            AssistantWorld.ClusterHost => "intochat",
             "api.anthropic.com" => "anthropic",
             "generativelanguage.googleapis.com" => "google",
             "localhost" or "127.0.0.1" => "ollama",

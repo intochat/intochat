@@ -73,12 +73,12 @@ internal sealed partial class TurnPipeline(
             return false;
         }
 
-        var listed = router?.Providers
-            .FirstOrDefault(static p => string.Equals(p.ProviderId, "ollama", StringComparison.OrdinalIgnoreCase))
-            ?.Models.FirstOrDefault(m => string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase));
-        return listed is { Capabilities.Length: > 0 }
-            ? listed.HasCapability("tools")
-            : KnownModels.Find(modelId)?.Can.HasFlag(ModelAbilities.Tools) ?? true;
+        var reported = router?.Providers
+            .SelectMany(static p => p.Models)
+            .FirstOrDefault(m => m.Capabilities is { Length: > 0 } && string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase));
+        return reported?.HasCapability("tools")
+            ?? KnownModels.Find(modelId)?.Can.HasFlag(ModelAbilities.Tools)
+            ?? true;
     }
 
     public async Task<AiAskResult> ExecuteTurnAsync(

@@ -18,6 +18,7 @@ using Xunit;
 
 namespace IntoChat.Software.Assistant.Specs;
 
+[Collection(SparkStateFile.Name)]
 public sealed class ModelFabricAndSparkRoutingFacts
 {
     [Fact]

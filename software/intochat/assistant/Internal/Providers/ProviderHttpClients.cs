@@ -208,7 +208,7 @@ internal sealed class SmartRoutingChatClientFactory(
                     throw new InvalidOperationException("enterprise_policy_blocked: Uncensored models are disallowed by enterprise policy.");
                 }
 
-                return (CreateIntoChatClient(ResolveIntoChatUncensoredUpstreamModel(), routerSnapshot), "intochat/uncensored");
+                return (CreatePrivateServerClient(ResolveIntoChatUncensoredUpstreamModel(), routerSnapshot), "intochat/uncensored");
             }
 
             if (mappedRole is { } mapped)
@@ -282,8 +282,7 @@ internal sealed class SmartRoutingChatClientFactory(
         }
 
         var endpoint = ResolveIntoChatEndpoint(routerSnapshot);
-        if (endpoint is null
-            || string.Equals(endpoint.Host, "generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase))
+        if (!IsPrivateServer(endpoint))
         {
             return;
         }
@@ -329,7 +328,7 @@ internal sealed class SmartRoutingChatClientFactory(
         if (await HasSecretAsync(brain, "provider.openai.api_key", ct).ConfigureAwait(false))
         {
             var model = role == ModelRole.Light ? "gpt-4.1-mini" : "gpt-4.1";
-            candidates.Add((CreateOpenAiClient(model), model));
+            candidates.Add((CreateOpenAiClient(model, routerSnapshot), model));
         }
 
         if (await HasSecretAsync(brain, "provider.google.api_key", ct).ConfigureAwait(false))
@@ -383,7 +382,7 @@ internal sealed class SmartRoutingChatClientFactory(
         if (IsListedBy("openai", modelId, routerSnapshot))
         {
             ThrowIfUncensoredIsBlocked(modelId);
-            return (CreateOpenAiClient(modelId), modelId);
+            return (CreateOpenAiClient(modelId, routerSnapshot), modelId);
         }
 
         var policy = options?.Value.GetEffectiveEnterprisePolicy();
@@ -396,12 +395,12 @@ internal sealed class SmartRoutingChatClientFactory(
                 throw new InvalidOperationException("enterprise_policy_blocked: Uncensored models are disallowed by enterprise policy.");
             }
 
-            return (CreateIntoChatClient(ResolveIntoChatUncensoredUpstreamModel(), routerSnapshot), modelId);
+            return (CreatePrivateServerClient(ResolveIntoChatUncensoredUpstreamModel(), routerSnapshot), modelId);
         }
 
         if (string.Equals(modelId, "intochat/vision", StringComparison.OrdinalIgnoreCase))
         {
-            return (CreateIntoChatClient(ResolveIntoChatVisionUpstreamModel(), routerSnapshot), modelId);
+            return (CreatePrivateServerClient(ResolveIntoChatVisionUpstreamModel(), routerSnapshot), modelId);
         }
 
         if (modelId.StartsWith("intochat/", StringComparison.OrdinalIgnoreCase))
@@ -425,7 +424,7 @@ internal sealed class SmartRoutingChatClientFactory(
         if (IsIntoChatClusterModel(modelId, routerSnapshot, endpoint))
         {
             ThrowIfUncensoredIsBlocked(modelId);
-            return (CreateIntoChatClient(modelId, routerSnapshot), modelId);
+            return (CreatePrivateServerClient(modelId, routerSnapshot), modelId);
         }
 
         if (modelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase))
@@ -450,7 +449,7 @@ internal sealed class SmartRoutingChatClientFactory(
             || modelId.StartsWith("o3", StringComparison.OrdinalIgnoreCase)
             || modelId.StartsWith("o4", StringComparison.OrdinalIgnoreCase))
         {
-            return (CreateOpenAiClient(modelId), modelId);
+            return (CreateOpenAiClient(modelId, routerSnapshot), modelId);
         }
 
         if (modelId.StartsWith("gemini", StringComparison.OrdinalIgnoreCase))
@@ -486,24 +485,15 @@ internal sealed class SmartRoutingChatClientFactory(
         ProviderRouterSnapshotDto? routerSnapshot,
         Uri? endpoint)
     {
-        if (string.Equals(modelId, "deepseek-v4-flash", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (endpoint is null)
-        {
-            return false;
-        }
-
-        if (string.Equals(modelId, "muse-glimmer-1.5-uncensored", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(modelId, "deepseek-v4-flash", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(modelId, "muse-glimmer-1.5-uncensored", StringComparison.OrdinalIgnoreCase)
             || string.Equals(modelId, "muse-glimmer-1.5", StringComparison.OrdinalIgnoreCase)
             || string.Equals(modelId, "flux-schnell", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        return IsListedBy("intochat", modelId, routerSnapshot);
+        return endpoint is not null && IsListedBy("intochat", modelId, routerSnapshot);
     }
 
     private static bool IsListedBy(string providerId, string modelId, ProviderRouterSnapshotDto? routerSnapshot)
@@ -527,15 +517,12 @@ internal sealed class SmartRoutingChatClientFactory(
 
     private string ResolveIntoChatUpstreamModel(ModelRole role, Uri? endpoint)
     {
-        var isPrivateSpark = endpoint is not null
-            && !string.Equals(endpoint.Host, "generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase);
-
         if (role == ModelRole.Vision)
         {
             return ResolveIntoChatVisionUpstreamModel();
         }
 
-        if (isPrivateSpark)
+        if (IsPrivateServer(endpoint))
         {
             var medium = string.IsNullOrWhiteSpace(options?.Value.IntoChatMediumModel)
                 ? "deepseek-v4-flash"
@@ -574,6 +561,16 @@ internal sealed class SmartRoutingChatClientFactory(
         => string.IsNullOrWhiteSpace(options?.Value.IntoChatVisionModel)
             ? "muse-glimmer-1.5-uncensored"
             : options.Value.IntoChatVisionModel.Trim();
+
+    private static bool IsPrivateServer(Uri? endpoint)
+        => endpoint is not null
+        && !string.Equals(endpoint.Host, "generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>For a model that only an IntoChat server has. Without one the turn is refused, not sent to Google.</summary>
+    private IChatClient CreatePrivateServerClient(string upstreamModel, ProviderRouterSnapshotDto? routerSnapshot)
+        => IsPrivateServer(ResolveIntoChatEndpoint(routerSnapshot))
+            ? CreateIntoChatClient(upstreamModel, routerSnapshot)
+            : throw new InvalidOperationException("intochat_server_not_connected: This model runs only on an IntoChat server, and none is connected. Pick another model.");
 
     private IChatClient CreateIntoChatClient(string upstreamModel, ProviderRouterSnapshotDto? routerSnapshot)
     {
@@ -621,9 +618,12 @@ internal sealed class SmartRoutingChatClientFactory(
         return BuildGuardedChatClient(sdkClient.AsIChatClient(modelId), GetPipeline("anthropic"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
     }
 
-    private IChatClient CreateOpenAiClient(string modelId)
+    private IChatClient CreateOpenAiClient(string modelId, ProviderRouterSnapshotDto? routerSnapshot)
     {
-        var customEndpoint = options?.Value.OpenAiEndpoint;
+        // The snapshot carries the address saved in Settings. What a custom server lists must also run there.
+        var customEndpoint = Uri.TryCreate(routerSnapshot?.OpenAiEndpoint, UriKind.Absolute, out var saved)
+            ? saved
+            : options?.Value.OpenAiEndpoint;
         if (customEndpoint is not null
             && !string.Equals(customEndpoint.Host, "api.openai.com", StringComparison.OrdinalIgnoreCase)
             && openAiCompatible is not null)

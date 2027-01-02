@@ -69,6 +69,9 @@ public sealed record ProviderRouterSnapshotDto(
     [Id(7)] public ModelModeDescriptorDto[]? AvailableModes { get; init; }
     [Id(8)] public string? ClusterSummary { get; init; }
     [Id(9)] public string? VoiceWsUrl { get; init; }
+
+    /// <summary>The custom OpenAI server, from Settings or the configuration. Its models are listed and run there.</summary>
+    [Id(10)] public string? OpenAiEndpoint { get; init; }
 }
 
 [GenerateSerializer, Immutable, Alias("ai.resolved-route")]

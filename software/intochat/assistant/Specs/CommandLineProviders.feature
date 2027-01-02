@@ -2,14 +2,47 @@ Feature: Command-line model providers
 
   Rule: A model id names one provider, and only that provider gets the turn
 
-    Scenario: No picker entry resolves to another provider's client
+    Scenario Outline: No picker entry resolves to another provider's client
       Given the Antigravity program is signed in on this machine
       And Ollama has the model "qwen/qwen3:8b"
-      And the custom OpenAI server lists the models "qwen/qwen3, llama3, anthropic/claude-sonnet-4.5, ollama/qwen/qwen3:8b, codex-cli/gpt-5.4"
+      And the custom OpenAI server from <place> lists the models "qwen/qwen3, llama3, anthropic/claude-sonnet-4.5, ollama/qwen/qwen3:8b, codex-cli/gpt-5.4, intochat/deep, auto"
+      And <cluster>
       And every cloud provider is connected
       When the model picker is read
       Then the picker lists models of "openrouter, openai, anthropic, google, antigravity, ollama"
       And every listed model resolves to the client of the provider that lists it
+      And every IntoChat route resolves to the model that it names
+
+      Examples:
+        | place             | cluster                                                                                             |
+        | the configuration | no IntoChat cluster is connected                                                                    |
+        | Settings          | no IntoChat cluster is connected                                                                    |
+        | Settings          | the IntoChat cluster lists the models "deepseek-v4-flash, muse-glimmer-1.5-uncensored, house-model" |
+
+    Scenario Outline: Auto asks a custom OpenAI server for a model that it lists
+      Given the assistant runs with its real model clients
+      And the custom OpenAI server from <place> lists the models "qwen/qwen3, llama3"
+      When only the "openai" provider is connected
+      Then the "Medium" role resolves to the client of "openai"
+      And the "Medium" role resolves to the model "llama3"
+
+      Examples:
+        | place             |
+        | the configuration |
+        | Settings          |
+
+    Scenario Outline: A model that only the IntoChat cluster has is refused when no cluster is connected
+      Given the assistant runs with its real model clients
+      And every cloud provider is connected
+      When the owner has saved the model "<saved>"
+      Then the picker does not list "<saved>"
+      And a turn is refused because "none is connected"
+
+      Examples:
+        | saved                       |
+        | intochat/uncensored         |
+        | deepseek-v4-flash           |
+        | muse-glimmer-1.5-uncensored |
 
     Scenario Outline: A saved model id from before the prefixes still resolves
       Given the Antigravity program is signed in on this machine
@@ -101,13 +134,26 @@ Feature: Command-line model providers
         | gemini-4-neon-low             | no tools  |
         | jev-latest                    | no tools  |
 
+    Scenario Outline: A cluster model is judged by what the cluster reports
+      Given the IntoChat cluster lists the models "<model>" with the capabilities "<reported>"
+      And the owner has chosen the model "<model>"
+      When the owner asks "Switch to dark mode"
+      Then the model got <tools>
+
+      Examples:
+        | model             | reported         | tools    |
+        | house-model       | chat, tools      | tools    |
+        | house-model       | chat             | no tools |
+        | flux-schnell      | image_generation | no tools |
+        | deepseek-v4-flash | chat             | no tools |
+
     Scenario: An Ollama model that reports no tool support gets no tools
       Given Ollama has the model "tiny-writer:1b" with the capabilities "completion"
       And the owner has chosen the model "ollama/tiny-writer:1b"
       When the owner asks "Switch to dark mode"
       Then the model got no tools
 
-  Rule: The bridge cannot see the person's files
+  Rule: The bridge starts in an empty folder
 
     Scenario: A turn runs the Antigravity program in an empty folder
       Given the Antigravity program is signed in on this machine

@@ -72,12 +72,12 @@ internal sealed class RecordingChatClient(IChatClient inner, Action<ChatOptions?
     }
 }
 
-internal sealed class ModelListHandler(string[] modelIds) : HttpMessageHandler
+internal sealed class ModelListHandler(string[] modelIds, string[]? capabilities = null) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
-            Content = new StringContent($$"""{"data":[{{string.Join(',', modelIds.Select(static id => $$"""{"id":"{{id}}"}"""))}}]}"""),
+            Content = new StringContent($$"""{"data":[{{string.Join(',', modelIds.Select(id => $$"""{"id":"{{id}}","capabilities":[{{string.Join(',', (capabilities ?? []).Select(static c => $"\"{c}\""))}}]}"""))}}]}"""),
         });
 }
 
@@ -118,6 +118,7 @@ public sealed class AssistantWorld : IAsyncDisposable
     public OrchestrationRunDto? ActiveRun { get; set; }
 
     internal const string CustomOpenAiHost = "models.example.test";
+    internal const string ClusterHost = "cluster.example.test";
 
     /// <summary>Where the assistant looks for the Antigravity program. Empty by default: a spec never starts the real one.</summary>
     internal string AntigravitySearchPath { get; set; } = string.Empty;
@@ -125,6 +126,11 @@ public sealed class AssistantWorld : IAsyncDisposable
     internal bool UseRealClients { get; set; }
     internal ModelDescriptorDto[] OllamaModels { get; set; } = [];
     internal string[] CustomOpenAiModels { get; set; } = [];
+    internal bool CustomOpenAiIsSavedInSettings { get; set; }
+
+    /// <summary>What a connected IntoChat cluster lists. Empty by default: no cluster is connected.</summary>
+    internal string[] ClusterModels { get; set; } = [];
+    internal string[] ClusterModelCapabilities { get; set; } = [];
 
     public async Task BootAsync()
     {
@@ -147,13 +153,20 @@ public sealed class AssistantWorld : IAsyncDisposable
                 services.Replace(ServiceDescriptor.Singleton(new AntigravityCliDiscovery(TimeProvider.System, AntigravitySearchPath)));
                 var modelList = Egress.InvokerClient(new ModelListHandler(CustomOpenAiModels), disposeHandler: true);
                 services.Replace(ServiceDescriptor.Singleton(new OpenAiModelDiscovery(new OpenAiHttpClient(modelList), new OpenAiCompatibleHttpClient(modelList), TimeProvider.System)));
+                var clusterList = Egress.InvokerClient(new ModelListHandler(ClusterModels, ClusterModelCapabilities), disposeHandler: true);
+                services.Replace(ServiceDescriptor.Singleton(new IntoChatClusterDiscovery(new IntoChatInferenceHttpClient(clusterList), TimeProvider.System)));
                 services.Configure<AssistantOptions>(o =>
                 {
                     o.EnableSystemOneFastPath = false;
                     o.EnableCommandLineProviders = CommandLineProviders;
-                    o.OpenAiEndpoint = CustomOpenAiModels.Length > 0 ? new Uri($"https://{CustomOpenAiHost}/v1/") : null;
+                    o.OpenAiEndpoint = CustomOpenAiModels.Length > 0 && !CustomOpenAiIsSavedInSettings ? new Uri($"https://{CustomOpenAiHost}/v1/") : null;
+                    o.IntoChatEndpoint = ClusterModels.Length > 0 ? new Uri($"https://{ClusterHost}/v1/") : null;
                 });
             });
+        if (CustomOpenAiIsSavedInSettings)
+        {
+            await Models.SetOpenAiEndpointAsync($"https://{CustomOpenAiHost}/v1");
+        }
     }
 
     public IAiAsk AskGrain(string conversationId = "c-1")

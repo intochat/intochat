@@ -1,6 +1,9 @@
 namespace IntoChat.Software.Assistant.Internal.Providers;
 
-/// <summary>A new, empty folder for one run of a vendor's program, so that the program finds no files of the person.</summary>
+/// <summary>
+/// A new, empty folder in which one run of a vendor's program starts, so that it does not pick up the folder that
+/// IntoChat runs in. This is no sandbox: the program runs as the person and can open any file by its full path.
+/// </summary>
 internal sealed class EmptyWorkingFolder : IDisposable
 {
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("intochat-bridge-");
