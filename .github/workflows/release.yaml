@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       skip_containers:
-        description: 'Skip container image builds on re-dispatch'
+        description: 'Skip container image builds when re-running a release tag (a run without a tag never builds them)'
         required: false
         type: boolean
         default: false
@@ -59,7 +59,7 @@ jobs:
   containers:
     name: release-containers
     needs: [gate]
-    if: ${{ !inputs.skip_containers }}
+    if: ${{ !inputs.skip_containers && needs.gate.outputs.tag != '' }}
     permissions:
       contents: write
       packages: write

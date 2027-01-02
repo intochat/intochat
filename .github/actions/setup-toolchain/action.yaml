@@ -83,7 +83,8 @@ runs:
     - if: inputs.flutter == 'true'
       uses: subosito/flutter-action@v2
       with:
-        channel: stable
+        # Flutter publishes no Linux arm64 archive. With 'master' the action clones the repository and checks out the version below.
+        channel: ${{ runner.os == 'Linux' && runner.arch == 'ARM64' && 'master' || 'stable' }}
         flutter-version: ${{ inputs.flutter-version }}
         cache: ${{ inputs.flutter-cache == 'true' || (inputs.flutter-cache == 'auto' && runner.os != 'Windows') }}
 

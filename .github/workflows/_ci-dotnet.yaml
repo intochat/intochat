@@ -296,7 +296,7 @@ jobs:
           set -euo pipefail
           dotnet build tools/IntoChat.Aspire/IntoChat.Aspire.csproj
           pids=()
-          for p in win-x64 linux-x64 osx-arm64 android ios; do
+          for p in win-x64 linux-x64 linux-arm64 osx-arm64 android ios; do
             (
               dotnet tool run aspire -- "do" package-dry-run \
                 --apphost tools/IntoChat.Aspire/IntoChat.Aspire.csproj \
