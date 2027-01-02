@@ -3,7 +3,8 @@ using IntoChat.Host.Execution;
 
 namespace IntoChat.Release.Distribution;
 
-public sealed class FlutterToolchain(string uiDirectory, string? flutterExecutable = null)
+// A null package version leaves the version to ui/pubspec.yaml, as a development build does.
+public sealed class FlutterToolchain(string uiDirectory, string? packageVersion, string? flutterExecutable = null)
 {
     private const string UiBaseEnvironmentVariable = "INTOCHATOS_UI_BASE";
     private readonly string _flutter = string.IsNullOrWhiteSpace(flutterExecutable) ? "flutter" : flutterExecutable;
@@ -100,12 +101,21 @@ public sealed class FlutterToolchain(string uiDirectory, string? flutterExecutab
     }
 
     private Task RunBuildAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
-        => HostProcess.RunCheckedAsync(new HostProcessRequest(_flutter, arguments)
+        => HostProcess.RunCheckedAsync(new HostProcessRequest(_flutter, WithPackageVersion(arguments))
         {
             WorkingDirectory = uiDirectory,
             InheritConsole = true,
             CreateNoWindow = false,
         }, cancellationToken);
+
+    private List<string> WithPackageVersion(IReadOnlyList<string> arguments)
+    {
+        if (string.IsNullOrWhiteSpace(packageVersion)) { return [.. arguments]; }
+
+        // Apple allows three numbers only; Flutter would turn 1.2.3-rc.4 into 1.2.3.4.
+        var isApple = arguments[1] is "macos" or "ios" or "ipa";
+        return [.. arguments, $"--build-name={(isApple ? packageVersion.Split('-', '+')[0] : packageVersion)}"];
+    }
 
     private static string ModeFlag(bool release) => release ? "--release" : "--debug";
 

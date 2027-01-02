@@ -179,6 +179,11 @@ internal static class DistributionAliases
         if (OperatingSystem.IsMacOS() && vpkZip is not null && File.Exists(vpkZip))
         {
             await CompanionArchiveExtractor.RunCheckedAsync("ditto", ["-x", "-k", vpkZip, dmgStage], options.RepoRoot, ct).ConfigureAwait(false);
+            if (options.EffectiveSignAppIdentity is null)
+            {
+                await DesktopDistributionPackager.VerifyMacSealAsync(Path.Combine(dmgStage, ClientPlatformTargets.MacAppBundleFolderName), options.RepoRoot, ct).ConfigureAwait(false);
+            }
+
             File.Delete(vpkZip);
             File.CreateSymbolicLink(Path.Combine(dmgStage, "Applications"), "/Applications");
             return;

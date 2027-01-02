@@ -79,7 +79,7 @@ public static class LocalDevPipelineExtensions
     private static FlutterToolchain ResolveToolchain(IDistributedApplicationBuilder builder)
     {
         var uiDir = UiDevHosting.ResolveUiDirectory(builder.AppHostDirectory, builder.Configuration["IntoChatOS:Modules:ui:Hosting:WorkingDirectory"]);
-        return new FlutterToolchain(uiDir, UiDevHosting.ResolveFlutterCommand(builder.Configuration));
+        return new FlutterToolchain(uiDir, packageVersion: null, UiDevHosting.ResolveFlutterCommand(builder.Configuration));
     }
 
     private static void RequireMacOs(string targetDescription, string stepName)

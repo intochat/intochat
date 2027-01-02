@@ -17,6 +17,9 @@
 Dockerfile* text eol=lf
 *.Dockerfile text eol=lf
 
+# codesign cannot parse an entitlements file with CRLF line endings.
+*.entitlements text eol=lf
+
 # Dart/Flutter tooling expects LF (dart format on Linux CI).
 *.dart text eol=lf
 ui/lib/src/theme/figcraft_tokens.g.dart text eol=lf

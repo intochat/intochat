@@ -41,13 +41,13 @@ public static class OsBundleStage
         var layout = PrepareLayoutSkeleton(bundleRoot, options.Platform, options.RepoRoot);
         if (options.Platform.IsMacOsDesktop() && !options.SkipFlutter)
         {
-            await BuildFlutterDesktopShellAsync(Path.Combine(options.RepoRoot, "ui"), layout, options.Platform, cancellationToken).ConfigureAwait(false);
+            await BuildFlutterDesktopShellAsync(Path.Combine(options.RepoRoot, "ui"), layout, options, cancellationToken).ConfigureAwait(false);
         }
 
         await PublishKernelAndSandboxAsync(options, rid, layout, cancellationToken).ConfigureAwait(false);
         if (!options.Platform.IsMacOsDesktop() && !options.SkipFlutter)
         {
-            await BuildFlutterDesktopShellAsync(Path.Combine(options.RepoRoot, "ui"), layout, options.Platform, cancellationToken).ConfigureAwait(false);
+            await BuildFlutterDesktopShellAsync(Path.Combine(options.RepoRoot, "ui"), layout, options, cancellationToken).ConfigureAwait(false);
         }
 
         StageCompanionRuntimeBinariesIfPresent(options.RepoRoot, rid, layout);
@@ -271,9 +271,10 @@ public static class OsBundleStage
         return CompanionArchiveExtractor.RunCheckedAsync("dotnet", args, repoRoot, ct);
     }
 
-    private static async Task BuildFlutterDesktopShellAsync(string uiDir, OsBundleLayout layout, ClientPlatform platform, CancellationToken ct)
+    private static async Task BuildFlutterDesktopShellAsync(string uiDir, OsBundleLayout layout, DistributionOptions options, CancellationToken ct)
     {
-        var toolchain = new FlutterToolchain(uiDir);
+        var platform = options.Platform;
+        var toolchain = new FlutterToolchain(uiDir, options.Stamp.Version);
         if (platform.IsWindowsDesktop())
         {
             CompanionArchiveExtractor.CopyDirectoryPreservingLinks(await toolchain.BuildWindowsDesktopAsync(true, ct).ConfigureAwait(false), layout.ShellDir);

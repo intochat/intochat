@@ -12,7 +12,7 @@ public static class MobileDistributionPackager
         var uiDir = Path.Combine(options.RepoRoot, "ui");
         var outputDir = options.ResolveOutputDir();
         _ = Directory.CreateDirectory(outputDir);
-        var toolchain = new FlutterToolchain(uiDir);
+        var toolchain = new FlutterToolchain(uiDir, options.Stamp.Version);
         var checksums = options.Platform switch
         {
             ClientPlatform.Android => await PackAndroidAsync(options, toolchain, uiDir, outputDir, cancellationToken).ConfigureAwait(false),

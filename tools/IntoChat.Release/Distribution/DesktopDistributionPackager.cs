@@ -113,9 +113,10 @@ public static partial class DesktopDistributionPackager
         args.AddRange(["--bundleId", ClientPlatformTargets.MacBundleId]);
         var icns = Path.Combine(packDir, "Contents", "Resources", "AppIcon.icns");
         if (File.Exists(icns)) { args.AddRange(["--icon", icns]); }
-        if (options.EffectiveSignAppIdentity is { } signApp) { args.AddRange(["--signAppIdentity", signApp]); }
+        args.AddRange(["--signAppIdentity", options.EffectiveSignAppIdentity ?? AdHocIdentity]);
         if (options.EffectiveSignInstallIdentity is { } signInst) { args.AddRange(["--signInstallIdentity", signInst]); }
-        if (options.EffectiveEntitlementsPath is { } entitlements) { args.AddRange(["--signEntitlements", entitlements]); }
+        var entitlements = options.EffectiveSignAppIdentity is null ? ResolveMacEntitlementsPath(options) : options.EffectiveEntitlementsPath;
+        if (entitlements is not null) { args.AddRange(["--signEntitlements", entitlements]); }
         if (options.EffectiveNotaryProfile is { } notary) { args.AddRange(["--notaryProfile", notary]); }
     }
 

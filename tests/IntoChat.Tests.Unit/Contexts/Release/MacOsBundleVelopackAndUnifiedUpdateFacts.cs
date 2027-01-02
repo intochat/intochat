@@ -230,6 +230,53 @@ public sealed class ClientDistributionAndAppleNotaryFacts
     }
 
     [Fact]
+    public void BuildVelopackArguments_WithoutAnAppleIdentity_SignsAdHocWithTheAppsEntitlements()
+    {
+        var repoRoot = RepoRoot();
+        var options = new DistributionOptions { RepoRoot = repoRoot, Platform = ClientPlatform.OsxArm64, Stamp = new ReleaseStamp("1.5.2") };
+
+        var args = ClientDistributionPackager.BuildVelopackArguments(options, Path.Combine(repoRoot, "no-bundle"), Path.Combine(repoRoot, "no-output"), "osx-arm64");
+
+        Assert.Equal("-", args[args.IndexOf("--signAppIdentity") + 1]);
+        var entitlements = args[args.IndexOf("--signEntitlements") + 1];
+        Assert.Equal(Path.Combine(repoRoot, "ui", "macos", "Runner", "Release.entitlements"), entitlements);
+        Assert.DoesNotContain("\r", File.ReadAllText(entitlements), StringComparison.Ordinal);
+        Assert.DoesNotContain("--signInstallIdentity", args);
+    }
+
+    [Fact]
+    public async Task SigningWithoutAnAppleIdentity_RepairsTheSealThatAnAddedFileBroke()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "codesign exists on macOS only.");
+
+        var ct = TestContext.Current.CancellationToken;
+        var temp = Directory.CreateTempSubdirectory("intochat-seal-");
+        try
+        {
+            var options = new DistributionOptions { RepoRoot = RepoRoot(), Platform = ClientPlatform.OsxArm64 };
+            var layout = OsBundleStage.PrepareLayoutSkeleton(temp.FullName, ClientPlatform.OsxArm64);
+            await File.WriteAllTextAsync(
+                Path.Combine(layout.MacContentsDir, "Info.plist"),
+                "<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>io.intochat.test</string><key>CFBundleExecutable</key><string>IntoChat.OS</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>",
+                ct);
+            File.Copy("/bin/echo", Path.Combine(layout.MacOsExecutablesDir, "IntoChat.OS"));
+            await DesktopDistributionPackager.SignMacAppInsideOutAsync(options, temp.FullName, ct);
+
+            await File.WriteAllTextAsync(Path.Combine(layout.MacOsExecutablesDir, "Added.dll"), "added", ct);
+            await File.WriteAllTextAsync(Path.Combine(layout.KernelDir, "appsettings.json"), "{}", ct);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => DesktopDistributionPackager.VerifyMacSealAsync(layout.MacAppBundleDir, options.RepoRoot, ct));
+
+            await DesktopDistributionPackager.SignMacAppInsideOutAsync(options, temp.FullName, ct);
+
+            await DesktopDistributionPackager.VerifyMacSealAsync(layout.MacAppBundleDir, options.RepoRoot, ct);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void PlatformIntegration_SingleInstanceLockAndInstallRootResolutionWork()
     {
         var temp = Directory.CreateTempSubdirectory("intochat-lock-");

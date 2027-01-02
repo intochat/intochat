@@ -4,6 +4,8 @@ namespace IntoChat.Release.Distribution;
 
 public static partial class DesktopDistributionPackager
 {
+    private const string AdHocIdentity = "-";
+
     private static async Task EmitAdditionalPlatformInstallersAsync(
         DistributionOptions options,
         string bundleDir,
@@ -37,20 +39,32 @@ public static partial class DesktopDistributionPackager
         await CompanionArchiveExtractor.RunCheckedAsync("bash", [script, bundleDir, outputDir, options.Stamp.Version, debArch], options.RepoRoot, ct).ConfigureAwait(false);
     }
 
-    private static async Task SignMacAppInsideOutAsync(DistributionOptions options, string bundleDir, CancellationToken ct)
+    internal static async Task SignMacAppInsideOutAsync(DistributionOptions options, string bundleDir, CancellationToken ct)
     {
-        var identity = options.EffectiveSignAppIdentity;
-        if (string.IsNullOrWhiteSpace(identity)) { return; }
-
         var layout = new OsBundleLayout(bundleDir, options.Platform);
         if (!Directory.Exists(layout.MacAppBundleDir)) { return; }
 
-        var entitlements = options.EffectiveEntitlementsPath ?? Path.Combine(options.RepoRoot, "ui", "macos", "Runner", "Release.entitlements");
+        var entitlements = ResolveMacEntitlementsPath(options);
+        if (options.EffectiveSignAppIdentity is not { } identity)
+        {
+            // Files were added after Flutter signed the app, which broke its seal. Velopack adds more and signs its own copy.
+            List<string> args = ["codesign", "--force", "--deep", "--options", "runtime", "--entitlements", entitlements, "--sign", AdHocIdentity, layout.MacAppBundleDir];
+            await CompanionArchiveExtractor.RunCheckedAsync("xcrun", args, options.RepoRoot, ct).ConfigureAwait(false);
+            await VerifyMacSealAsync(layout.MacAppBundleDir, options.RepoRoot, ct).ConfigureAwait(false);
+            return;
+        }
+
         await SignDirectoryExecutablesAsync(layout.MacResourcesDir, identity, entitlements, options.RepoRoot, ct).ConfigureAwait(false);
         await SignDirectoryExecutablesAsync(Path.Combine(layout.MacContentsDir, "Frameworks"), identity, entitlements, options.RepoRoot, ct).ConfigureAwait(false);
         await SignDirectoryExecutablesAsync(layout.MacOsExecutablesDir, identity, entitlements, options.RepoRoot, ct).ConfigureAwait(false);
         await RunCodesignAsync(layout.MacAppBundleDir, identity, entitlements, options.RepoRoot, ct).ConfigureAwait(false);
     }
+
+    internal static Task VerifyMacSealAsync(string appBundleDir, string repoRoot, CancellationToken ct)
+        => CompanionArchiveExtractor.RunCheckedAsync("xcrun", ["codesign", "--verify", "--deep", "--strict", appBundleDir], repoRoot, ct);
+
+    private static string ResolveMacEntitlementsPath(DistributionOptions options)
+        => options.EffectiveEntitlementsPath ?? Path.Combine(options.RepoRoot, "ui", "macos", "Runner", "Release.entitlements");
 
     private static async Task SignDirectoryExecutablesAsync(
         string rootDir,
