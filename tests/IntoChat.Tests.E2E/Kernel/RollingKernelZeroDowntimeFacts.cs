@@ -139,6 +139,23 @@ public sealed class RollingKernelZeroDowntimeFacts
     }
 
     [Fact]
+    public async Task StartAsync_WhenAReplicaExitsEarly_TheFailureShowsWhatTheReplicaPrinted()
+    {
+        var sourceBuildDir = SovereignYarpKernelCluster.ResolveKernelBuildDirectory(TestHome.RepoRoot());
+        using var stagingHome = new TestHome("ic-roll-early-exit-");
+        var stagingRoot = Path.Combine(stagingHome.Path, "repo");
+        var staged = StagedKernelStore.StageRevision(stagingRoot, "rev-1111111", sourceBuildDir, ["os-a"]);
+        StagedKernelStore.UpdateInstancePointer(stagingRoot, "os-a", "rev-1111111", staged["os-a"], null, DateTimeOffset.UtcNow);
+        var runtimeConfig = Path.Combine(Path.GetDirectoryName(staged["os-a"])!, "IntoChat.Kernel.runtimeconfig.json");
+        await File.WriteAllTextAsync(runtimeConfig, "{ not json", Ct);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => SovereignYarpKernelCluster.StartAsync(stagingRoot, Ct));
+
+        Assert.Contains("Replica 'os-a' exited early with code", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(runtimeConfig, failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void StagedKernelStore_FindDefaultBuildOutputDirectory_ResolvesArtifactsBuildOutput()
     {
         var repoRoot = TestHome.RepoRoot();

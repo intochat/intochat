@@ -13,12 +13,14 @@ public sealed class OtlpZeroErrorCollectorFacts
     [InlineData(QueueReceiver, "OperationCanceledException")]
     [InlineData(PullingAgent, "OperationCanceledException")]
     [InlineData(PullingAgent, "TaskCanceledException")]
-    public async Task AQueueReadCancelledByAKernelStop_IsNotAnError(string category, string exceptionType)
+    public async Task ACancelledQueueRead_IsLeftOutAndCounted(string category, string exceptionType)
     {
         await using var otlp = await CollectAsync(category, exceptionType);
 
         Assert.Equal(1, otlp.TotalLogRecordsReceived);
+        Assert.Equal(1, otlp.CancelledQueueReadsLeftOut);
         otlp.AssertZeroErrors();
+        Assert.Contains("1 cancelled queue read(s) left out", TestContext.Current.TestOutputHelper!.Output, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -33,6 +35,7 @@ public sealed class OtlpZeroErrorCollectorFacts
 
         var failure = Assert.Throws<InvalidOperationException>(() => otlp.AssertZeroErrors());
         Assert.Contains($"category='{category}' exception='{exceptionType}': read failed", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(0, otlp.CancelledQueueReadsLeftOut);
     }
 
     private static async Task<OtlpZeroErrorCollector> CollectAsync(string category, string? exceptionType)

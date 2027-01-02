@@ -17,6 +17,7 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
     private readonly ConcurrentQueue<string> _errorSpans = new();
     private int _totalLogs;
     private int _totalSpans;
+    private int _cancelledQueueReads;
 
     private OtlpZeroErrorCollector(WebApplication app, Uri endpoint)
     {
@@ -29,6 +30,9 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
     public int TotalLogRecordsReceived => Volatile.Read(ref _totalLogs);
 
     public int TotalSpansReceived => Volatile.Read(ref _totalSpans);
+
+    // Cancelled stream queue reads, which the gate does not count as errors.
+    public int CancelledQueueReadsLeftOut => Volatile.Read(ref _cancelledQueueReads);
 
     public IReadOnlyList<string> ErrorLogs => [.. _errorLogs];
 
@@ -81,13 +85,15 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
         var spans = includeClientSpans
             ? ErrorSpans
             : ErrorSpans.Where(static s => !s.StartsWith("[CLIENT] ", StringComparison.Ordinal)).ToArray();
+        var leftOut = $"{CancelledQueueReadsLeftOut} cancelled queue read(s) left out";
+        TestContext.Current.TestOutputHelper?.WriteLine($"OTLP Zero-Error Gate: {leftOut}.");
         if (logs.Count == 0 && spans.Count == 0)
         {
             return;
         }
 
         var sb = new StringBuilder();
-        sb.AppendLine($"OTLP Zero-Error Gate failed: {logs.Count} error log(s), {spans.Count} error span(s) (received {_totalLogs} logs, {_totalSpans} spans).");
+        sb.AppendLine($"OTLP Zero-Error Gate failed: {logs.Count} error log(s), {spans.Count} error span(s) (received {_totalLogs} logs, {_totalSpans} spans; {leftOut}).");
         foreach (var log in logs.Take(20)) { sb.AppendLine($"  [OTLP LOG ERROR] {log}"); }
         foreach (var span in spans.Take(20)) { sb.AppendLine($"  [OTLP SPAN ERROR] {span}"); }
         if (!string.IsNullOrWhiteSpace(kernelDiagnostics))
@@ -115,7 +121,11 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
                     {
                         var body = ReadAnyValueString(logRecord, fieldNumber: 5);
                         var exceptionType = ReadAttribute(logRecord, attributesField: 6, "exception.type");
-                        if (!IsQueueReadCancelledByStop(category, exceptionType))
+                        if (IsCancelledQueueRead(category, exceptionType))
+                        {
+                            Interlocked.Increment(ref _cancelledQueueReads);
+                        }
+                        else
                         {
                             _errorLogs.Enqueue($"severity={severity} category='{category}' exception='{exceptionType}': {body}");
                         }
@@ -125,8 +135,9 @@ public sealed class OtlpZeroErrorCollector : IAsyncDisposable
         }
     }
 
-    // A stopping silo cancels the stream queue read its pulling agents have in flight, and Orleans logs that cancellation as an error.
-    private static bool IsQueueReadCancelledByStop(string category, string exceptionType)
+    // Orleans logs a cancelled stream queue read as an error. A stopping silo cancels the reads in flight, but a log record
+    // does not say whether a stop is under way, so every cancelled read is left out and counted.
+    private static bool IsCancelledQueueRead(string category, string exceptionType)
         => exceptionType is "OperationCanceledException" or "TaskCanceledException"
             && (category.StartsWith("Orleans.Streams.", StringComparison.Ordinal)
                 || category.StartsWith("Orleans.Providers.MemoryAdapterReceiver", StringComparison.Ordinal));

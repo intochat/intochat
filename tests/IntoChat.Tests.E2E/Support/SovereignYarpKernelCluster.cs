@@ -173,6 +173,27 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
         }
     }
 
+    private sealed class OutputTail
+    {
+        private const int MaxLines = 60;
+        private readonly Queue<string> _lines = new();
+
+        public void Add(string? line)
+        {
+            if (line is null) { return; }
+            lock (_lines)
+            {
+                _lines.Enqueue(line);
+                if (_lines.Count > MaxLines) { _ = _lines.Dequeue(); }
+            }
+        }
+
+        public override string ToString()
+        {
+            lock (_lines) { return string.Join('\n', _lines); }
+        }
+    }
+
     private SovereignYarpKernelCluster(string stagingRoot, WebApplication gatewayApp, Uri gatewayUri, Dictionary<string, ReplicaSlot> replicas)
     {
         _stagingRoot = stagingRoot;
@@ -493,8 +514,9 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
 
         slot.OrleansPorts.ReleaseForBind();
         var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start replica '{slot.Name}'.");
-        proc.OutputDataReceived += (_, _) => { };
-        proc.ErrorDataReceived += (_, _) => { };
+        var output = new OutputTail();
+        proc.OutputDataReceived += (_, e) => output.Add(e.Data);
+        proc.ErrorDataReceived += (_, e) => output.Add(e.Data);
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
         slot.Process = proc;
@@ -507,7 +529,8 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
                 {
                     if (proc.HasExited)
                     {
-                        throw new InvalidOperationException($"Replica '{slot.Name}' exited early with code {proc.ExitCode}.");
+                        await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+                        throw new InvalidOperationException($"Replica '{slot.Name}' exited early with code {proc.ExitCode}. Its last output:\n{output}");
                     }
 
                     try
