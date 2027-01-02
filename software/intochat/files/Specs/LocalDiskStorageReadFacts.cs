@@ -9,6 +9,11 @@ using Xunit;
 
 namespace IntoChat.Software.Files.Specs;
 
+// Counts bytes read and allocated in the whole process, so no other test may run beside it.
+[CollectionDefinition(nameof(LocalDiskStorageReadFacts), DisableParallelization = true)]
+public sealed class LocalDiskStorageReadCollection;
+
+[Collection(nameof(LocalDiskStorageReadFacts))]
 public sealed class LocalDiskStorageReadFacts : IDisposable
 {
     private readonly string _tempRoot;
@@ -169,6 +174,17 @@ public sealed class LocalDiskStorageReadFacts : IDisposable
         Assert.Equal(246, content.Bytes.Length);
         Assert.Equal(data.AsSpan(10, 246).ToArray(), content.Bytes.ToArray());
     }
+
+    [Theory]
+    [InlineData(3_000_000_000L, 5_000_000_000L, 2_147_483_591)]
+    [InlineData(long.MaxValue, 5_000_000_000L, 2_147_483_591)]
+    [InlineData(5_000L, 124L, 124)]
+    [InlineData(5_000L, 0L, 0)]
+    [InlineData(-1L, 124L, 0)]
+    [InlineData(null, 5_000_000_000L, 64 * 1024 * 1024)]
+    [InlineData(null, 124L, 124)]
+    public void BytesToRead_StaysWithinTheFileAndOneArray(long? requested, long remaining, int expected)
+        => Assert.Equal(expected, LocalDiskStorage.BytesToRead(requested, remaining));
 
     [Fact]
     public async Task Read_OutsideConsentedRoot_ThrowsConfinementDenied()

@@ -9,6 +9,11 @@ using IntoChat.Testing;
 
 namespace IntoChat.Tests.Unit.Kernel;
 
+// Counts bytes read and allocated in the whole process, so no other test may run beside it.
+[CollectionDefinition(nameof(ConnectionStorageLocalDiskStreamingFacts), DisableParallelization = true)]
+public sealed class ConnectionStorageLocalDiskStreamingCollection;
+
+[Collection(nameof(ConnectionStorageLocalDiskStreamingFacts))]
 public sealed class ConnectionStorageLocalDiskStreamingFacts
 {
     [Fact]

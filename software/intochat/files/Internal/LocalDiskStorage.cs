@@ -206,6 +206,10 @@ internal sealed class LocalDiskStorage(
         return ToItem(full);
     }
 
+    // Never more than the file still holds, nor than one array can hold: a longer answer is cut, and the caller asks for the rest.
+    internal static int BytesToRead(long? requested, long remaining)
+        => (int)Math.Clamp(requested ?? 64 * 1024 * 1024, 0, Math.Min(remaining, Array.MaxLength));
+
     public async Task<Content> Read(ItemId id, ByteRange? range, CancellationToken ct = default)
     {
         var roots = await GetEffectiveRootsAsync(ct);
@@ -213,11 +217,7 @@ internal sealed class LocalDiskStorage(
         using var handle = File.OpenHandle(full, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.Asynchronous);
         var totalLen = RandomAccess.GetLength(handle);
         var offset = range is { } r ? Math.Clamp(r.Offset, 0, totalLen) : 0;
-        var maxLen = totalLen - offset;
-        var maxAllowed = Math.Min(maxLen, Array.MaxLength);
-        var toRead = range?.Length is { } req
-            ? (int)Math.Clamp(req, 0, maxAllowed)
-            : (int)Math.Min(maxLen, 64 * 1024 * 1024);
+        var toRead = BytesToRead(range?.Length, totalLen - offset);
 
         byte[] bytes;
         if (toRead <= 0)
