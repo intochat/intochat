@@ -17,7 +17,7 @@ public sealed class TemporaryHome : IDisposable
 
     public TemporaryHome()
     {
-        Set("INTOCHAT_HOME", _home.FullName);
+        Set("IntoChatOS__Home", _home.FullName);
         Set("INTOCHAT_DISABLE_LOCAL_DISCOVERY", "1");
         Set("INTOCHAT_SPARK_STATE_FILE", null);
         if (!OperatingSystem.IsWindows())
@@ -58,10 +58,10 @@ public sealed class TemporaryHomeFacts(TemporaryHome home)
     [Fact]
     public async Task ASpecNeitherReadsThePersonsHomeNorSearchesTheNetwork()
     {
-        Assert.Equal(home.Path, System.IO.Path.GetDirectoryName(SparkClusterStore.ResolveStateFilePath()));
-        Assert.Null(SparkClusterStore.TryRead());
-        Assert.True(SparkClusterStore.IsIsolatedTestEnvironment());
-        Assert.Null(await SparkClusterStore.DiscoverLanAsync(ct: TestContext.Current.CancellationToken));
+        Assert.Equal(home.Path, System.IO.Path.GetDirectoryName(SparkClusterStore.ResolveStateFilePath(home.Path)));
+        Assert.Null(SparkClusterStore.TryRead(home.Path));
+        Assert.True(SparkClusterStore.IsIsolatedTestEnvironment(home.Path));
+        Assert.Null(await SparkClusterStore.DiscoverLanAsync(home.Path, ct: TestContext.Current.CancellationToken));
         if (!OperatingSystem.IsWindows())
         {
             Assert.Equal(home.Path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));

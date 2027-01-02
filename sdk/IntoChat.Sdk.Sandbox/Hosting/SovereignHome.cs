@@ -173,8 +173,30 @@ public sealed record SovereignHome(
     {
         var ramRoot = System.IO.Directory.Exists("/run/intochat")
             ? "/run/intochat/amnesic"
-            : Path.Combine(Path.GetTempPath(), "intochat-amnesic-ram");
+            : Path.Combine(Path.GetTempPath(), $"intochat-amnesic-ram-{Environment.UserName}");
+        ClaimSharedTemporaryFolder(ramRoot);
         return new SovereignHome(SovereignPersistenceMode.PortableAmnesic, ramRoot, IsInMemory: true, MasterKeyCustodyKind.EphemeralRam);
+    }
+
+    // On Linux every user shares the temporary folder, and programs are started from the home. So the folder must
+    // belong to this user: only its owner may change its mode.
+    private static void ClaimSharedTemporaryFolder(string path)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        try
+        {
+            System.IO.Directory.CreateDirectory(path, ownerOnly);
+            File.SetUnixFileMode(path, ownerOnly);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new InvalidOperationException($"The temporary home {path} belongs to another user. Remove it, or set {IntoChatOSNames.HomeKey} to a folder of your own.", ex);
+        }
     }
 
     private static SovereignHome ResolveCloud(string? rawHome)

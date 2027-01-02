@@ -56,7 +56,7 @@ public sealed class OneHomeFolderE2EFacts
         using var launcher = new TestHome("intochat-amnesic-launcher-");
         using var profile = new TestHome("intochat-amnesic-profile-");
         var temporary = Directory.CreateDirectory(Path.Combine(profile.Path, "tmp")).FullName;
-        var ramRoot = Path.Combine(temporary, "intochat-amnesic-ram");
+        var ramRoot = Path.Combine(temporary, $"intochat-amnesic-ram-{Environment.UserName}");
         var kernelFolder = EntriesUnder(KernelDirectory);
 
         await using (var kernel = await StartAsync(launcher, token, profile, ct, temporary))

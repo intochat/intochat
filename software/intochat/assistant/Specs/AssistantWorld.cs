@@ -12,6 +12,7 @@ using IntoChat.Sdk.Tools.Work;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Testing;
 using Microsoft.Extensions.AI;
@@ -198,7 +199,7 @@ public sealed class AssistantWorld : IAsyncDisposable
                 var modelList = Egress.InvokerClient(new ModelListHandler(CustomOpenAiModels), disposeHandler: true);
                 services.Replace(ServiceDescriptor.Singleton(new OpenAiModelDiscovery(new OpenAiHttpClient(modelList), new OpenAiCompatibleHttpClient(modelList), TimeProvider.System)));
                 var clusterList = Egress.InvokerClient(new ModelListHandler(ClusterModels, ClusterModelCapabilities, ClusterHealth, ClusterIsSilent), disposeHandler: true);
-                services.Replace(ServiceDescriptor.Singleton(new IntoChatClusterDiscovery(new IntoChatInferenceHttpClient(clusterList), TimeProvider.System)));
+                services.Replace(ServiceDescriptor.Singleton(new IntoChatClusterDiscovery(new IntoChatInferenceHttpClient(clusterList), TimeProvider.System, SovereignHome.ResolveForProcess())));
                 HttpClient ModelServer(string? address = null)
                     => Egress.InvokerClient(new ModelServerHandler(ModelRequests), disposeHandler: true, address is null ? null : new Uri(address));
                 services.Replace(ServiceDescriptor.Singleton(new OpenRouterHttpClient(ModelServer("https://openrouter.ai/api/v1/"))));
