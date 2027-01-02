@@ -27,12 +27,13 @@ public sealed class NvidiaSparkTestHostFacts
         var health = await GetHealthAsync(host);
 
         Assert.Equal("ok", health.Status);
-        Assert.Equal("2x PGX Spark · 140/248 GiB UMA · 4/4 ready", health.Summary);
+        Assert.Equal("DeepSeek loaded, Muse loaded, voice loaded, images on demand", health.Summary);
         Assert.Equal(new SparkNodeMemoryWire(128, 100, 28, 1.5), health.Pgx1);
         Assert.Equal(new SparkNodeMemoryWire(120, 40, 80, 0.25, AgeSec: 0), health.Pgx2);
         Assert.Equal(1.75, health.SwapUsedGib);
         Assert.Equal(new SparkBackendsStatusWire(true, true, true, true), health.Backends);
-        Assert.Equal($"ws://{host.Client.BaseAddress!.Authority}/v1/voice/ws", health.VoiceWsUrl);
+        Assert.Equal(new SparkBackendStatesWire(SparkBackendState.Loaded, SparkBackendState.Loaded, SparkBackendState.Loaded, SparkBackendState.OnDemand), health.States);
+        Assert.Equal("ws://gateway.invalid:8000/v1/voice/ws", health.VoiceWsUrl);
     }
 
     [Fact]
@@ -45,7 +46,7 @@ public sealed class NvidiaSparkTestHostFacts
         var health = await GetHealthAsync(host);
 
         Assert.Equal("degraded", health.Status);
-        Assert.Equal("2x PGX Spark · 100/128 GiB pgx-1 · 0/4 ready", health.Summary);
+        Assert.Equal("DeepSeek down, Muse not configured, voice down, images on demand", health.Summary);
         Assert.Null(health.Pgx2);
         Assert.Null(health.VoiceWsUrl);
         Assert.Null(health.Engine);
@@ -75,61 +76,6 @@ public sealed class NvidiaSparkTestHostFacts
         host.Clock.Advance(TimeSpan.FromSeconds(10));
         host.Machine.Local = host.Machine.Local with { SwappedInMib = 1 };
         Assert.Null((await GetHealthAsync(host)).Pgx1.SwapInMibPerSec);
-    }
-
-    [Fact]
-    public async Task ImageDigestsAreAskedForOnceAMinuteAndAFailedReadLeavesThemOut()
-    {
-        await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
-        host.Machine.OnRun = static (_, _) => throw new InvalidOperationException("docker is not there");
-
-        var engine = (await GetHealthAsync(host)).Engine;
-        Assert.Equal(new SparkEngineWire(Version: "0.0.0"), engine);
-        Assert.Equal(2, host.Machine.Runs.Count);
-
-        await GetHealthAsync(host);
-        Assert.Equal(2, host.Machine.Runs.Count);
-
-        host.Clock.Advance(TimeSpan.FromMinutes(1));
-        await GetHealthAsync(host);
-        Assert.Equal(4, host.Machine.Runs.Count);
-    }
-
-    [Fact]
-    public async Task AWorkerThatAnswersTooLateKeepsTheLastMemoryAndTheHealthAnswer()
-    {
-        await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
-        await GetHealthAsync(host);
-
-        host.Machine.WorkerError = new OperationCanceledException("ssh took longer than its limit");
-        host.Clock.Advance(TimeSpan.FromSeconds(15));
-
-        var late = (await GetHealthAsync(host)).Pgx2;
-        Assert.Equal((40, 15), (late?.UsedGib, late?.AgeSec));
-        Assert.Equal(2, host.Machine.WorkerReads);
-    }
-
-    [Fact]
-    public async Task WorkerMemoryIsReadAgainOnlyWhenFifteenSecondsHavePassedAndAFailedReadKeepsTheLastOne()
-    {
-        await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
-        await GetHealthAsync(host);
-
-        host.Machine.Worker = new SparkNodeMemoryWire(120, 90, 30, 0);
-        host.Clock.Advance(TimeSpan.FromSeconds(14));
-        Assert.Equal(40, (await GetHealthAsync(host)).Pgx2?.UsedGib);
-        Assert.Equal(1, host.Machine.WorkerReads);
-
-        host.Clock.Advance(TimeSpan.FromSeconds(1));
-        Assert.Equal(90, (await GetHealthAsync(host)).Pgx2?.UsedGib);
-        Assert.Equal(2, host.Machine.WorkerReads);
-
-        // However long the worker stays silent, its figures stay. Their age tells.
-        host.Machine.Worker = null;
-        host.Clock.Advance(TimeSpan.FromHours(1));
-        var old = (await GetHealthAsync(host)).Pgx2;
-        Assert.Equal((90, 3600), (old?.UsedGib, old?.AgeSec));
-        Assert.Equal(3, host.Machine.WorkerReads);
     }
 
     [Theory]
@@ -187,14 +133,14 @@ public sealed class NvidiaSparkTestHostFacts
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
         Assert.Equal(
-            [nameof(SparkProcessRunner), nameof(SparkNodeMemoryReader), nameof(SparkFileProbe)],
+            [nameof(SparkProcessRunner), nameof(SparkNodeMemoryReader), nameof(SparkFileProbe), nameof(SparkDatagramPort)],
             host.PackageSeams.Select(static seam => seam?.Name));
         Assert.Same(host.Machine, Assert.Single(host.Services.GetServices<ISparkProcessRunner>()));
         Assert.Same(host.Machine, Assert.Single(host.Services.GetServices<ISparkNodeMemoryReader>()));
         Assert.Same(host.Machine, Assert.Single(host.Services.GetServices<ISparkFileProbe>()));
 
         await GetHealthAsync(host);
-        foreach (var path in new[] { "/v1/models", "/cluster/metrics" })
+        foreach (var path in new[] { "/v1/models", "/cluster/status", "/cluster/metrics" })
         {
             Assert.Equal(HttpStatusCode.OK, await StatusAsync(host.Client.GetAsync(path, Ct)));
         }
@@ -220,18 +166,20 @@ public sealed class NvidiaSparkTestHostFacts
 
         static string DigestCommand(string container)
             => $"docker image inspect --format '{{{{join .RepoDigests \" \"}}}}' \"$(docker inspect --format '{{{{.Image}}}}' {container})\"";
-        Assert.Collection(
-            host.Machine.Runs,
-            static head => Assert.Equal($"/bin/sh -c {DigestCommand("pgx-vllm-head")}", $"{head.FileName} {string.Join(' ', head.Args)}"),
-            static worker => Assert.Equal(
-                $"ssh -o BatchMode=yes -o ConnectTimeout=5 tester@{NvidiaSparkTestHost.WorkerHost} {DigestCommand("pgx-vllm-worker")}",
-                $"{worker.FileName} {string.Join(' ', worker.Args)}"),
-            start => Assert.Equal(
-                $"docker compose -f {composeFile} --profile on-demand up -d llamacpp-muse",
-                $"{start.FileName} {string.Join(' ', start.Args)}"),
-            static draw => Assert.Equal(
-                $"ssh -o BatchMode=yes -o ConnectTimeout=5 tester@{NvidiaSparkTestHost.WorkerHost}",
-                $"{draw.FileName} {string.Join(' ', draw.Args[..^1])}"));
+        const string OnWorker = $"ssh -o BatchMode=yes -o ConnectTimeout=5 tester@{NvidiaSparkTestHost.WorkerHost}";
+        string[] runs = [.. host.Machine.Runs.Select(static run => $"{run.FileName} {string.Join(' ', run.Args)}")];
+        Assert.Equal(
+            new[]
+            {
+                $"/bin/sh -c {DigestCommand("pgx-vllm-head")}",
+                $"{OnWorker} {DigestCommand("pgx-vllm-worker")}",
+                $"{OnWorker} test -x '/fake/sd-cli' && test -f '/fake/flux/flux1-schnell-Q4_0.gguf' && test -f '/fake/flux/ae.safetensors'"
+                    + " && test -f '/fake/flux/clip_l.safetensors' && test -f '/fake/flux/t5xxl_fp8_e4m3fn.safetensors'",
+            }.Order(StringComparer.Ordinal),
+            runs[..3].Order(StringComparer.Ordinal));
+        Assert.Equal($"docker compose -f {composeFile} --profile on-demand up -d llamacpp-muse", runs[3]);
+        Assert.StartsWith($"{OnWorker} PROMPT=", runs[4], StringComparison.Ordinal);
+        Assert.Equal(5, runs.Length);
         Assert.Equal(
             [NvidiaSparkTestHost.LlamaHost, NvidiaSparkTestHost.VllmHost, NvidiaSparkTestHost.VoiceHost],
             host.Engines.Requests.Select(static uri => uri.Host).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
@@ -252,19 +200,33 @@ public sealed class NvidiaSparkTestHostFacts
                 && call.Type is not ("System.IO.Path" or "System.IO.Stream" or "System.IO.MemoryStream" or "System.IO.TextReader"))
             .ToLookup(static call => call.InSpecs);
         Assert.Equal(
-            ["NvidiaSparkEndpoints System.IO.StreamReader", "SparkFileProbe System.IO.File", "SparkNodeMemoryReader System.IO.File"],
+            ["NvidiaSparkEndpoints System.IO.StreamReader", "SparkClusterIdentity System.IO.Directory", "SparkClusterIdentity System.IO.File", "SparkFileProbe System.IO.File", "SparkNodeMemoryReader System.IO.File"],
             fileCalls[false].Select(static call => $"{call.Caller} {call.Type}").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
-        Assert.Equal([new Call(nameof(NvidiaSparkTestHostFacts), true, "System.IO.File", nameof(File.OpenRead))], fileCalls[true]);
+
+
+        // The specs read this assembly, and keep a cluster id in folders of their own that they make and delete.
+        Assert.Equal(
+            [
+                $"{nameof(NvidiaSparkTestHost)} System.IO.Directory.{nameof(Directory.CreateTempSubdirectory)}",
+                $"{nameof(NvidiaSparkTestHost)} System.IO.DirectoryInfo.{nameof(DirectoryInfo.Delete)}",
+                $"{nameof(NvidiaSparkTestHost)} System.IO.File.{nameof(File.WriteAllText)}",
+                $"{nameof(NvidiaSparkTestHostFacts)} System.IO.File.{nameof(File.OpenRead)}",
+                $"{nameof(SparkStatusCacheFacts)} System.IO.File.{nameof(File.ReadAllText)}",
+            ],
+            fileCalls[true].Where(static call => call.Type != "System.IO.FileSystemInfo" && call.Member is not (TypeArgument or "typeof"))
+                .Select(static call => $"{call.Caller} {call.Type}.{call.Member}").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
 
         // The package's registration is the only code that names the real seams, next to the generated list of all its
         // types. In a spec only the test host runs that registration, and it puts fakes in their place.
         Assert.Equal(
             ["AssemblyTypeRegistry_Nvidia_Software_Spark", nameof(NvidiaSparkSoftware)],
-            CallersOf(calls, nameof(SparkProcessRunner), nameof(SparkNodeMemoryReader), nameof(SparkFileProbe)));
+            CallersOf(calls, nameof(SparkProcessRunner), nameof(SparkNodeMemoryReader), nameof(SparkFileProbe), nameof(SparkDatagramPort)));
         Assert.Empty(calls
             .Where(static call => call.Member == ".ctor")
             .Where(static call => call.Type is nameof(NvidiaSparkClusterService) or nameof(NvidiaSparkPersonaPlexBridge)
-                or nameof(NvidiaSparkAccelerator) or nameof(NvidiaSparkDiscoveryResponder))
+                or nameof(NvidiaSparkAccelerator) or nameof(NvidiaSparkDiscoveryResponder)
+                or nameof(SparkStatusCache)
+                || (call.InSpecs && call.Type == nameof(SparkClusterIdentity)))
             .Select(static call => call.Caller));
         Assert.Equal(
             [nameof(NvidiaSparkTestHost)],
@@ -306,7 +268,10 @@ public sealed class NvidiaSparkTestHostFacts
     }
 
     private static async Task<SparkClusterHealthWire> GetHealthAsync(NvidiaSparkTestHost host)
-        => (await host.Client.GetFromJsonAsync("/cluster/health", NvidiaSparkJsonContext.Default.SparkClusterHealthWire, Ct))!;
+    {
+        await host.ReadStatusAsync(Ct);
+        return (await host.Client.GetFromJsonAsync("/cluster/health", NvidiaSparkJsonContext.Default.SparkClusterHealthWire, Ct))!;
+    }
 
     private static async Task<HttpResponseMessage> PostAsync(NvidiaSparkTestHost host, string path, string json)
     {

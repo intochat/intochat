@@ -2,11 +2,13 @@ using IntoChat.Capabilities;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices;
 using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nvidia.Software.Spark.Internal;
 
@@ -63,7 +65,12 @@ public sealed class NvidiaSparkSoftware : ISoftware<NvidiaSparkOptions, NvidiaSp
         services.TryAddSingleton<ISparkProcessRunner, SparkProcessRunner>();
         services.TryAddSingleton<ISparkNodeMemoryReader, SparkNodeMemoryReader>();
         services.TryAddSingleton<ISparkFileProbe, SparkFileProbe>();
+        services.TryAddSingleton<ISparkDatagramPort, SparkDatagramPort>();
         services.TryAddSingleton<NvidiaSparkClusterService>();
+        services.TryAddSingleton(static sp => new SparkClusterIdentity(
+            sp.GetService<SovereignHome>() is { IsInMemory: false } home ? home.RootPath : null,
+            sp.GetService<ILogger<SparkClusterIdentity>>()));
+        services.TryAddSingleton<SparkStatusCache>();
         services.TryAddSingleton<NvidiaSparkPersonaPlexBridge>();
         services.TryAddSingleton<NvidiaSparkAccelerator>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeAccelerator, NvidiaSparkAccelerator>(
@@ -77,6 +84,7 @@ public sealed class NvidiaSparkSoftware : ISoftware<NvidiaSparkOptions, NvidiaSp
                 sp.GetRequiredService<NvidiaSparkAccelerator>().CreateChatClient));
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, NvidiaSparkSettingsContributor>());
+        services.AddHostedService(static sp => sp.GetRequiredService<SparkStatusCache>());
         services.AddHostedService<NvidiaSparkDiscoveryResponder>();
         services.AddModuleEndpoints(NvidiaSparkEndpoints.MapEndpoints);
     }

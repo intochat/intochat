@@ -41,6 +41,39 @@ internal sealed record SparkBackendsStatusWire(
     [property: JsonPropertyName("personaplex-7b")] bool PersonaPlex7b,
     [property: JsonPropertyName("flux-schnell")] bool FluxSchnell);
 
+/// <summary>What a backend does now.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SparkBackendState>))]
+internal enum SparkBackendState
+{
+    /// <summary>On its way up. Also each backend's state until the gateway has looked at it for the first time.</summary>
+    [JsonStringEnumMemberName("starting")]
+    Starting,
+
+    [JsonStringEnumMemberName("loaded")]
+    Loaded,
+
+    /// <summary>Not in memory, and the files that a request needs to start it are there.</summary>
+    [JsonStringEnumMemberName("on_demand")]
+    OnDemand,
+
+    [JsonStringEnumMemberName("down")]
+    Down,
+
+    /// <summary>The machine where it would run does not have its files.</summary>
+    [JsonStringEnumMemberName("not_configured")]
+    NotConfigured,
+}
+
+internal sealed record SparkBackendStatesWire(
+    [property: JsonPropertyName("deepseek-v4-flash")] SparkBackendState DeepSeekV4Flash,
+    [property: JsonPropertyName("muse-glimmer-1.5-uncensored")] SparkBackendState MuseGlimmerUncensored,
+    [property: JsonPropertyName("personaplex-7b")] SparkBackendState PersonaPlex7b,
+    [property: JsonPropertyName("flux-schnell")] SparkBackendState FluxSchnell);
+
+/// <summary>
+/// <see cref="Backends"/> says what can take a request, <see cref="States"/> what each backend does. <see cref="AgeSec"/> is the
+/// time since the gateway began to read the chat engine and the head node's memory; it is missing until it has read both.
+/// </summary>
 internal sealed record SparkClusterHealthWire(
     string Status,
     string Summary,
@@ -49,9 +82,40 @@ internal sealed record SparkClusterHealthWire(
     double SwapUsedGib,
     SparkBackendsStatusWire Backends,
     string? VoiceWsUrl,
-    SparkEngineWire? Engine = null);
+    SparkEngineWire? Engine = null,
+    SparkBackendStatesWire? States = null,
+    double? AgeSec = null);
+
+/// <summary>The context length is what the running engine reports, in tokens. It is missing while the engine does not run.</summary>
+internal sealed record SparkBackendWire(SparkBackendState State, int? ContextLength = null);
+
+internal sealed record SparkBackendsWire(
+    [property: JsonPropertyName("deepseek-v4-flash")] SparkBackendWire DeepSeekV4Flash,
+    [property: JsonPropertyName("muse-glimmer-1.5-uncensored")] SparkBackendWire MuseGlimmerUncensored,
+    [property: JsonPropertyName("personaplex-7b")] SparkBackendWire PersonaPlex7b,
+    [property: JsonPropertyName("flux-schnell")] SparkBackendWire FluxSchnell);
+
+internal sealed record SparkClusterStatusWire(
+    string ClusterName,
+    string? ClusterId,
+    string? GatewayVersion,
+    string? GatewayUrl,
+    string? VoiceWsUrl,
+    string Status,
+    string Summary,
+    SparkBackendsWire Backends,
+    SparkNodeMemoryWire? HeadMemory,
+    SparkNodeMemoryWire? WorkerMemory,
+    SparkEngineWire? Engine,
+    double? AgeSec);
 
 internal sealed record SparkEngineVersionWire(string? Version);
+
+/// <summary>The parts that the gateway reads of vLLM's model list and of llama.cpp's properties page.</summary>
+internal sealed record SparkEngineModelsWire(SparkEngineModelWire[]? Data);
+internal sealed record SparkEngineModelWire(string? Id, int? MaxModelLen);
+internal sealed record SparkLlamaPropsWire(SparkLlamaGenerationWire? DefaultGenerationSettings);
+internal sealed record SparkLlamaGenerationWire(int? NCtx);
 
 internal sealed record SparkModelWire(
     string Id,
@@ -68,11 +132,13 @@ internal sealed record SparkModelsResponseWire(
 
 internal sealed record SparkDiscoveryBeaconWire(
     string Service,
-    string GatewayUrl,
-    string VoiceWsUrl,
+    string? GatewayUrl,
+    string? VoiceWsUrl,
     string Summary,
     SparkBackendsStatusWire Backends,
-    string Status);
+    string Status,
+    string ClusterName,
+    string? ClusterId);
 
 internal sealed record SparkImageDataWire(
     [property: JsonPropertyName("b64_json")] string B64Json);
@@ -128,7 +194,10 @@ internal sealed record SparkChatRespWire(SparkChatChoiceWire[]? Choices);
     PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(SparkClusterHealthWire))]
+[JsonSerializable(typeof(SparkClusterStatusWire))]
 [JsonSerializable(typeof(SparkEngineVersionWire))]
+[JsonSerializable(typeof(SparkEngineModelsWire))]
+[JsonSerializable(typeof(SparkLlamaPropsWire))]
 [JsonSerializable(typeof(SparkModelsResponseWire))]
 [JsonSerializable(typeof(SparkDiscoveryBeaconWire))]
 [JsonSerializable(typeof(SparkImageResponseWire))]

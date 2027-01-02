@@ -39,7 +39,11 @@ public sealed class NvidiaSparkOptions
     [Range(1024, 65535)]
     public int PublicPort { get; set; } = 8000;
 
+    /// <summary>The host name or address that other devices reach this gateway at. Without it, no answer holds an address.</summary>
     public string? PublicHost { get; set; }
+
+    /// <summary>What a person sees when a desktop finds this cluster.</summary>
+    public string ClusterName { get; set; } = "IntoChat Spark";
 }
 
 internal sealed class NvidiaSparkOptionsValidator : IValidateOptions<NvidiaSparkOptions>
@@ -65,6 +69,12 @@ internal sealed class NvidiaSparkOptionsValidator : IValidateOptions<NvidiaSpark
         if (options.DiscoveryPort is < 1024 or > 65535)
         {
             return ValidateOptionsResult.Fail("DiscoveryPort must be between 1024 and 65535.");
+        }
+
+        // The name travels in a discovery datagram.
+        if (string.IsNullOrWhiteSpace(options.ClusterName) || options.ClusterName.Length > 64)
+        {
+            return ValidateOptionsResult.Fail("ClusterName must have 1 to 64 characters.");
         }
 
         return ValidateOptionsResult.Success;

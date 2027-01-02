@@ -20,13 +20,18 @@ internal static class NvidiaSparkEndpoints
             .AllowAnonymous()
             .WithMetadata(GuestSurface.Door.Instance);
 
-        group.MapGet("/cluster/health", async (HttpContext http, NvidiaSparkClusterService cluster, CancellationToken ct) =>
+        group.MapGet("/cluster/health", (HttpContext http, NvidiaSparkClusterService cluster, SparkStatusCache status) =>
         {
             if (!cluster.Options.HostMode) { return Results.NotFound(); }
             if (!IsPrivateOrLoopback(http)) { return Results.Unauthorized(); }
-            var engine = cluster.ReadEngineAsync(ct);
-            var health = await cluster.GetHealthAsync(http.Request.Headers.Host.FirstOrDefault(), ct).ConfigureAwait(false);
-            return Results.Json(health with { Engine = await engine.ConfigureAwait(false) }, NvidiaSparkJsonContext.Default.SparkClusterHealthWire);
+            return Results.Json(status.GetHealth(), NvidiaSparkJsonContext.Default.SparkClusterHealthWire);
+        });
+
+        group.MapGet("/cluster/status", (HttpContext http, NvidiaSparkClusterService cluster, SparkStatusCache status) =>
+        {
+            if (!cluster.Options.HostMode) { return Results.NotFound(); }
+            if (!IsPrivateOrLoopback(http)) { return Results.Unauthorized(); }
+            return Results.Json(status.GetStatus(), NvidiaSparkJsonContext.Default.SparkClusterStatusWire);
         });
 
         group.MapGet("/cluster/metrics", (HttpContext http, NvidiaSparkClusterService cluster, NvidiaSparkMetrics metrics, int? limit) =>
@@ -43,12 +48,11 @@ internal static class NvidiaSparkEndpoints
             return Results.Json(metrics.Reset(), NvidiaSparkJsonContext.Default.SparkResetResponseWire);
         });
 
-        group.MapGet("/v1/models", async (HttpContext http, NvidiaSparkClusterService cluster, CancellationToken ct) =>
+        group.MapGet("/v1/models", (HttpContext http, NvidiaSparkClusterService cluster, SparkStatusCache status) =>
         {
             if (!cluster.Options.HostMode) { return Results.NotFound(); }
             if (!IsPrivateOrLoopback(http)) { return Results.Unauthorized(); }
-            var models = await cluster.GetModelsAsync(http.Request.Headers.Host.FirstOrDefault(), ct).ConfigureAwait(false);
-            return Results.Json(models, NvidiaSparkJsonContext.Default.SparkModelsResponseWire);
+            return Results.Json(status.GetModels(), NvidiaSparkJsonContext.Default.SparkModelsResponseWire);
         });
 
         group.MapPost("/v1/chat/completions", ProxyChatCompletionsAsync);

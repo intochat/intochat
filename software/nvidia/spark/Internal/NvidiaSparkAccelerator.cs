@@ -12,6 +12,7 @@ namespace Nvidia.Software.Spark.Internal;
 
 internal sealed class NvidiaSparkAccelerator(
     NvidiaSparkClusterService cluster,
+    SparkStatusCache status,
     IHttpClientFactory httpClientFactory) : IRuntimeAccelerator
 {
     private readonly ResiliencePipeline _pipeline = new ResiliencePipelineBuilder()
@@ -20,21 +21,21 @@ internal sealed class NvidiaSparkAccelerator(
 
     public RuntimeId RuntimeId => RuntimeId.NvidiaSpark;
     public string DisplayName => "NVIDIA DGX Spark / ThinkStation PGX Cluster";
-    public string EndpointOrPath => cluster.ResolveGatewayUrl();
+    public string EndpointOrPath => cluster.Options.VllmEndpoint.ToString();
 
     public int GetEffectivePriority(HardwareCapabilityProfile hardware) => cluster.Options.HostMode ? 310 : 0;
 
-    public async ValueTask<RuntimeHealth> ProbeAsync(CancellationToken ct = default)
+    public ValueTask<RuntimeHealth> ProbeAsync(CancellationToken ct = default)
     {
         if (!cluster.Options.HostMode || !cluster.Options.Enabled)
         {
-            return RuntimeHealth.Unavailable("PGX Anchor host mode disabled.");
+            return ValueTask.FromResult(RuntimeHealth.Unavailable("PGX Anchor host mode disabled."));
         }
 
-        var health = await cluster.GetHealthAsync(ct: ct).ConfigureAwait(false);
-        return health.Backends.DeepSeekV4Flash
+        var health = status.GetHealth();
+        return ValueTask.FromResult(health.Backends.DeepSeekV4Flash
             ? RuntimeHealth.Ready(health.Summary)
-            : RuntimeHealth.Unavailable(health.Summary);
+            : RuntimeHealth.Unavailable(health.Summary));
     }
 
     public bool Supports(ModelId modelId, ModelAbilities required)

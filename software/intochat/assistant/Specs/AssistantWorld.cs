@@ -74,13 +74,23 @@ internal sealed class RecordingChatClient(IChatClient inner, Action<ChatOptions?
     }
 }
 
-internal sealed class ModelListHandler(string[] modelIds, string[]? capabilities = null) : HttpMessageHandler
+internal sealed class ModelListHandler(string[] modelIds, string[]? capabilities = null, string? health = null, bool isSilent = false) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+    {
+        if (isSilent) { throw new HttpRequestException("Nothing answers."); }
+        if (request.RequestUri!.AbsolutePath == "/cluster/health")
+        {
+            return Task.FromResult(health is not null
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(health) }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+        }
+
+        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
             Content = new StringContent($$"""{"data":[{{string.Join(',', modelIds.Select(id => $$"""{"id":"{{id}}","capabilities":[{{string.Join(',', (capabilities ?? []).Select(static c => $"\"{c}\""))}}]}"""))}}]}"""),
         });
+    }
 }
 
 internal sealed record ModelRequest(string Host, string Model, bool HasTools);
@@ -159,6 +169,10 @@ public sealed class AssistantWorld : IAsyncDisposable
     internal string[] ClusterModels { get; set; } = [];
     internal string[] ClusterModelCapabilities { get; set; } = [];
 
+    /// <summary>What the cluster's health page says. Null when the server has none.</summary>
+    internal string? ClusterHealth { get; set; }
+    internal bool ClusterIsSilent { get; set; }
+
     /// <summary>What the real model clients sent.</summary>
     internal List<ModelRequest> ModelRequests { get; } = [];
 
@@ -183,7 +197,7 @@ public sealed class AssistantWorld : IAsyncDisposable
                 services.Replace(ServiceDescriptor.Singleton(new AntigravityCliDiscovery(TimeProvider.System, AntigravitySearchPath)));
                 var modelList = Egress.InvokerClient(new ModelListHandler(CustomOpenAiModels), disposeHandler: true);
                 services.Replace(ServiceDescriptor.Singleton(new OpenAiModelDiscovery(new OpenAiHttpClient(modelList), new OpenAiCompatibleHttpClient(modelList), TimeProvider.System)));
-                var clusterList = Egress.InvokerClient(new ModelListHandler(ClusterModels, ClusterModelCapabilities), disposeHandler: true);
+                var clusterList = Egress.InvokerClient(new ModelListHandler(ClusterModels, ClusterModelCapabilities, ClusterHealth, ClusterIsSilent), disposeHandler: true);
                 services.Replace(ServiceDescriptor.Singleton(new IntoChatClusterDiscovery(new IntoChatInferenceHttpClient(clusterList), TimeProvider.System)));
                 HttpClient ModelServer(string? address = null)
                     => Egress.InvokerClient(new ModelServerHandler(ModelRequests), disposeHandler: true, address is null ? null : new Uri(address));

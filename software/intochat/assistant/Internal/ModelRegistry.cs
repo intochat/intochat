@@ -618,6 +618,7 @@ internal sealed class ModelRegistry(
             IntoChatEndpoint = effectiveIntoChatEndpoint?.ToString().TrimEnd('/'),
             AvailableModes = filteredModes,
             ClusterSummary = cluster?.ClusterSummary,
+            ClusterState = cluster?.State,
             VoiceWsUrl = resolvedVoiceWsUrl,
             OpenAiEndpoint = customOpenAiUri?.AbsoluteUri,
         };

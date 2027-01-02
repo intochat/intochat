@@ -11,7 +11,7 @@ One run is one folder, `<date>-<trial id>/`, and it is committed. A figure witho
 | `config.json` | What was measured. The keys are fixed: `trial_id`, `flags`, `image_digests`, `engine_version`, `commit`, `bench_version`, `sampling_settings`. An unknown value is null. |
 | `runs.jsonl` | One line per request: pass, prompt kind, streams, run (0 is the warm-up), status, time to first token, wall time, token counts from the usage block, decode and wall speed, whether a tool call parses, whether a quality task passed, whether the cell was contended, and the engine's draft counts over the cell. |
 | `engine-before.json`, `engine-after.json` | The engine block of `/cluster/health` before the first cell and after the last one. |
-| `memory.jsonl` | Memory, swap and memory pressure of both nodes, before and after each cell. `age_sec` is the age of the worker's figures. The gateway reads the worker at most every 15 seconds and keeps the last figures for as long as the worker does not answer. A line with an `age_sec` well above 15 says nothing about the worker at that moment: do not judge its memory pressure or swap by it. |
+| `memory.jsonl` | Memory, swap and memory pressure of both nodes, before and after each cell. `age_sec` is the age of the worker's figures. The gateway reads the worker every 15 seconds and keeps the last figures for as long as the worker does not answer. A line with an `age_sec` well above 15 says nothing about the worker at that moment: do not judge its memory pressure or swap by it. |
 | `summary.md` | Tables made from `runs.jsonl` alone. |
 
 Nothing private goes in: no secret, address, host name, user name, home path, prompt or answer text. Never add the rendered compose file or the env file. The tool takes flags from the compose file by name. It keeps a value only for a flag it knows, and writes `(not recorded)` for the others.
@@ -43,7 +43,7 @@ The tool cannot see these. Make sure that they do not happen:
 
 ## How to run it
 
-The gateway must be a build that reports the engine block in `/cluster/health`.
+The gateway must be a build that reports the engine block in `/cluster/health`. It reads the engine every few seconds, and `age_sec` in its answer is the age of that read. Before and after each cell the tool waits for a read that is newer than the cell, so a run takes a few seconds more per cell.
 
 ```bash
 # The matrix, through the gateway. --commit is the commit that the gateway on the head node was built from.

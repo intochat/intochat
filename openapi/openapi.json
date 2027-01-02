@@ -2239,6 +2239,18 @@
         }
       }
     },
+    "/cluster/status": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/cluster/metrics": {
       "get": {
         "tags": [

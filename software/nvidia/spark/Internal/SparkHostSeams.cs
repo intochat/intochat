@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.Extensions.Options;
 
 namespace Nvidia.Software.Spark.Internal;
@@ -21,6 +23,19 @@ internal interface ISparkNodeMemoryReader
 internal interface ISparkFileProbe
 {
     bool Exists(string path);
+}
+
+/// <summary>Opens the UDP port that discovery requests arrive at.</summary>
+internal interface ISparkDatagramPort
+{
+    ISparkDatagramSocket Open(int port);
+}
+
+internal interface ISparkDatagramSocket : IDisposable
+{
+    ValueTask<UdpReceiveResult> ReceiveAsync(CancellationToken ct);
+
+    ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint to, CancellationToken ct);
 }
 
 internal sealed class SparkProcessRunner : ISparkProcessRunner
@@ -106,4 +121,19 @@ internal sealed class SparkNodeMemoryReader(ISparkProcessRunner processes, IOpti
 internal sealed class SparkFileProbe : ISparkFileProbe
 {
     public bool Exists(string path) => File.Exists(path);
+}
+
+internal sealed class SparkDatagramPort : ISparkDatagramPort
+{
+    public ISparkDatagramSocket Open(int port) => new SparkDatagramSocket(new UdpClient(port));
+}
+
+internal sealed class SparkDatagramSocket(UdpClient udp) : ISparkDatagramSocket
+{
+    public ValueTask<UdpReceiveResult> ReceiveAsync(CancellationToken ct) => udp.ReceiveAsync(ct);
+
+    public async ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint to, CancellationToken ct)
+        => await udp.SendAsync(datagram, to, ct).ConfigureAwait(false);
+
+    public void Dispose() => udp.Dispose();
 }

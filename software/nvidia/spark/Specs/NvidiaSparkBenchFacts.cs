@@ -171,6 +171,7 @@ public sealed class NvidiaSparkBenchFacts
     public async Task AWholeRunThroughTheRealGatewayWritesEveryFileAndSendsWhatTheCardAsksFor()
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.HealthRequestsPerRead = 1;
         host.Machine.OnRun = static (_, _) => new SparkProcessResult(0, $"example/engine@sha256:{new string('a', 64)}", string.Empty);
         var tasks = BenchQuality.ReadTasks(Recorded("tasks.json"));
         var engine = new StreamingEngine(host, tasks);
@@ -226,6 +227,7 @@ public sealed class NvidiaSparkBenchFacts
     public async Task SomeoneElsesRequestMarksTheCellItRanInAndTheCellsOfTheNextTenMinutes(string endpoint, string model, bool stream, int status)
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.HealthRequestsPerRead = 1;
         var metrics = (NvidiaSparkMetrics)host.Services.GetService(typeof(NvidiaSparkMetrics))!;
         var engine = new StreamingEngine(host, []);
         var folder = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -256,6 +258,7 @@ public sealed class NvidiaSparkBenchFacts
     public async Task ACellWithoutTheGatewaysRowsOfItsOwnRequestsIsMarked()
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.HealthRequestsPerRead = 1;
         var metrics = (NvidiaSparkMetrics)host.Services.GetService(typeof(NvidiaSparkMetrics))!;
         var engine = new StreamingEngine(host, []);
         host.Machine.OnRun = static (_, _) => new SparkProcessResult(0, $"example/engine@sha256:{new string('a', 64)}", string.Empty);
@@ -282,6 +285,7 @@ public sealed class NvidiaSparkBenchFacts
     public async Task AnEngineThatIsBusyBeforeACellMarksIt()
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.HealthRequestsPerRead = 1;
         _ = new StreamingEngine(host, []) { Running = 1 };
         var folder = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -295,6 +299,7 @@ public sealed class NvidiaSparkBenchFacts
     public async Task TheEnginePassGoesStraightToTheEngineAndJoinsTheFolderApart()
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.HealthRequestsPerRead = 1;
         var metrics = (NvidiaSparkMetrics)host.Services.GetService(typeof(NvidiaSparkMetrics))!;
         _ = new StreamingEngine(host, []);
         var folder = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -345,6 +350,7 @@ public sealed class NvidiaSparkBenchFacts
     public async Task ABrokenAnswerIsOneFixedWordAndNoFigure(string answer, string word)
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.HealthRequestsPerRead = 1;
         _ = new StreamingEngine(host, []);
         host.Engines.OnStream = _ => answer;
 
@@ -366,12 +372,46 @@ public sealed class NvidiaSparkBenchFacts
     public async Task AGatewayWithoutTheEngineBlockIsRefusedAndNothingIsWritten()
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.HealthRequestsPerRead = 1;
         host.Engines.Up.Clear();
         var folder = new Dictionary<string, string>(StringComparer.Ordinal);
 
         await Assert.ThrowsAsync<BenchException>(() => Bench(host, folder).RunAsync(Trial(qualityRuns: 1), Prompts(), [], Ct));
 
         Assert.Empty(folder);
+    }
+
+    [Fact]
+    public async Task ACellCountsItsOwnDraftsWhenTheGatewayAnswersFromAStatusThatIsSecondsOld()
+    {
+        await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.HealthRequestsPerRead = 3;
+        _ = new StreamingEngine(host, []);
+        host.Machine.OnRun = static (_, _) => new SparkProcessResult(0, $"example/engine@sha256:{new string('a', 64)}", string.Empty);
+        await host.ReadStatusAsync(Ct);
+        var folder = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        await Bench(host, folder).RunAsync(Trial(qualityRuns: 0), Prompts(), [], Ct);
+
+        var rows = BenchFiles.ReadRuns(folder[BenchFiles.Runs]);
+        Assert.Equal(426, rows.Count);
+        foreach (var cell in rows.GroupBy(static row => (row.Pass, row.Prompt, row.Streams)))
+        {
+            Assert.All(cell, row => Assert.Equal((2L * cell.Count(), 4L * cell.Count(), 3L * cell.Count()), (row.CellDrafts, row.CellDraftTokens, row.CellAcceptedTokens)));
+        }
+    }
+
+    [Fact]
+    public async Task AGatewayThatDoesNotReadItsEngineAnyMoreEndsTheRun()
+    {
+        await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        _ = new StreamingEngine(host, []);
+        await host.ReadStatusAsync(Ct);
+        host.Clock.Advance(TimeSpan.FromHours(1));
+
+        var error = await Assert.ThrowsAsync<BenchException>(() => Bench(host, new(StringComparer.Ordinal)).RunAsync(Trial(qualityRuns: 0), Prompts(), [], Ct));
+
+        Assert.Equal("The gateway does not read its engine any more.", error.Message);
     }
 
     private static double Seconds(NvidiaSparkTestHost host) => host.Clock.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0;

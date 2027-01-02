@@ -257,7 +257,7 @@ internal sealed class BenchRunner(
         if (!health.Backends.DeepSeekV4Flash) { throw new BenchException("The gateway says that the chat engine does not answer."); }
         if (health.Engine is null) { throw new BenchException("The gateway reports no engine block. It is an older build, or the engine's metrics page does not answer."); }
 
-        // The gateway asks docker beside the first answer, so the digests can come a moment later.
+        // The gateway asks docker beside its first read of the engine, so the digests can come a moment later.
         for (var i = 0; i < 5 && (health.Engine?.ImageDigest is null || health.Engine.WorkerImageDigest is null); i++)
         {
             await Task.Delay(Settle, clock, ct);
@@ -267,8 +267,23 @@ internal sealed class BenchRunner(
         return health.Engine is null ? throw new BenchException("The engine's metrics page stopped answering.") : health;
     }
 
-    private Task<SparkClusterHealthWire> ReadHealthAsync(CancellationToken ct)
-        => GetAsync("/cluster/health", NvidiaSparkJsonContext.Default.SparkClusterHealthWire, ct);
+    /// <summary>
+    /// The gateway answers from what it read a few seconds ago. This waits until it has read the engine after this call began,
+    /// so that the counts hold everything the tool has sent. An older gateway reads at each request and gives no age.
+    /// </summary>
+    private async Task<SparkClusterHealthWire> ReadHealthAsync(CancellationToken ct)
+    {
+        var asked = clock.GetTimestamp();
+        for (var i = 0; i < 60; i++)
+        {
+            var waited = clock.GetElapsedTime(asked).TotalSeconds;
+            var health = await GetAsync("/cluster/health", NvidiaSparkJsonContext.Default.SparkClusterHealthWire, ct);
+            if (health.AgeSec is not { } age || age <= waited) { return health; }
+            await Task.Delay(Settle, clock, ct);
+        }
+
+        throw new BenchException("The gateway does not read its engine any more.");
+    }
 
     private async Task<T> GetAsync<T>(string path, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type, CancellationToken ct)
     {

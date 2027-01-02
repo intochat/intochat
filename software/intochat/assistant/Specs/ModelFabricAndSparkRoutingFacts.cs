@@ -58,6 +58,35 @@ public sealed class ModelFabricAndSparkRoutingFacts
         Assert.Contains(snap.Modes, static m => m.Modality == AiModality.ImageGen && m.ModelId == "flux-schnell");
     }
 
+    [Theory]
+    [InlineData("""{"summary":"DeepSeek loaded","states":{"deepseek-v4-flash":"loaded"}}""", false, ClusterState.Ready, "DeepSeek loaded")]
+    [InlineData("""{"summary":"DeepSeek starting","states":{"deepseek-v4-flash":"starting"},"backends":{"deepseek-v4-flash":false}}""", false, ClusterState.Starting, "DeepSeek starting")]
+    [InlineData("""{"summary":"DeepSeek down","states":{"deepseek-v4-flash":"down","personaplex-7b":"loaded"}}""", false, ClusterState.CannotAnswer, "DeepSeek down")]
+    [InlineData(null, true, ClusterState.CannotAnswer, null)]
+    [InlineData("""{"summary":"an older gateway","backends":{"deepseek-v4-flash":true}}""", false, ClusterState.Ready, "an older gateway")]
+    [InlineData("""{"summary":"an older gateway","backends":{"deepseek-v4-flash":false}}""", false, ClusterState.CannotAnswer, "an older gateway")]
+    [InlineData(null, false, ClusterState.Ready, "IntoChat Spark (cluster.example.test:443) · 1 model(s)")]
+    public async Task TheRouterSnapshotSaysWhetherThePickedClusterCanAnswer(string? health, bool silent, ClusterState state, string? summary)
+    {
+        await using var world = new AssistantWorld { ClusterModels = ["deepseek-v4-flash"], ClusterHealth = health, ClusterIsSilent = silent };
+        await world.BootAsync();
+
+        var router = await world.Models.ReadRouterAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((state, summary), (router.ClusterState, router.ClusterSummary));
+    }
+
+    [Fact]
+    public async Task TheRouterSnapshotSaysThatNoClusterIsSetUp()
+    {
+        await using var world = new AssistantWorld();
+        await world.BootAsync();
+
+        var router = await world.Models.ReadRouterAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((ClusterState.NotSetUp, null), (router.ClusterState, router.ClusterSummary));
+    }
+
     [Fact]
     public async Task UncensoredRouteBlockedByEnterprisePolicyWhenDisallowed()
     {

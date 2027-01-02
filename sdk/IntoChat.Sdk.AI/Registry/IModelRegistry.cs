@@ -1,5 +1,6 @@
 using IntoChat.Contracts;
 using IntoChat.Sdk.AI.Devices;
+using System.Text.Json.Serialization;
 using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.AI;
@@ -56,6 +57,21 @@ public sealed record ProviderProbeResultDto(
     [property: Id(2)] string? ResolvedModelId = null,
     [property: Id(3)] int LatencyMs = 0);
 
+/// <summary>Whether the picked IntoChat cluster, or another private model server in its place, can answer a chat now.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ClusterState>))]
+public enum ClusterState
+{
+    /// <summary>No cluster is picked.</summary>
+    NotSetUp,
+    Ready,
+
+    /// <summary>The cluster answers, and its chat engine is on its way up.</summary>
+    Starting,
+
+    /// <summary>The cluster is silent, or its chat engine is down.</summary>
+    CannotAnswer,
+}
+
 [GenerateSerializer, Immutable, Alias("ai.provider-router-snapshot")]
 public sealed record ProviderRouterSnapshotDto(
     [property: Id(0)] string SelectedModelId,
@@ -72,6 +88,9 @@ public sealed record ProviderRouterSnapshotDto(
 
     /// <summary>The custom OpenAI server, from Settings or the configuration. Its models are listed and run there.</summary>
     [Id(10)] public string? OpenAiEndpoint { get; init; }
+
+    /// <summary>From the same probe as <see cref="ClusterSummary"/>. Null when this kernel does not look for clusters.</summary>
+    [Id(11)] public ClusterState? ClusterState { get; init; }
 }
 
 [GenerateSerializer, Immutable, Alias("ai.resolved-route")]

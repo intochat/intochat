@@ -13,6 +13,7 @@ internal sealed record IntoChatClusterSnapshot(
     string? ClusterSummary,
     ModelModeDescriptorDto[] Modes,
     DateTimeOffset CapturedUtc,
+    ClusterState State,
     IReadOnlyDictionary<string, string[]>? ModelCapabilities = null,
     Uri? VoiceWsUrl = null);
 
@@ -53,7 +54,8 @@ internal sealed class IntoChatClusterDiscovery(
                 DiscoveredModelIds: [],
                 ClusterSummary: null,
                 Modes: [],
-                CapturedUtc: clock.GetUtcNow());
+                CapturedUtc: clock.GetUtcNow(),
+                State: ClusterState.NotSetUp);
         }
 
         var now = clock.GetUtcNow();
@@ -98,6 +100,7 @@ internal sealed class IntoChatClusterDiscovery(
         var discoveredIds = new List<string>();
         var capabilities = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         var reachable = false;
+        var state = ClusterState.CannotAnswer;
         string? clusterSummary = null;
         Uri? voiceWsUrl = null;
 
@@ -125,6 +128,8 @@ internal sealed class IntoChatClusterDiscovery(
 
         if (reachable)
         {
+            // A server that lists models and has no health page is a plain model server.
+            state = ClusterState.Ready;
             try
             {
                 using var healthCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -133,7 +138,7 @@ internal sealed class IntoChatClusterDiscovery(
                 if (healthResp.IsSuccessStatusCode)
                 {
                     var healthJson = await healthResp.Content.ReadAsStringAsync(healthCts.Token).ConfigureAwait(false);
-                    (clusterSummary, var healthVoiceWs) = ParseClusterHealth(healthJson);
+                    (clusterSummary, var healthVoiceWs, state) = ParseClusterHealth(healthJson);
                     voiceWsUrl ??= healthVoiceWs;
                 }
             }
@@ -179,6 +184,7 @@ internal sealed class IntoChatClusterDiscovery(
             clusterSummary,
             modes,
             clock.GetUtcNow(),
+            state,
             capabilities,
             voiceWsUrl);
     }
@@ -370,7 +376,7 @@ internal sealed class IntoChatClusterDiscovery(
         return voiceWsUrl;
     }
 
-    private static (string? Summary, Uri? VoiceWsUrl) ParseClusterHealth(string json)
+    private static (string? Summary, Uri? VoiceWsUrl, ClusterState State) ParseClusterHealth(string json)
     {
         try
         {
@@ -385,13 +391,34 @@ internal sealed class IntoChatClusterDiscovery(
                 Uri.TryCreate(wsProp.GetString(), UriKind.Absolute, out voiceWs);
             }
 
-            return (summary, voiceWs);
+            return (summary, voiceWs, ParseChatState(root));
         }
         catch (JsonException)
         {
         }
 
-        return (null, null);
+        return (null, null, ClusterState.Ready);
+    }
+
+    /// <summary>An older gateway has no states. It only says whether the chat engine answers.</summary>
+    private static ClusterState ParseChatState(JsonElement health)
+    {
+        const string ChatEngine = "deepseek-v4-flash";
+        if (health.TryGetProperty("states", out var states) && states.ValueKind == JsonValueKind.Object
+            && states.TryGetProperty(ChatEngine, out var state) && state.ValueKind == JsonValueKind.String)
+        {
+            return state.GetString() switch
+            {
+                "loaded" => ClusterState.Ready,
+                "starting" => ClusterState.Starting,
+                _ => ClusterState.CannotAnswer,
+            };
+        }
+
+        return health.TryGetProperty("backends", out var backends) && backends.ValueKind == JsonValueKind.Object
+            && backends.TryGetProperty(ChatEngine, out var answers) && answers.ValueKind == JsonValueKind.False
+                ? ClusterState.CannotAnswer
+                : ClusterState.Ready;
     }
 
     internal static Uri EnsureV1Base(Uri endpoint)

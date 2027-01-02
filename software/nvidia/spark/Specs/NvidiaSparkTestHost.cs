@@ -1,14 +1,18 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Secrets;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using Nvidia.Software.Spark.Internal;
 
@@ -27,10 +31,13 @@ internal sealed class NvidiaSparkTestHost : IAsyncDisposable
     public const string WorkerHost = "worker.invalid";
 
     private readonly WebApplication _app;
+    private readonly DirectoryInfo? _ownHome;
+    private int _healthRequests;
 
-    private NvidiaSparkTestHost(WebApplication app, Type?[] packageSeams, FakeSparkMachine machine, FakeSparkEngines engines, FakeTimeProvider clock)
+    private NvidiaSparkTestHost(WebApplication app, DirectoryInfo? ownHome, Type?[] packageSeams, FakeSparkMachine machine, FakeSparkEngines engines, FakeTimeProvider clock)
     {
         _app = app;
+        _ownHome = ownHome;
         PackageSeams = packageSeams;
         Machine = machine;
         Engines = engines;
@@ -39,7 +46,7 @@ internal sealed class NvidiaSparkTestHost : IAsyncDisposable
         Client.BaseAddress = new Uri(app.Urls.Single());
     }
 
-    /// <summary>What the package registered for the three seams before the fakes took their place.</summary>
+    /// <summary>What the package registered for the four seams before the fakes took their place.</summary>
     public IReadOnlyList<Type?> PackageSeams { get; }
     public FakeSparkMachine Machine { get; }
     public FakeSparkEngines Engines { get; }
@@ -47,10 +54,27 @@ internal sealed class NvidiaSparkTestHost : IAsyncDisposable
     public HttpClient Client { get; }
     public IServiceProvider Services => _app.Services;
 
-    public static async Task<NvidiaSparkTestHost> StartAsync(CancellationToken ct, Uri? voiceEngine = null)
+    /// <summary>
+    /// Zero, as in the real gateway, when a health request reads nothing. At one, each health request reads everything first. At
+    /// three, only each third one does, and the others find a status that is a second older.
+    /// </summary>
+    public int HealthRequestsPerRead { get; set; }
+
+    /// <param name="background">
+    /// Without it, the package's background reads do not run, and the spec says when the status is read: <see cref="ReadStatusAsync"/>.
+    /// </param>
+    public static async Task<NvidiaSparkTestHost> StartAsync(
+        CancellationToken ct,
+        Uri? voiceEngine = null,
+        bool background = false,
+        Dictionary<string, string?>? settings = null,
+        string? home = null,
+        ISparkDatagramPort? port = null,
+        Action<FakeSparkMachine, FakeSparkEngines>? before = null)
     {
         var machine = new FakeSparkMachine();
         var engines = new FakeSparkEngines();
+        before?.Invoke(machine, engines);
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -72,16 +96,27 @@ internal sealed class NvidiaSparkTestHost : IAsyncDisposable
             [$"{section}:FluxModelDir"] = "/fake/flux",
             [$"{section}:ComposeDir"] = "/fake/compose",
         });
+        builder.Configuration.AddInMemoryCollection((settings ?? []).Select(setting => KeyValuePair.Create($"{section}:{setting.Key}", setting.Value)));
 
         NvidiaSparkSoftware.ConfigureServices(builder.Services, builder.Configuration);
         Type?[] packageSeams = [.. builder.Services
             .Where(static service => service.ServiceType == typeof(ISparkProcessRunner)
                 || service.ServiceType == typeof(ISparkNodeMemoryReader)
-                || service.ServiceType == typeof(ISparkFileProbe))
+                || service.ServiceType == typeof(ISparkFileProbe)
+                || service.ServiceType == typeof(ISparkDatagramPort))
             .Select(static service => service.ImplementationType)];
         builder.Services.Replace(ServiceDescriptor.Singleton<ISparkProcessRunner>(machine));
         builder.Services.Replace(ServiceDescriptor.Singleton<ISparkNodeMemoryReader>(machine));
         builder.Services.Replace(ServiceDescriptor.Singleton<ISparkFileProbe>(machine));
+        builder.Services.Replace(ServiceDescriptor.Singleton(port ?? new LoopbackPort()));
+        if (!background)
+        {
+            builder.Services.Remove(builder.Services.Single(static service => service.ServiceType == typeof(IHostedService)
+                && service.ImplementationFactory?.GetType().GenericTypeArguments[1] == typeof(SparkStatusCache)));
+        }
+
+        var ownHome = home is null ? Directory.CreateTempSubdirectory("intochat-spark-spec-") : null;
+        builder.Services.AddSingleton(new SovereignHome(SovereignPersistenceMode.PortableStateful, home ?? ownHome!.FullName, IsInMemory: false, MasterKeyCustodyKind.File));
         builder.Services.AddSingleton<TimeProvider>(clock);
         builder.Services.AddHttpClient(NvidiaSparkClusterService.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => engines);
@@ -89,10 +124,30 @@ internal sealed class NvidiaSparkTestHost : IAsyncDisposable
             .ConfigurePrimaryHttpMessageHandler(() => new LoopbackEngine(engines));
 
         var app = builder.Build();
+        NvidiaSparkTestHost? host = null;
+        app.Use(async (http, next) =>
+        {
+            if (http.Request.Path == "/cluster/health") { await host!.BeforeHealthAsync(http.RequestAborted); }
+            await next(http);
+        });
         app.UseWebSockets();
         foreach (var module in app.Services.GetServices<IHttpModule>()) { module.Configure(app); }
         await app.StartAsync(ct);
-        return new NvidiaSparkTestHost(app, packageSeams, machine, engines, clock);
+        return host = new NvidiaSparkTestHost(app, ownHome, packageSeams, machine, engines, clock);
+    }
+
+    /// <summary>The folder that stands for the kernel's home. It goes away with this host.</summary>
+    public string Home => _ownHome!.FullName;
+
+    public void Write(string file, string text) => File.WriteAllText(Path.Combine(Home, file), text);
+
+    public Task ReadStatusAsync(CancellationToken ct) => Services.GetRequiredService<SparkStatusCache>().RefreshAsync(ct);
+
+    private async Task BeforeHealthAsync(CancellationToken ct)
+    {
+        if (HealthRequestsPerRead == 0) { return; }
+        if (++_healthRequests % HealthRequestsPerRead == 0) { await ReadStatusAsync(ct); }
+        else { Clock.Advance(TimeSpan.FromSeconds(1)); }
     }
 
     public async Task<ClientWebSocket> ConnectVoiceAsync(CancellationToken ct)
@@ -107,6 +162,7 @@ internal sealed class NvidiaSparkTestHost : IAsyncDisposable
         Client.Dispose();
         await _app.DisposeAsync();
         Engines.Dispose();
+        _ownHome?.Delete(recursive: true);
     }
 }
 
@@ -125,20 +181,25 @@ internal sealed class FakeSparkMachine : ISparkProcessRunner, ISparkNodeMemoryRe
     /// <summary>A program that is started runs until its caller gives up.</summary>
     public bool Stuck { get; set; }
 
+    /// <summary>How long a program and a read of the worker take.</summary>
+    public TimeSpan Delay { get; set; }
+
     public async Task<SparkProcessResult> RunAsync(string fileName, IEnumerable<string> args, TimeSpan timeout, CancellationToken ct)
     {
         string[] list = [.. args];
         Runs.Enqueue((fileName, list));
         if (Stuck) { await Task.Delay(Timeout.Infinite, ct); }
+        if (Delay > TimeSpan.Zero) { await Task.Delay(Delay, ct); }
         return OnRun(fileName, list);
     }
 
     public SparkNodeMemoryWire ReadLocal() => Local;
 
-    public Task<SparkNodeMemoryWire?> ReadWorkerAsync(CancellationToken ct)
+    public async Task<SparkNodeMemoryWire?> ReadWorkerAsync(CancellationToken ct)
     {
         Interlocked.Increment(ref _workerReads);
-        return WorkerError is { } error ? Task.FromException<SparkNodeMemoryWire?>(error) : Task.FromResult(Worker);
+        if (Delay > TimeSpan.Zero) { await Task.Delay(Delay, ct); }
+        return WorkerError is { } error ? throw error : Worker;
     }
 
     public bool Exists(string path) => Files.ContainsKey(path);
@@ -157,6 +218,14 @@ internal sealed class FakeSparkEngines : HttpMessageHandler
     public ConcurrentQueue<Uri> Requests { get; } = new();
     public string MetricsPage { get; set; } = string.Empty;
     public string VersionReply { get; set; } = """{"version":"0.0.0"}""";
+    public string ModelsReply { get; set; } = """{"object":"list","data":[{"id":"deepseek-v4-flash","max_model_len":32768}]}""";
+    public string PropertiesReply { get; set; } = """{"default_generation_settings":{"n_ctx":8192}}""";
+
+    /// <summary>llama.cpp answers, and says that its model is not in memory yet.</summary>
+    public bool LlamaIsLoading { get; set; }
+
+    /// <summary>How long every answer takes.</summary>
+    public TimeSpan Delay { get; set; }
 
     /// <summary>Given the request body, the event stream to answer a streamed chat request with.</summary>
     public Func<string, string>? OnStream { get; set; }
@@ -169,15 +238,23 @@ internal sealed class FakeSparkEngines : HttpMessageHandler
     {
         var uri = request.RequestUri!;
         Requests.Enqueue(uri);
+        if (Delay > TimeSpan.Zero) { await Task.Delay(Delay, cancellationToken); }
         if (!Up.ContainsKey(uri.Host)) { throw new HttpRequestException($"{uri.Host} is down."); }
 
         if (Stuck && OnStream is null && request.Method == HttpMethod.Post) { await Task.Delay(Timeout.Infinite, cancellationToken); }
 
-        var status = uri.Host == NvidiaSparkTestHost.VoiceHost ? HttpStatusCode.UpgradeRequired : HttpStatusCode.OK;
+        var status = uri.Host switch
+        {
+            NvidiaSparkTestHost.VoiceHost => HttpStatusCode.UpgradeRequired,
+            NvidiaSparkTestHost.LlamaHost when LlamaIsLoading => HttpStatusCode.ServiceUnavailable,
+            _ => HttpStatusCode.OK,
+        };
         var body = uri.AbsolutePath switch
         {
             "/metrics" => MetricsPage,
             "/version" => VersionReply,
+            "/v1/models" => ModelsReply,
+            "/props" => PropertiesReply,
             _ when request.Method != HttpMethod.Post => string.Empty,
             _ when OnStream is { } stream => stream(await request.Content!.ReadAsStringAsync(cancellationToken)),
             _ => ChatReply,
@@ -197,6 +274,62 @@ internal sealed class FakeSparkEngines : HttpMessageHandler
             if (Position == Length) { await Task.Delay(Timeout.Infinite, cancellationToken); }
             return await base.ReadAsync(buffer, cancellationToken);
         }
+    }
+}
+
+/// <summary>Opens a free UDP port on loopback, whatever port the gateway asks for, so a spec never listens on the port of a real gateway.</summary>
+internal sealed class LoopbackPort : ISparkDatagramPort
+{
+    private readonly ConcurrentQueue<LoopbackSocket> _opened = new();
+
+    public IReadOnlyCollection<LoopbackSocket> Opened => _opened;
+
+    public ISparkDatagramSocket Open(int port)
+    {
+        var socket = new LoopbackSocket();
+        _opened.Enqueue(socket);
+        return socket;
+    }
+}
+
+internal sealed class LoopbackSocket : ISparkDatagramSocket
+{
+    private readonly UdpClient _udp = new(new IPEndPoint(IPAddress.Loopback, 0));
+    private readonly SparkDatagramSocket _socket;
+    private readonly CancellationTokenSource _broken = new();
+    private int _sendsToFail;
+
+    public LoopbackSocket() => _socket = new SparkDatagramSocket(_udp);
+
+    public IPEndPoint Address => (IPEndPoint)_udp.Client.LocalEndPoint!;
+
+    public void FailNextSend() => Interlocked.Increment(ref _sendsToFail);
+
+    /// <summary>From now on the socket only gives errors, as after the network went away.</summary>
+    public void Break() => _broken.Cancel();
+
+    public async ValueTask<UdpReceiveResult> ReceiveAsync(CancellationToken ct)
+    {
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, _broken.Token);
+        try
+        {
+            return await _socket.ReceiveAsync(either.Token);
+        }
+        catch (OperationCanceledException) when (_broken.IsCancellationRequested)
+        {
+            throw new SocketException((int)SocketError.NetworkDown);
+        }
+    }
+
+    public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint to, CancellationToken ct)
+        => Interlocked.Exchange(ref _sendsToFail, 0) > 0
+            ? throw new SocketException((int)SocketError.HostUnreachable)
+            : _socket.SendAsync(datagram, to, ct);
+
+    public void Dispose()
+    {
+        _socket.Dispose();
+        _broken.Dispose();
     }
 }
 

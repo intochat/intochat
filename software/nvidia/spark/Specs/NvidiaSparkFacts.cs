@@ -26,6 +26,8 @@ public sealed class NvidiaSparkFacts
 
         var badWs = new NvidiaSparkOptions { PersonaPlexWsEndpoint = new Uri("/relative", UriKind.Relative) };
         Assert.True(validator.Validate(null, badWs).Failed);
+        Assert.True(validator.Validate(null, new NvidiaSparkOptions { ClusterName = " " }).Failed);
+        Assert.True(validator.Validate(null, new NvidiaSparkOptions { ClusterName = new string('a', 65) }).Failed);
     }
 
     [Fact]

@@ -1,9 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
-using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -13,36 +11,32 @@ internal sealed class NvidiaSparkClusterService(
     IHttpClientFactory httpClientFactory,
     IOptions<NvidiaSparkOptions> options,
     ISparkProcessRunner processes,
-    ISparkNodeMemoryReader memory,
     ISparkFileProbe files,
     TimeProvider? clock = null,
     ILogger<NvidiaSparkClusterService>? logger = null) : IDisposable
 {
     public const string HttpClientName = "Nvidia.Software.Spark.Cluster";
-    private const string HeadEngineContainer = "pgx-vllm-head";
-    private const string WorkerEngineContainer = "pgx-vllm-worker";
-    private static readonly TimeSpan WorkerMemCacheTtl = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan ImageDigestTtl = TimeSpan.FromMinutes(1);
+    private const string MuseModelFile = "/data/models/gguf/muse-glimmer-1.5-uncensored/Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf";
+    private const string FluxModelFile = "flux1-schnell-Q4_0.gguf";
+    private const string FluxVaeFile = "ae.safetensors";
+    private const string FluxClipFile = "clip_l.safetensors";
+    private const string FluxTextFile = "t5xxl_fp8_e4m3fn.safetensors";
+    private static readonly TimeSpan ProbeLimit = TimeSpan.FromSeconds(5);
 
     private readonly NvidiaSparkOptions _opts = options.Value;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _museLock = new(1, 1);
     private readonly SemaphoreSlim _fluxLock = new(1, 1);
-    private readonly SemaphoreSlim _workerMemLock = new(1, 1);
 
-    private SparkNodeMemoryWire? _cachedWorkerMem;
-    private DateTimeOffset _cachedWorkerMemAt = DateTimeOffset.MinValue;
-    private readonly SwapRate _localSwap = new();
-    private readonly SwapRate _workerSwap = new();
-    private readonly Lock _digestLock = new();
-    private Task<(string? Head, string? Worker)>? _digestRead;
-    private DateTimeOffset _digestReadAt;
-    private (string? Head, string? Worker) _digests;
+    private volatile bool _museIsStarting;
     private DateTimeOffset _lastMuseUseUtc = DateTimeOffset.MinValue;
     private CancellationTokenSource? _idleCts;
 
     public NvidiaSparkOptions Options => _opts;
     public TimeProvider Clock => _clock;
+
+    /// <summary>A request has started Muse and waits for it.</summary>
+    public bool MuseIsStarting => _museIsStarting;
 
     /// <summary>
     /// Reads the text of <c>/proc/meminfo</c>. The text may go on with <c>/proc/vmstat</c>, <c>/proc/pressure/memory</c>
@@ -165,104 +159,10 @@ internal sealed class NvidiaSparkClusterService(
         return -1;
     }
 
-    /// <summary>Null when the chat engine's metrics page does not answer.</summary>
-    public async Task<SparkEngineWire?> ReadEngineAsync(CancellationToken ct)
-    {
-        var pageTask = ReadTextAsync(new Uri(_opts.VllmEndpoint, "/metrics"), ct);
-        var versionTask = ReadTextAsync(new Uri(_opts.VllmEndpoint, "/version"), ct);
-        await Task.WhenAll(pageTask, versionTask).ConfigureAwait(false);
-        if (pageTask.Result is not { } page) { return null; }
-
-        var (head, worker) = LastKnownImageDigests();
-        return ParseEngineMetrics(page) with
-        {
-            Version = ParseVersion(versionTask.Result),
-            ImageDigest = head,
-            WorkerImageDigest = worker,
-        };
-    }
-
-    public async Task<SparkClusterHealthWire> GetHealthAsync(string? hostHeader = null, CancellationToken ct = default)
-    {
-        var vllmTask = ProbeHttpAsync(new Uri(_opts.VllmEndpoint, "/v1/models"), ct);
-        var llamaTask = ProbeHttpAsync(new Uri(_opts.LlamaEndpoint, "/health"), ct);
-        var ppTask = ProbeHttpAsync(ToHttpUri(_opts.PersonaPlexWsEndpoint), ct);
-        var workerMemTask = ReadWorkerMemInfoCachedAsync(ct);
-
-        await Task.WhenAll(vllmTask, llamaTask, ppTask, workerMemTask).ConfigureAwait(false);
-
-        var pgx1 = _localSwap.Add(memory.ReadLocal(), _clock.GetUtcNow());
-        var pgx2 = workerMemTask.Result;
-        var totalGib = pgx1.TotalGib + (pgx2?.TotalGib ?? 0.0);
-        var usedGib = pgx1.UsedGib + (pgx2?.UsedGib ?? 0.0);
-        var swapGib = pgx1.SwapUsedGib + (pgx2?.SwapUsedGib ?? 0.0);
-
-        var museReady = llamaTask.Result || HasOnDemandMuseAssets();
-        var fluxReady = !string.IsNullOrWhiteSpace(_opts.SdCliPath) && (pgx2 is not null || files.Exists(_opts.SdCliPath));
-        var backends = new SparkBackendsStatusWire(
-            DeepSeekV4Flash: vllmTask.Result,
-            MuseGlimmerUncensored: museReady,
-            PersonaPlex7b: ppTask.Result,
-            FluxSchnell: fluxReady);
-
-        var up = (backends.DeepSeekV4Flash ? 1 : 0)
-            + (backends.MuseGlimmerUncensored ? 1 : 0)
-            + (backends.PersonaPlex7b ? 1 : 0)
-            + (backends.FluxSchnell ? 1 : 0);
-
-        var memLabel = pgx2 is not null
-            ? $"{usedGib:0}/{totalGib:0} GiB UMA"
-            : $"{pgx1.UsedGib:0}/{pgx1.TotalGib:0} GiB pgx-1";
-        var summary = $"2x PGX Spark · {memLabel} · {up}/4 ready";
-        var voiceWs = ppTask.Result ? ResolveVoiceWsUrl(hostHeader) : null;
-
-        return new SparkClusterHealthWire(
-            up > 0 ? "ok" : "degraded",
-            summary,
-            pgx1,
-            pgx2,
-            Math.Round(swapGib, 2),
-            backends,
-            voiceWs);
-    }
-
-    public async Task<SparkModelsResponseWire> GetModelsAsync(string? hostHeader = null, CancellationToken ct = default)
-    {
-        var health = await GetHealthAsync(hostHeader, ct).ConfigureAwait(false);
-        var now = _clock.GetUtcNow().ToUnixTimeSeconds();
-        var list = new List<SparkModelWire>(8);
-
-        if (health.Backends.DeepSeekV4Flash)
-        {
-            list.Add(new SparkModelWire("deepseek-v4-flash", "model", now, "nvidia-pgx-tp2", ["chat", "tools", "reasoning"]));
-            list.Add(new SparkModelWire("intochat/auto", "model", now, "intochat-spark", ["chat", "tools", "reasoning"]));
-            list.Add(new SparkModelWire("intochat/deep", "model", now, "intochat-spark", ["chat", "tools", "reasoning"]));
-        }
-
-        if (health.Backends.MuseGlimmerUncensored)
-        {
-            list.Add(new SparkModelWire("muse-glimmer-1.5-uncensored", "model", now, "pgx-1-llamacpp", ["chat", "vision", "tools", "uncensored"]));
-            list.Add(new SparkModelWire("intochat/uncensored", "model", now, "intochat-spark", ["chat", "vision", "tools", "uncensored"]));
-            list.Add(new SparkModelWire("intochat/vision", "model", now, "intochat-spark", ["chat", "vision", "tools", "uncensored"]));
-        }
-
-        if (health.Backends.FluxSchnell)
-        {
-            list.Add(new SparkModelWire("flux-schnell", "model", now, "pgx-2-sdcpp", ["image_generation"]));
-        }
-
-        if (health.Backends.PersonaPlex7b && health.VoiceWsUrl is { } ws)
-        {
-            list.Add(new SparkModelWire("nvidia/personaplex-7b-v1", "model", now, "pgx-2-personaplex", ["voice_to_voice", "audio_in", "audio_out"], ws));
-        }
-
-        return new SparkModelsResponseWire("list", [.. list], health.VoiceWsUrl);
-    }
-
     public async Task<bool> EnsureMuseRunningAsync(CancellationToken ct)
     {
         TouchMuseUsage();
-        if (await ProbeHttpAsync(new Uri(_opts.LlamaEndpoint, "/health"), ct).ConfigureAwait(false))
+        if (await ProbeAsync(new Uri(_opts.LlamaEndpoint, "/health"), ct).ConfigureAwait(false) is HttpStatusCode.OK)
         {
             return true;
         }
@@ -270,22 +170,15 @@ internal sealed class NvidiaSparkClusterService(
         await _museLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (await ProbeHttpAsync(new Uri(_opts.LlamaEndpoint, "/health"), ct).ConfigureAwait(false))
+            if (await ProbeAsync(new Uri(_opts.LlamaEndpoint, "/health"), ct).ConfigureAwait(false) is HttpStatusCode.OK)
             {
                 TouchMuseUsage();
                 return true;
             }
 
-            var composeFile = Path.Combine(_opts.ComposeDir, "docker-compose.pgx1.yml");
-            if (!files.Exists(composeFile))
-            {
-                composeFile = Path.Combine(_opts.ComposeDir, "docker-compose.yml");
-            }
-            if (!files.Exists(composeFile))
-            {
-                return false;
-            }
+            if (FindComposeFile() is not { } composeFile) { return false; }
 
+            _museIsStarting = true;
             var start = await processes.RunAsync(
                 "docker",
                 ["compose", "-f", composeFile, "--profile", "on-demand", "up", "-d", "llamacpp-muse"],
@@ -300,7 +193,7 @@ internal sealed class NvidiaSparkClusterService(
 
             for (var i = 0; i < 120 && !ct.IsCancellationRequested; i++)
             {
-                if (await ProbeHttpAsync(new Uri(_opts.LlamaEndpoint, "/health"), ct).ConfigureAwait(false))
+                if (await ProbeAsync(new Uri(_opts.LlamaEndpoint, "/health"), ct).ConfigureAwait(false) is HttpStatusCode.OK)
                 {
                     TouchMuseUsage();
                     return true;
@@ -313,9 +206,18 @@ internal sealed class NvidiaSparkClusterService(
         }
         finally
         {
+            _museIsStarting = false;
             _museLock.Release();
         }
     }
+
+    /// <summary>Muse can be started for a request: its model and the compose file that starts it are on this machine.</summary>
+    public bool HasMuseFiles() => files.Exists(MuseModelFile) && FindComposeFile() is not null;
+
+    private string? FindComposeFile()
+        => new[] { "docker-compose.pgx1.yml", "docker-compose.yml" }
+            .Select(name => Path.Combine(_opts.ComposeDir, name))
+            .FirstOrDefault(files.Exists);
 
     public async Task<string> GenerateImageBase64Async(string prompt, int width, int height, int steps, CancellationToken ct)
     {
@@ -327,10 +229,10 @@ internal sealed class NvidiaSparkClusterService(
 
         var remoteCmd = string.Join(" && ",
             $"PROMPT=$(printf %s '{promptB64}' | base64 -d)",
-            $"'{_opts.SdCliPath}' --diffusion-model '{_opts.FluxModelDir}/flux1-schnell-Q4_0.gguf' " +
-            $"--vae '{_opts.FluxModelDir}/ae.safetensors' " +
-            $"--clip_l '{_opts.FluxModelDir}/clip_l.safetensors' " +
-            $"--t5xxl '{_opts.FluxModelDir}/t5xxl_fp8_e4m3fn.safetensors' " +
+            $"'{_opts.SdCliPath}' --diffusion-model '{_opts.FluxModelDir}/{FluxModelFile}' " +
+            $"--vae '{_opts.FluxModelDir}/{FluxVaeFile}' " +
+            $"--clip_l '{_opts.FluxModelDir}/{FluxClipFile}' " +
+            $"--t5xxl '{_opts.FluxModelDir}/{FluxTextFile}' " +
             $"-p \"$PROMPT\" -W {w} -H {h} --cfg-scale 1.0 --steps {s} --sampling-method euler " +
             $"--offload-to-cpu --clip-on-cpu --vae-tiling --flash-attn auto -o '{outFile}' 1>&2",
             $"base64 -w0 '{outFile}'",
@@ -339,9 +241,7 @@ internal sealed class NvidiaSparkClusterService(
         await _fluxLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var runLocally = IsLoopbackHost(_opts.WorkerSshHost)
-                || (files.Exists(_opts.SdCliPath) && files.Exists(Path.Combine(_opts.FluxModelDir, "flux1-schnell-Q4_0.gguf")));
-
+            var runLocally = ImagesRunHere();
             if (runLocally && OperatingSystem.IsLinux())
             {
                 await _museLock.WaitAsync(ct).ConfigureAwait(false);
@@ -357,11 +257,7 @@ internal sealed class NvidiaSparkClusterService(
 
             var res = runLocally
                 ? await processes.RunAsync("/bin/bash", ["-c", remoteCmd], TimeSpan.FromSeconds(180), ct).ConfigureAwait(false)
-                : await processes.RunAsync(
-                    "ssh",
-                    ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", $"{_opts.WorkerSshUser}@{_opts.WorkerSshHost}", remoteCmd],
-                    TimeSpan.FromSeconds(180),
-                    ct).ConfigureAwait(false);
+                : await RunOnWorkerAsync(remoteCmd, TimeSpan.FromSeconds(180), ct).ConfigureAwait(false);
 
             if (res.ExitCode != 0 || string.IsNullOrWhiteSpace(res.StdOut))
             {
@@ -376,171 +272,87 @@ internal sealed class NvidiaSparkClusterService(
         }
     }
 
-    public string ResolveLanHost(string? hostHeader = null)
+    /// <summary>Looks for the image tool and all its model files on the machine where an image job would run.</summary>
+    public async Task<SparkBackendState> FindImageFilesAsync(CancellationToken ct)
     {
-        if (!string.IsNullOrWhiteSpace(hostHeader))
+        if (string.IsNullOrWhiteSpace(_opts.SdCliPath) || string.IsNullOrWhiteSpace(_opts.FluxModelDir)) { return SparkBackendState.NotConfigured; }
+
+        string[] models = [.. new[] { FluxModelFile, FluxVaeFile, FluxClipFile, FluxTextFile }.Select(file => $"{_opts.FluxModelDir}/{file}")];
+        if (ImagesRunHere())
         {
-            return hostHeader;
+            return files.Exists(_opts.SdCliPath) && models.All(files.Exists) ? SparkBackendState.OnDemand : SparkBackendState.NotConfigured;
         }
 
-        if (!string.IsNullOrWhiteSpace(_opts.PublicHost))
-        {
-            return $"{_opts.PublicHost.Trim()}:{_opts.PublicPort}";
-        }
+        if (string.IsNullOrWhiteSpace(_opts.WorkerSshHost)) { return SparkBackendState.NotConfigured; }
 
         try
         {
-            using var sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            sock.Connect("8.8.8.8", 80);
-            if (sock.LocalEndPoint is IPEndPoint ep && !IPAddress.IsLoopback(ep.Address))
+            var look = await RunOnWorkerAsync(
+                string.Join(" && ", models.Select(static model => $"test -f '{model}'").Prepend($"test -x '{_opts.SdCliPath}'")),
+                TimeSpan.FromSeconds(10),
+                ct).ConfigureAwait(false);
+
+            // "test" answers 1 for a file that is not there. Any other number comes from ssh, which did not get there.
+            return look.ExitCode switch
             {
-                return $"{ep.Address}:{_opts.PublicPort}";
-            }
+                0 => SparkBackendState.OnDemand,
+                1 => SparkBackendState.NotConfigured,
+                _ => SparkBackendState.Down,
+            };
         }
-        catch (SocketException)
+        catch (Exception ex) when (IsFailedRun(ex) && !ct.IsCancellationRequested)
         {
-        }
-
-        return $"127.0.0.1:{_opts.PublicPort}";
-    }
-
-    public string ResolveVoiceWsUrl(string? hostHeader = null)
-        => $"ws://{ResolveLanHost(hostHeader)}/v1/voice/ws";
-
-    public string ResolveGatewayUrl(string? hostHeader = null)
-        => $"http://{ResolveLanHost(hostHeader)}/v1";
-
-    private async Task<bool> ProbeHttpAsync(Uri uri, CancellationToken ct)
-    {
-        try
-        {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(2));
-            var client = httpClientFactory.CreateClient(HttpClientName);
-            using var resp = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
-            return resp.IsSuccessStatusCode || resp.StatusCode == HttpStatusCode.UpgradeRequired;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
-        {
-            return false;
+            return SparkBackendState.Down;
         }
     }
 
-    private async Task<string?> ReadTextAsync(Uri uri, CancellationToken ct)
+    private bool ImagesRunHere()
+        => IsLoopbackHost(_opts.WorkerSshHost)
+        || (files.Exists(_opts.SdCliPath) && files.Exists($"{_opts.FluxModelDir}/{FluxModelFile}"));
+
+    public Task<SparkProcessResult> RunOnWorkerAsync(string command, TimeSpan limit, CancellationToken ct)
+        => processes.RunAsync(
+            "ssh",
+            ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", $"{_opts.WorkerSshUser}@{_opts.WorkerSshHost}", command],
+            limit,
+            ct);
+
+    /// <summary>The program is not there, could not be started, or passed its limit.</summary>
+    public static bool IsFailedRun(Exception ex) => ex is Win32Exception or InvalidOperationException or IOException or OperationCanceledException;
+
+    /// <summary>Null when nothing answers within the limit.</summary>
+    public async Task<HttpStatusCode?> ProbeAsync(Uri uri, CancellationToken ct)
     {
         try
         {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(2));
+            using var limit = new CancellationTokenSource(ProbeLimit, _clock);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
+            using var resp = await httpClientFactory.CreateClient(HttpClientName).GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+            return resp.StatusCode;
+        }
+        catch (Exception ex) when (IsFailedRequest(ex) && !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Null when nothing answers within the limit, or the answer is an error.</summary>
+    public async Task<string?> ReadTextAsync(Uri uri, CancellationToken ct)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(ProbeLimit, _clock);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
             using var resp = await httpClientFactory.CreateClient(HttpClientName).GetAsync(uri, cts.Token).ConfigureAwait(false);
             return resp.IsSuccessStatusCode ? await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false) : null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
+        catch (Exception ex) when (IsFailedRequest(ex) && !ct.IsCancellationRequested)
         {
             return null;
         }
     }
 
-    private static string? ParseVersion(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) { return null; }
-        try
-        {
-            return JsonSerializer.Deserialize(json, NvidiaSparkJsonContext.Default.SparkEngineVersionWire)?.Version;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Asking docker, and the worker over ssh, takes longer than a health answer may, so a read runs beside it.</summary>
-    private (string? Head, string? Worker) LastKnownImageDigests()
-    {
-        lock (_digestLock)
-        {
-            var now = _clock.GetUtcNow();
-            if (_digestRead is null || (_digestRead.IsCompleted && now - _digestReadAt >= ImageDigestTtl))
-            {
-                _digestRead = ReadImageDigestsAsync();
-                _digestReadAt = now;
-            }
-
-            if (_digestRead.IsCompletedSuccessfully) { _digests = _digestRead.Result; }
-            return _digests;
-        }
-    }
-
-    private async Task<(string? Head, string? Worker)> ReadImageDigestsAsync()
-    {
-        var head = ReadImageDigestAsync("/bin/sh", ["-c", InspectImage(HeadEngineContainer)]);
-        var worker = string.IsNullOrWhiteSpace(_opts.WorkerSshHost)
-            ? Task.FromResult<string?>(null)
-            : ReadImageDigestAsync(
-                "ssh",
-                ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", $"{_opts.WorkerSshUser}@{_opts.WorkerSshHost}", InspectImage(WorkerEngineContainer)]);
-        return (await head.ConfigureAwait(false), await worker.ConfigureAwait(false));
-
-        static string InspectImage(string container)
-            => $"docker image inspect --format '{{{{join .RepoDigests \" \"}}}}' \"$(docker inspect --format '{{{{.Image}}}}' {container})\"";
-    }
-
-    private async Task<string?> ReadImageDigestAsync(string fileName, string[] args)
-    {
-        try
-        {
-            var res = await processes.RunAsync(fileName, args, TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
-            const string Mark = "@sha256:";
-            var at = res.StdOut.IndexOf(Mark, StringComparison.Ordinal);
-            if (res.ExitCode != 0 || at < 0) { return null; }
-
-            var hex = res.StdOut.AsSpan(at + Mark.Length);
-            return hex.Length >= 64 && !hex[..64].ContainsAnyExcept("0123456789abcdef") ? $"sha256:{hex[..64]}" : null;
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or OperationCanceledException)
-        {
-            return null;
-        }
-    }
-
-    private async Task<SparkNodeMemoryWire?> ReadWorkerMemInfoCachedAsync(CancellationToken ct)
-    {
-        var now = _clock.GetUtcNow();
-        if (_cachedWorkerMem is { } cached && now - _cachedWorkerMemAt < WorkerMemCacheTtl)
-        {
-            return Aged(cached);
-        }
-
-        await _workerMemLock.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            now = _clock.GetUtcNow();
-            if (_cachedWorkerMem is { } hit && now - _cachedWorkerMemAt < WorkerMemCacheTtl)
-            {
-                return Aged(hit);
-            }
-
-            if (await memory.ReadWorkerAsync(ct).ConfigureAwait(false) is { } read)
-            {
-                _cachedWorkerMemAt = _clock.GetUtcNow();
-                _cachedWorkerMem = _workerSwap.Add(read, _cachedWorkerMemAt);
-            }
-
-            return Aged(_cachedWorkerMem);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            return Aged(_cachedWorkerMem);
-        }
-        finally
-        {
-            _workerMemLock.Release();
-        }
-
-        // The last figures stay while the worker does not answer, so they say how old they are.
-        SparkNodeMemoryWire? Aged(SparkNodeMemoryWire? last)
-            => last is null ? null : last with { AgeSec = Math.Round(Math.Max(0, (_clock.GetUtcNow() - _cachedWorkerMemAt).TotalSeconds), 1) };
-    }
+    private static bool IsFailedRequest(Exception ex) => ex is HttpRequestException or OperationCanceledException or InvalidOperationException or IOException;
 
     private void TouchMuseUsage()
     {
@@ -570,21 +382,6 @@ internal sealed class NvidiaSparkClusterService(
         }, CancellationToken.None);
     }
 
-    private bool HasOnDemandMuseAssets()
-        => OperatingSystem.IsLinux()
-        && files.Exists("/data/models/gguf/muse-glimmer-1.5-uncensored/Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf")
-        && files.Exists(Path.Combine(_opts.ComposeDir, "docker-compose.pgx1.yml"));
-
-    private static Uri ToHttpUri(Uri wsUri)
-    {
-        var builder = new UriBuilder(wsUri);
-        if (builder.Scheme.Equals("ws", StringComparison.OrdinalIgnoreCase)) { builder.Scheme = "http"; }
-        else if (builder.Scheme.Equals("wss", StringComparison.OrdinalIgnoreCase)) { builder.Scheme = "https"; }
-        builder.Path = "/";
-        builder.Query = string.Empty;
-        return builder.Uri;
-    }
-
     private static bool IsLoopbackHost(string host)
         => string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
         || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
@@ -595,37 +392,5 @@ internal sealed class NvidiaSparkClusterService(
         _idleCts?.Dispose();
         _museLock.Dispose();
         _fluxLock.Dispose();
-        _workerMemLock.Dispose();
-    }
-
-    /// <summary>Turns a node's swap counters, which count since it booted, into a rate between two reads.</summary>
-    private sealed class SwapRate
-    {
-        private readonly Lock _gate = new();
-        private SparkNodeMemoryWire? _last;
-        private DateTimeOffset _lastAt;
-
-        public SparkNodeMemoryWire Add(SparkNodeMemoryWire now, DateTimeOffset at)
-        {
-            lock (_gate)
-            {
-                var seconds = (at - _lastAt).TotalSeconds;
-                if (_last is { } last && seconds < 1)
-                {
-                    return now with { SwapInMibPerSec = last.SwapInMibPerSec, SwapOutMibPerSec = last.SwapOutMibPerSec };
-                }
-
-                _lastAt = at;
-                return _last = now with
-                {
-                    SwapInMibPerSec = PerSecond(_last?.SwappedInMib, now.SwappedInMib, seconds),
-                    SwapOutMibPerSec = PerSecond(_last?.SwappedOutMib, now.SwappedOutMib, seconds),
-                };
-            }
-        }
-
-        /// <summary>No rate from one read, and none across a reboot, where the counter starts again.</summary>
-        private static double? PerSecond(double? before, double? after, double seconds)
-            => after >= before ? Math.Round((after.Value - before.Value) / seconds, 2) : null;
     }
 }
