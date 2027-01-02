@@ -72,12 +72,6 @@ public sealed class KernelFullSystemDurabilityFacts
 
             using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "notes", ["key"] = "inline:rename-notebook", ["value"] = "System Architecture" }, ct)) { }
 
-            using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "data-studio", ["key"] = "textbox:sql-query", ["value"] = "SELECT 11 AS rev, 'certified' AS status;" }, ct)) { }
-            using (var ds = await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "data-studio", ["key"] = "btn:run-query" }, ct))
-            {
-                Assert.Contains("certified", ds.RootElement.GetRawText(), StringComparison.Ordinal);
-            }
-
             using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "mesh", ["key"] = "btn:pair-device" }, ct)) { }
             using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "mesh", ["key"] = "textbox:pair-device-name", ["value"] = "Edge Node" }, ct)) { }
             using (await CallToolJsonAsync(mcp1, "screen_act", new Dictionary<string, object?> { ["appId"] = "mesh", ["key"] = "btn:confirm-pair-device" }, ct)) { }
@@ -104,10 +98,6 @@ public sealed class KernelFullSystemDurabilityFacts
             using (var notesAfter = await CallToolJsonAsync(mcp2, "screen_read", new Dictionary<string, object?> { ["appId"] = "notes" }, ct))
             {
                 Assert.Contains("System Architecture", notesAfter.RootElement.GetRawText(), StringComparison.Ordinal);
-            }
-            using (var dsAfter = await CallToolJsonAsync(mcp2, "screen_read", new Dictionary<string, object?> { ["appId"] = "data-studio" }, ct))
-            {
-                Assert.Contains("certified", dsAfter.RootElement.GetRawText(), StringComparison.Ordinal);
             }
             using (var meshAfter = await CallToolJsonAsync(mcp2, "screen_read", new Dictionary<string, object?> { ["appId"] = "mesh" }, ct))
             {

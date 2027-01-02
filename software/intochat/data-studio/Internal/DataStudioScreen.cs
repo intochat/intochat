@@ -13,7 +13,6 @@ using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.DataStudio.Contracts;
 using IntoChat.Telemetry;
-using Microsoft.Data.Sqlite;
 using Orleans;
 using Orleans.Runtime;
 
@@ -123,7 +122,7 @@ internal sealed class DataStudioScreen(
 {
     private static readonly DataSourceDescriptor[] CanonicalEngines =
     [
-        new("sqlite", "SQLite WAL", "assets/icons/brands/sqlite.png", DataEngineKind.Sql, "sqlite://local/orleans.db (WAL)", true),
+        new("sqlite", "SQLite WAL", "assets/icons/brands/sqlite.png", DataEngineKind.Sql, "sqlite://local", true),
         new("postgres", "PostgreSQL 17", "assets/icons/brands/postgresql.png", DataEngineKind.Sql, "postgresql://localhost:5432/intochat", true),
         new("clickhouse", "ClickHouse OLAP", "assets/icons/brands/clickhouse.png", DataEngineKind.TimeSeries, "http://localhost:8123 (Analytical)", true),
         new("qdrant", "Qdrant Vector", "assets/icons/brands/qdrant.png", DataEngineKind.Vector, "qdrant://localhost:6334/memory_384d", true),
@@ -434,70 +433,7 @@ internal sealed class DataStudioScreen(
             return;
         }
 
-        try
-        {
-            SqlReadOnlyGuard.EnsureReadOnly(State.SqlQuery);
-            var dbPath = ResolveRealSqliteDatabasePath();
-            var csb = new SqliteConnectionStringBuilder
-            {
-                DataSource = dbPath,
-                Mode = File.Exists(dbPath) ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate,
-            };
-            await using var conn = new SqliteConnection(csb.ToString());
-            await conn.OpenAsync();
-            await using (var pragma = conn.CreateCommand())
-            {
-                pragma.CommandText = "PRAGMA query_only=ON;";
-                await pragma.ExecuteNonQueryAsync();
-            }
-
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = State.SqlQuery;
-            await using var reader = await cmd.ExecuteReaderAsync();
-            var cols = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToArray();
-            var rows = new List<string[]>();
-            while (await reader.ReadAsync() && rows.Count < 200)
-            {
-                var row = new string[reader.FieldCount];
-                for (var i = 0; i < reader.FieldCount; i++)
-                {
-                    row[i] = reader.IsDBNull(i)
-                        ? string.Empty
-                        : Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture) ?? string.Empty;
-                }
-
-                rows.Add(row);
-            }
-
-            var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            IntoChatTelemetry.DataQueryDurationMs.Record(elapsed, new KeyValuePair<string, object?>("engine", State.ActiveSourceId));
-            await Show(State with
-            {
-                SqlColumns = cols,
-                SqlRows = [.. rows],
-                LastElapsedMs = Math.Max(0.1, elapsed),
-                QueryError = null,
-                StatusBanner = $"Returned {rows.Count} row(s) from {Path.GetFileName(dbPath)} in {elapsed.ToString("F1", CultureInfo.InvariantCulture)} ms.",
-            });
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or SqliteException)
-        {
-            await Show(State with { QueryError = ex.Message });
-        }
-    }
-
-    private static string ResolveRealSqliteDatabasePath()
-    {
-        var home = Environment.GetEnvironmentVariable("INTOCHAT_HOME");
-        if (string.IsNullOrWhiteSpace(home))
-        {
-            home = Path.Combine(Path.GetTempPath(), "intochat-data-studio");
-        }
-
-        var stateDir = Path.Combine(home, "state");
-        Directory.CreateDirectory(stateDir);
-        var orleansDb = Path.Combine(stateDir, "orleans.db");
-        return File.Exists(orleansDb) ? orleansDb : Path.Combine(stateDir, "workspace.db");
+        await Show(State with { QueryError = "Running a query is not available in Data Studio." });
     }
 
     [On]

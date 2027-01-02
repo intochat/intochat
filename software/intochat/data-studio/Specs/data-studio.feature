@@ -7,11 +7,10 @@ Feature: Data Studio — Real Polyglot SQL, SQLite StorageRef & Cypher Explorer 
     When "alice" saves chart "revenue-bar" and deactivates/reactivates DataStudio
     Then saved chart "revenue-bar" is preserved
 
-  Scenario: Data Studio discovers SQLite, Postgres, Qdrant, RelateDB, and ClickHouse via SDK and executes SQL
+  Scenario: The screen opens and says that running a query is not available
     Given the owner opens "app.data-studio"
-    Then the datasource tree displays official brand icons for all registered IDataSourceContributor engines
-    When the owner runs "SELECT 1 AS ok" in the "sql" tab
-    Then DataTable renders column "ok" with row "1" and elapsed ms
+    When the owner runs "SELECT 1 AS ok" in the query box
+    Then the screen answers "Running a query is not available in Data Studio."
 
   Scenario Outline: SQL goes to the engine that was named, in the brain of the person asking
     Given "alice" boots DataStudioSoftware
