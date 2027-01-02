@@ -1,0 +1,56 @@
+Here is a Python module. Change it as described below and give back the whole changed module in one code block.
+
+```python
+import json
+import os
+
+
+class Inventory:
+    def __init__(self, path):
+        self.path = path
+        self.items = {}
+        if os.path.exists(path):
+            f = open(path)
+            self.items = json.load(f)
+            f.close()
+
+    def add(self, name, count):
+        if name in self.items:
+            self.items[name] = self.items[name] + count
+        else:
+            self.items[name] = count
+        self.save()
+
+    def remove(self, name, count):
+        self.items[name] = self.items[name] - count
+        if self.items[name] == 0:
+            del self.items[name]
+        self.save()
+
+    def find(self, text):
+        result = []
+        for name in self.items:
+            if text in name:
+                result.append(name)
+        return result
+
+    def save(self):
+        f = open(self.path, "w")
+        json.dump(self.items, f)
+        f.close()
+
+
+def report(inventory):
+    lines = []
+    for name in inventory.items:
+        lines.append(name + ": " + str(inventory.items[name]))
+    return "\n".join(lines)
+```
+
+Changes:
+1. Open files with a with block.
+2. remove raises KeyError with a clear message when the item is not there, and ValueError when more would be removed than there is.
+3. find ignores upper and lower case and returns the names in order.
+4. save writes to a temporary file beside the real one first and then replaces the real one.
+5. Add type hints to every method.
+6. report lists the items by name and ends with a line that gives the total count.

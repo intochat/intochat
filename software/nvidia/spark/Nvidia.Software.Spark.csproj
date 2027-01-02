@@ -34,4 +34,11 @@
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="Polly.Core" />
   </ItemGroup>
+
+  <!-- The bench tool is a file-based app in eng/spark/bench. Its facts run here, next to the gateway it measures. -->
+  <ItemGroup Condition="'$(_IncludeSoftwareSpecs)' == 'true'">
+    <Compile Include="../../../eng/spark/bench/Bench*.cs" Exclude="../../../eng/spark/bench/bench.cs" LinkBase="Specs/Bench" />
+    <EmbeddedResource Include="../../../eng/spark/bench/prompts/*;../../../eng/spark/bench/quality/*" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Specs/Recorded/*" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,9 @@
+Write a C# class named SlidingWindowLimiter. It limits how many calls one caller may make in a sliding window of time.
+
+- The constructor takes the number of calls allowed, the length of the window as a TimeSpan, and a TimeProvider.
+- bool TryAcquire(string caller) returns true and counts the call when the caller is under the limit, and returns false when it is not.
+- TimeSpan RetryAfter(string caller) returns how long the caller must wait until the next call would be allowed, or zero.
+- It is safe to call from several threads.
+- A caller that has made no call for a whole window takes up no memory.
+
+Give the complete class with its using lines, then a short explanation of how the window moves.

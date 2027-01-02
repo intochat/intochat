@@ -64,7 +64,18 @@ internal sealed class SparkNodeMemoryReader(ISparkProcessRunner processes, IOpti
     {
         if (OperatingSystem.IsLinux() && File.Exists("/proc/meminfo"))
         {
-            return NvidiaSparkClusterService.ParseMemInfo(File.ReadAllText("/proc/meminfo"));
+            var pressure = string.Empty;
+            try
+            {
+                pressure = File.ReadAllText("/proc/pressure/memory");
+            }
+            catch (IOException)
+            {
+                // A kernel started without pressure accounting has no such file, or refuses to read it.
+            }
+
+            return NvidiaSparkClusterService.ParseMemInfo(
+                $"{File.ReadAllText("/proc/meminfo")}\n{File.ReadAllText("/proc/vmstat")}\n{pressure}\npagesize {Environment.SystemPageSize}");
         }
 
         return new SparkNodeMemoryWire(0, 0, 0, 0);
@@ -79,7 +90,10 @@ internal sealed class SparkNodeMemoryReader(ISparkProcessRunner processes, IOpti
 
         var res = await processes.RunAsync(
             "ssh",
-            ["-o", "BatchMode=yes", "-o", "ConnectTimeout=2", $"{_opts.WorkerSshUser}@{_opts.WorkerSshHost}", "cat /proc/meminfo"],
+            [
+                "-o", "BatchMode=yes", "-o", "ConnectTimeout=2", $"{_opts.WorkerSshUser}@{_opts.WorkerSshHost}",
+                "cat /proc/meminfo && { cat /proc/vmstat /proc/pressure/memory 2>/dev/null; echo pagesize $(getconf PAGESIZE); }",
+            ],
             TimeSpan.FromSeconds(3),
             ct).ConfigureAwait(false);
 

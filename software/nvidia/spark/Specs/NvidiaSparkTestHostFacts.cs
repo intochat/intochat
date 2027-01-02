@@ -48,6 +48,64 @@ public sealed class NvidiaSparkTestHostFacts
         Assert.Equal("2x PGX Spark · 100/128 GiB pgx-1 · 0/4 ready", health.Summary);
         Assert.Null(health.Pgx2);
         Assert.Null(health.VoiceWsUrl);
+        Assert.Null(health.Engine);
+    }
+
+    [Fact]
+    public async Task ClusterHealthCarriesTheEngineBlockImageDigestsSwapRatesAndPressure()
+    {
+        await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.Engines.MetricsPage = NvidiaSparkBenchFacts.Recorded("vllm-metrics.txt");
+        host.Engines.VersionReply = """{"version":"0.20.1"}""";
+        var (head, worker) = ($"sha256:{new string('a', 64)}", $"sha256:{new string('b', 64)}");
+        host.Machine.OnRun = (file, _) => new SparkProcessResult(0, $"example/engine@{(file == "ssh" ? worker : head)} example/other@{head}\n", string.Empty);
+        host.Machine.Local = new SparkNodeMemoryWire(128, 100, 28, 1.5, SwappedInMib: 10, SwappedOutMib: 40, PressureSomeAvg10: 1.25, PressureFullAvg10: 0.5);
+
+        var first = await GetHealthAsync(host);
+        Assert.Equal(new SparkEngineWire(12_040, 24_080, 15_010, 21_340, 2, 1, 0.0817, "0.20.1", head, worker), first.Engine);
+        Assert.Equal((1.25, 0.5), (first.Pgx1.PressureSomeAvg10, first.Pgx1.PressureFullAvg10));
+        Assert.Null(first.Pgx1.SwapInMibPerSec);
+
+        host.Clock.Advance(TimeSpan.FromSeconds(10));
+        host.Machine.Local = host.Machine.Local with { SwappedInMib = 30, SwappedOutMib = 40 };
+        var second = await GetHealthAsync(host);
+        Assert.Equal((2.0, 0.0), (second.Pgx1.SwapInMibPerSec, second.Pgx1.SwapOutMibPerSec));
+
+        // The node has booted again and counts from zero.
+        host.Clock.Advance(TimeSpan.FromSeconds(10));
+        host.Machine.Local = host.Machine.Local with { SwappedInMib = 1 };
+        Assert.Null((await GetHealthAsync(host)).Pgx1.SwapInMibPerSec);
+    }
+
+    [Fact]
+    public async Task ImageDigestsAreAskedForOnceAMinuteAndAFailedReadLeavesThemOut()
+    {
+        await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.Machine.OnRun = static (_, _) => throw new InvalidOperationException("docker is not there");
+
+        var engine = (await GetHealthAsync(host)).Engine;
+        Assert.Equal(new SparkEngineWire(Version: "0.0.0"), engine);
+        Assert.Equal(2, host.Machine.Runs.Count);
+
+        await GetHealthAsync(host);
+        Assert.Equal(2, host.Machine.Runs.Count);
+
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await GetHealthAsync(host);
+        Assert.Equal(4, host.Machine.Runs.Count);
+    }
+
+    [Fact]
+    public async Task AWorkerThatAnswersTooLateKeepsTheLastMemoryAndTheHealthAnswer()
+    {
+        await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        await GetHealthAsync(host);
+
+        host.Machine.WorkerError = new OperationCanceledException("ssh took longer than its limit");
+        host.Clock.Advance(TimeSpan.FromSeconds(15));
+
+        Assert.Equal(40, (await GetHealthAsync(host)).Pgx2?.UsedGib);
+        Assert.Equal(2, host.Machine.WorkerReads);
     }
 
     [Fact]
@@ -107,8 +165,14 @@ public sealed class NvidiaSparkTestHostFacts
 
         Assert.Equal(HttpStatusCode.OK, await StatusAsync(PostAsync(host, "/cluster/metrics/reset", "{}")));
 
+        static string DigestCommand(string container)
+            => $"docker image inspect --format '{{{{join .RepoDigests \" \"}}}}' \"$(docker inspect --format '{{{{.Image}}}}' {container})\"";
         Assert.Collection(
             host.Machine.Runs,
+            static head => Assert.Equal($"/bin/sh -c {DigestCommand("pgx-vllm-head")}", $"{head.FileName} {string.Join(' ', head.Args)}"),
+            static worker => Assert.Equal(
+                $"ssh -o BatchMode=yes -o ConnectTimeout=5 tester@{NvidiaSparkTestHost.WorkerHost} {DigestCommand("pgx-vllm-worker")}",
+                $"{worker.FileName} {string.Join(' ', worker.Args)}"),
             start => Assert.Equal(
                 $"docker compose -f {composeFile} --profile on-demand up -d llamacpp-muse",
                 $"{start.FileName} {string.Join(' ', start.Args)}"),

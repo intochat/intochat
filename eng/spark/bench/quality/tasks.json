@@ -1,0 +1,875 @@
+[
+  {
+    "id": "tool-01",
+    "kind": "tool_call",
+    "prompt": "What will the weather be like in Lisbon over the next 3 days? In celsius, please.",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "weather_forecast",
+          "description": "Gives the weather forecast for one city.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string",
+                "description": "The city."
+              },
+              "days": {
+                "type": "integer",
+                "description": "How many days ahead, 1 to 10."
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "celsius",
+                  "fahrenheit"
+                ],
+                "description": "The temperature unit."
+              }
+            },
+            "required": [
+              "city",
+              "days"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "notes_search",
+          "description": "Searches the person's notes.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "The words to look for."
+              },
+              "limit": {
+                "type": "integer",
+                "description": "The most results to give back."
+              }
+            },
+            "required": [
+              "query"
+            ]
+          }
+        }
+      }
+    ],
+    "function": "weather_forecast",
+    "arguments": {
+      "city": "Lisbon",
+      "days": 3,
+      "unit": "celsius"
+    },
+    "reference": {
+      "city": "Lisbon",
+      "days": 3,
+      "unit": "celsius"
+    }
+  },
+  {
+    "id": "tool-02",
+    "kind": "tool_call",
+    "prompt": "Remind me on 9 April 2027 at half past four in the afternoon to call the dentist.",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "reminder_create",
+          "description": "Creates a reminder.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "What to be reminded of."
+              },
+              "date": {
+                "type": "string",
+                "description": "The day, as YYYY-MM-DD."
+              },
+              "time": {
+                "type": "string",
+                "description": "The time, as HH:MM in 24 hours."
+              }
+            },
+            "required": [
+              "text",
+              "date",
+              "time"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "timer_start",
+          "description": "Starts a countdown.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "seconds": {
+                "type": "integer",
+                "description": "The length in seconds."
+              },
+              "label": {
+                "type": "string",
+                "description": "A name for the countdown."
+              }
+            },
+            "required": [
+              "seconds"
+            ]
+          }
+        }
+      }
+    ],
+    "function": "reminder_create",
+    "arguments": {
+      "date": "2027-04-09",
+      "time": "16:30"
+    },
+    "reference": {
+      "text": "Call the dentist",
+      "date": "2027-04-09",
+      "time": "16:30"
+    }
+  },
+  {
+    "id": "tool-03",
+    "kind": "tool_call",
+    "prompt": "Find my notes about the word sourdough. Five results are enough.",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "notes_search",
+          "description": "Searches the person's notes.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "The words to look for."
+              },
+              "limit": {
+                "type": "integer",
+                "description": "The most results to give back."
+              }
+            },
+            "required": [
+              "query"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "file_read",
+          "description": "Reads a text file.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The path of the file."
+              },
+              "first_line": {
+                "type": "integer",
+                "description": "The first line to read."
+              },
+              "last_line": {
+                "type": "integer",
+                "description": "The last line to read."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        }
+      }
+    ],
+    "function": "notes_search",
+    "arguments": {
+      "query": "sourdough",
+      "limit": 5
+    },
+    "reference": {
+      "query": "sourdough",
+      "limit": 5
+    }
+  },
+  {
+    "id": "tool-04",
+    "kind": "tool_call",
+    "prompt": "How much is 249.50 euros in Swiss francs?",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "currency_convert",
+          "description": "Converts an amount from one currency to another.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "number",
+                "description": "The amount."
+              },
+              "from": {
+                "type": "string",
+                "description": "The currency to convert from, as a three-letter code."
+              },
+              "to": {
+                "type": "string",
+                "description": "The currency to convert to, as a three-letter code."
+              }
+            },
+            "required": [
+              "amount",
+              "from",
+              "to"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "weather_forecast",
+          "description": "Gives the weather forecast for one city.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string",
+                "description": "The city."
+              },
+              "days": {
+                "type": "integer",
+                "description": "How many days ahead, 1 to 10."
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "celsius",
+                  "fahrenheit"
+                ],
+                "description": "The temperature unit."
+              }
+            },
+            "required": [
+              "city",
+              "days"
+            ]
+          }
+        }
+      }
+    ],
+    "function": "currency_convert",
+    "arguments": {
+      "amount": 249.5,
+      "from": "EUR",
+      "to": "CHF"
+    },
+    "reference": {
+      "amount": 249.5,
+      "from": "EUR",
+      "to": "CHF"
+    }
+  },
+  {
+    "id": "tool-05",
+    "kind": "tool_call",
+    "prompt": "Turn the lamp in the kitchen on at 40 percent.",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "light_set",
+          "description": "Switches a lamp and sets its brightness.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "room": {
+                "type": "string",
+                "description": "The room."
+              },
+              "on": {
+                "type": "boolean",
+                "description": "True to switch it on."
+              },
+              "brightness": {
+                "type": "integer",
+                "description": "Brightness in percent."
+              }
+            },
+            "required": [
+              "room",
+              "on"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "timer_start",
+          "description": "Starts a countdown.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "seconds": {
+                "type": "integer",
+                "description": "The length in seconds."
+              },
+              "label": {
+                "type": "string",
+                "description": "A name for the countdown."
+              }
+            },
+            "required": [
+              "seconds"
+            ]
+          }
+        }
+      }
+    ],
+    "function": "light_set",
+    "arguments": {
+      "room": "kitchen",
+      "on": true,
+      "brightness": 40
+    },
+    "reference": {
+      "room": "kitchen",
+      "on": true,
+      "brightness": 40
+    }
+  },
+  {
+    "id": "tool-06",
+    "kind": "tool_call",
+    "prompt": "I have finished task 318. Mark it as done.",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "task_update",
+          "description": "Changes the state of a task.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "description": "The number of the task."
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "in_progress",
+                  "done"
+                ],
+                "description": "The new state."
+              }
+            },
+            "required": [
+              "id",
+              "state"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "reminder_create",
+          "description": "Creates a reminder.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "What to be reminded of."
+              },
+              "date": {
+                "type": "string",
+                "description": "The day, as YYYY-MM-DD."
+              },
+              "time": {
+                "type": "string",
+                "description": "The time, as HH:MM in 24 hours."
+              }
+            },
+            "required": [
+              "text",
+              "date",
+              "time"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "notes_search",
+          "description": "Searches the person's notes.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "The words to look for."
+              },
+              "limit": {
+                "type": "integer",
+                "description": "The most results to give back."
+              }
+            },
+            "required": [
+              "query"
+            ]
+          }
+        }
+      }
+    ],
+    "function": "task_update",
+    "arguments": {
+      "id": 318,
+      "state": "done"
+    },
+    "reference": {
+      "id": 318,
+      "state": "done"
+    }
+  },
+  {
+    "id": "tool-07",
+    "kind": "tool_call",
+    "prompt": "Show me lines 20 to 35 of the file src/parser.cs.",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "file_read",
+          "description": "Reads a text file.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The path of the file."
+              },
+              "first_line": {
+                "type": "integer",
+                "description": "The first line to read."
+              },
+              "last_line": {
+                "type": "integer",
+                "description": "The last line to read."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "notes_search",
+          "description": "Searches the person's notes.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "The words to look for."
+              },
+              "limit": {
+                "type": "integer",
+                "description": "The most results to give back."
+              }
+            },
+            "required": [
+              "query"
+            ]
+          }
+        }
+      }
+    ],
+    "function": "file_read",
+    "arguments": {
+      "path": "src/parser.cs",
+      "first_line": 20,
+      "last_line": 35
+    },
+    "reference": {
+      "path": "src/parser.cs",
+      "first_line": 20,
+      "last_line": 35
+    }
+  },
+  {
+    "id": "tool-08",
+    "kind": "tool_call",
+    "prompt": "Start a countdown of twelve minutes for the pasta.",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "timer_start",
+          "description": "Starts a countdown.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "seconds": {
+                "type": "integer",
+                "description": "The length in seconds."
+              },
+              "label": {
+                "type": "string",
+                "description": "A name for the countdown."
+              }
+            },
+            "required": [
+              "seconds"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "reminder_create",
+          "description": "Creates a reminder.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "What to be reminded of."
+              },
+              "date": {
+                "type": "string",
+                "description": "The day, as YYYY-MM-DD."
+              },
+              "time": {
+                "type": "string",
+                "description": "The time, as HH:MM in 24 hours."
+              }
+            },
+            "required": [
+              "text",
+              "date",
+              "time"
+            ]
+          }
+        }
+      }
+    ],
+    "function": "timer_start",
+    "arguments": {
+      "seconds": 720
+    },
+    "reference": {
+      "seconds": 720,
+      "label": "Pasta"
+    }
+  },
+  {
+    "id": "tool-09",
+    "kind": "tool_call",
+    "prompt": "I want to go from Ghent to Bruges by bicycle. Plan the way.",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "weather_forecast",
+          "description": "Gives the weather forecast for one city.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string",
+                "description": "The city."
+              },
+              "days": {
+                "type": "integer",
+                "description": "How many days ahead, 1 to 10."
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "celsius",
+                  "fahrenheit"
+                ],
+                "description": "The temperature unit."
+              }
+            },
+            "required": [
+              "city",
+              "days"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "route_plan",
+          "description": "Plans a way from one place to another.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "description": "The place to start from."
+              },
+              "destination": {
+                "type": "string",
+                "description": "The place to go to."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "car",
+                  "train",
+                  "bicycle",
+                  "walk"
+                ],
+                "description": "How to travel."
+              }
+            },
+            "required": [
+              "start",
+              "destination",
+              "mode"
+            ]
+          }
+        }
+      }
+    ],
+    "function": "route_plan",
+    "arguments": {
+      "start": "Ghent",
+      "destination": "Bruges",
+      "mode": "bicycle"
+    },
+    "reference": {
+      "start": "Ghent",
+      "destination": "Bruges",
+      "mode": "bicycle"
+    }
+  },
+  {
+    "id": "tool-10",
+    "kind": "tool_call",
+    "prompt": "Translate this text into German: Good morning",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "notes_search",
+          "description": "Searches the person's notes.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "The words to look for."
+              },
+              "limit": {
+                "type": "integer",
+                "description": "The most results to give back."
+              }
+            },
+            "required": [
+              "query"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "text_translate",
+          "description": "Translates a text.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "The text, word for word."
+              },
+              "language": {
+                "type": "string",
+                "description": "The language to translate into, as a two-letter code."
+              }
+            },
+            "required": [
+              "text",
+              "language"
+            ]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "currency_convert",
+          "description": "Converts an amount from one currency to another.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "number",
+                "description": "The amount."
+              },
+              "from": {
+                "type": "string",
+                "description": "The currency to convert from, as a three-letter code."
+              },
+              "to": {
+                "type": "string",
+                "description": "The currency to convert to, as a three-letter code."
+              }
+            },
+            "required": [
+              "amount",
+              "from",
+              "to"
+            ]
+          }
+        }
+      }
+    ],
+    "function": "text_translate",
+    "arguments": {
+      "text": "Good morning",
+      "language": "de"
+    },
+    "reference": {
+      "text": "Good morning",
+      "language": "de"
+    }
+  },
+  {
+    "id": "question-01",
+    "kind": "question",
+    "prompt": "What is 17 times 23? Answer with the number only.",
+    "pattern": "^[^0-9A-Za-z]*391[^0-9A-Za-z]*$",
+    "reference": "391"
+  },
+  {
+    "id": "question-02",
+    "kind": "question",
+    "prompt": "A train leaves at 09:47 and arrives at 13:12 on the same day. How many minutes does the trip take? Answer with the number only.",
+    "pattern": "^[^0-9A-Za-z]*205[^0-9A-Za-z]*$",
+    "reference": "205"
+  },
+  {
+    "id": "question-03",
+    "kind": "question",
+    "prompt": "Which planet of the solar system has the shortest year? Answer with one word.",
+    "pattern": "(?i)^\\W*mercury\\W*$",
+    "reference": "Mercury"
+  },
+  {
+    "id": "question-04",
+    "kind": "question",
+    "prompt": "What is the chemical symbol of sodium? Answer with the symbol only.",
+    "pattern": "^\\W*Na\\W*$",
+    "reference": "Na"
+  },
+  {
+    "id": "question-05",
+    "kind": "question",
+    "prompt": "Anna is older than Ben. Ben is older than Cleo. Dan is younger than Cleo. Who is the youngest? Answer with the name only.",
+    "pattern": "(?i)^\\W*dan\\W*$",
+    "reference": "Dan"
+  },
+  {
+    "id": "question-06",
+    "kind": "question",
+    "prompt": "Write the word \"harbour\" backwards. Answer with the result only.",
+    "pattern": "(?i)^\\W*ruobrah\\W*$",
+    "reference": "ruobrah"
+  },
+  {
+    "id": "question-07",
+    "kind": "question",
+    "prompt": "What is the next number in this sequence: 2, 6, 12, 20, 30? Answer with the number only.",
+    "pattern": "^[^0-9A-Za-z]*42[^0-9A-Za-z]*$",
+    "reference": "42"
+  },
+  {
+    "id": "question-08",
+    "kind": "question",
+    "prompt": "What does this C# expression give: string.Join(\"-\", new[] { 3, 1, 2 }.Order())? Answer with the value only, without quotation marks.",
+    "pattern": "^[^0-9]*1-2-3[^0-9]*$",
+    "reference": "1-2-3"
+  },
+  {
+    "id": "question-09",
+    "kind": "question",
+    "prompt": "Which day of the week comes 100 days after a Monday? Answer with one word.",
+    "pattern": "(?i)^\\W*wednesday\\W*$",
+    "reference": "Wednesday"
+  },
+  {
+    "id": "question-10",
+    "kind": "question",
+    "prompt": "Convert the binary number 101101 to decimal. Answer with the number only.",
+    "pattern": "^[^0-9A-Za-z]*45[^0-9A-Za-z]*$",
+    "reference": "45"
+  },
+  {
+    "id": "edit-01",
+    "kind": "edit",
+    "prompt": "Rename the parameter xs to values, everywhere it is used. Give back only the changed code, in one code block.\n\n```python\ndef total(xs):\n    t = 0\n    for x in xs:\n        t += x\n    return t\n```",
+    "pattern": "def total\\(values\\):[\\s\\S]*for x in values:",
+    "forbidden": "\\bxs\\b",
+    "reference": "```python\ndef total(values):\n    t = 0\n    for x in values:\n        t += x\n    return t\n```"
+  },
+  {
+    "id": "edit-02",
+    "kind": "edit",
+    "prompt": "This method forgets the upper limit. Add one line so that it returns high when value is above high. Give back only the changed code, in one code block.\n\n```csharp\npublic static int Clamp(int value, int low, int high)\n{\n    if (value < low) { return low; }\n    return value;\n}\n```",
+    "pattern": "if\\s*\\(\\s*(value\\s*>=?\\s*high|high\\s*<=?\\s*value)\\s*\\)\\s*\\{?\\s*return\\s+high\\s*;",
+    "reference": "```csharp\npublic static int Clamp(int value, int low, int high)\n{\n    if (value < low) { return low; }\n    if (value > high) { return high; }\n    return value;\n}\n```"
+  },
+  {
+    "id": "edit-03",
+    "kind": "edit",
+    "prompt": "Use a template literal in place of the joined strings, and const in place of var. Give back only the changed code, in one code block.\n\n```javascript\nfunction greet(name) {\n  var text = \"Hello, \" + name + \"!\";\n  return text;\n}\n```",
+    "pattern": "const\\s+text\\s*=\\s*`Hello, \\$\\{\\s*name\\s*\\}!`",
+    "forbidden": "\\bvar\\b|\\+",
+    "reference": "```javascript\nfunction greet(name) {\n  const text = `Hello, ${name}!`;\n  return text;\n}\n```"
+  },
+  {
+    "id": "edit-04",
+    "kind": "edit",
+    "prompt": "Change this query so that the customers come back in the order of their name, from Z to A. Give back only the changed code, in one code block.\n\n```sql\nSELECT name, city\nFROM customers\nWHERE active = 1;\n```",
+    "pattern": "(?i)where\\s+active\\s*=\\s*1\\s+order\\s+by\\s+(customers\\.)?name\\s+desc\\s*;?\\s*$",
+    "reference": "```sql\nSELECT name, city\nFROM customers\nWHERE active = 1\nORDER BY name DESC;\n```"
+  },
+  {
+    "id": "edit-05",
+    "kind": "edit",
+    "prompt": "Raise the version of the web image to 1.5 and leave everything else as it is. Give back only the changed code, in one code block.\n\n```yaml\nservices:\n  web:\n    image: example/web:1.4\n    ports:\n      - \"8080:80\"\n  cache:\n    image: example/cache:2.0\n```",
+    "pattern": "image:\\s*example/web:1\\.5\\s*\\n\\s*ports:\\s*\\n\\s*- \\\"8080:80\\\"\\s*\\n\\s*cache:\\s*\\n\\s*image:\\s*example/cache:2\\.0\\s*$",
+    "forbidden": "web:1\\.4",
+    "reference": "```yaml\nservices:\n  web:\n    image: example/web:1.5\n    ports:\n      - \"8080:80\"\n  cache:\n    image: example/cache:2.0\n```"
+  }
+]

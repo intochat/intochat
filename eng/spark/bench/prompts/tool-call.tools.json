@@ -1,0 +1,37 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "calendar_move_meeting",
+      "description": "Moves a meeting that is already in the calendar and tells the people who take part.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "The title of the meeting." },
+          "date": { "type": "string", "description": "The new day, as YYYY-MM-DD." },
+          "start": { "type": "string", "description": "The new start time, as HH:MM." },
+          "minutes": { "type": "integer", "description": "The new length in minutes." },
+          "room": { "type": "string", "description": "The new room." },
+          "people": { "type": "array", "items": { "type": "string" }, "description": "The full names of everyone who takes part." },
+          "message": { "type": "string", "description": "One sentence that tells them why the meeting moves." }
+        },
+        "required": ["title", "date", "start", "minutes", "room", "people", "message"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "calendar_cancel_meeting",
+      "description": "Takes a meeting out of the calendar.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "The title of the meeting." },
+          "date": { "type": "string", "description": "The day, as YYYY-MM-DD." }
+        },
+        "required": ["title", "date"]
+      }
+    }
+  }
+]

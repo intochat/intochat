@@ -56,6 +56,55 @@ public sealed class NvidiaSparkFacts
     }
 
     [Fact]
+    public void ParseMemInfoReadsSwapCountersAndPressureWhenTheTextGoesOnWithThem()
+    {
+        const string more = """
+            MemTotal:       126877696 kB
+            MemAvailable:   115343360 kB
+            pswpin 512
+            pswpout 1024
+            some avg10=1.25 avg60=0.40 avg300=0.10 total=81234
+            full avg10=0.50 avg60=0.20 avg300=0.05 total=40021
+            """;
+
+        // The same count of pages is sixteen times as much memory on a kernel with 64 KiB pages.
+        var small = NvidiaSparkClusterService.ParseMemInfo($"{more}\npagesize 4096\n");
+        Assert.Equal((2.0, 4.0), (small.SwappedInMib, small.SwappedOutMib));
+        Assert.Equal((1.25, 0.5), (small.PressureSomeAvg10, small.PressureFullAvg10));
+        Assert.Equal(121.0, small.TotalGib);
+        Assert.Equal(32.0, NvidiaSparkClusterService.ParseMemInfo($"{more}\npagesize 65536\n").SwappedInMib);
+
+        var unknownPageSize = NvidiaSparkClusterService.ParseMemInfo(more);
+        Assert.Null(unknownPageSize.SwappedInMib);
+        Assert.Null(NvidiaSparkClusterService.ParseMemInfo("MemTotal: 1 kB").PressureFullAvg10);
+    }
+
+    [Fact]
+    public void AMetricsPageInTheEnginesFormatParsesIntoTheEngineBlock()
+    {
+        var engine = NvidiaSparkClusterService.ParseEngineMetrics(NvidiaSparkBenchFacts.Recorded("vllm-metrics.txt"));
+
+        Assert.Equal(
+            new SparkEngineWire(Drafts: 12_040, DraftTokens: 24_080, AcceptedTokens: 15_010, VerifiedTokens: 21_340, RequestsRunning: 2, RequestsWaiting: 1, KvCacheUse: 0.0817),
+            engine);
+    }
+
+    [Fact]
+    public void EngineMetricsAddUpSeriesReadOddLabelsAndLeaveOutWhatIsNotThere()
+    {
+        var engine = NvidiaSparkClusterService.ParseEngineMetrics("""
+            vllm:num_requests_running{engine="0",model_name="a } \"b\" 9"} 1.0
+            vllm:num_requests_running{engine="1",model_name="a"} 2.0 1767225600000
+            vllm:kv_cache_usage_perc{engine="0"} 0.25
+            vllm:kv_cache_usage_perc{engine="1"} 0.75
+            vllm:num_requests_waiting NaN
+            vllm:broken{engine="0
+            """);
+
+        Assert.Equal(new SparkEngineWire(RequestsRunning: 3, KvCacheUse: 0.75), engine);
+    }
+
+    [Fact]
     public void IsPrivateOrLoopbackAllowsLanAndTailscaleAndRejectsPublicIps()
     {
         static bool CheckIp(string ip)

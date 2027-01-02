@@ -114,6 +114,7 @@ internal sealed class FakeSparkMachine : ISparkProcessRunner, ISparkNodeMemoryRe
 
     public SparkNodeMemoryWire Local { get; set; } = new(128, 100, 28, 1.5);
     public SparkNodeMemoryWire? Worker { get; set; } = new(120, 40, 80, 0.25);
+    public Exception? WorkerError { get; set; }
     public int WorkerReads => Volatile.Read(ref _workerReads);
     public ConcurrentDictionary<string, bool> Files { get; } = new(StringComparer.Ordinal);
     public ConcurrentQueue<(string FileName, string[] Args)> Runs { get; } = new();
@@ -131,7 +132,7 @@ internal sealed class FakeSparkMachine : ISparkProcessRunner, ISparkNodeMemoryRe
     public Task<SparkNodeMemoryWire?> ReadWorkerAsync(CancellationToken ct)
     {
         Interlocked.Increment(ref _workerReads);
-        return Task.FromResult(Worker);
+        return WorkerError is { } error ? Task.FromException<SparkNodeMemoryWire?>(error) : Task.FromResult(Worker);
     }
 
     public bool Exists(string path) => Files.ContainsKey(path);
@@ -148,17 +149,29 @@ internal sealed class FakeSparkEngines : HttpMessageHandler
     };
 
     public ConcurrentQueue<Uri> Requests { get; } = new();
+    public string MetricsPage { get; set; } = string.Empty;
+    public string VersionReply { get; set; } = """{"version":"0.0.0"}""";
+
+    /// <summary>Given the request body, the event stream to answer a streamed chat request with.</summary>
+    public Func<string, string>? OnStream { get; set; }
     public string ChatReply { get; set; } = """{"choices":[{"message":{"content":"hello"}}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}""";
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var uri = request.RequestUri!;
         Requests.Enqueue(uri);
         if (!Up.ContainsKey(uri.Host)) { throw new HttpRequestException($"{uri.Host} is down."); }
 
         var status = uri.Host == NvidiaSparkTestHost.VoiceHost ? HttpStatusCode.UpgradeRequired : HttpStatusCode.OK;
-        var body = request.Method == HttpMethod.Post ? ChatReply : string.Empty;
-        return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        var body = uri.AbsolutePath switch
+        {
+            "/metrics" => MetricsPage,
+            "/version" => VersionReply,
+            _ when request.Method != HttpMethod.Post => string.Empty,
+            _ when OnStream is { } stream => stream(await request.Content!.ReadAsStringAsync(cancellationToken)),
+            _ => ChatReply,
+        };
+        return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
     }
 }
 

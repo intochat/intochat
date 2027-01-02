@@ -24,8 +24,9 @@ internal static class NvidiaSparkEndpoints
         {
             if (!cluster.Options.HostMode) { return Results.NotFound(); }
             if (!IsPrivateOrLoopback(http)) { return Results.Unauthorized(); }
+            var engine = cluster.ReadEngineAsync(ct);
             var health = await cluster.GetHealthAsync(http.Request.Headers.Host.FirstOrDefault(), ct).ConfigureAwait(false);
-            return Results.Json(health, NvidiaSparkJsonContext.Default.SparkClusterHealthWire);
+            return Results.Json(health with { Engine = await engine.ConfigureAwait(false) }, NvidiaSparkJsonContext.Default.SparkClusterHealthWire);
         });
 
         group.MapGet("/cluster/metrics", (HttpContext http, NvidiaSparkClusterService cluster, NvidiaSparkMetrics metrics, int? limit) =>
