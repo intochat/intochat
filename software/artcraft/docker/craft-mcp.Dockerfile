@@ -4,7 +4,7 @@
 # binary's supported MCP stdio arguments at build time, and exposes them via mcp-proxy --named-server-config.
 FROM python:3.12-slim-bookworm
 
-ARG TARGETARCH=amd64
+ARG TARGETARCH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl tar libfontconfig1 libasound2 libxkbcommon0 libgl1 \
