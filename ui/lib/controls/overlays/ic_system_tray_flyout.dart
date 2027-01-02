@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_brand_avatar.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_app_tile.dart';
@@ -15,6 +16,7 @@ final class IcQuickLaunchTile {
     this.icon = 'box',
     this.brandAsset,
     this.isIntoChat = false,
+    this.preview = false,
   });
 
   final String id;
@@ -22,6 +24,7 @@ final class IcQuickLaunchTile {
   final String icon;
   final String? brandAsset;
   final bool isIntoChat;
+  final bool preview;
 }
 
 /// 320px System Tray Quick Launch Flyout (UI Kit V8 Page 07b).
@@ -103,6 +106,11 @@ final class IcSystemTrayFlyout extends StatelessWidget {
                               textAlign: TextAlign.center,
                               style: t.type.caption.copyWith(fontSize: 11),
                             ),
+                            if (tile.preview)
+                              const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: IcBadge(label: 'Preview'),
+                              ),
                           ],
                         ),
                       ),

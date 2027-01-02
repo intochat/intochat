@@ -31,6 +31,7 @@ final class TrayFlyoutScreen extends StatelessWidget {
           label: a.title.split(' ').first,
           icon: a.icon ?? 'sparkles',
           brandAsset: 'assets/icons/svg/${a.id}.svg',
+          preview: a.preview,
         ),
     ];
 

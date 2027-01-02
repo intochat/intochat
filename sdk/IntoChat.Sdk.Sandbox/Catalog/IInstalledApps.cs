@@ -19,7 +19,8 @@ public sealed record AppTile(
     [property: Id(9), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] string? Version = null,
     [property: Id(10), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool UpdateAvailable = false,
     [property: Id(11), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int CapabilityCount = 0,
-    [property: Id(12), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WindowSpec? Window = null);
+    [property: Id(12), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WindowSpec? Window = null,
+    [property: Id(13), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Preview = false);
 
 [NeuronAlias("apps.installed"), DefaultNeuronType("apps.installed"), DefaultNeuronKey(DefaultKey)]
 public interface IInstalledApps

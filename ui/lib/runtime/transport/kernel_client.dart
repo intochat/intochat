@@ -15,11 +15,15 @@ final class DesktopAppTile {
     required this.title,
     this.icon,
     this.category,
+    this.preview = false,
   });
   final String id;
   final String title;
   final String? icon;
   final String? category;
+
+  /// The app declares itself a preview; a tile without the mark is ready.
+  final bool preview;
 }
 
 final class ArtCraftStudioStatus {
@@ -459,6 +463,7 @@ final class KernelClient {
             title: (title != null && title.isNotEmpty) ? title : normId,
             icon: item['icon']?.toString(),
             category: item['category']?.toString(),
+            preview: item['preview'] == true,
           ),
         );
         final win = item['window'];

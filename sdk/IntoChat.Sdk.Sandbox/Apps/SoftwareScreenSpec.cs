@@ -31,7 +31,9 @@ public sealed record SoftwareScreenSpec(
     [property: Id(14), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     AppAgent? Agent = null,
     [property: Id(15), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    WindowSpec? Window = null)
+    WindowSpec? Window = null,
+    [property: Id(16), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    bool Preview = false)
 {
     public static SoftwareScreenSpec ForSpecialist(
         string title,

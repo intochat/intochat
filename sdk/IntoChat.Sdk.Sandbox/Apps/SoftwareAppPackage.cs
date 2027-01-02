@@ -67,6 +67,9 @@ public sealed record SoftwareAppPackage(
         {
             window = window with { Role = WindowRole.Studio };
         }
-        return new SoftwareScreenSpec(title, desc, [], [], [], Icon: screen?.Icon, Dock: dock, Studio: isStudio, Category: screen?.Category, Launch: launch, Window: window);
+        var stage = screen?.Stage ?? ScreenStage.Ready;
+        return new SoftwareScreenSpec(
+            title, desc, [], [], [], Icon: screen?.Icon, Headless: stage is ScreenStage.Hidden, Dock: dock, Studio: isStudio,
+            Category: screen?.Category, Launch: launch, Window: window, Preview: stage is ScreenStage.Preview);
     }
 }

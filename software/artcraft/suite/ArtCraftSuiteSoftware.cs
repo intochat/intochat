@@ -174,7 +174,8 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
                     description,
                     "ArtCraft",
                     "1.6.0",
-                    Window: new IntoChat.Sdk.UI.Screens.WindowSpec(Role: IntoChat.Sdk.UI.Screens.WindowRole.Studio)));
+                    Window: new IntoChat.Sdk.UI.Screens.WindowSpec(Role: IntoChat.Sdk.UI.Screens.WindowRole.Studio),
+                    Preview: true));
         }
         services.AddSingleton<ISettingsContributor, ArtCraftSettingsContributor>();
         foreach (var descriptor in ArtCraftCatalog.All)

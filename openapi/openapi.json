@@ -5720,6 +5720,10 @@
                 "$ref": "#/components/schemas/WindowSpec"
               }
             ]
+          },
+          "preview": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

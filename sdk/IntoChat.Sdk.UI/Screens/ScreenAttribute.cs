@@ -29,6 +29,17 @@ public enum WindowPlacement
     Cascade,
 }
 
+/// <summary>
+/// How honest a screen is about itself. <see cref="Ready"/> is bound to its real backend. <see cref="Preview"/> does
+/// something real and is marked wherever it is listed. <see cref="Hidden"/> is listed nowhere.
+/// </summary>
+public enum ScreenStage
+{
+    Ready,
+    Preview,
+    Hidden,
+}
+
 [GenerateSerializer, Alias("ui.window-spec")]
 public sealed record WindowSpec(
     [property: Id(0)] WindowRole Role = WindowRole.Workspace,
@@ -46,6 +57,7 @@ public sealed class ScreenAttribute(string? alias = null) : Attribute
     public string? Icon { get; init; }
     public string? Category { get; set; }
     public int Dock { get; init; } = -1;
+    public ScreenStage Stage { get; init; } = ScreenStage.Ready;
     public AppLaunch Launch { get; init; } = AppLaunch.Windowed;
     public WindowRole Role { get; init; } = WindowRole.Workspace;
     public int Width { get; init; }

@@ -3,17 +3,21 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Host.Configuration;
+using IntoChat.Sdk.Sandbox.Apps;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
-internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
+internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null) : IAppVisibility
 {
     public const string DeveloperModeKey = "IntoChatOS:DeveloperMode";
     public const string DeveloperCategory = "Developer";
 
-    internal static readonly string[] DeveloperApps = ["creator", "orleans", "aspire", "devui", "gallery", "uikit"];
-    internal static readonly string[] FoldedApps = ["usage", "friends", "vault"];
+    internal static readonly string[] DeveloperApps = ["creator", "orleans", "aspire", "devui"];
+
+    // "friends" was a shipped app, so a brain may still hold its stored copy and nothing else keeps that off the list.
+    // "vault" needs no entry: it is a retired name, and no list shows a retired name.
+    internal static readonly string[] FoldedApps = ["usage", "friends"];
 
     public bool Visible(string id, string? category, Caller? caller, string brain)
     {

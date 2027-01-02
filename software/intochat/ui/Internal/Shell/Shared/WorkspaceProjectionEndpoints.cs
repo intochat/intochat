@@ -22,8 +22,8 @@ internal static partial class WorkspaceProjectionEndpoints
     internal static void Map(RouteGroupBuilder brainRoutes)
     {
         brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain,
-            [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
-            => ReadDesktopProjection(brain, OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(WorkspaceProjectionEndpoints))))
+            [FromServices] ILoggerFactory loggerFactory, [FromServices] IAppVisibility? visibility, CancellationToken ct)
+            => ReadDesktopProjection(brain, OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(WorkspaceProjectionEndpoints)), visibility))
             .WithMetadata(GuestSurface.Door.Instance);
         brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
             => ExecuteWorkspaceCommand(input, brain, OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http)));
@@ -44,13 +44,13 @@ internal static partial class WorkspaceProjectionEndpoints
 
     internal static async Task<IResult> ReadDesktopProjection(
         INeuronProxies brain, string scope, CancellationToken ct, Caller? caller,
-        ILogger? logger = null)
+        ILogger? logger = null, IAppVisibility? visibility = null)
     {
         if (caller?.For?.Principal is not { Length: > 0 }) { throw new UnauthorizedAccessException("Only a signed-in person reads the desktop projection."); }
         if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope)) { throw new UnauthorizedAccessException("The desktop projection belongs to another brain."); }
 
         var brainId = new BrainId(scope);
-        var tiles = await ReadOptionalTilesAsync(brain, brainId, logger, ct);
+        var tiles = await ReadOptionalTilesAsync(brain, brainId, caller, visibility, logger, ct);
         var ws = await ReadOptionalWorkspaceAsync(brain, brainId, logger, ct);
         var (stylePreset, barLayout, settings) = await ReadOptionalStyleAsync(brain, brainId, logger, ct);
         var (companionMascotId, companionOrbEnabled) = await CompanionEndpoints.ReadOptionalCompanionAsync(brain, brainId, settings, logger, ct);
@@ -152,48 +152,14 @@ internal static partial class WorkspaceProjectionEndpoints
     }
 
     private static async Task<AppTile[]> ReadOptionalTilesAsync(
-        INeuronProxies brain, BrainId brainId, ILogger? logger, CancellationToken ct)
+        INeuronProxies brain, BrainId brainId, Caller caller, IAppVisibility? visibility, ILogger? logger, CancellationToken ct)
     {
         try { return await brain.Get<IInstalledApps>(new NeuronId(brainId, "apps.installed", IInstalledApps.DefaultKey)).List().WaitAsync(ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (logger is not null) { LogInstalledAppsUnavailable(logger, ex); }
-            return ReadRegisteredScreenTiles();
+            return ScreenTileFilter.Registered(visibility, caller, brainId.Value);
         }
-    }
-
-    private static AppTile[] ReadRegisteredScreenTiles()
-    {
-        var tiles = new List<AppTile>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (_, factory) in ScreenPackageRegistry.Registered)
-        {
-            var bundle = factory();
-            var name = bundle.Name;
-            if (string.IsNullOrWhiteSpace(name) || bundle.Manifest.Headless || !seen.Add(name)) { continue; }
-            var m = bundle.Manifest;
-            tiles.Add(new AppTile(
-                name,
-                string.IsNullOrWhiteSpace(m.Title) ? name : m.Title,
-                string.IsNullOrWhiteSpace(m.Icon) || string.Equals(m.Icon, "icon.svg", StringComparison.OrdinalIgnoreCase) ? null : m.Icon,
-                m.Category,
-                m.Dock,
-                m.Launch,
-                "compiled",
-                string.IsNullOrWhiteSpace(m.Description) ? null : m.Description,
-                BuiltInSoftware.Publisher,
-                string.IsNullOrWhiteSpace(bundle.Version) ? null : bundle.Version,
-                CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0),
-                Window: m.Window));
-        }
-
-        foreach (var (id, tileFactory) in ScreenPackageRegistry.RegisteredTiles)
-        {
-            if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) { continue; }
-            tiles.Add(tileFactory());
-        }
-
-        return [.. tiles.OrderBy(static t => t.Dock ?? int.MaxValue).ThenBy(static t => t.Title, StringComparer.OrdinalIgnoreCase)];
     }
 
     private static async Task<WorkspaceState?> ReadOptionalWorkspaceAsync(INeuronProxies brain, BrainId brainId, ILogger? logger, CancellationToken ct)

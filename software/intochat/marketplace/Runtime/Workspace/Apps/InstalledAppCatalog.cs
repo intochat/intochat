@@ -57,52 +57,30 @@ internal sealed partial class InstalledAppCatalog(
         ILogger logger,
         IReadOnlyCollection<string>? exclude = null)
     {
-        var tiles = new List<AppTile>();
         var seen = new HashSet<string>(exclude ?? [], StringComparer.OrdinalIgnoreCase);
-        if (catalog is not null) { await AppendCompiledTilesAsync(catalog, tiles, seen).ConfigureAwait(true); }
-        if (proxies is not null && observer is not null) { await AppendRuntimeTilesAsync(proxies, observer, scope, tiles, seen, logger).ConfigureAwait(true); }
-        return [.. tiles
-            .Where(t => visibility.Visible(t.Id, t.Category, caller, scope))
-            .OrderBy(static t => t.Dock ?? int.MaxValue)
-            .ThenBy(static t => t.Title, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(static t => t.Id, StringComparer.Ordinal)];
+        var screens = catalog is null ? [] : await ReadAvailableScreensAsync(catalog, seen).ConfigureAwait(true);
+        var tiles = ScreenTileFilter.Read(screens, seen, visibility, caller, scope);
+        if (proxies is not null && observer is not null)
+        {
+            await AppendRuntimeTilesAsync(proxies, observer, scope, caller, visibility, tiles, seen, logger).ConfigureAwait(true);
+        }
+        return ScreenTileFilter.InOrder(tiles);
     }
 
-    private static async Task AppendCompiledTilesAsync(FeatureCatalog catalog, List<AppTile> tiles, HashSet<string> seen)
+    private static async Task<List<SoftwareAppPackage>> ReadAvailableScreensAsync(FeatureCatalog catalog, HashSet<string> seen)
     {
-        var bundles = await catalog.Bundles().ConfigureAwait(true);
-        foreach (var ((owner, name), bundle) in bundles.OrderBy(static p => p.Key.Name, StringComparer.Ordinal))
+        var screens = new List<SoftwareAppPackage>();
+        foreach (var ((owner, name), bundle) in await catalog.Bundles().ConfigureAwait(true))
         {
-            if (string.IsNullOrWhiteSpace(name) || BuiltInSoftware.Services.Contains(name)) { continue; }
-            if (bundle.Manifest.Headless || await catalog.Availability(owner, name).ConfigureAwait(true) is not AppAvailability.Ready)
-            {
-                seen.Add(name);
-                continue;
-            }
-            if (!seen.Add(name)) { continue; }
-            tiles.Add(CreateCompiledTile(name, bundle));
+            if (await catalog.Availability(owner, name).ConfigureAwait(true) is AppAvailability.Ready) { screens.Add(bundle); }
+            else { seen.Add(name); }
         }
-
-        foreach (var (id, tileFactory) in ScreenPackageRegistry.RegisteredTiles.OrderBy(static p => p.Key, StringComparer.OrdinalIgnoreCase))
-        {
-            if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) { continue; }
-            tiles.Add(tileFactory());
-        }
-    }
-
-    private static AppTile CreateCompiledTile(string name, SoftwareAppPackage bundle)
-    {
-        var m = bundle.Manifest;
-        return new AppTile(
-            name, string.IsNullOrWhiteSpace(m.Title) ? FormatTitle(name) : m.Title, NormalizeIcon(m.Icon), m.Category, m.Dock,
-            m.Launch, "compiled", string.IsNullOrWhiteSpace(m.Description) ? null : m.Description, BuiltInSoftware.Publisher,
-            string.IsNullOrWhiteSpace(bundle.Version) ? null : bundle.Version,
-            CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0),
-            Window: m.Window);
+        return screens;
     }
 
     private static async Task AppendRuntimeTilesAsync(
-        INeuronProxies proxies, IBrainObserver observer, string scope, List<AppTile> tiles, HashSet<string> seen, ILogger logger)
+        INeuronProxies proxies, IBrainObserver observer, string scope, Caller? caller, AppVisibilityPolicy visibility,
+        List<AppTile> tiles, HashSet<string> seen, ILogger logger)
     {
         try
         {
@@ -111,7 +89,8 @@ internal sealed partial class InstalledAppCatalog(
             {
                 if (string.IsNullOrWhiteSpace(name) || BuiltInSoftware.Services.Contains(name)
                     || AppAliases.IsRetired(name) || snapshot.Manifest.Headless
-                    || string.IsNullOrWhiteSpace(snapshot.Manifest.Title) || !seen.Add(name))
+                    || string.IsNullOrWhiteSpace(snapshot.Manifest.Title) || !seen.Add(name)
+                    || !visibility.Visible(name, RuntimeCategory(snapshot.Manifest), caller, scope))
                 {
                     continue;
                 }
@@ -128,22 +107,15 @@ internal sealed partial class InstalledAppCatalog(
     {
         var m = snapshot.Manifest;
         return new AppTile(
-            name, m.Title, NormalizeIcon(m.Icon), string.IsNullOrWhiteSpace(m.Category) ? "Workspace" : m.Category, m.Dock,
+            name, m.Title, ScreenTileFilter.IconName(m.Icon), RuntimeCategory(m), m.Dock,
             m.Launch, m.Agent is not null ? "agent" : "runtime", string.IsNullOrWhiteSpace(m.Description) ? null : m.Description,
             snapshot.Origin?.Publisher, string.IsNullOrWhiteSpace(snapshot.Version) ? snapshot.Origin?.Version : snapshot.Version,
             CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0),
-            Window: m.Window);
+            Window: m.Window, Preview: m.Preview);
     }
 
-    private static string? NormalizeIcon(string? icon)
-        => string.IsNullOrWhiteSpace(icon) || string.Equals(icon, "icon.svg", StringComparison.OrdinalIgnoreCase) ? null : icon;
-
-    private static string FormatTitle(string id)
-    {
-        if (string.IsNullOrWhiteSpace(id)) { return "App"; }
-        var parts = id.Split(['-', '_', '.'], StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length == 0 ? id : string.Join(' ', parts.Select(static p => char.ToUpperInvariant(p[0]) + p[1..]));
-    }
+    private static string RuntimeCategory(SoftwareScreenSpec manifest)
+        => string.IsNullOrWhiteSpace(manifest.Category) ? "Workspace" : manifest.Category;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Runtime IApp enumeration is optional when running standalone.")]
     private static partial void Warn_Runtime_IApp_enumeration_is_optional(ILogger logger, Exception exception);

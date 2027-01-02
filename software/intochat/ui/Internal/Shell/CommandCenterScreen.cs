@@ -43,19 +43,26 @@ internal sealed record CommandCatalogEntry(
 [Screen("app.console", Title = "Command Center", Icon = "terminal", Category = "System", Dock = 1)]
 internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
 {
+    private const string PreviewSubtitle = "Preview";
+
+    private readonly IAppVisibility? _visibility;
     private CommandCatalogEntry[] _entries = [];
 
     [ActivatorUtilitiesConstructor]
     public CommandCenterScreen(
-        [PersistentState("command-center", "brain-state")] IPersistentState<CommandCenterState> state)
+        [PersistentState("command-center", "brain-state")] IPersistentState<CommandCenterState> state,
+        IAppVisibility? visibility = null)
         : base(state)
+    {
+        _visibility = visibility;
+    }
+
+    internal CommandCenterScreen(IAppVisibility? visibility = null)
+        : this(new InMemoryPersistentState<CommandCenterState>(), visibility)
     {
     }
 
-    internal CommandCenterScreen()
-        : this(new InMemoryPersistentState<CommandCenterState>())
-    {
-    }
+    internal IReadOnlyList<CommandCatalogEntry> Entries => _entries;
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<CommandCenterScreen>(
         "console",
@@ -114,7 +121,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
 
     protected override View Render(CommandCenterState s)
     {
-        var entries = _entries.Length > 0 ? _entries : BuildEntriesFromRegistry();
+        var entries = _entries.Length > 0 ? _entries : BuildEntries(ReadRegisteredTiles());
         var trimmed = (s.Query ?? string.Empty).Trim();
         var items = BuildRows(s, entries, trimmed);
 
@@ -134,53 +141,25 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
     }
 
     private async Task HydrateEntriesAsync(CancellationToken ct)
+        => _entries = BuildEntries(await ReadInstalledTilesAsync(ct) is { Length: > 0 } installed ? installed : ReadRegisteredTiles());
+
+    private async Task<AppTile[]> ReadInstalledTilesAsync(CancellationToken ct)
     {
-        var list = new List<CommandCatalogEntry>
+        if (!IsAttached) { return []; }
+        try
         {
-            new("row:new-chat", "New Chat", "Command", BrandAssets.App("chat"), NewChatShortcut, new Intent(IntentKind.OpenWindow, "new-chat"), "new chat conversation assistant"),
-            new("row:settings-ai", "Settings · AI & Providers", "Setting", BrandAssets.App("settings"), "Enter", new Intent(IntentKind.OpenSettings, "ai"), "ai models providers ollama openai google"),
-            new("row:app-settings", "Settings", "Setting", BrandAssets.App("settings"), SettingsShortcut, new Intent(IntentKind.OpenSettings, null), "settings preferences profile"),
-        };
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "console", "settings" };
-        var loadedFromInstalled = false;
-
-        if (IsAttached)
-        {
-            try
-            {
-                var installed = await ResolveContract<IInstalledApps>(new NeuronId(Id.Brain, "apps.installed", IInstalledApps.DefaultKey)).List().WaitAsync(ct);
-                foreach (var tile in installed)
-                {
-                    if (string.IsNullOrWhiteSpace(tile.Id) || !seen.Add(tile.Id))
-                    {
-                        continue;
-                    }
-
-                    loadedFromInstalled = true;
-                    list.Add(ToCatalogEntry(tile.Id, tile.Title, tile.Category ?? "App", tile.Description));
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _ = ex;
-            }
+            return await ResolveContract<IInstalledApps>(new NeuronId(Id.Brain, "apps.installed", IInstalledApps.DefaultKey)).List().WaitAsync(ct);
         }
-
-        if (!loadedFromInstalled)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            foreach (var entry in BuildEntriesFromRegistry())
-            {
-                if (seen.Add(entry.Key))
-                {
-                    list.Add(entry);
-                }
-            }
+            return [];
         }
-
-        _entries = [.. list];
     }
 
-    private static CommandCatalogEntry[] BuildEntriesFromRegistry()
+    private AppTile[] ReadRegisteredTiles()
+        => ScreenTileFilter.Registered(_visibility, caller: null, IsAttached ? Id.Brain.Value : string.Empty);
+
+    private static CommandCatalogEntry[] BuildEntries(AppTile[] tiles)
     {
         var list = new List<CommandCatalogEntry>
         {
@@ -189,49 +168,28 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             new("row:app-settings", "Settings", "Setting", BrandAssets.App("settings"), SettingsShortcut, new Intent(IntentKind.OpenSettings, null), "settings preferences profile"),
         };
 
+        // Command Center does not list itself, and Settings already has its own row above.
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "console", "settings" };
-        foreach (var (_, factory) in ScreenPackageRegistry.Registered)
-        {
-            var bundle = factory();
-            var id = bundle.Name;
-            if (string.IsNullOrWhiteSpace(id) || bundle.Manifest.Headless || !seen.Add(id))
-            {
-                continue;
-            }
-
-            list.Add(ToCatalogEntry(id, string.IsNullOrWhiteSpace(bundle.Manifest.Title) ? id : bundle.Manifest.Title, bundle.Manifest.Category ?? "App", bundle.Manifest.Description));
-        }
-
-        foreach (var (id, tileFactory) in ScreenPackageRegistry.RegisteredTiles.OrderBy(static kv => kv.Key, StringComparer.OrdinalIgnoreCase))
-        {
-            if (string.IsNullOrWhiteSpace(id) || !seen.Add(id))
-            {
-                continue;
-            }
-
-            var tile = tileFactory();
-            list.Add(ToCatalogEntry(tile.Id, string.IsNullOrWhiteSpace(tile.Title) ? tile.Id : tile.Title, tile.Category ?? "Studio", tile.Description));
-        }
-
+        list.AddRange(tiles.Where(t => !string.IsNullOrWhiteSpace(t.Id) && seen.Add(t.Id)).Select(ToCatalogEntry));
         return [.. list];
     }
 
-    private static CommandCatalogEntry ToCatalogEntry(string id, string title, string category, string? description)
+    private static CommandCatalogEntry ToCatalogEntry(AppTile tile)
     {
-        var norm = id.Trim().ToLowerInvariant();
-        var isSettings = string.Equals(norm, "settings", StringComparison.OrdinalIgnoreCase);
-        var intent = isSettings ? new Intent(IntentKind.OpenSettings, null) : new Intent(IntentKind.OpenWindow, norm);
-        var brand = norm.EndsWith("craft", StringComparison.OrdinalIgnoreCase) || string.Equals(norm, "sculta", StringComparison.OrdinalIgnoreCase)
-            ? BrandAssets.Studio(norm)
-            : BrandAssets.App(norm);
+        var id = tile.Id.Trim().ToLowerInvariant();
+        var title = string.IsNullOrWhiteSpace(tile.Title) ? tile.Id : tile.Title;
+        var category = tile.Category ?? "App";
+        var brand = id.EndsWith("craft", StringComparison.OrdinalIgnoreCase) || string.Equals(id, "sculta", StringComparison.OrdinalIgnoreCase)
+            ? BrandAssets.Studio(id)
+            : BrandAssets.App(id);
         return new CommandCatalogEntry(
-            Key: $"row:app-{norm}",
+            Key: $"row:app-{id}",
             Title: title,
-            Subtitle: category,
+            Subtitle: tile.Preview ? PreviewSubtitle : category,
             BrandAsset: brand,
-            TrailingBadge: isSettings ? SettingsShortcut : "Enter",
-            Intent: intent,
-            Keywords: $"{norm} {title} {category} {description}");
+            TrailingBadge: "Enter",
+            Intent: new Intent(IntentKind.OpenWindow, id),
+            Keywords: $"{id} {title} {category} {tile.Description}");
     }
 
     private static List<Node> BuildRows(CommandCenterState s, CommandCatalogEntry[] entries, string trimmed)
