@@ -14,6 +14,7 @@ namespace Nvidia.Software.Spark.Specs;
 
 public sealed class NvidiaSparkTestHostFacts
 {
+    private const string TypeArgument = "type argument";
     private static readonly TimeSpan VoiceWait = TimeSpan.FromSeconds(20);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -74,7 +75,9 @@ public sealed class NvidiaSparkTestHostFacts
     public async Task EveryRouteRunsOnTheFakesAlone()
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
-        Assert.Equal([typeof(SparkProcessRunner), typeof(SparkNodeMemoryReader), typeof(SparkFileProbe)], host.PackageSeams);
+        Assert.Equal(
+            [nameof(SparkProcessRunner), nameof(SparkNodeMemoryReader), nameof(SparkFileProbe)],
+            host.PackageSeams.Select(static seam => seam?.Name));
         Assert.Same(host.Machine, Assert.Single(host.Services.GetServices<ISparkProcessRunner>()));
         Assert.Same(host.Machine, Assert.Single(host.Services.GetServices<ISparkNodeMemoryReader>()));
         Assert.Same(host.Machine, Assert.Single(host.Services.GetServices<ISparkFileProbe>()));
@@ -87,7 +90,8 @@ public sealed class NvidiaSparkTestHostFacts
 
         // Muse is down and its compose file is there, so the chat route starts it.
         host.Engines.Up.TryRemove(NvidiaSparkTestHost.LlamaHost, out _);
-        host.Machine.Files["/fake/compose/docker-compose.yml"] = true;
+        var composeFile = Path.Combine("/fake/compose", "docker-compose.yml");
+        host.Machine.Files[composeFile] = true;
         host.Machine.OnRun = (file, _) =>
         {
             if (file == "docker") { host.Engines.Up[NvidiaSparkTestHost.LlamaHost] = true; }
@@ -105,8 +109,8 @@ public sealed class NvidiaSparkTestHostFacts
 
         Assert.Collection(
             host.Machine.Runs,
-            static start => Assert.Equal(
-                "docker compose -f /fake/compose/docker-compose.yml --profile on-demand up -d llamacpp-muse",
+            start => Assert.Equal(
+                $"docker compose -f {composeFile} --profile on-demand up -d llamacpp-muse",
                 $"{start.FileName} {string.Join(' ', start.Args)}"),
             static draw => Assert.Equal(
                 $"ssh -o BatchMode=yes -o ConnectTimeout=5 tester@{NvidiaSparkTestHost.WorkerHost}",
@@ -124,15 +128,26 @@ public sealed class NvidiaSparkTestHostFacts
         var calls = ReadCalls(pe);
 
         Assert.Equal([nameof(SparkProcessRunner)], CallersOf(calls, "System.Diagnostics.Process"));
-        Assert.Equal(
-            [nameof(NvidiaSparkTestHostFacts), nameof(SparkFileProbe), nameof(SparkNodeMemoryReader)],
-            CallersOf(calls, "System.IO.File", "System.IO.FileInfo", "System.IO.FileStream", "System.IO.Directory"));
 
-        // Only the container builds these, and in a spec the container is the test host's, where the seams are fakes.
+        // System.IO, apart from joining paths and bytes in memory. The endpoints read an engine's reply.
+        var fileCalls = calls
+            .Where(static call => call.Type.StartsWith("System.IO.", StringComparison.Ordinal)
+                && call.Type is not ("System.IO.Path" or "System.IO.Stream" or "System.IO.MemoryStream" or "System.IO.TextReader"))
+            .ToLookup(static call => call.InSpecs);
+        Assert.Equal(
+            ["NvidiaSparkEndpoints System.IO.StreamReader", "SparkFileProbe System.IO.File", "SparkNodeMemoryReader System.IO.File"],
+            fileCalls[false].Select(static call => $"{call.Caller} {call.Type}").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        Assert.Equal([new Call(nameof(NvidiaSparkTestHostFacts), true, "System.IO.File", nameof(File.OpenRead))], fileCalls[true]);
+
+        // The package's registration is the only code that names the real seams, next to the generated list of all its
+        // types. In a spec only the test host runs that registration, and it puts fakes in their place.
+        Assert.Equal(
+            ["AssemblyTypeRegistry_Nvidia_Software_Spark", nameof(NvidiaSparkSoftware)],
+            CallersOf(calls, nameof(SparkProcessRunner), nameof(SparkNodeMemoryReader), nameof(SparkFileProbe)));
         Assert.Empty(calls
             .Where(static call => call.Member == ".ctor")
-            .Where(static call => call.Type is nameof(SparkProcessRunner) or nameof(SparkNodeMemoryReader) or nameof(SparkFileProbe)
-                or nameof(NvidiaSparkClusterService) or nameof(NvidiaSparkPersonaPlexBridge) or nameof(NvidiaSparkAccelerator) or nameof(NvidiaSparkDiscoveryResponder))
+            .Where(static call => call.Type is nameof(NvidiaSparkClusterService) or nameof(NvidiaSparkPersonaPlexBridge)
+                or nameof(NvidiaSparkAccelerator) or nameof(NvidiaSparkDiscoveryResponder))
             .Select(static call => call.Caller));
         Assert.Equal(
             [nameof(NvidiaSparkTestHost)],
@@ -214,8 +229,9 @@ public sealed class NvidiaSparkTestHostFacts
         => [.. calls.Where(call => types.Contains(call.Type, StringComparer.Ordinal)).Select(static call => call.Caller).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
     /// <summary>
-    /// Every method this assembly names in a call, newobj or ldftn. The bytes are not decoded as instructions, so an
-    /// operand can look like a call by chance; that can only add a caller, never hide one.
+    /// Every method this assembly names in a call, newobj or ldftn, and every type it names as a type argument of one
+    /// or in a typeof. The bytes are not decoded as instructions, so an operand can look like a call by chance; that can
+    /// add a caller, never hide one. Not seen: reflection by name, and what code in another assembly does when called.
     /// </summary>
     private static List<Call> ReadCalls(PEReader pe)
     {
@@ -230,32 +246,78 @@ public sealed class NvidiaSparkTestHostFacts
             var il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILContent();
             for (var i = 0; i + 4 < il.Length; i++)
             {
-                if (il[i] is not (0x28 or 0x6F or 0x73 or 0x06 or 0x07)) { continue; } // call, callvirt, newobj, ldftn, ldvirtftn
+                if (il[i] is not (0x28 or 0x6F or 0x73 or 0x06 or 0x07 or 0xD0)) { continue; } // call, callvirt, newobj, ldftn, ldvirtftn, ldtoken
                 var token = il[i + 1] | (il[i + 2] << 8) | (il[i + 3] << 16) | (il[i + 4] << 24);
-                if (Target(metadata, token) is { } target) { calls.Add(new Call(caller, inSpecs, target.Type, target.Member)); }
+                calls.AddRange(Targets(metadata, token).Select(target => new Call(caller, inSpecs, target.Type, target.Member)));
             }
         }
 
         return calls;
     }
 
-    private static (string Type, string Member)? Target(MetadataReader metadata, int token)
+    private static IEnumerable<(string Type, string Member)> Targets(MetadataReader metadata, int token)
     {
         var row = token & 0xFFFFFF;
-        if (row == 0) { return null; }
-        switch (token >>> 24)
+        if (row == 0
+            || !MetadataTokens.TryGetTableIndex((HandleKind)(token >>> 24), out var table)
+            || row > metadata.GetTableRowCount(table))
         {
-            case 0x06 when row <= metadata.GetTableRowCount(TableIndex.MethodDef):
-                var defined = metadata.GetMethodDefinition(MetadataTokens.MethodDefinitionHandle(row));
-                return (metadata.GetString(metadata.GetTypeDefinition(defined.GetDeclaringType()).Name), metadata.GetString(defined.Name));
-            case 0x0A when row <= metadata.GetTableRowCount(TableIndex.MemberRef):
-                var referenced = metadata.GetMemberReference(MetadataTokens.MemberReferenceHandle(row));
-                if (referenced.Parent.Kind != HandleKind.TypeReference) { return null; }
-                var type = metadata.GetTypeReference((TypeReferenceHandle)referenced.Parent);
-                return ($"{metadata.GetString(type.Namespace)}.{metadata.GetString(type.Name)}", metadata.GetString(referenced.Name));
-            default:
-                return null;
+            return [];
         }
+
+        var handle = MetadataTokens.EntityHandle(token);
+        switch (handle.Kind)
+        {
+            case HandleKind.MethodDefinition:
+                var defined = metadata.GetMethodDefinition((MethodDefinitionHandle)handle);
+                return MemberOf(metadata, defined.GetDeclaringType(), defined.Name);
+            case HandleKind.MemberReference:
+                var referenced = metadata.GetMemberReference((MemberReferenceHandle)handle);
+                return MemberOf(metadata, referenced.Parent, referenced.Name);
+            case HandleKind.MethodSpecification:
+                var generic = metadata.GetMethodSpecification((MethodSpecificationHandle)handle);
+                return Targets(metadata, MetadataTokens.GetToken(generic.Method))
+                    .Concat(TypesIn(metadata, generic.Signature).Select(static type => (type, TypeArgument)));
+            default:
+                return TypesIn(metadata, handle).Select(static type => (type, "typeof"));
+        }
+    }
+
+    /// <summary>A generic type is named first in its signature, then its type arguments.</summary>
+    private static IEnumerable<(string Type, string Member)> MemberOf(MetadataReader metadata, EntityHandle type, StringHandle member)
+        => TypesIn(metadata, type).Select((name, index) => (name, index == 0 ? metadata.GetString(member) : TypeArgument));
+
+    private static IEnumerable<string> TypesIn(MetadataReader metadata, EntityHandle handle)
+    {
+        switch (handle.Kind)
+        {
+            case HandleKind.TypeDefinition:
+                return [metadata.GetString(metadata.GetTypeDefinition((TypeDefinitionHandle)handle).Name)];
+            case HandleKind.TypeReference:
+                var type = metadata.GetTypeReference((TypeReferenceHandle)handle);
+                return [$"{metadata.GetString(type.Namespace)}.{metadata.GetString(type.Name)}"];
+            case HandleKind.TypeSpecification:
+                return TypesIn(metadata, metadata.GetTypeSpecification((TypeSpecificationHandle)handle).Signature);
+            default:
+                return [];
+        }
+    }
+
+    /// <summary>Every type a signature names, however deep inside other generics. Tried at each byte, like the calls.</summary>
+    private static List<string> TypesIn(MetadataReader metadata, BlobHandle signature)
+    {
+        var types = new List<string>();
+        var blob = metadata.GetBlobReader(signature);
+        for (var i = 0; i + 1 < blob.Length; i++)
+        {
+            blob.Offset = i;
+            if (blob.ReadByte() is not ((byte)SignatureTypeKind.Class or (byte)SignatureTypeKind.ValueType)) { continue; }
+            var type = blob.ReadTypeHandle();
+            if (type.Kind is not (HandleKind.TypeDefinition or HandleKind.TypeReference)) { continue; }
+            types.AddRange(Targets(metadata, MetadataTokens.GetToken(type)).Select(static target => target.Type));
+        }
+
+        return types;
     }
 
     private static (string Name, bool InSpecs) OutermostType(MetadataReader metadata, TypeDefinitionHandle handle)
