@@ -85,6 +85,8 @@ internal sealed class NvidiaSparkTestHost : IAsyncDisposable
         builder.Services.AddSingleton<TimeProvider>(clock);
         builder.Services.AddHttpClient(NvidiaSparkClusterService.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => engines);
+        builder.Services.AddHttpClient(nameof(NvidiaSparkTestHost))
+            .ConfigurePrimaryHttpMessageHandler(() => new LoopbackEngine(engines));
 
         var app = builder.Build();
         app.UseWebSockets();
@@ -120,11 +122,15 @@ internal sealed class FakeSparkMachine : ISparkProcessRunner, ISparkNodeMemoryRe
     public ConcurrentQueue<(string FileName, string[] Args)> Runs { get; } = new();
     public Func<string, string[], SparkProcessResult> OnRun { get; set; } = static (_, _) => new SparkProcessResult(0, string.Empty, string.Empty);
 
-    public Task<SparkProcessResult> RunAsync(string fileName, IEnumerable<string> args, TimeSpan timeout, CancellationToken ct)
+    /// <summary>A program that is started runs until its caller gives up.</summary>
+    public bool Stuck { get; set; }
+
+    public async Task<SparkProcessResult> RunAsync(string fileName, IEnumerable<string> args, TimeSpan timeout, CancellationToken ct)
     {
         string[] list = [.. args];
         Runs.Enqueue((fileName, list));
-        return Task.FromResult(OnRun(fileName, list));
+        if (Stuck) { await Task.Delay(Timeout.Infinite, ct); }
+        return OnRun(fileName, list);
     }
 
     public SparkNodeMemoryWire ReadLocal() => Local;
@@ -154,6 +160,9 @@ internal sealed class FakeSparkEngines : HttpMessageHandler
 
     /// <summary>Given the request body, the event stream to answer a streamed chat request with.</summary>
     public Func<string, string>? OnStream { get; set; }
+
+    /// <summary>A streamed answer never ends after its text, and any other answer never comes.</summary>
+    public bool Stuck { get; set; }
     public string ChatReply { get; set; } = """{"choices":[{"message":{"content":"hello"}}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}""";
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -161,6 +170,8 @@ internal sealed class FakeSparkEngines : HttpMessageHandler
         var uri = request.RequestUri!;
         Requests.Enqueue(uri);
         if (!Up.ContainsKey(uri.Host)) { throw new HttpRequestException($"{uri.Host} is down."); }
+
+        if (Stuck && OnStream is null && request.Method == HttpMethod.Post) { await Task.Delay(Timeout.Infinite, cancellationToken); }
 
         var status = uri.Host == NvidiaSparkTestHost.VoiceHost ? HttpStatusCode.UpgradeRequired : HttpStatusCode.OK;
         var body = uri.AbsolutePath switch
@@ -171,7 +182,43 @@ internal sealed class FakeSparkEngines : HttpMessageHandler
             _ when OnStream is { } stream => stream(await request.Content!.ReadAsStringAsync(cancellationToken)),
             _ => ChatReply,
         };
-        return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        return new HttpResponseMessage(status)
+        {
+            Content = Stuck && request.Method == HttpMethod.Post
+                ? new StreamContent(new StuckStream(Encoding.UTF8.GetBytes(body)))
+                : new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+    }
+
+    private sealed class StuckStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Position == Length) { await Task.Delay(Timeout.Infinite, cancellationToken); }
+            return await base.ReadAsync(buffer, cancellationToken);
+        }
+    }
+}
+
+/// <summary>Gives a spec the chat engine at a loopback address of its own, past the gateway. Every other address is real.</summary>
+internal sealed class LoopbackEngine(FakeSparkEngines engines) : DelegatingHandler(new SocketsHttpHandler())
+{
+    private readonly HttpMessageInvoker _engine = new(engines, disposeHandler: false);
+
+    public static Uri Address { get; } = new("http://127.0.0.1:1");
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.RequestUri!.Port != Address.Port) { return base.SendAsync(request, cancellationToken); }
+
+        request.RequestUri = new Uri($"http://{NvidiaSparkTestHost.VllmHost}{request.RequestUri.AbsolutePath}");
+        return _engine.SendAsync(request, cancellationToken);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { _engine.Dispose(); }
+        base.Dispose(disposing);
     }
 }
 

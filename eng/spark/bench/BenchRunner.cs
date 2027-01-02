@@ -71,11 +71,18 @@ internal sealed class BenchRunner(
     private readonly List<BenchCell> _cells = [];
     private readonly List<BenchMemoryLine> _memory = [];
     private readonly List<BenchSpan> _others = [];
-    private readonly HashSet<(double, string, int, double, int, int)> _seen = [];
+    private Dictionary<(double, string, int, double, int, int), int> _seen = [];
     private readonly long _startedAt = clock.GetTimestamp();
 
     /// <summary>How long the engine gets to report itself idle again after a cell, before the cell counts as shared.</summary>
     public TimeSpan Settle { get; init; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// The runner limits each request itself. A proxy of this computer must not stand between it and the cluster. A request that
+    /// breaks off is hung up at once: by default the connection stays open for two seconds, in which the engine works on.
+    /// </summary>
+    public static HttpClient NewClient()
+        => new(new SocketsHttpHandler { UseProxy = false, ResponseDrainTimeout = TimeSpan.Zero }) { Timeout = Timeout.InfiniteTimeSpan };
 
     public async Task RunAsync(BenchTrial trial, IReadOnlyList<BenchPrompt> prompts, IReadOnlyList<BenchTask> tasks, CancellationToken ct)
     {
@@ -149,10 +156,10 @@ internal sealed class BenchRunner(
         Remember("after", after);
 
         // Through the gateway, the cell's own rows give its time on the gateway's clock. The engine pass leaves no rows, and runs on that clock.
-        var span = await ReadOthersAsync(pass == BenchPass.Engine ? [] : rows, ct)
-            ?? (pass == BenchPass.Engine ? new BenchSpan(start, end) : null);
+        var (span, missing) = await ReadOthersAsync(pass == BenchPass.Engine ? [] : rows, ct);
+        if (pass == BenchPass.Engine) { span = new BenchSpan(start, end); }
         var (one, two) = (before.Engine, after.Engine);
-        _cells.Add(new BenchCell(_rows.Count, rows.Count, span, IsBusy(before) || IsBusy(after)));
+        _cells.Add(new BenchCell(_rows.Count, rows.Count, missing > 0 ? null : span, IsBusy(before) || IsBusy(after)));
         _rows.AddRange(rows.Select(row => row with
         {
             CellDrafts = two?.Drafts - one?.Drafts,
@@ -165,7 +172,7 @@ internal sealed class BenchRunner(
         await output.WriteAsync(BenchFiles.Memory, BenchFiles.WriteMemory(_memory), ct);
         await output.WriteAsync(BenchFiles.Summary, BenchSummary.Write(_rows), ct);
         var failed = rows.Count(static row => !row.Succeeded);
-        output.Say($"{pass} {name} x{streams}: {rows.Count - failed} of {rows.Count} requests answered{(_rows[^1].Contended ? ", contended" : string.Empty)}");
+        output.Say($"{pass} {name} x{streams}: {rows.Count - failed} of {rows.Count} requests answered{(_rows[^1].Contended ? ", contended" : string.Empty)}{(missing > 0 ? $": the gateway has no row of {missing}" : string.Empty)}");
 
         void Remember(string when, SparkClusterHealthWire health) => _memory.Add(new BenchMemoryLine(
             Math.Round(clock.GetElapsedTime(_startedAt).TotalSeconds, 1), pass, name, streams, when, health.Pgx1, health.Pgx2));
@@ -173,44 +180,63 @@ internal sealed class BenchRunner(
 
     /// <summary>
     /// A cell is contended when someone else's request ran during it or in the ten minutes before it. A row appears when its
-    /// request ends, so a long one can show up cells later: every cell of this run is looked at again each time.
+    /// request ends, so a long one can show up cells later: every cell of this run is looked at again each time. A cell whose own
+    /// rows are missing is contended too, because others' rows can be missing with them.
     /// </summary>
     private void MarkContended()
     {
         foreach (var cell in _cells)
         {
             var contended = cell.EngineBusy
-                || (cell.Span is { } span && _others.Any(other => other.End >= span.Start - QuietSecondsBefore && other.Start <= span.End));
+                || cell.Span is not { } span
+                || _others.Any(other => other.End >= span.Start - QuietSecondsBefore && other.Start <= span.End);
             for (var i = cell.FirstRow; i < cell.FirstRow + cell.RowCount; i++) { _rows[i] = _rows[i] with { Contended = contended }; }
         }
     }
 
     /// <summary>
     /// Reads the gateway's request rows that are new since the last read. A chat row with the status and token counts of one of
-    /// <paramref name="own"/> is ours; all others came from someone else. Returns the time ours took, on the gateway's clock.
+    /// <paramref name="own"/> is ours; all others came from someone else. Returns the time ours took, on the gateway's clock, and
+    /// how many of ours have no row although the gateway answered them.
     /// </summary>
-    private async Task<BenchSpan?> ReadOthersAsync(IReadOnlyList<BenchRow> own, CancellationToken ct)
+    private async Task<(BenchSpan? Ours, int Missing)> ReadOthersAsync(IReadOnlyList<BenchRow> own, CancellationToken ct)
     {
-        var metrics = await GetAsync("/cluster/metrics?limit=2000", NvidiaSparkJsonContext.Default.SparkMetricsResponseWire, ct);
-        List<(int, int, int)> waiting = [.. own.Select(static row => (row.Status, row.PromptTokens ?? 0, row.CompletionTokens ?? 0))];
+        List<BenchRow> waiting = [.. own.Where(static row => row.Status > 0)];
         BenchSpan? ours = null;
-        foreach (var entry in metrics.Entries)
+        for (var i = 0; ; i++)
         {
-            if (!_seen.Add((entry.Ts, entry.Model, entry.Status, entry.WallMs, entry.PromptTokens, entry.CompletionTokens))) { continue; }
-
-            var span = new BenchSpan(entry.Ts - (entry.WallMs / 1000), entry.Ts);
-            if (entry is { Stream: true, RequestedModel: Model } && waiting.Remove((entry.Status, entry.PromptTokens, entry.CompletionTokens)))
+            var metrics = await GetAsync("/cluster/metrics?limit=2000", NvidiaSparkJsonContext.Default.SparkMetricsResponseWire, ct);
+            Dictionary<(double, string, int, double, int, int), int> seen = [];
+            foreach (var entry in metrics.Entries)
             {
+                // Two requests can leave the same row, so equal rows are counted.
+                var key = (entry.Ts, entry.Model, entry.Status, entry.WallMs, entry.PromptTokens, entry.CompletionTokens);
+                seen[key] = seen.GetValueOrDefault(key) + 1;
+                if (seen[key] <= _seen.GetValueOrDefault(key)) { continue; }
+
+                var span = new BenchSpan(entry.Ts - (entry.WallMs / 1000), entry.Ts);
+                var mine = entry is { Stream: true, RequestedModel: Model } ? waiting.FindIndex(row => IsRowOf(entry, row)) : -1;
+                if (mine < 0)
+                {
+                    _others.Add(span);
+                    continue;
+                }
+
+                waiting.RemoveAt(mine);
                 ours = ours is null ? span : new BenchSpan(Math.Min(ours.Start, span.Start), Math.Max(ours.End, span.End));
             }
-            else
-            {
-                _others.Add(span);
-            }
-        }
 
-        return ours;
+            // The gateway notices a request that this tool broke off a moment later.
+            _seen = seen;
+            if (waiting.Count == 0 || i == 3) { return (ours, waiting.Count); }
+            await Task.Delay(Settle, clock, ct);
+        }
     }
+
+    /// <summary>The gateway gives a request that broke off a status of its own: 499 when this side hung up, 500 when the engine's did.</summary>
+    private static bool IsRowOf(SparkMetricEntryWire entry, BenchRow row)
+        => (entry.Status == row.Status && entry.PromptTokens == (row.PromptTokens ?? 0) && entry.CompletionTokens == (row.CompletionTokens ?? 0))
+            || (row.Error is not null && entry.Status is 499 or 500);
 
     /// <summary>The engine's gauges trail its last answer a little, so a busy engine is asked again before it counts as busy.</summary>
     private async Task<SparkClusterHealthWire> ReadIdleAsync(CancellationToken ct)

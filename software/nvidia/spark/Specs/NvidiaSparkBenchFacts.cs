@@ -220,8 +220,10 @@ public sealed class NvidiaSparkBenchFacts
         }
     }
 
-    [Fact]
-    public async Task SomeoneElsesRequestMarksTheCellItRanInAndTheCellsOfTheNextTenMinutes()
+    [Theory]
+    [InlineData("/v1/images/generations", "flux-schnell", false, 200)]
+    [InlineData("/v1/chat/completions", BenchRunner.Model, true, 499)]
+    public async Task SomeoneElsesRequestMarksTheCellItRanInAndTheCellsOfTheNextTenMinutes(string endpoint, string model, bool stream, int status)
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
         var metrics = (NvidiaSparkMetrics)host.Services.GetService(typeof(NvidiaSparkMetrics))!;
@@ -230,14 +232,14 @@ public sealed class NvidiaSparkBenchFacts
 
         host.Machine.OnRun = static (_, _) => new SparkProcessResult(0, $"example/engine@sha256:{new string('a', 64)}", string.Empty);
 
-        // Each cell moves the gateway's clock on by a minute. A stranger's image ends in the eighth cell, after it had started in the seventh.
+        // Each cell moves the gateway's clock on by a minute. A stranger's request ends in the eighth cell, after it had started in the seventh.
         var cells = 0;
-        await Bench(host, folder, () =>
+        await Bench(host, folder, _ =>
         {
             host.Clock.Advance(TimeSpan.FromMinutes(1));
             if (++cells == 7)
             {
-                metrics.Record(new SparkMetricEntryWire(Seconds(host) + 1, "/v1/images/generations", "flux-schnell", "flux-schnell", false, 200, 70_000, null, 0, 0, 0, null, 0, []));
+                metrics.Record(new SparkMetricEntryWire(Seconds(host) + 1, endpoint, model, model, stream, status, 70_000, null, 0, 0, 0, null, 0, []));
             }
         }).RunAsync(Trial(qualityRuns: 0), Prompts(), [], Ct);
 
@@ -248,6 +250,32 @@ public sealed class NvidiaSparkBenchFacts
         Assert.Equal(31, contended.Length);
         Assert.Equal(Enumerable.Range(7, 12), Enumerable.Range(1, 31).Where(cell => contended[cell - 1]));
         Assert.Equal(426, engine.Bodies.Count);
+    }
+
+    [Fact]
+    public async Task ACellWithoutTheGatewaysRowsOfItsOwnRequestsIsMarked()
+    {
+        await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        var metrics = (NvidiaSparkMetrics)host.Services.GetService(typeof(NvidiaSparkMetrics))!;
+        var engine = new StreamingEngine(host, []);
+        host.Machine.OnRun = static (_, _) => new SparkProcessResult(0, $"example/engine@sha256:{new string('a', 64)}", string.Empty);
+        var folder = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // The gateway forgets its rows while the fourth of the first cell's six requests runs. Who else was there is then not known.
+        var answer = host.Engines.OnStream!;
+        host.Engines.OnStream = body =>
+        {
+            if (engine.Bodies.Count == 3) { metrics.Reset(); }
+            return answer(body);
+        };
+        List<string> said = [];
+        await Bench(host, folder, said.Add).RunAsync(Trial(qualityRuns: 0), Prompts(), [], Ct);
+
+        Assert.Equal(
+            Enumerable.Repeat(true, 6).Concat(Enumerable.Repeat(false, 420)),
+            BenchFiles.ReadRuns(folder[BenchFiles.Runs]).Select(static row => row.Contended));
+        Assert.Equal("greedy short-prose x1: 6 of 6 requests answered, contended: the gateway has no row of 3", said[0]);
+        Assert.Equal("greedy short-prose x2: 12 of 12 requests answered", said[1]);
     }
 
     [Fact]
@@ -267,27 +295,46 @@ public sealed class NvidiaSparkBenchFacts
     public async Task TheEnginePassGoesStraightToTheEngineAndJoinsTheFolderApart()
     {
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        var metrics = (NvidiaSparkMetrics)host.Services.GetService(typeof(NvidiaSparkMetrics))!;
         _ = new StreamingEngine(host, []);
         var folder = new Dictionary<string, string>(StringComparer.Ordinal);
         await Bench(host, folder).RunAsync(Trial(qualityRuns: 0), Prompts(), [], Ct);
         var matrix = BenchFiles.ReadRuns(folder[BenchFiles.Runs]);
         var config = folder[BenchFiles.Config];
 
-        // The engine pass is only allowed on a loopback address. Here the gateway itself stands in for the engine behind it.
-        var elsewhere = Bench(host, folder).RunEnginePassAsync(new Uri("http://engine.invalid:8001"), folder[BenchFiles.Runs], folder[BenchFiles.Memory], Prompts(), Ct);
+        // The pass runs on the head node, so the tool and the gateway have one clock.
+        Task EnginePassAsync(Uri engine, Action<string>? afterCell = null)
+            => new BenchRunner(host.Client, host.Client.BaseAddress!, new MemoryOutput(folder, afterCell), host.Clock) { Settle = TimeSpan.Zero }
+                .RunEnginePassAsync(engine, folder[BenchFiles.Runs], folder[BenchFiles.Memory], Prompts(), Ct);
+
+        var elsewhere = EnginePassAsync(new Uri("http://engine.invalid:8001"));
         await Assert.ThrowsAsync<BenchException>(() => elsewhere);
 
         for (var again = 0; again < 2; again++)
         {
-            await Bench(host, folder).RunEnginePassAsync(host.Client.BaseAddress!, folder[BenchFiles.Runs], folder[BenchFiles.Memory], Prompts(), Ct);
+            await EnginePassAsync(LoopbackEngine.Address);
             var rows = BenchFiles.ReadRuns(folder[BenchFiles.Runs]);
             Assert.Equal(matrix, rows.Take(matrix.Count));
             Assert.Equal(210, rows.Skip(matrix.Count).Count(static row => row.Pass == BenchPass.Engine));
             Assert.Equal(matrix.Count + 210, rows.Count);
+
+            // The matrix ended just now, but those requests were the tool's own. The pass itself leaves no row at the gateway.
+            Assert.DoesNotContain(rows, static row => row.Contended);
+            Assert.Equal(matrix.Count, metrics.Snapshot().Count);
         }
 
         Assert.Equal(config, folder[BenchFiles.Config]);
         Assert.Contains("## Engine alone", folder[BenchFiles.Summary], StringComparison.Ordinal);
+
+        // Somebody's chat through the gateway marks the pass, and not the matrix before it.
+        var cells = 0;
+        await EnginePassAsync(LoopbackEngine.Address, _ =>
+        {
+            host.Clock.Advance(TimeSpan.FromMinutes(1));
+            if (++cells == 3) { metrics.Record(new SparkMetricEntryWire(Seconds(host) + 1, "/v1/chat/completions", "intochat/auto", BenchRunner.Model, true, 200, 70_000, null, 5, 5, 10, null, 0, [])); }
+        });
+        var marked = BenchFiles.ReadRuns(folder[BenchFiles.Runs]).GroupBy(static row => (row.Pass, row.Prompt, row.Streams)).Select(static cell => cell.First().Contended).ToArray();
+        Assert.Equal(Enumerable.Range(31 + 3, 12), Enumerable.Range(1, marked.Length).Where(cell => marked[cell - 1]));
     }
 
     [Theory]
@@ -300,11 +347,17 @@ public sealed class NvidiaSparkBenchFacts
         await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
         _ = new StreamingEngine(host, []);
         host.Engines.OnStream = _ => answer;
+
+        // The tool hangs up on a stream that it cannot read, here while the engine still has more to send.
+        host.Engines.Stuck = word == "bad_stream";
         var folder = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        await Bench(host, folder).RunAsync(Trial(qualityRuns: 0), Prompts(), [], Ct);
+        using var http = BenchRunner.NewClient();
+        await new BenchRunner(http, host.Client.BaseAddress!, new MemoryOutput(folder, null), TimeProvider.System) { Settle = TimeSpan.FromMilliseconds(100) }
+            .RunAsync(Trial(qualityRuns: 0), Prompts(), [], Ct);
 
-        Assert.All(BenchFiles.ReadRuns(folder[BenchFiles.Runs]), row => Assert.Equal(word, row.Error));
+        // A request that broke off is still the tool's own.
+        Assert.All(BenchFiles.ReadRuns(folder[BenchFiles.Runs]), row => Assert.Equal((word, false), (row.Error, row.Contended)));
         Assert.DoesNotContain("192.168", string.Concat(folder.Values), StringComparison.Ordinal);
         Assert.DoesNotMatch(@"Median single-stream decode speed: \d", folder[BenchFiles.Summary]);
     }
@@ -330,7 +383,7 @@ public sealed class NvidiaSparkBenchFacts
         Recorded($"{kind}.txt").ReplaceLineEndings("\n").Trim(),
         kind == BenchPrompt.ToolCall ? Recorded($"{kind}.tools.json") : null))];
 
-    private static BenchRunner Bench(NvidiaSparkTestHost host, Dictionary<string, string> folder, Action? afterCell = null) => new(
+    private static BenchRunner Bench(NvidiaSparkTestHost host, Dictionary<string, string> folder, Action<string>? afterCell = null) => new(
         host.Client,
         host.Client.BaseAddress!,
         new MemoryOutput(folder, afterCell),
@@ -339,7 +392,7 @@ public sealed class NvidiaSparkBenchFacts
         Settle = TimeSpan.Zero,
     };
 
-    private sealed class MemoryOutput(Dictionary<string, string> folder, Action? afterCell) : IBenchOutput
+    private sealed class MemoryOutput(Dictionary<string, string> folder, Action<string>? afterCell) : IBenchOutput
     {
         public Task WriteAsync(string file, string text, CancellationToken ct)
         {
@@ -347,7 +400,7 @@ public sealed class NvidiaSparkBenchFacts
             return Task.CompletedTask;
         }
 
-        public void Say(string line) => afterCell?.Invoke();
+        public void Say(string line) => afterCell?.Invoke(line);
     }
 
     /// <summary>
@@ -357,6 +410,7 @@ public sealed class NvidiaSparkBenchFacts
     private sealed class StreamingEngine
     {
         private readonly Dictionary<string, BenchTask> _tasks;
+        private readonly Lock _gate = new();
         private int _answers;
 
         public StreamingEngine(NvidiaSparkTestHost host, BenchTask[] tasks)
@@ -364,9 +418,13 @@ public sealed class NvidiaSparkBenchFacts
             _tasks = tasks.ToDictionary(static task => task.Prompt, StringComparer.Ordinal);
             host.Engines.OnStream = body =>
             {
-                var answer = Answer(body);
-                WriteMetrics(host);
-                return answer;
+                // One answer at a time, so the metrics page never goes back to an older count.
+                lock (_gate)
+                {
+                    var answer = Answer(body);
+                    WriteMetrics(host);
+                    return answer;
+                }
             };
             WriteMetrics(host);
         }
@@ -388,7 +446,7 @@ public sealed class NvidiaSparkBenchFacts
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement.Clone();
             Bodies.Enqueue(root);
-            Interlocked.Increment(ref _answers);
+            _answers++;
 
             _tasks.TryGetValue(root.GetProperty("messages")[root.GetProperty("messages").GetArrayLength() - 1].GetProperty("content").GetString()!, out var task);
             string[] deltas = task is { Kind: not BenchTask.ToolCall }

@@ -508,7 +508,7 @@ internal sealed class NvidiaSparkClusterService(
         var now = _clock.GetUtcNow();
         if (_cachedWorkerMem is { } cached && now - _cachedWorkerMemAt < WorkerMemCacheTtl)
         {
-            return cached;
+            return Aged(cached);
         }
 
         await _workerMemLock.WaitAsync(ct).ConfigureAwait(false);
@@ -517,7 +517,7 @@ internal sealed class NvidiaSparkClusterService(
             now = _clock.GetUtcNow();
             if (_cachedWorkerMem is { } hit && now - _cachedWorkerMemAt < WorkerMemCacheTtl)
             {
-                return hit;
+                return Aged(hit);
             }
 
             if (await memory.ReadWorkerAsync(ct).ConfigureAwait(false) is { } read)
@@ -526,16 +526,20 @@ internal sealed class NvidiaSparkClusterService(
                 _cachedWorkerMem = _workerSwap.Add(read, _cachedWorkerMemAt);
             }
 
-            return _cachedWorkerMem;
+            return Aged(_cachedWorkerMem);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return _cachedWorkerMem;
+            return Aged(_cachedWorkerMem);
         }
         finally
         {
             _workerMemLock.Release();
         }
+
+        // The last figures stay while the worker does not answer, so they say how old they are.
+        SparkNodeMemoryWire? Aged(SparkNodeMemoryWire? last)
+            => last is null ? null : last with { AgeSec = Math.Round(Math.Max(0, (_clock.GetUtcNow() - _cachedWorkerMemAt).TotalSeconds), 1) };
     }
 
     private void TouchMuseUsage()

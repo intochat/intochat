@@ -29,7 +29,7 @@ public sealed class NvidiaSparkTestHostFacts
         Assert.Equal("ok", health.Status);
         Assert.Equal("2x PGX Spark · 140/248 GiB UMA · 4/4 ready", health.Summary);
         Assert.Equal(new SparkNodeMemoryWire(128, 100, 28, 1.5), health.Pgx1);
-        Assert.Equal(new SparkNodeMemoryWire(120, 40, 80, 0.25), health.Pgx2);
+        Assert.Equal(new SparkNodeMemoryWire(120, 40, 80, 0.25, AgeSec: 0), health.Pgx2);
         Assert.Equal(1.75, health.SwapUsedGib);
         Assert.Equal(new SparkBackendsStatusWire(true, true, true, true), health.Backends);
         Assert.Equal($"ws://{host.Client.BaseAddress!.Authority}/v1/voice/ws", health.VoiceWsUrl);
@@ -104,7 +104,8 @@ public sealed class NvidiaSparkTestHostFacts
         host.Machine.WorkerError = new OperationCanceledException("ssh took longer than its limit");
         host.Clock.Advance(TimeSpan.FromSeconds(15));
 
-        Assert.Equal(40, (await GetHealthAsync(host)).Pgx2?.UsedGib);
+        var late = (await GetHealthAsync(host)).Pgx2;
+        Assert.Equal((40, 15), (late?.UsedGib, late?.AgeSec));
         Assert.Equal(2, host.Machine.WorkerReads);
     }
 
@@ -123,10 +124,62 @@ public sealed class NvidiaSparkTestHostFacts
         Assert.Equal(90, (await GetHealthAsync(host)).Pgx2?.UsedGib);
         Assert.Equal(2, host.Machine.WorkerReads);
 
+        // However long the worker stays silent, its figures stay. Their age tells.
         host.Machine.Worker = null;
-        host.Clock.Advance(TimeSpan.FromSeconds(15));
-        Assert.Equal(90, (await GetHealthAsync(host)).Pgx2?.UsedGib);
+        host.Clock.Advance(TimeSpan.FromHours(1));
+        var old = (await GetHealthAsync(host)).Pgx2;
+        Assert.Equal((90, 3600), (old?.UsedGib, old?.AgeSec));
         Assert.Equal(3, host.Machine.WorkerReads);
+    }
+
+    [Theory]
+    [InlineData("/v1/chat/completions", """{"model":"deepseek-v4-flash","stream":true,"messages":[]}""", "deepseek-v4-flash")]
+    [InlineData("/v1/chat/completions", """{"model":"deepseek-v4-flash","messages":[]}""", "deepseek-v4-flash")]
+    [InlineData("/v1/images/generations", """{"prompt":"a cat"}""", "flux-schnell")]
+    public async Task ARequestThatItsCallerStopsLeavesAMetricsRow(string path, string body, string model)
+    {
+        using var limit = VoiceLimit();
+        await using var host = await NvidiaSparkTestHost.StartAsync(limit.Token);
+        var streamed = body.Contains("stream", StringComparison.Ordinal);
+        if (streamed) { host.Engines.OnStream = static _ => "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n"; }
+        host.Engines.Stuck = host.Machine.Stuck = true;
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(limit.Token);
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        var sending = host.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop.Token);
+        if (streamed)
+        {
+            using var response = await sending;
+            await using var answer = await response.Content.ReadAsStreamAsync(limit.Token);
+            Assert.True(await answer.ReadAsync(new byte[16], limit.Token) > 0);
+        }
+        else
+        {
+            while (host.Engines.Requests.IsEmpty && host.Machine.Runs.IsEmpty) { await Task.Delay(10, limit.Token); }
+            await stop.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
+        }
+
+        var metrics = host.Services.GetRequiredService<NvidiaSparkMetrics>();
+        while (metrics.Snapshot().Count == 0) { await Task.Delay(10, limit.Token); }
+        var row = Assert.Single(metrics.Snapshot().Entries);
+        Assert.Equal((path, model, streamed, 499), (row.Endpoint, row.RequestedModel, row.Stream, row.Status));
+        Assert.True(row.WallMs > 0);
+    }
+
+    [Theory]
+    [InlineData("/v1/chat/completions", """{"model":"intochat/auto","messages":[]}""")]
+    [InlineData("/v1/images/generations", """{"prompt":"a cat"}""")]
+    public async Task AnEngineThatRefusesOrAnImageThatTakesTooLongLeavesAMetricsRow(string path, string body)
+    {
+        await using var host = await NvidiaSparkTestHost.StartAsync(Ct);
+        host.Engines.Up.Clear();
+        host.Machine.OnRun = static (_, _) => throw new OperationCanceledException("the image took longer than its limit");
+
+        Assert.Equal(HttpStatusCode.InternalServerError, await StatusAsync(PostAsync(host, path, body)));
+
+        var row = Assert.Single(host.Services.GetRequiredService<NvidiaSparkMetrics>().Snapshot().Entries);
+        Assert.Equal((path, 500), (row.Endpoint, row.Status));
     }
 
     [Fact]

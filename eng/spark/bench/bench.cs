@@ -72,7 +72,7 @@ async Task<int> RunAsync()
     if (Directory.Exists(folder)) { return Fail($"{folder} is there already. One folder is one run: choose another id."); }
 
     var (prompts, tasks) = (await ReadPromptsAsync(), BenchQuality.ReadTasks(await File.ReadAllTextAsync(Path.Combine(bench, "quality", "tasks.json"), stop.Token)));
-    using var http = NewClient();
+    using var http = BenchRunner.NewClient();
     await Runner(http, gateway, folder).RunAsync(new BenchTrial(trial, commit, flags, qualityRuns), prompts, tasks, stop.Token);
     Console.WriteLine($"Results: {folder}");
     return 0;
@@ -89,7 +89,7 @@ async Task<int> EngineAsync()
     var runs = await File.ReadAllTextAsync(Path.Combine(folder, BenchFiles.Runs), stop.Token);
     var memory = await File.ReadAllTextAsync(Path.Combine(folder, BenchFiles.Memory), stop.Token);
     var prompts = await ReadPromptsAsync();
-    using var http = NewClient();
+    using var http = BenchRunner.NewClient();
     await Runner(http, gateway, folder).RunEnginePassAsync(engine, runs, memory, prompts, stop.Token);
     return 0;
 }
@@ -118,9 +118,6 @@ async Task<BenchPrompt[]> ReadPromptsAsync()
 }
 
 static BenchRunner Runner(HttpClient http, Uri gateway, string folder) => new(http, gateway, new FolderOutput(folder), TimeProvider.System);
-
-// The runner limits each request itself. A proxy of this computer must not stand between it and the cluster.
-static HttpClient NewClient() => new(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
 string? Option(string name) => options.LastOrDefault(pair => pair[0] == name)?[1];
 

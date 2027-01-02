@@ -292,7 +292,7 @@ internal static class BenchSummary
 
         Matrix(BenchPass.Greedy, "Temperature 0", null);
         Matrix(BenchPass.Chat, "Settings of the desktop's chat turn", null);
-        Matrix(BenchPass.Cached, "Cached long prompt", "The same prompt each time, so the engine's prefix cache holds it. Every other prompt starts with a fresh marker.");
+        Matrix(BenchPass.Cached, "Cached long prompt", "The same prompt each time, so the engine's prefix cache holds it. Every prompt of the other tables starts with a fresh marker, except the quality tasks.");
         Matrix(BenchPass.Engine, "Engine alone", "Straight at the engine over loopback, without the gateway. It tells engine time from gateway time and is never used to choose a setup.");
         Quality();
         return text.ToString();

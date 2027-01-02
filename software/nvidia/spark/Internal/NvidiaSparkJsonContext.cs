@@ -2,7 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace Nvidia.Software.Spark.Internal;
 
-/// <summary>One node's memory. The swapped totals count since the node booted; pressure is the kernel's ten second average, in percent.</summary>
+/// <summary>
+/// One node's memory. The swapped totals count since the node booted; pressure is the kernel's ten second average, in percent.
+/// The age is given for the worker, whose last figures stay for as long as it does not answer.
+/// </summary>
 internal sealed record SparkNodeMemoryWire(
     double TotalGib,
     double UsedGib,
@@ -13,7 +16,8 @@ internal sealed record SparkNodeMemoryWire(
     double? SwapInMibPerSec = null,
     double? SwapOutMibPerSec = null,
     double? PressureSomeAvg10 = null,
-    double? PressureFullAvg10 = null);
+    double? PressureFullAvg10 = null,
+    double? AgeSec = null);
 
 /// <summary>
 /// What the chat engine says about itself on its loopback metrics page. A count the page does not carry is left out:

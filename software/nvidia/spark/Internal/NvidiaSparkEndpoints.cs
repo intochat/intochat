@@ -129,64 +129,78 @@ internal static class NvidiaSparkEndpoints
         };
         req.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
 
-        var sw = Stopwatch.StartNew();
-        using var upstreamResp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        http.Response.StatusCode = (int)upstreamResp.StatusCode;
-
-        if (!stream)
-        {
-            var respBytes = await upstreamResp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-            sw.Stop();
-            RecordNonStreamMetrics(metrics, cluster.Clock, requested, resolvedModel, (int)upstreamResp.StatusCode, sw.Elapsed.TotalMilliseconds, respBytes);
-            http.Response.ContentType = "application/json";
-            await http.Response.Body.WriteAsync(respBytes, ct).ConfigureAwait(false);
-            return;
-        }
-
-        http.Response.ContentType = "text/event-stream";
-        http.Response.Headers.CacheControl = "no-cache";
-
         double? ttftMs = null;
         var promptToks = 0;
         var compToks = 0;
         var totalToks = 0;
         var toolNames = new SortedDictionary<int, string>();
-
-        await using var upstreamStream = await upstreamResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var reader = new StreamReader(upstreamStream, Encoding.UTF8);
-        while (!ct.IsCancellationRequested)
+        var ended = false;
+        var sw = Stopwatch.StartNew();
+        try
         {
-            var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-            if (line is null) { break; }
+            using var upstreamResp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            http.Response.StatusCode = (int)upstreamResp.StatusCode;
 
-            var lineBytes = Encoding.UTF8.GetBytes(line + "\n");
-            await http.Response.Body.WriteAsync(lineBytes, ct).ConfigureAwait(false);
-            if (line.Length == 0) { await http.Response.Body.FlushAsync(ct).ConfigureAwait(false); }
-
-            if (line.StartsWith("data: ", StringComparison.Ordinal) && line != "data: [DONE]")
+            if (!stream)
             {
-                ParseSseTelemetry(line[6..], sw, ref ttftMs, ref promptToks, ref compToks, ref totalToks, toolNames);
+                var respBytes = await upstreamResp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+                ended = true;
+                RecordNonStreamMetrics(metrics, cluster.Clock, requested, resolvedModel, (int)upstreamResp.StatusCode, sw.Elapsed.TotalMilliseconds, respBytes);
+                http.Response.ContentType = "application/json";
+                await http.Response.Body.WriteAsync(respBytes, ct).ConfigureAwait(false);
+                return;
+            }
+
+            http.Response.ContentType = "text/event-stream";
+            http.Response.Headers.CacheControl = "no-cache";
+
+            await using var upstreamStream = await upstreamResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var reader = new StreamReader(upstreamStream, Encoding.UTF8);
+            while (!ct.IsCancellationRequested)
+            {
+                var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+
+                // A caller may hang up as soon as it has the last line.
+                ended |= line is null or "data: [DONE]";
+                if (line is null) { break; }
+
+                var lineBytes = Encoding.UTF8.GetBytes(line + "\n");
+                await http.Response.Body.WriteAsync(lineBytes, ct).ConfigureAwait(false);
+                if (line.Length == 0) { await http.Response.Body.FlushAsync(ct).ConfigureAwait(false); }
+
+                if (line.StartsWith("data: ", StringComparison.Ordinal) && line != "data: [DONE]")
+                {
+                    ParseSseTelemetry(line[6..], sw, ref ttftMs, ref promptToks, ref compToks, ref totalToks, toolNames);
+                }
             }
         }
-
-        sw.Stop();
-        var wallMs = Math.Max(sw.Elapsed.TotalMilliseconds, 1.0);
-        metrics.Record(new SparkMetricEntryWire(
-            cluster.Clock.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0,
-            "/v1/chat/completions",
-            requested,
-            resolvedModel,
-            true,
-            (int)upstreamResp.StatusCode,
-            Math.Round(wallMs, 2),
-            ttftMs is { } t ? Math.Round(t, 2) : null,
-            promptToks,
-            compToks,
-            totalToks > 0 ? totalToks : promptToks + compToks,
-            compToks > 0 ? Math.Round(compToks / (wallMs / 1000.0), 2) : null,
-            toolNames.Count,
-            [.. toolNames.Values]));
+        finally
+        {
+            // A request that its caller stopped, or that the engine broke off, used the engine too.
+            if (stream || !ended)
+            {
+                var wallMs = Math.Max(sw.Elapsed.TotalMilliseconds, 1.0);
+                metrics.Record(new SparkMetricEntryWire(
+                    cluster.Clock.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0,
+                    "/v1/chat/completions",
+                    requested,
+                    resolvedModel,
+                    stream,
+                    ended ? http.Response.StatusCode : BrokenOffStatus(ct),
+                    Math.Round(wallMs, 2),
+                    ttftMs is { } t ? Math.Round(t, 2) : null,
+                    promptToks,
+                    compToks,
+                    totalToks > 0 ? totalToks : promptToks + compToks,
+                    compToks > 0 ? Math.Round(compToks / (wallMs / 1000.0), 2) : null,
+                    toolNames.Count,
+                    [.. toolNames.Values]));
+            }
+        }
     }
+
+    private static int BrokenOffStatus(CancellationToken ct)
+        => ct.IsCancellationRequested ? StatusCodes.Status499ClientClosedRequest : StatusCodes.Status500InternalServerError;
 
     private static async Task<IResult> GenerateImageAsync(
         HttpContext http,
@@ -223,45 +237,36 @@ internal static class NvidiaSparkEndpoints
         try
         {
             var b64 = await cluster.GenerateImageBase64Async(prompt, width, height, steps, ct).ConfigureAwait(false);
-            sw.Stop();
-            metrics.Record(new SparkMetricEntryWire(
-                cluster.Clock.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0,
-                "/v1/images/generations",
-                "flux-schnell",
-                "flux-schnell",
-                false,
-                200,
-                Math.Round(sw.Elapsed.TotalMilliseconds, 2),
-                null,
-                0,
-                0,
-                0,
-                null,
-                0,
-                []));
+            Record(200);
             var payload = new SparkImageResponseWire(cluster.Clock.GetUtcNow().ToUnixTimeSeconds(), [new SparkImageDataWire(b64)]);
             return Results.Json(payload, NvidiaSparkJsonContext.Default.SparkImageResponseWire);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            sw.Stop();
-            metrics.Record(new SparkMetricEntryWire(
-                cluster.Clock.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0,
-                "/v1/images/generations",
-                "flux-schnell",
-                "flux-schnell",
-                false,
-                500,
-                Math.Round(sw.Elapsed.TotalMilliseconds, 2),
-                null,
-                0,
-                0,
-                0,
-                null,
-                0,
-                []));
+            Record(StatusCodes.Status499ClientClosedRequest);
+            throw;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested || ex is not OperationCanceledException)
+        {
+            Record(StatusCodes.Status500InternalServerError);
             return Results.Problem(ex.Message, statusCode: StatusCodes.Status500InternalServerError);
         }
+
+        void Record(int status) => metrics.Record(new SparkMetricEntryWire(
+            cluster.Clock.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0,
+            "/v1/images/generations",
+            "flux-schnell",
+            "flux-schnell",
+            false,
+            status,
+            Math.Round(sw.Elapsed.TotalMilliseconds, 2),
+            null,
+            0,
+            0,
+            0,
+            null,
+            0,
+            []));
     }
 
     private static async Task<IResult> HandleVoiceWebSocketAsync(

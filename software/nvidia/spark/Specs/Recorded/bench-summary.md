@@ -25,7 +25,7 @@ Median single-stream decode speed: 463.3 tokens per second over 5 requests.
 
 ## Cached long prompt
 
-The same prompt each time, so the engine's prefix cache holds it. Every other prompt starts with a fresh marker.
+The same prompt each time, so the engine's prefix cache holds it. Every prompt of the other tables starts with a fresh marker, except the quality tasks.
 
 Median single-stream decode speed: 181.5 tokens per second over 5 requests.
 

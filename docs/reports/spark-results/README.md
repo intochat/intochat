@@ -11,7 +11,7 @@ One run is one folder, `<date>-<trial id>/`, and it is committed. A figure witho
 | `config.json` | What was measured. The keys are fixed: `trial_id`, `flags`, `image_digests`, `engine_version`, `commit`, `bench_version`, `sampling_settings`. An unknown value is null. |
 | `runs.jsonl` | One line per request: pass, prompt kind, streams, run (0 is the warm-up), status, time to first token, wall time, token counts from the usage block, decode and wall speed, whether a tool call parses, whether a quality task passed, whether the cell was contended, and the engine's draft counts over the cell. |
 | `engine-before.json`, `engine-after.json` | The engine block of `/cluster/health` before the first cell and after the last one. |
-| `memory.jsonl` | Memory, swap and memory pressure of both nodes, before and after each cell. The gateway reads the worker at most every 15 seconds, so its figures can be that old. |
+| `memory.jsonl` | Memory, swap and memory pressure of both nodes, before and after each cell. `age_sec` is the age of the worker's figures. The gateway reads the worker at most every 15 seconds and keeps the last figures for as long as the worker does not answer. A line with an `age_sec` well above 15 says nothing about the worker at that moment: do not judge its memory pressure or swap by it. |
 | `summary.md` | Tables made from `runs.jsonl` alone. |
 
 Nothing private goes in: no secret, address, host name, user name, home path, prompt or answer text. Never add the rendered compose file or the env file. The tool takes flags from the compose file by name. It keeps a value only for a flag it knows, and writes `(not recorded)` for the others.
@@ -28,10 +28,18 @@ Decode speed is completion tokens divided by wall time less time to first token.
 
 ## Contended cells
 
-A cell is marked, and its figures are left out, when the engine was busy before or after it, or when somebody else's request ran during it or in the ten minutes before it. The tool finds those requests in `/cluster/metrics`: a row that does not have the status and token counts of one of its own requests belongs to somebody else.
+A cell is marked, and its figures are left out, when the engine was busy before or after it, or when somebody else's request ran during it or in the ten minutes before it. The tool finds those requests in `/cluster/metrics`: a row that does not have the status and token counts of one of its own requests belongs to somebody else. A chat or an image that its caller stopped has a row too, with status 499.
+
+A cell is also marked when the gateway has no row of one of the cell's own requests, for example after a gateway restart. Other callers' rows may be missing with it. The tool says so on the cell's line.
 
 - Leave ten minutes between two runs. The requests of an earlier run count as somebody else's.
-- The gateway writes no row for a voice call, so the tool cannot see one. Make sure that nobody is in a call.
+
+The tool cannot see these. Make sure that they do not happen:
+
+- A voice call. The gateway writes no row for one.
+- The start of Muse for somebody's request. The row covers the request from the moment Muse is up, and there is none when Muse does not start or the caller leaves before that.
+- An image or a Muse request that is still running when the run ends. Its row comes too late. The engine's own gauges show a DeepSeek request in that case.
+- Work that does not pass the gateway, other than a DeepSeek request that runs at the moment a cell starts or ends.
 
 ## How to run it
 
