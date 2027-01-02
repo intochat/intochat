@@ -79,6 +79,57 @@
         }
       }
     },
+    "/api/artcraft/{studioId}/status": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "studioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/artcraft/{studioId}/install": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "studioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "background",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/artcraft/{studioId}/bridge": {
       "get": {
         "tags": [
@@ -104,6 +155,35 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      },
+      "additionalOperations": {
+        "CONNECT": {
+          "tags": [
+            "IntoChat.Kernel"
+          ],
+          "parameters": [
+            {
+              "name": "studioId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "brain",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
           }
         }
       }
@@ -225,6 +305,18 @@
       }
     },
     "/api/artcraft/lease-folder": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/artcraft/lfs-pull": {
       "post": {
         "tags": [
           "IntoChat.Kernel"
@@ -1209,6 +1301,28 @@
         }
       }
     },
+    "/brains/{brainId}/ai/media/cas/{cid}": {
+      "get": {
+        "tags": [
+          "GeneratedMediaEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/brains/{brainId}/apps/packages/compile": {
       "post": {
         "tags": [
@@ -2106,6 +2220,104 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cluster/health": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cluster/metrics": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cluster/metrics/reset": {
+      "post": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "tags": [
+          "IntoChat.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/chat/completions": {
+      "post": {
+        "tags": [
+          "NvidiaSparkEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/images/generations": {
+      "post": {
+        "tags": [
+          "NvidiaSparkEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/voice/ws": {
+      "get": {
+        "tags": [
+          "NvidiaSparkEndpoints"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -5714,6 +5926,9 @@
       "name": "Entities"
     },
     {
+      "name": "GeneratedMediaEndpoints"
+    },
+    {
       "name": "GiScorecardEndpoints"
     },
     {
@@ -5724,6 +5939,9 @@
     },
     {
       "name": "JournalTailEndpoints"
+    },
+    {
+      "name": "NvidiaSparkEndpoints"
     },
     {
       "name": "ProvisionerEndpoints"
