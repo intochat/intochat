@@ -170,8 +170,7 @@ void main() {
   test('CallMediaController chat dictation posts raw audio/wav and handles 503 gracefully', () async {
     final mic = _FakeMicStream();
     String? transcribeContentType;
-    String? dispatchedSignal;
-    String? dispatchedValue;
+    final acts = <(String? signal, String? value)>[];
     var failTranscribe = false;
 
     final mockHttp = MockClient((req) async {
@@ -193,8 +192,7 @@ void main() {
       }
       if (req.url.path.endsWith('/act')) {
         final body = jsonDecode(req.body) as Map<String, dynamic>;
-        dispatchedSignal = body['signal']?.toString();
-        dispatchedValue = body['value']?.toString();
+        acts.add((body['signal']?.toString(), body['value']?.toString()));
         return http.Response('{}', 200);
       }
       return http.Response('{}', 200);
@@ -211,7 +209,8 @@ void main() {
       audioOut: _FakeAudioOut(),
     );
 
-    // Start & stop dictation -> raw audio/wav POST + chat.screen.send
+    // Start & stop dictation -> raw audio/wav POST, then the words go to the
+    // composer draft. Nothing is sent for the person.
     await controller.handleScreenCommand(
       'ino',
       const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
@@ -224,12 +223,11 @@ void main() {
     );
 
     expect(transcribeContentType, 'audio/wav');
-    expect(dispatchedSignal, 'chat.screen.send');
-    expect(dispatchedValue, 'Hello from dictation');
+    expect(acts, [('chat.screen.append-draft', 'Hello from dictation')]);
 
     // 503 error does not throw unhandled exception
     failTranscribe = true;
-    dispatchedSignal = null;
+    acts.clear();
     await controller.handleScreenCommand(
       'ino',
       const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
@@ -240,7 +238,7 @@ void main() {
       'ino',
       const UiCommand(target: '.', signal: 'chat.screen.toggle-voice'),
     );
-    expect(dispatchedSignal, isNull);
+    expect(acts, isEmpty);
   });
 
   test('CallMediaController hot-swaps mic during call and flushes incremental captions under Ino', () async {

@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Screens;
@@ -107,6 +108,62 @@ public sealed class ChatV5ExperienceSteps(ChatWorld world) : IDisposable
         Assert.Equal(world.OwnerBrain, published.Source.Brain);
         Assert.True(published.Ephemeral);
     }
+
+    [When("the desktop hands the dictated words {string} to the chat screen")]
+    public Task WhenTheDesktopHandsTheDictatedWordsToTheChatScreen(string words) =>
+        _workspaceScreen!.Dispatch(new Command(".", "chat.screen.append-draft", ValueArgs(words)));
+
+    [Then("the chat composer holds {string} at draft revision {int}")]
+    public async Task ThenTheChatComposerHoldsAtDraftRevision(string lines, int revision)
+    {
+        var composer = await ReadComposerAsync();
+        Assert.Equal(Lines(lines), composer.GetProperty("value").GetString());
+        Assert.Equal(revision, composer.GetProperty("draftRevision").GetInt32());
+    }
+
+    [Then("the chat has no message and no assistant turn")]
+    public async Task ThenTheChatHasNoMessageAndNoAssistantTurn()
+    {
+        var page = await world.Conversation(ActiveChatScreenThread).ReadPageAsync();
+        Assert.Empty(page.Messages);
+        Assert.Empty(world.Dispatcher.Dispatched);
+        var view = await _workspaceScreen!.Read();
+        Assert.DoesNotContain("msg:pending:", view!.View.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [When("the owner sends the text in the chat composer")]
+    public async Task WhenTheOwnerSendsTheTextInTheChatComposer()
+    {
+        var composer = await ReadComposerAsync();
+        var submit = composer.GetProperty("onSubmit");
+        var args = ValueArgs(composer.GetProperty("value").GetString()!);
+        await _workspaceScreen!.Dispatch(new Command(submit.GetProperty("target").GetString()!, submit.GetProperty("signal").GetString()!, args));
+    }
+
+    [Then("the chat has the one message {string}")]
+    public async Task ThenTheChatHasTheOneMessage(string lines)
+    {
+        var page = await world.Conversation(ActiveChatScreenThread).ReadPageAsync();
+        Assert.Equal(Lines(lines), Assert.Single(page.Messages, static m => m.Role == "user").Text);
+        Assert.Single(world.Dispatcher.Dispatched);
+    }
+
+    [Then("the chat composer is empty")]
+    public async Task ThenTheChatComposerIsEmpty()
+    {
+        var composer = await ReadComposerAsync();
+        Assert.False(composer.TryGetProperty("value", out var value) && value.ValueKind != JsonValueKind.Null);
+    }
+
+    private static string ActiveChatScreenThread => new ChatScreenState().ActiveThreadId;
+
+    private static JsonElement ValueArgs(string value)
+    {
+        using var doc = JsonDocument.Parse(new JsonObject { ["value"] = value }.ToJsonString());
+        return doc.RootElement.Clone();
+    }
+
+    private static string Lines(string text) => text.Replace(" / ", "\n", StringComparison.Ordinal);
 
     private async Task<JsonElement> ReadComposerAsync()
     {

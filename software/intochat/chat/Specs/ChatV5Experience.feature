@@ -14,6 +14,20 @@ Feature: Chat UI v5 Provider Router, Clean Sidebar & Inline Neuron Cards
     Then the chat screen accepts the action and closes the model picker
     And the owner's shell is asked once to open "settings/ai"
 
+  Scenario: Dictated words wait in the composer until the owner sends them
+    Given a fresh chat workspace for the owner
+    And the owner opens the chat screen of that workspace
+    When the desktop hands the dictated words "Call Vlad tomorrow" to the chat screen
+    Then the chat composer holds "Call Vlad tomorrow" at draft revision 1
+    When the desktop hands the dictated words "  " to the chat screen
+    Then the chat composer holds "Call Vlad tomorrow" at draft revision 1
+    When the desktop hands the dictated words "and book the room" to the chat screen
+    Then the chat composer holds "Call Vlad tomorrow / and book the room" at draft revision 2
+    And the chat has no message and no assistant turn
+    When the owner sends the text in the chat composer
+    Then the chat has the one message "Call Vlad tomorrow / and book the room"
+    And the chat composer is empty
+
   Scenario: Conversation persists TaskProgressCard, HyperlinkPill, and inline Neuron UI cards with telemetry
     Given a fresh chat workspace for the owner
     When an assistant reply streams TaskProgressUpdated and completes with a GridCraft hyperlink and ChartCard

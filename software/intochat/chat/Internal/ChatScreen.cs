@@ -105,6 +105,9 @@ public sealed record ChatScreenAttachFile(string Value = "") : Signal;
 [Signal("chat.screen.toggle-voice")]
 public sealed record ChatScreenToggleVoice : Signal;
 
+[Signal("chat.screen.append-draft")]
+public sealed record ChatScreenAppendDraft(string Value = "") : Signal;
+
 [Signal("chat.screen.dismiss-quota-warning")]
 public sealed record ChatScreenDismissQuotaWarning : Signal;
 
@@ -411,8 +414,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         list.RemoveAt(idx);
         if (list.Count == 0) { _pendingByThread.Remove(threadId); }
 
-        _composerDraft = entry.Text;
-        _composerDraftRevision++;
+        AppendToComposerDraft(entry.Text);
         foreach (var att in entry.Attachments)
         {
             if (!_attachments.Any(a => string.Equals(a, att, StringComparison.OrdinalIgnoreCase)))
@@ -1673,6 +1675,21 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
     {
         _voiceDictationActive = !_voiceDictationActive;
         return Show(State with { Status = _voiceDictationActive ? "Voice dictation active" : "Ready" });
+    }
+
+    /// <summary>Puts dictated words in the composer for review. Nothing is posted until the person sends.</summary>
+    [On]
+    public Task On(ChatScreenAppendDraft msg) =>
+        AppendToComposerDraft((msg.Value ?? string.Empty).Trim()) ? ShowEphemeral(State) : Task.CompletedTask;
+
+    // A new revision always means "text was added at the end": the client adds only that part to what the person has in the box.
+    private bool AppendToComposerDraft(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) { return false; }
+
+        _composerDraft = string.IsNullOrEmpty(_composerDraft) ? text : $"{_composerDraft}\n{text}";
+        _composerDraftRevision++;
+        return true;
     }
 
     [On]

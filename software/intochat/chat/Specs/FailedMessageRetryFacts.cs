@@ -102,5 +102,18 @@ public sealed class FailedMessageRetryFacts
         var draftJson = draftPub!.View.GetRawText();
         Assert.Contains("Draft to edit", draftJson, StringComparison.Ordinal);
         Assert.Contains("\"draftRevision\":1", draftJson, StringComparison.Ordinal);
+
+        // Dictated words are added to that draft, and sending empties it.
+        await screen.On(new ChatScreenAppendDraft(" spoken words "));
+        var appendedJson = (await screen.Read())!.View.GetRawText();
+        Assert.Contains("\"value\":\"Draft to edit\\nspoken words\"", appendedJson, StringComparison.Ordinal);
+        Assert.Contains("\"draftRevision\":2", appendedJson, StringComparison.Ordinal);
+
+        // A failed message that is edited while a draft waits is added to it, never put in its place.
+        await screen.On(new ChatScreenSendPrompt("Second failure"));
+        await screen.On(new ChatScreenAppendDraft("Waiting"));
+        await screen.On(new ChatScreenEditFailedMessage());
+        var bothJson = (await screen.Read())!.View.GetRawText();
+        Assert.Contains("\"value\":\"Waiting\\nSecond failure\"", bothJson, StringComparison.Ordinal);
     }
 }

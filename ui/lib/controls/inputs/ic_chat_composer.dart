@@ -95,17 +95,18 @@ final class _IcChatComposerState extends State<IcChatComposer> {
   @override
   void didUpdateWidget(IcChatComposer old) {
     super.didUpdateWidget(old);
-    final draftRestored = widget.draftRevision != old.draftRevision;
-    if (draftRestored && widget.value != null && widget.value!.isNotEmpty) {
-      final restored = widget.value!;
-      final existing = _controller.text;
-      if (existing.trim().isEmpty) {
-        _controller.value = TextEditingValue(
-          text: restored,
-          selection: TextSelection.collapsed(offset: restored.length),
-        );
-      } else if (!existing.contains(restored)) {
-        final merged = '${existing.trimRight()}\n$restored';
+    final draftAppended = widget.draftRevision != old.draftRevision;
+    if (draftAppended && widget.value != null && widget.value!.isNotEmpty) {
+      // A new revision adds text at the end of the draft. Only that part goes
+      // in the box, so what the person typed, corrected or deleted stays so.
+      final draft = widget.value!;
+      final previous = old.value ?? '';
+      final added = draft.startsWith(previous)
+          ? draft.substring(previous.length).trimLeft()
+          : draft;
+      if (added.isNotEmpty) {
+        final existing = _controller.text.trimRight();
+        final merged = existing.isEmpty ? added : '$existing\n$added';
         _controller.value = TextEditingValue(
           text: merged,
           selection: TextSelection.collapsed(offset: merged.length),

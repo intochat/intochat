@@ -484,7 +484,7 @@ final class CallMediaController {
         await client.dispatchScreenAct(
           appId: 'ino',
           target: '.',
-          signal: 'chat.screen.send',
+          signal: 'chat.screen.append-draft',
           value: text,
         );
       }
