@@ -6,8 +6,6 @@ namespace IntoChat.Sdk.Cloud.Boot;
 
 public static class PresenceFile
 {
-    public const string HomeKey = "IntoChatOS:Home";
-
     /// <summary>
     /// The presence file: the one set by name, else the one under the home folder. The caller resolves the
     /// home and passes null for a home that is only in memory. <paramref name="homeRequested"/> says whether

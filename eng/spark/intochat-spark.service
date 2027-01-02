@@ -16,6 +16,8 @@ RestartSec=3
 Environment=DOTNET_ENVIRONMENT=Production
 Environment=INTOCHAT_CHANNEL=stable
 Environment=ASPNETCORE_URLS=http://0.0.0.0:8000
+# The bare kernel reads this too. A kernel from before the single home key ignored it and kept its data in
+# ~/.intochat (or /var/lib/intochat if that folder existed). Move that data here before the first update past it.
 Environment=INTOCHAT_HOME=/home/jeff/.intochat-spark
 Environment=IntoChatOS__Software__nvidia__spark__HostMode=true
 Environment=IntoChatOS__Software__nvidia__spark__PublicHost=192.168.50.38

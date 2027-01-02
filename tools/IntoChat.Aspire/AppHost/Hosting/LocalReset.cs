@@ -32,7 +32,7 @@ public sealed class LocalReset(
             builder.ExecutionContext.IsRunMode,
             Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..")),
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            IntoChatOSHome.Resolve(builder.Configuration),
+            IntoChatOSHome.Resolve(builder.Configuration).RootPath,
             builder.Configuration["AppHost:PathSha256"] ?? "",
             secretsDirectory,
             new RealResetFileSystem(),

@@ -11,9 +11,32 @@ internal static class SupervisedProcessStart
 {
     public static readonly string HomeVariable = IntoChatOSNames.HomeKey.Replace(":", "__", StringComparison.Ordinal);
 
-    /// <summary>Reads the environment and the arguments the kernel gets, so both processes agree on the home.</summary>
+    /// <summary>Reads the environment and the arguments the kernel gets; <see cref="WithHome"/> keeps the two in agreement.</summary>
     public static SovereignHome ResolveHome(IReadOnlyList<string> kernelArgs)
         => SovereignHome.Resolve(new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine([.. kernelArgs]).Build());
+
+    /// <summary>
+    /// The arguments with the resolved home in place of the given one. An argument comes before the environment,
+    /// and the kernel has another working folder, so there a relative home would be another folder.
+    /// </summary>
+    public static string[] WithHome(IReadOnlyList<string> kernelArgs, SovereignHome home)
+    {
+        var args = kernelArgs.ToArray();
+        for (var i = 0; i < args.Length; i++)
+        {
+            var name = args[i].TrimStart('-', '/');
+            if (name.StartsWith(IntoChatOSNames.HomeKey + "=", StringComparison.OrdinalIgnoreCase))
+            {
+                args[i] = $"--{IntoChatOSNames.HomeKey}={home.ForChildProcess}";
+            }
+            else if (name != args[i] && name.Equals(IntoChatOSNames.HomeKey, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                args[++i] = home.ForChildProcess;
+            }
+        }
+
+        return args;
+    }
 
     public static ProcessStartInfo Kernel(
         string kernelExe,
@@ -43,7 +66,7 @@ internal static class SupervisedProcessStart
             start.Environment["IntoChatOS__Software__postgres__postgres__ConnectionString"] = postgresConnectionString;
         }
 
-        foreach (var arg in kernelArgs)
+        foreach (var arg in WithHome(kernelArgs, home))
         {
             start.ArgumentList.Add(arg);
         }

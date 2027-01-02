@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using IntoChat.Client;
 using IntoChat.Boot.Contracts;
+using IntoChat.Host.Configuration;
 using IntoChat.Sdk.Cloud.Boot;
 
 namespace IntoChat.Tests.Unit.Cli;
@@ -16,7 +17,7 @@ public sealed class BrainPresenceTargetFacts
     public void ARemoteBrain_DiscoversNoProof_WhileALocalOneDoes()
     {
         var home = Path.Combine(Path.GetTempPath(), "intochat-brain-presence-" + Guid.NewGuid().ToString("N"));
-        var variable = CliProof.Variable(PresenceFile.HomeKey);
+        var variable = CliProof.Variable(IntoChatOSNames.HomeKey);
         var previous = Environment.GetEnvironmentVariable(variable);
         try
         {

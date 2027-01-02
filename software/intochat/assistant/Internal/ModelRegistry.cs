@@ -356,7 +356,7 @@ internal sealed class ModelRegistry(
 
         return new ProviderProbeResultDto(
             false,
-            "No AI engine detected. Start Ollama, add a GGUF under ~/.intochat/models/llama-cpp, or connect a cloud API key.",
+            $"No AI engine detected. Start Ollama, add a GGUF under {Path.Combine(home.RootPath, "models", "llama-cpp")}, or connect a cloud API key.",
             null,
             latencyMs);
     }

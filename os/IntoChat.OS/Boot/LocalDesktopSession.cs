@@ -34,9 +34,10 @@ internal static class LocalDesktopSession
         var presenceHash = PresenceProof.ComputeTokenHash(presenceToken);
         var kernelBaseUrl = ResolveKernelBaseUrl(kernelArgs);
 
-        var kernelStart = CreateDotnetRunStartInfo(kernelProject, kernelArgs, productionOnly: true);
+        var sovereignHome = SupervisedProcessStart.ResolveHome(kernelArgs);
+        var home = sovereignHome.ForChildProcess;
+        var kernelStart = CreateDotnetRunStartInfo(kernelProject, SupervisedProcessStart.WithHome(kernelArgs, sovereignHome), productionOnly: true);
         kernelStart.Environment[PresenceProof.TokenHashEnvironmentVariable] = presenceHash;
-        var home = SupervisedProcessStart.ResolveHome(kernelArgs).ForChildProcess;
         kernelStart.Environment[SupervisedProcessStart.HomeVariable] = home;
 
         using var kernel = Process.Start(kernelStart)

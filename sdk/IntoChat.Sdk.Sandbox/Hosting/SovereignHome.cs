@@ -29,9 +29,8 @@ public sealed record SovereignHome(
     public const string AmnesicToken = ":amnesic:";
     public const string MemoryToken = ":memory:";
 
-    /// <summary>What a launcher or a person may set; <see cref="IntoChatOSNames.HomeKey"/> comes first.</summary>
-    public const string LauncherVariable = "INTOCHAT_HOME";
-
+    // What a launcher or a person may set; the home key comes first. Private, so that nobody else reads it.
+    private const string LauncherVariable = "INTOCHAT_HOME";
     private const string DefaultFolderName = ".intochat";
 
     /// <summary>The home as it was asked for, unchanged; null when nobody asked and the default applies.</summary>

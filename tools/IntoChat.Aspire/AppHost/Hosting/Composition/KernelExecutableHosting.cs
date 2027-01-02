@@ -71,7 +71,9 @@ public static class KernelExecutableHosting
     }
 
     internal static string KernelHome(IntoChatOSBuilder os, DeploymentProfile profile)
-        => os.ShowsShortNames || !os.ApplicationBuilder.ExecutionContext.IsRunMode ? profile.Home : Path.Combine(profile.Home, os.Name);
+        => profile.Home.IsInMemory || os.ShowsShortNames || !os.ApplicationBuilder.ExecutionContext.IsRunMode
+            ? profile.Home.ForChildProcess
+            : Path.Combine(profile.Home.RootPath, os.Name);
 
     private static IResourceBuilder<ExecutableResource> AddKernelExecutable(
         IDistributedApplicationBuilder builder,

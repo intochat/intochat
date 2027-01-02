@@ -32,6 +32,9 @@ public sealed record KernelProcessOptions
 
     public bool EnableSandbox { get; init; }
 
+    /// <summary>The kernel gets no presence token and makes its own, so a request of this harness is refused.</summary>
+    public bool KernelMintsPresenceToken { get; init; }
+
     public TimeSpan ReadyTimeout { get; init; } = TimeSpan.FromSeconds(45);
 
     public Uri? OtlpEndpoint { get; init; }
@@ -223,7 +226,10 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
                     ex);
             }
 
-            await WaitForKernelReadyAsync(baseAddress, scope, presenceToken, process, stdout, stderr, logLock, options.ReadyTimeout, startupCts.Token)
+            string[] readinessPaths = options.KernelMintsPresenceToken
+                ? ["/ready", "/health"]
+                : ["/ready", "/health", $"/brains/{Uri.EscapeDataString(scope)}/apps"];
+            await WaitForKernelReadyAsync(baseAddress, readinessPaths, presenceToken, process, stdout, stderr, logLock, options.ReadyTimeout, startupCts.Token)
                 .ConfigureAwait(false);
 
             stopwatch.Stop();
@@ -390,7 +396,7 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
 
     private static async Task WaitForKernelReadyAsync(
         Uri baseAddress,
-        string scope,
+        string[] readinessPaths,
         string presenceToken,
         Process process,
         StringBuilder stdout,
@@ -408,12 +414,6 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
 
         var deadline = DateTimeOffset.UtcNow + timeout;
         Exception? lastFailure = null;
-        string[] readinessPaths =
-        [
-            "/ready",
-            "/health",
-            $"/brains/{Uri.EscapeDataString(scope)}/apps",
-        ];
 
         while (DateTimeOffset.UtcNow < deadline)
         {
@@ -616,8 +616,11 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
     {
         var root = new JsonObject();
         SetNestedValue(root, IntoChatOSNames.MasterKeyConfigurationKey, masterKey);
-        SetNestedValue(root, PresenceProof.TokenFileConfigurationKey, home.PresenceFilePath);
-        SetNestedValue(root, PresenceProof.TokenHashConfigurationKey, presenceHash);
+        if (!options.KernelMintsPresenceToken)
+        {
+            SetNestedValue(root, PresenceProof.TokenFileConfigurationKey, home.PresenceFilePath);
+            SetNestedValue(root, PresenceProof.TokenHashConfigurationKey, presenceHash);
+        }
 
         if (options.OllamaEndpoint is not null)
         {

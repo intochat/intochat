@@ -1,7 +1,11 @@
+using System.Security.Cryptography;
+using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
+using IntoChat.Host.Custody.Ephemeral;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Host;
 
@@ -36,18 +40,41 @@ public sealed class RootKeyPlacementFacts : IDisposable
     }
 
     [Fact]
-    public void AnAmnesicHomeNeverUsesTheKeychain()
+    public void AnAmnesicHomeKeepsItsKeyInMemoryAndForgetsIt()
     {
-        var home = TestSovereignHome.Amnesic;
-        var store = CustodyHosting.ResolveRootKeyStore(new ConfigurationBuilder().Build(), home);
+        var home = TestSovereignHome.Amnesic with { RootPath = _home.RootPath };
+        using var firstRun = Custody(home);
+        using var secondRun = Custody(home);
+        var custody = Assert.IsType<EphemeralRamMasterKeyCustody>(firstRun.GetRequiredService<IMasterKeyCustody>());
 
-        var keyFile = store switch
-        {
-            FileRootKeyStore file => file.KeyFilePath,
-            DpapiRootKeyStore dpapi => dpapi.KeyFilePath,
-            _ => throw new InvalidOperationException($"{store.GetType().Name} outlives an amnesic home."),
-        };
-        Assert.StartsWith(home.RootPath, keyFile, StringComparison.Ordinal);
+        var sealedSecret = custody.Wrap("owner", "secret", "value"u8.ToArray());
+
+        Assert.Equal("value"u8.ToArray(), custody.Unwrap("owner", "secret", sealedSecret));
+        Assert.ThrowsAny<CryptographicException>(
+            () => secondRun.GetRequiredService<IMasterKeyCustody>().Unwrap("owner", "secret", sealedSecret));
+        Assert.False(Path.Exists(home.RootPath));
+    }
+
+    [Fact]
+    public void AMasterKeyThatAPersonSetIsUsedByAnAmnesicHomeToo()
+    {
+        var home = TestSovereignHome.Amnesic with { RootPath = _home.RootPath };
+        using var firstRun = Custody(home, "a-key-of-their-own");
+        using var secondRun = Custody(home, "a-key-of-their-own");
+
+        var sealedSecret = firstRun.GetRequiredService<IMasterKeyCustody>().Wrap("owner", "secret", "value"u8.ToArray());
+
+        Assert.Equal("value"u8.ToArray(), secondRun.GetRequiredService<IMasterKeyCustody>().Unwrap("owner", "secret", sealedSecret));
+        Assert.False(Path.Exists(home.RootPath));
+    }
+
+    // The key is read on first use only, so this does not touch the Keychain either.
+    [Fact]
+    public void AnOrdinaryHomeUsesItsRootKeyStore()
+    {
+        using var services = Custody(_home);
+
+        Assert.IsType<MasterKeyCustody>(services.GetRequiredService<IMasterKeyCustody>());
     }
 
     [Fact]
@@ -72,6 +99,14 @@ public sealed class RootKeyPlacementFacts : IDisposable
         Assert.StartsWith(_home.RootPath, store.KeyFilePath, StringComparison.Ordinal);
         Assert.NotEqual(key, blob);
         Assert.Equal(key, new ReversingProtector().Unprotect(blob));
+    }
+
+    private static ServiceProvider Custody(SovereignHome home, string? masterKey = null)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection([new KeyValuePair<string, string?>(IntoChatOSNames.MasterKeyConfigurationKey, masterKey)])
+            .Build();
+        return new ServiceCollection().AddSingleton(home).AddIntoChatCustody(configuration).BuildServiceProvider();
     }
 
     private sealed class ReversingProtector : IRootKeyProtector

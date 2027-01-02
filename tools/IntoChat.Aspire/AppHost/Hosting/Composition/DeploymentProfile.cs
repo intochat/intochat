@@ -18,7 +18,7 @@ public sealed record DeploymentProfile
     public bool Cloud => Topology == IntoChatOSNames.TopologyCloud;
     public bool UsesDevice => Topology is IntoChatOSNames.TopologyLocal or IntoChatOSNames.TopologyLocalCloud or IntoChatOSNames.TopologySovereign;
     public bool UsesCloud => Topology is IntoChatOSNames.TopologyCloud or IntoChatOSNames.TopologyLocalCloud;
-    public required string Home { get; init; }
+    public required SovereignHome Home { get; init; }
     public int UiPort { get; init; } = DefaultUiPort;
     public bool ShellEnabled { get; init; } = true;
     public bool FrontEnabled { get; init; } = true;
@@ -116,8 +116,17 @@ public sealed record DeploymentProfile
 
 public static class IntoChatOSHome
 {
-    public static string Resolve(IConfiguration configuration)
-        => !string.IsNullOrWhiteSpace(configuration[IntoChatOSNames.HomeKey])
-            ? Path.GetFullPath(configuration[IntoChatOSNames.HomeKey]!)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat-aspire");
+    private const string DefaultFolderName = ".intochat-aspire";
+
+    /// <summary>
+    /// The home that <see cref="SovereignHome"/> resolves. Only when nobody asked for one does a source run get
+    /// a folder of its own, so that it never opens, or resets, the home of an installed IntoChat.
+    /// </summary>
+    public static SovereignHome Resolve(IConfiguration configuration, Func<string, string?>? environment = null)
+    {
+        var home = SovereignHome.Resolve(configuration, environment: environment);
+        return home.Requested is null && !home.IsInMemory
+            ? home with { RootPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), DefaultFolderName) }
+            : home;
+    }
 }

@@ -1,7 +1,9 @@
+using System.Text.RegularExpressions;
+
 namespace IntoChat.Architecture.Tests.Unit;
 
 /// <summary>Only SovereignHome turns settings into a home folder; everything else takes the registered one.</summary>
-public sealed class OneHomeFolderRatchetFacts
+public sealed partial class OneHomeFolderRatchetFacts
 {
     private static readonly string[] ProductFolders = ["framework", "sdk", "os", "software", "tools"];
 
@@ -21,21 +23,44 @@ public sealed class OneHomeFolderRatchetFacts
         "software/artcraft/suite/Internal/ArtCraftWebEndpoints.cs",
         "software/artcraft/suite/Internal/ArtCraftStudio.cs",
         "software/intochat/files/",
+        // A label on the screen; no file is opened with it.
+        "software/intochat/settings/Internal/Panes/AiProvidersScreen.cs",
     ];
 
     [Fact]
     public void OnlyTheLauncherAndTheResolverReadTheLauncherVariable()
-        => Assert.Empty(FilesWith("INTOCHAT_HOME", MayReadTheLauncherVariable));
+        => Assert.Empty(FilesWith(LauncherVariable(), MayReadTheLauncherVariable));
 
     [Fact]
     public void OnlyTheResolverBuildsAPathFromTheDefaultFolder()
-        => Assert.Empty(FilesWith("\".intochat\"", MayNameTheDefaultFolder));
+        => Assert.Empty(FilesWith(DefaultFolderPath(), MayNameTheDefaultFolder));
 
-    private static IEnumerable<string> FilesWith(string literal, string[] allowed)
+    [Theory]
+    [InlineData("""Path.Combine(profile, ".intochat", "state")""", true)]
+    [InlineData("""Path.Combine(profile, ".intochat/state")""", true)]
+    [InlineData("""Path.Combine(profile, @".intochat\state")""", true)]
+    [InlineData("""Expand("~/.intochat")""", true)]
+    [InlineData("""Open($"{profile}/.intochat/state")""", true)]
+    [InlineData("""Open(profile + "/.intochat")""", true)]
+    [InlineData("""Path.Combine(profile, ".intochat-aspire")""", false)]
+    [InlineData("""new Text("Stored privately in ~/.intochat with rollback")""", false)]
+    [InlineData("""Path.ChangeExtension(file, ".intochatskill")""", false)]
+    public void APathFromTheDefaultFolderIsRecognised(string code, bool isPath)
+        => Assert.Equal(isPath, DefaultFolderPath().IsMatch(code));
+
+    [GeneratedRegex("INTOCHAT_HOME", RegexOptions.CultureInvariant)]
+    private static partial Regex LauncherVariable();
+
+    // A text that is, or starts with, the folder: ".intochat", ".intochat/x", "~/.intochat", $"{home}/.intochat/x".
+    // A sentence that only names the folder does not match.
+    [GeneratedRegex("""["}](?:~?[/\\]+)?\.intochat["/\\{]""", RegexOptions.CultureInvariant)]
+    private static partial Regex DefaultFolderPath();
+
+    private static IEnumerable<string> FilesWith(Regex pattern, string[] allowed)
     {
         var root = ArchitectureSourceScanner.FindRepoRoot();
         return ArchitectureSourceScanner.EnumerateHandwrittenCs(root, ProductFolders)
-            .Where(file => File.ReadAllText(file).Contains(literal, StringComparison.Ordinal))
+            .Where(file => pattern.IsMatch(File.ReadAllText(file)))
             .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
             .Where(file => !allowed.Any(prefix => file.StartsWith(prefix, StringComparison.Ordinal)))
             .Order(StringComparer.Ordinal);

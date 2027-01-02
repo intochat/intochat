@@ -15,21 +15,21 @@ public static class CustodyHosting
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        var custodyRaw = configuration[IntoChatOSNames.CustodyConfigurationKey];
-        if (Enum.TryParse<MasterKeyCustodyKind>(custodyRaw, ignoreCase: true, out var kind)
-            && kind == MasterKeyCustodyKind.EphemeralRam)
-        {
-            services.RemoveAll<IMasterKeyCustody>();
-            services.TryAddSingleton<EphemeralRamMasterKeyCustody>();
-            services.AddSingleton<IMasterKeyCustody>(static sp => sp.GetRequiredService<EphemeralRamMasterKeyCustody>());
-            return services;
-        }
-
         services.RemoveAll<IMasterKeyCustody>();
         services.TryAddSingleton<IRootKeyStore>(sp => ResolveRootKeyStore(configuration, sp.GetRequiredService<SovereignHome>()));
-        services.AddSingleton<IMasterKeyCustody, MasterKeyCustody>();
+        services.AddSingleton<IMasterKeyCustody>(sp => KeepsRootKeyInMemory(configuration, sp.GetRequiredService<SovereignHome>())
+            ? new EphemeralRamMasterKeyCustody()
+            : new MasterKeyCustody(sp.GetRequiredService<IRootKeyStore>()));
         return services;
     }
+
+    // The RAM root of an amnesic home can be a folder under the shared temporary folder, where another user
+    // could read the key or plant one. So the key never leaves the process, unless a person set one.
+    private static bool KeepsRootKeyInMemory(IConfiguration configuration, SovereignHome home)
+        => (Enum.TryParse<MasterKeyCustodyKind>(configuration[IntoChatOSNames.CustodyConfigurationKey], ignoreCase: true, out var kind)
+                && kind == MasterKeyCustodyKind.EphemeralRam)
+            || (home.DefaultCustodyKind == MasterKeyCustodyKind.EphemeralRam
+                && string.IsNullOrWhiteSpace(configuration[IntoChatOSNames.MasterKeyConfigurationKey]));
 
     internal static IRootKeyStore ResolveRootKeyStore(IConfiguration configuration, SovereignHome home)
     {
@@ -45,8 +45,7 @@ public static class CustodyHosting
             return new DpapiRootKeyStore(custodyDir);
         }
 
-        // A Keychain item outlives the process, so an amnesic home keeps its key under the RAM root.
-        if (OperatingSystem.IsMacOS() && !home.IsInMemory)
+        if (OperatingSystem.IsMacOS())
         {
             return new MacOsKeychainRootKeyStore();
         }

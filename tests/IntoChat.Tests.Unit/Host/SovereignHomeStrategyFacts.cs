@@ -116,6 +116,6 @@ public sealed class SovereignHomeStrategyFacts
         => SovereignHome.Resolve(
             name => name == IntoChatOSNames.HomeKey ? key : null,
             static _ => false,
-            name => name == SovereignHome.LauncherVariable ? launcherVariable : null,
+            name => name == "INTOCHAT_HOME" ? launcherVariable : null,
             profile);
 }

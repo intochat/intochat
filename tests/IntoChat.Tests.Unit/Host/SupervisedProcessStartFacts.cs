@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using IntoChat.Host.Configuration;
 using IntoChat.OS.Supervisor;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Testing;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Tests.Unit.Host;
 
@@ -37,8 +39,29 @@ public sealed class SupervisedProcessStartFacts
         Assert.Equal(path, SupervisedProcessStart.ResolveHome([$"--IntoChatOS:Home={path}"]).RootPath);
     }
 
-    private static ProcessStartInfo Kernel(SovereignHome home)
-        => SupervisedProcessStart.Kernel("/bundle/IntoChat.Kernel", [], home, Endpoints, "hash", postgresConnectionString: null);
+    [Theory]
+    [InlineData("--IntoChatOS:Home=./data")]
+    [InlineData("/intochatos:home=./data")]
+    [InlineData("IntoChatOS:Home=./data")]
+    [InlineData("--IntoChatOS:Home", "./data")]
+    public void ARelativeHomeOnTheCommandLineIsTheSameFolderForTheKernel(params string[] homeArgs)
+    {
+        string[] args = ["--urls=http://127.0.0.1:1", .. homeArgs, "--IntoChatOS:Topology=local"];
+        var home = SupervisedProcessStart.ResolveHome(args);
+
+        var start = Kernel(home, args);
+
+        // The kernel reads its arguments like this, in a working folder of its own.
+        var seenByTheKernel = new ConfigurationBuilder().AddCommandLine([.. start.ArgumentList]).Build();
+        Assert.Equal(Path.GetFullPath("data"), home.RootPath);
+        Assert.Equal(home.RootPath, seenByTheKernel[IntoChatOSNames.HomeKey]);
+        Assert.Equal(home.RootPath, HomeOf(start));
+        Assert.Equal("local", seenByTheKernel[IntoChatOSNames.TopologyKey]);
+        Assert.Equal("http://127.0.0.1:1", seenByTheKernel["urls"]);
+    }
+
+    private static ProcessStartInfo Kernel(SovereignHome home, params string[] args)
+        => SupervisedProcessStart.Kernel("/bundle/IntoChat.Kernel", args, home, Endpoints, "hash", postgresConnectionString: null);
 
     private static ProcessStartInfo Shell(SovereignHome home)
         => SupervisedProcessStart.Shell("/bundle/shell", home, "http://127.0.0.1:2", "presence");

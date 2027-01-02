@@ -159,9 +159,9 @@ public static class InstallModelCommandHosting
         }
 
         var home = brain?.Profile?.Home ?? (brain is not null ? IntoChatOSHome.Resolve(brain.ApplicationBuilder.Configuration) : null);
-        if (string.IsNullOrWhiteSpace(home)) { yield break; }
+        if (home is null or { IsInMemory: true }) { yield break; }
 
-        var path = Path.Combine(home, "run", "presence");
+        var path = PresenceFile.Under(home.RootPath);
         if (!File.Exists(path)) { yield break; }
 
         byte[] raw;

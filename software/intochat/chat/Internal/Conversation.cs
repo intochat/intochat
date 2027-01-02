@@ -703,7 +703,7 @@ internal sealed partial class Conversation(
         {
             friendlyText = !string.IsNullOrWhiteSpace(error)
                 && error.Contains("no_provider_configured", StringComparison.OrdinalIgnoreCase)
-                ? "No AI model provider is configured yet. Open Settings -> AI & Routing to save an API key, or place a local GGUF model under ~/.intochat/models/llama-cpp."
+                ? "No AI model provider is configured yet. Open Settings -> AI & Routing to save an API key, or place a local GGUF model in the models/llama-cpp folder of your IntoChat home folder."
                 : $"Couldn't complete reply: {(string.IsNullOrWhiteSpace(error) ? "Unknown error." : error)}";
         }
 

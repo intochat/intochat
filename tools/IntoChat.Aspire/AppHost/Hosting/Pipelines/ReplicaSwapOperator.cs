@@ -1,7 +1,6 @@
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Boot.Contracts;
 using IntoChat.Sdk.Cloud.Boot;
-using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Release.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -209,7 +208,7 @@ internal sealed class AspireRollingReplicaOperator(
             return configured.Trim();
         }
 
-        var home = SovereignHome.Resolve(configuration);
+        var home = IntoChatOSHome.Resolve(configuration);
         var (path, _) = PresenceFile.Locate(key => configuration[key], home.IsInMemory ? null : home.RootPath, home.Requested is not null);
         return PresenceFile.ReadToken(path);
     }

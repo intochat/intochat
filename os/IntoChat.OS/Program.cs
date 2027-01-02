@@ -144,7 +144,10 @@ Console.CancelKeyPress += CancelHandler;
 
 try
 {
-    pgSidecar = await LocalPostgresSidecar.TryStartAsync(baseDir, home, LogSupervisor, exitCts.Token).ConfigureAwait(false);
+    // A database file would outlive an amnesic home, and the key that opens its secrets would not.
+    pgSidecar = sovereignHome.IsInMemory
+        ? null
+        : await LocalPostgresSidecar.TryStartAsync(baseDir, home, LogSupervisor, exitCts.Token).ConfigureAwait(false);
 
     if (File.Exists(endpointFile))
     {

@@ -57,32 +57,49 @@ public sealed class OneHomeFolderE2EFacts
         using var profile = new TestHome("intochat-amnesic-profile-");
         var temporary = Directory.CreateDirectory(Path.Combine(profile.Path, "tmp")).FullName;
         var ramRoot = Path.Combine(temporary, "intochat-amnesic-ram");
+        var kernelFolder = EntriesUnder(KernelDirectory);
 
-        string workingDirectory;
         await using (var kernel = await StartAsync(launcher, token, profile, ct, temporary))
         {
-            workingDirectory = Path.GetDirectoryName(Environment.GetEnvironmentVariable("INTOCHATOS__AOT_KERNEL_BINARY")) ?? AppContext.BaseDirectory;
             await StoreSecretAsync(kernel, ct);
             await StoreBlobAsync(kernel, profile, ct);
 
             AssertHoldsFiles(Path.Combine(ramRoot, "state", "cas"), ".", "*");
         }
 
-        var written = Directory.GetFileSystemEntries(profile.Path, "*", SearchOption.AllDirectories);
-        Assert.DoesNotContain(written, static path => Path.GetFileName(path).StartsWith("vault-", StringComparison.Ordinal));
-        Assert.DoesNotContain(written, static path => Path.GetFileName(path) == "presence");
-        Assert.DoesNotContain(written, path => Path.GetFileName(path).Contains(token.Trim(':'), StringComparison.Ordinal) && path != ramRoot);
-        Assert.False(Path.Exists(Path.Combine(workingDirectory, token)), "The token became a folder name.");
-        Assert.False(Directory.Exists(SovereignHome.DefaultPath(profile.Path)), "The default home was written to.");
+        // The harness hands over a token hash, which hides where a kernel would keep a token of its own. This kernel
+        // makes one, and has it when it refuses a request. The master key stays set, so that no regression here can reach a person's Keychain.
+        await using (var kernel = await StartAsync(launcher, token, profile, ct, temporary, ownPresenceToken: true))
+        {
+            using var response = await kernel.Client.GetAsync($"/brains/{kernel.Scope}/apps", ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        var saved = DownloadOf(profile);
+        string[] allowed = [temporary, ramRoot, Path.GetDirectoryName(saved)!, saved];
+        var outside = EntriesUnder(profile.Path)
+            .Where(path => !allowed.Contains(path) && !path.StartsWith(ramRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Select(path => Path.GetRelativePath(profile.Path, path));
+        Assert.Equal("", string.Join('\n', outside));
+        Assert.DoesNotContain(EntriesUnder(ramRoot), static path => Path.GetFileName(path) == "presence" || Path.GetFileName(path).StartsWith("vault-", StringComparison.Ordinal));
+        Assert.Empty(EntriesUnder(KernelDirectory).Except(kernelFolder));
     }
 
+    private static string KernelDirectory
+        => Path.GetDirectoryName(Environment.GetEnvironmentVariable("INTOCHATOS__AOT_KERNEL_BINARY")) ?? AppContext.BaseDirectory;
+
+    private static string[] EntriesUnder(string folder) => Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories);
+
+    // Downloads is the folder a person's apps may write without asking.
+    private static string DownloadOf(TestHome profile) => Path.Combine(profile.Path, "Downloads", "one-home.figcraft");
+
     private static Task<KernelProcessHarness> StartAsync(
-        TestHome home, string launcherHome, TestHome profile, CancellationToken ct, string? temporary = null)
+        TestHome home, string launcherHome, TestHome profile, CancellationToken ct, string? temporary = null, bool ownPresenceToken = false)
     {
         var environment = new Dictionary<string, string?>
         {
             ["IntoChatOS__Home"] = null,
-            [SovereignHome.LauncherVariable] = launcherHome,
+            ["INTOCHAT_HOME"] = launcherHome,
             ["HOME"] = profile.Path,
             ["USERPROFILE"] = profile.Path,
         };
@@ -91,10 +108,12 @@ public sealed class OneHomeFolderE2EFacts
             environment["TMPDIR"] = temporary;
             environment["TMP"] = temporary;
             environment["TEMP"] = temporary;
+            // The .NET runtime's own debug sockets; a stopped process leaves them in the temporary folder.
+            environment["DOTNET_EnableDiagnostics"] = "0";
         }
 
         return KernelProcessHarness.StartAsync(
-            new KernelProcessOptions { Home = home, ExtraConfiguration = MemoryStorage, ExtraEnvironment = environment },
+            new KernelProcessOptions { Home = home, ExtraConfiguration = MemoryStorage, ExtraEnvironment = environment, KernelMintsPresenceToken = ownPresenceToken },
             ct);
     }
 
@@ -121,8 +140,8 @@ public sealed class OneHomeFolderE2EFacts
 
     private static async Task StoreBlobAsync(KernelProcessHarness kernel, TestHome profile, CancellationToken ct)
     {
-        // Downloads is the folder a person's apps may write without asking.
-        var file = Path.Combine(Directory.CreateDirectory(Path.Combine(profile.Path, "Downloads")).FullName, "one-home.figcraft");
+        var file = DownloadOf(profile);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         using var content = new ByteArrayContent("one home folder"u8.ToArray());
         using var response = await kernel.Client.PutAsync(
             $"/api/artcraft/leased-file?studio=figcraft&brain={kernel.Scope}&path={Uri.EscapeDataString(file)}", content, ct);

@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Net;
 using System.Text;
+using ArtCraft.Software.Suite.Contracts;
 using ArtCraft.Software.Suite.Internal;
 using IntoChat.Testing;
 using Xunit;
@@ -108,6 +109,9 @@ public sealed class ArtCraftBundleProvisionerFacts : IDisposable
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
+        Assert.SkipWhen(
+            ArtCraftCatalog.ResolveStudioWebDir("photocraft", _tempRoot) is not null,
+            "This machine has its own PhotoCraft web bundle, which comes before the one in the home.");
         var provisioner = new ArtCraftBundleProvisioner(factory, TestSovereignHome.At(_tempRoot));
         Assert.True(provisioner.CanHandle("photocraft"));
         Assert.False(provisioner.CanHandle("solidcraft"));

@@ -40,24 +40,17 @@ internal sealed class ArtCraftBundleProvisioner : ISoftwarePackageProvisioner
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly string _homePath;
-    private readonly string? _installRootOverride;
     private readonly ConcurrentDictionary<string, ArtCraftProvisionStatusResponse> _statuses =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Task<SoftwareProvisionStatus>> _inFlight =
         new(StringComparer.OrdinalIgnoreCase);
 
     public ArtCraftBundleProvisioner(IHttpClientFactory httpClientFactory, SovereignHome home)
-        : this(httpClientFactory, home, installRootOverride: null)
-    {
-    }
-
-    internal ArtCraftBundleProvisioner(IHttpClientFactory httpClientFactory, SovereignHome home, string? installRootOverride)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
         ArgumentNullException.ThrowIfNull(home);
         _httpClientFactory = httpClientFactory;
         _homePath = home.RootPath;
-        _installRootOverride = installRootOverride;
     }
 
     public bool CanHandle(string packageId)
@@ -75,7 +68,7 @@ internal sealed class ArtCraftBundleProvisioner : ISoftwarePackageProvisioner
     public ArtCraftProvisionStatusResponse GetStudioStatus(string studioId)
     {
         var id = NormalizeId(studioId);
-        var installedDir = ResolveStudioWebDirForRoot(id);
+        var installedDir = ArtCraftCatalog.ResolveStudioWebDir(id, _homePath);
         var installedVersion = ResolveVersionFromWebDir(id, installedDir);
 
         if (_statuses.TryGetValue(id, out var live))
@@ -154,7 +147,7 @@ internal sealed class ArtCraftBundleProvisioner : ISoftwarePackageProvisioner
     private async Task<SoftwareProvisionStatus> RunProvisionAsync(string studioId, CancellationToken ct)
     {
         var title = FormatStudioTitle(studioId);
-        var currentDir = ResolveStudioWebDirForRoot(studioId);
+        var currentDir = ArtCraftCatalog.ResolveStudioWebDir(studioId, _homePath);
         var currentVersion = ResolveVersionFromWebDir(studioId, currentDir);
 
         SetStatus(studioId, new ArtCraftProvisionStatusResponse(
@@ -496,30 +489,7 @@ internal sealed class ArtCraftBundleProvisioner : ISoftwarePackageProvisioner
         => _statuses[studioId] = status;
 
     private string GetStudioInstallBaseDir(string studioId)
-        => string.IsNullOrWhiteSpace(_installRootOverride)
-            ? Path.Combine(_homePath, "software", "artcraft", studioId)
-            : Path.Combine(_installRootOverride, studioId);
-
-    private string? ResolveStudioWebDirForRoot(string studioId)
-    {
-        if (!string.IsNullOrWhiteSpace(_installRootOverride))
-        {
-            var overrideBase = Path.Combine(_installRootOverride, studioId);
-            if (!Directory.Exists(overrideBase))
-            {
-                return null;
-            }
-
-            var best = Directory.EnumerateDirectories(overrideBase)
-                .Where(static ver => File.Exists(Path.Combine(ver, "web", "index.html")))
-                .OrderByDescending(static ver => Path.GetFileName(ver), Comparer<string?>.Create(ArtCraftCatalog.CompareVersionedDirectoryNames))
-                .Select(static ver => Path.Combine(ver, "web"))
-                .FirstOrDefault();
-            return best is null ? null : Path.GetFullPath(best);
-        }
-
-        return ArtCraftCatalog.ResolveStudioWebDir(studioId, _homePath);
-    }
+        => Path.Combine(_homePath, "software", "artcraft", studioId);
 
     private static string? ResolveVersionFromWebDir(string studioId, string? webDir)
     {
