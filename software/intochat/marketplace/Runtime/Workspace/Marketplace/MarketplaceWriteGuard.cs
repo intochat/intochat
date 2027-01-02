@@ -97,7 +97,7 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, ICallerAmbie
     }
 
     private static bool IsMarketplaceInstalledListing(IIncomingGrainCallContext context, string? publisher)
-        => string.Equals(publisher, "installed", StringComparison.OrdinalIgnoreCase)
+        => string.Equals(publisher, MarketplaceCatalog.InstalledPublisher, StringComparison.OrdinalIgnoreCase)
            && SourceOf(context.SourceId) is { Type: "app.marketplace" };
 
     private static (string Type, string Key)? SourceOf(GrainId? source)

@@ -20,7 +20,11 @@ internal sealed class MarketplaceView(
     CallerAuthority? callerAuthority = null)
 {
     public async Task<IReadOnlyList<MarketplaceListing>> List(CancellationToken ct)
-        => [.. await catalog.Listings().ConfigureAwait(true), .. await ReadAsync(static mp => mp.List(), [], ct).ConfigureAwait(true)];
+        => [.. await catalog.Listings().ConfigureAwait(true),
+            .. (await ReadAsync(static mp => mp.List(), [], ct).ConfigureAwait(true)).Where(static l => !MarketplaceCatalog.IsInstallNote(l))];
+
+    public async Task<IReadOnlyList<MarketplaceListing>> ListInstallNotes(CancellationToken ct)
+        => [.. (await ReadAsync(static mp => mp.List(), [], ct).ConfigureAwait(true)).Where(MarketplaceCatalog.IsInstallNote)];
 
     public async Task<MarketplaceListing?> Read(string publisher, string name, CancellationToken ct)
         => (await catalog.Listings().ConfigureAwait(true)).FirstOrDefault(l => l.Publisher == publisher && l.Name == name)

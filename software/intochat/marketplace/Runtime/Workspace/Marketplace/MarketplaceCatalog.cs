@@ -18,6 +18,12 @@ internal sealed class MarketplaceCatalog(
     ISkillSignerTrustStore? trustStore = null)
     : Neuron, IMarketplace
 {
+    /// <summary>Publisher of the notes that say "this brain installed that package". A note shares the store with the listings but is no app.</summary>
+    internal const string InstalledPublisher = "installed";
+
+    internal static bool IsInstallNote(MarketplaceListing listing)
+        => string.Equals(listing.Publisher, InstalledPublisher, StringComparison.OrdinalIgnoreCase);
+
     private MarketplaceBlobStore Blobs => new();
     private MarketplaceState State => store.State;
 

@@ -15,9 +15,7 @@ internal sealed record MarketplaceCustomLinkItem(
     [property: Id(4)] string SourceUrl,
     [property: Id(5)] string Summary,
     [property: Id(6)] string? Sha256 = null,
-    [property: Id(7)] string[]? Permissions = null,
-    [property: Id(8)] string? PublisherId = null,
-    [property: Id(9)] string? Icon = null);
+    [property: Id(7)] string[]? Permissions = null);
 
 internal sealed record MarketplaceStoreCard(
     string Id,
@@ -34,7 +32,6 @@ internal sealed record MarketplaceStoreCard(
     bool IsFeatured = false,
     string? LicenseSpdx = null,
     bool IsZoneCIsolated = false,
-    AppSource? PackageSource = null,
     bool IsCustomLink = false);
 
 internal static class MarketplaceStoreCatalog
@@ -134,8 +131,7 @@ internal static class MarketplaceStoreCatalog
             ],
             IsFeatured: false,
             LicenseSpdx: "GPL-3.0-only",
-            IsZoneCIsolated: true,
-            PackageSource: new AppSource.Brain("community", "community-tinyasr")),
+            IsZoneCIsolated: true),
         new(
             Id: "linear",
             Title: "Linear",
@@ -597,16 +593,8 @@ internal static class MarketplaceStoreCatalog
 
         foreach (var link in s.CustomLinkItems ?? [])
         {
-            if (string.IsNullOrWhiteSpace(link.Id)) { continue; }
-            var permissions = link.Permissions is { Length: > 0 }
-                ? link.Permissions
-                :
-                [
-                    $"Install verified package from {link.SourceUrl}",
-                    "Execute within sandboxed IntoChat OS capabilities",
-                    "Revoke or uninstall cleanly at any time",
-                ];
-            var publisherId = string.IsNullOrWhiteSpace(link.PublisherId) ? link.PublisherLabel : link.PublisherId;
+            // An entry without a digest dates from before links were verified; it must go through the link check again.
+            if (string.IsNullOrWhiteSpace(link.Id) || string.IsNullOrWhiteSpace(link.Sha256)) { continue; }
             AddOrMerge(new MarketplaceStoreCard(
                 Id: link.Id,
                 Title: link.Title,
@@ -618,14 +606,12 @@ internal static class MarketplaceStoreCatalog
                 IsAppTile: true,
                 IsBuiltIn: false,
                 OpenTarget: "marketplace",
-                Permissions: permissions,
-                PackageSource: new AppSource.Brain(publisherId, link.SourceUrl),
+                Permissions: link.Permissions ?? [],
                 IsCustomLink: true));
         }
 
         foreach (var app in s.Apps ?? [])
         {
-            if (string.Equals(app.Publisher, "installed", StringComparison.OrdinalIgnoreCase)) { continue; }
             var slug = app.Name.Trim().ToLowerInvariant();
             if (byId.ContainsKey(slug)) { continue; }
             var id = $"app:{app.Publisher}/{app.Name}";
@@ -646,8 +632,7 @@ internal static class MarketplaceStoreCatalog
                     $"Run {app.Title} inside a dedicated IntoChat OS window",
                     "Persist app state inside your local encrypted Brain store",
                     "Access only explicitly consented workspace files",
-                ],
-                PackageSource: app.Source));
+                ]));
         }
 
         foreach (var sk in s.Skills ?? [])
@@ -669,8 +654,7 @@ internal static class MarketplaceStoreCatalog
                     $"Activate {sk.Title} behaviors for your Assistant",
                     "Run strictly inside the IntoChat Sandbox safety boundary",
                     "Keep private vault secrets inaccessible to skill scripts",
-                ],
-                PackageSource: new AppSource.Brain(string.IsNullOrWhiteSpace(sk.Publisher) ? "marketplace" : sk.Publisher, sk.SkillId)));
+                ]));
         }
 
         foreach (var pack in s.KnowledgePacks ?? [])
@@ -692,8 +676,7 @@ internal static class MarketplaceStoreCatalog
                     $"Mount {pack.Name} read-only zettels into local Brain Memory",
                     "Verify SHA-256 content digest before indexing",
                     "Zero external network calls required at query time",
-                ],
-                PackageSource: new AppSource.Brain("knowledge-pack", pack.PackCid.Value)));
+                ]));
         }
 
         return cards;

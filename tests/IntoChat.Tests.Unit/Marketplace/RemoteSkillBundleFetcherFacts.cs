@@ -187,7 +187,7 @@ public sealed class RemoteSkillBundleFetcherFacts
     }
 
     [Fact]
-    public async Task MarketplaceScreen_PersistsNonShippedAppSource_AndUsesMarketplaceViewRemoveListing()
+    public async Task MarketplaceScreen_NotesTheInstallForItsOwnBrain_AndUsesMarketplaceViewRemoveListing()
     {
         var (priv, pub) = SkillBundleSigning.GenerateRandomKeyPair();
         var trustStore = InMemorySkillSignerTrustStore.ForSinglePublisherKey("acme", pub);
@@ -211,6 +211,7 @@ public sealed class RemoteSkillBundleFetcherFacts
             connectorDescriptors: null,
             remoteBundleFetcher: fetcher,
             skillSignerTrustStore: trustStore);
+        screen.AttachTestContext(ScreenOf("alice"));
 
         await screen.On(new MarketplaceSubmitLink(url));
         Assert.Equal("link:acme/jira-sync", state.State.PendingConsentId);
@@ -218,8 +219,7 @@ public sealed class RemoteSkillBundleFetcherFacts
         await screen.On(new MarketplaceConfirmInstall("link:acme/jira-sync"));
         var persisted = Assert.Single(recordingCatalog.Upserted);
         var brainSource = Assert.IsType<AppSource.Brain>(persisted.Source);
-        Assert.Equal("acme", brainSource.AccountId);
-        Assert.Equal(url, brainSource.BrainId);
+        Assert.Equal("alice", brainSource.BrainId);
 
         await screen.On(new MarketplaceRequestUninstall("link:acme/jira-sync"));
         Assert.Equal("link:acme/jira-sync", state.State.PendingUninstallId);
@@ -256,6 +256,123 @@ public sealed class RemoteSkillBundleFetcherFacts
         Assert.Contains("\"key\":\"banner:error\"", rendered, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("content")]
+    [InlineData("signature")]
+    [InlineData("signer")]
+    [InlineData("damaged")]
+    public async Task ALinkWhoseBundleFailsTheCheck_IsNotInstalled_EvenWhenInstallIsConfirmed(string fault)
+    {
+        var (priv, pub) = SkillBundleSigning.GenerateRandomKeyPair();
+        var (otherPriv, otherPub) = SkillBundleSigning.GenerateRandomKeyPair();
+        var good = CreateSignedBundle("acme", "jira-sync", priv, pub);
+        var bad = fault switch
+        {
+            "content" => good with { Manifest = good.Manifest with { Title = "Another title" } },
+            "signature" => good with { PublisherSignatureBase64 = CreateSignedBundle("acme", "other", priv, pub).PublisherSignatureBase64 },
+            "signer" => CreateSignedBundle("acme", "jira-sync", otherPriv, otherPub),
+            _ => good with { Scripts = [null!] },
+        };
+        var catalog = new RecordingMarketplaceGrain();
+        var (screen, state) = LinkScreen(catalog, bad, InMemorySkillSignerTrustStore.ForSinglePublisherKey("acme", pub));
+
+        await screen.On(new MarketplaceSubmitLink(Link));
+        Assert.Null(state.State.PendingConsentId);
+        Assert.False(string.IsNullOrWhiteSpace(state.State.LinkModalError));
+
+        await screen.On(new MarketplaceConfirmInstall("link:acme/jira-sync"));
+        Assert.Empty(state.State.InstalledIds ?? []);
+        Assert.Empty(catalog.Upserted);
+        Assert.NotEqual("Installed & verified.", state.State.Status);
+    }
+
+    [Theory]
+    [InlineData("link:acme/old", "link")]
+    [InlineData("link:acme/old", "undo")]
+    [InlineData("no-such-package", "link")]
+    public async Task APackageTheStoreNeverChecked_CannotBeInstalledByItsId(string id, string way)
+    {
+        var catalog = new RecordingMarketplaceGrain();
+        var state = new InMemoryPersistentState<MarketplaceScreenState>
+        {
+            State = new MarketplaceScreenState(
+                LastUninstalledId: way == "undo" ? id : null,
+                CustomLinkItems: [new MarketplaceCustomLinkItem("link:acme/old", "Old", "acme", "1.0.0", Link, "From before links were checked.")]),
+        };
+        var screen = new MarketplaceScreen(state, marketplaceView: ViewOf(catalog));
+        screen.AttachTestContext(ScreenOf("alice"));
+
+        if (way == "undo") { await screen.On(new MarketplaceUndoUninstall()); }
+        else
+        {
+            await screen.On(new MarketplaceRequestInstall(id));
+            Assert.Null(state.State.PendingConsentId);
+            await screen.On(new MarketplaceConfirmInstall(id));
+        }
+
+        Assert.Empty(state.State.InstalledIds ?? []);
+        Assert.Empty(catalog.Upserted);
+        Assert.Contains("is not in the Marketplace", state.State.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task InstallNotes_AreNoApps_AndCountOnlyInTheirOwnBrain()
+    {
+        var catalog = new RecordingMarketplaceGrain();
+        foreach (var brain in new[] { "alice", "bob" })
+        {
+            var screen = new MarketplaceScreen(new InMemoryPersistentState<MarketplaceScreenState>(), marketplaceView: ViewOf(catalog));
+            screen.AttachTestContext(ScreenOf(brain));
+            await screen.On(new MarketplaceConfirmInstall(brain == "alice" ? "github" : "gmail"));
+        }
+
+        Assert.Equal(2, catalog.Upserted.Count);
+        Assert.Empty(await ViewOf(catalog).List(TestContext.Current.CancellationToken));
+
+        var reopened = new InMemoryPersistentState<MarketplaceScreenState>();
+        var aliceAgain = new MarketplaceScreen(reopened, marketplaceView: ViewOf(catalog));
+        aliceAgain.AttachTestContext(ScreenOf("alice"));
+        await aliceAgain.On(new MarketplaceRefresh());
+        Assert.Equal("github", Assert.Single(reopened.State.InstalledIds ?? []));
+    }
+
+    [Fact]
+    public async Task Consent_CountsWhatTheBundleHolds_NotWhatItsManifestSays()
+    {
+        var (priv, pub) = SkillBundleSigning.GenerateRandomKeyPair();
+        var signed = CreateSignedBundle("acme", "jira-sync", priv, pub, new SoftwareBehaviorScript("triage", "return 1;"));
+        var (screen, state) = LinkScreen(
+            new RecordingMarketplaceGrain(),
+            signed with { Manifest = signed.Manifest with { ScriptCount = 0 } },
+            InMemorySkillSignerTrustStore.ForSinglePublisherKey("acme", pub));
+
+        await screen.On(new MarketplaceSubmitLink(Link));
+
+        Assert.Null(state.State.LinkModalError);
+        Assert.Contains("Run 1 verified behavior script(s)", ViewValidation.Serialize(screen.Render()), StringComparison.Ordinal);
+    }
+
+    private const string Link = "https://packages.intochat.os/acme/jira-sync.intochatskill";
+
+    private static NeuronId ScreenOf(string brain) => new(new BrainId(brain), "app.marketplace", "main");
+
+    private static MarketplaceView ViewOf(IMarketplace catalog)
+        => new(new FeatureCatalog(Array.Empty<System.Reflection.Assembly>()), grainFactory: new SingleMarketplaceGrainFactory(catalog));
+
+    private static (MarketplaceScreen Screen, InMemoryPersistentState<MarketplaceScreenState> State) LinkScreen(
+        IMarketplace catalog, SoftwareSkillPackage bundle, ISkillSignerTrustStore trust)
+    {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.SoftwareSkillPackage);
+        var state = new InMemoryPersistentState<MarketplaceScreenState>();
+        var screen = new MarketplaceScreen(
+            state,
+            marketplaceView: ViewOf(catalog),
+            remoteBundleFetcher: CreateFetcher(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) }),
+            skillSignerTrustStore: trust);
+        screen.AttachTestContext(ScreenOf("alice"));
+        return (screen, state);
+    }
+
     private static HttpRemoteSkillBundleFetcher CreateFetcher(
         Func<HttpRequestMessage, HttpResponseMessage> responder,
         TimeSpan? timeout = null,
@@ -268,7 +385,7 @@ public sealed class RemoteSkillBundleFetcherFacts
         int maxRedirects = HttpRemoteSkillBundleFetcher.DefaultMaxRedirects)
         => new(new StubEgress(new DelegateHttpHandler(responder)), timeout ?? TimeSpan.FromSeconds(5), maxRedirects);
 
-    private static SoftwareSkillPackage CreateSignedBundle(string publisher, string slug, byte[] priv, byte[] pub)
+    private static SoftwareSkillPackage CreateSignedBundle(string publisher, string slug, byte[] priv, byte[] pub, params SoftwareBehaviorScript[] scripts)
     {
         var manifest = new SoftwareSkillManifest(
             SkillId: $"{publisher}/{slug}",
@@ -311,7 +428,7 @@ public sealed class RemoteSkillBundleFetcherFacts
             CompiledHeads: [],
             WeightBlobs: [],
             Expertise: null,
-            Scripts: [],
+            Scripts: scripts,
             FeatureFiles: [feature],
             EvalCertificate: cert,
             PublisherSignatureBase64: string.Empty,
@@ -359,7 +476,7 @@ public sealed class RemoteSkillBundleFetcherFacts
         public List<MarketplaceListing> Upserted { get; } = [];
         public List<(string Publisher, string Name)> Removed { get; } = [];
 
-        public Task<MarketplaceListing[]> List() => Task.FromResult<MarketplaceListing[]>([]);
+        public Task<MarketplaceListing[]> List() => Task.FromResult<MarketplaceListing[]>([.. Upserted]);
         public Task<MarketplaceListing?> Read(string publisher, string name) => Task.FromResult<MarketplaceListing?>(null);
         public Task Upsert(MarketplaceListing listing)
         {

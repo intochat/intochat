@@ -437,16 +437,20 @@ internal sealed class MarketplaceScreen(
             var apps = new List<MarketplaceListing>();
             var skills = new List<SoftwareSkillManifest>();
             var packs = new List<KnowledgePackManifest>();
+            var notes = new List<MarketplaceListing>();
 
             if (marketplaceView is not null)
             {
                 apps.AddRange(await marketplaceView.List(ct));
+                notes.AddRange(await marketplaceView.ListInstallNotes(ct));
                 skills.AddRange(await marketplaceView.ListSkills(ct));
             }
             else if (grains is not null)
             {
                 var catalog = grains.GetGrain<IMarketplace>(IMarketplace.Key);
-                apps.AddRange(await catalog.List());
+                var listed = await catalog.List();
+                apps.AddRange(listed.Where(static l => !MarketplaceCatalog.IsInstallNote(l)));
+                notes.AddRange(listed.Where(MarketplaceCatalog.IsInstallNote));
                 skills.AddRange(await catalog.ListSkills());
                 packs.AddRange(await catalog.ListKnowledgePacks());
             }
@@ -465,10 +469,9 @@ internal sealed class MarketplaceScreen(
             }
 
             var installed = new HashSet<string>(State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase);
-            foreach (var listing in apps.Where(static a => string.Equals(a.Publisher, "installed", StringComparison.OrdinalIgnoreCase)))
-            {
-                installed.Add(listing.Name);
-            }
+            installed.UnionWith(notes
+                .Where(n => n.Source is AppSource.Brain owner && owner.BrainId == Id.Brain.Value)
+                .Select(static n => n.Name));
 
             await Show(State with
             {
@@ -523,6 +526,8 @@ internal sealed class MarketplaceScreen(
     public Task On(MarketplaceRequestInstall msg)
     {
         var card = FindCard(State, msg.Id);
+        if (!IsInstallable(msg.Id, card)) { return ShowNotInstallableAsync(msg.Id); }
+
         var version = card?.Version ?? "1.0.0";
         if (AllowancePolicy is { } policy && !policy.Allows(msg.Id, version))
         {
@@ -546,6 +551,12 @@ internal sealed class MarketplaceScreen(
     public async Task On(MarketplaceConfirmInstall msg)
     {
         var card = FindCard(State, msg.Id);
+        if (!IsInstallable(msg.Id, card))
+        {
+            await ShowNotInstallableAsync(msg.Id);
+            return;
+        }
+
         var version = card?.Version ?? "1.0.0";
         if (AllowancePolicy is { } policy && !policy.Allows(msg.Id, version))
         {
@@ -665,6 +676,12 @@ internal sealed class MarketplaceScreen(
         if (string.IsNullOrWhiteSpace(State.LastUninstalledId)) { return; }
         var restoredId = State.LastUninstalledId;
         var card = FindCard(State, restoredId);
+        if (!IsInstallable(restoredId, card))
+        {
+            await ShowNotInstallableAsync(restoredId);
+            return;
+        }
+
         var next = new HashSet<string>(State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase) { restoredId };
         try
         {
@@ -833,9 +850,18 @@ internal sealed class MarketplaceScreen(
             return;
         }
 
-        var (bundle, expectedDigest, verifyError) = SkillBundleHttpValidator.DeserializeAndVerifyWithMessage(
-            fetchResult.Payload,
-            skillSignerTrustStore);
+        SoftwareSkillPackage? bundle;
+        string? expectedDigest;
+        string? verifyError;
+        try
+        {
+            (bundle, expectedDigest, verifyError) = SkillBundleHttpValidator.DeserializeAndVerifyWithMessage(fetchResult.Payload, skillSignerTrustStore);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            (bundle, expectedDigest, verifyError) = (null, null, "The package is damaged or not a package.");
+        }
+
         if (bundle?.Manifest is null || string.IsNullOrWhiteSpace(expectedDigest) || verifyError is not null)
         {
             await ShowLinkErrorAsync(rawUrl, verifyError ?? "Package signature or safety verification failed.");
@@ -865,7 +891,7 @@ internal sealed class MarketplaceScreen(
             return;
         }
 
-        var permissions = BuildManifestPermissions(manifest, verifiedDigest, sourceHost);
+        var permissions = BuildBundlePermissions(bundle, verifiedDigest, sourceHost);
         var item = new MarketplaceCustomLinkItem(
             Id: id,
             Title: title,
@@ -874,9 +900,7 @@ internal sealed class MarketplaceScreen(
             SourceUrl: rawUrl,
             Summary: summary,
             Sha256: verifiedDigest,
-            Permissions: permissions,
-            PublisherId: publisher,
-            Icon: manifest.Icon);
+            Permissions: permissions);
 
         var nextCustom = (State.CustomLinkItems ?? [])
             .Where(x => !string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase))
@@ -897,6 +921,17 @@ internal sealed class MarketplaceScreen(
 
     private ISoftwarePackageProvisioner? FindProvisioner(string id)
         => (packageProvisioners ?? []).FirstOrDefault(p => p.CanHandle(id));
+
+    // Only a package the store shows, or one a provisioner downloads itself. A link gets its card when its bundle passed the check.
+    private bool IsInstallable(string id, MarketplaceStoreCard? card) => card is not null || FindProvisioner(id) is not null;
+
+    private Task ShowNotInstallableAsync(string id)
+        => Show(State with
+        {
+            PendingConsentId = null,
+            LastUninstalledId = null,
+            ErrorMessage = $"'{id}' is not in the Marketplace. To install from a link, use Install by Link.",
+        });
 
     private Task ShowLinkErrorAsync(string rawUrl, string error)
         => Show(State with
@@ -926,10 +961,15 @@ internal sealed class MarketplaceScreen(
         return $"{host}/{path}";
     }
 
-    private static string[] BuildManifestPermissions(SoftwareSkillManifest manifest, string verifiedDigest, string sourceHost)
+    // Counts what the bundle holds. The counts in its manifest are not covered by the digest, so they prove nothing.
+    private static string[] BuildBundlePermissions(SoftwareSkillPackage bundle, string verifiedDigest, string sourceHost)
     {
+        var scripts = bundle.Scripts?.Length ?? 0;
+        var knowledgeNotes = bundle.Expertise?.Zettels?.Length ?? 0;
+        var rules = bundle.Expertise?.Rules?.Length ?? 0;
+        var ownerRules = bundle.OwnerRules?.Length ?? 0;
         var permissions = new List<string>();
-        foreach (var contract in manifest.RequiredEntityContracts ?? [])
+        foreach (var contract in bundle.Manifest.RequiredEntityContracts ?? [])
         {
             if (!string.IsNullOrWhiteSpace(contract))
             {
@@ -937,19 +977,19 @@ internal sealed class MarketplaceScreen(
             }
         }
 
-        if (manifest.ScriptCount > 0)
+        if (scripts > 0)
         {
-            permissions.Add($"Run {manifest.ScriptCount} verified behavior script(s) inside the IntoChat sandbox");
+            permissions.Add($"Run {scripts} verified behavior script(s) inside the IntoChat sandbox");
         }
 
-        if (manifest.ZettelCount > 0 || manifest.RuleCount > 0)
+        if (knowledgeNotes > 0 || rules > 0)
         {
-            permissions.Add($"Add {manifest.ZettelCount} knowledge note(s) and {manifest.RuleCount} rule(s) to your workspace");
+            permissions.Add($"Add {knowledgeNotes} knowledge note(s) and {rules} rule(s) to your workspace");
         }
 
-        if (manifest.OwnerRuleCount > 0)
+        if (ownerRules > 0)
         {
-            permissions.Add($"Apply {manifest.OwnerRuleCount} assistant behavior rule(s)");
+            permissions.Add($"Apply {ownerRules} assistant behavior rule(s)");
         }
 
         if (permissions.Count == 0)
@@ -969,8 +1009,8 @@ internal sealed class MarketplaceScreen(
     private async Task PersistInstallToCatalogAsync(string id, MarketplaceStoreCard? card)
     {
         var listing = new MarketplaceListing(
-            Publisher: "installed",
-            Source: ResolvePackageSource(id, card),
+            Publisher: MarketplaceCatalog.InstalledPublisher,
+            Source: new AppSource.Brain(string.Empty, Id.Brain.Value),
             Name: id,
             Title: card?.Title ?? id,
             Description: card?.Summary ?? "Installed package",
@@ -991,28 +1031,12 @@ internal sealed class MarketplaceScreen(
     {
         if (marketplaceView is not null)
         {
-            await marketplaceView.RemoveListing("installed", id, CancellationToken.None);
+            await marketplaceView.RemoveListing(MarketplaceCatalog.InstalledPublisher, id, CancellationToken.None);
         }
         else if (grains is not null)
         {
-            await grains.GetGrain<IMarketplace>(IMarketplace.Key).Remove("installed", id);
+            await grains.GetGrain<IMarketplace>(IMarketplace.Key).Remove(MarketplaceCatalog.InstalledPublisher, id);
         }
-    }
-
-    private static AppSource ResolvePackageSource(string id, MarketplaceStoreCard? card)
-    {
-        if (card?.PackageSource is { } explicitSource)
-        {
-            return explicitSource;
-        }
-
-        if (card?.IsBuiltIn == true)
-        {
-            return new AppSource.Shipped();
-        }
-
-        var publisher = string.IsNullOrWhiteSpace(card?.PublisherLabel) ? "marketplace" : card.PublisherLabel;
-        return new AppSource.Brain(publisher, id);
     }
 
     private static string NormalizeTab(string? raw) => (raw ?? string.Empty).Trim().ToLowerInvariant() switch
