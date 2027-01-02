@@ -76,6 +76,7 @@ internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
     {
         var gate = TryGetPeer<IDecisionGate>(IDecisionGate.DefaultKey);
         var memory = TryGetPeer<IMemory>(IMemory.DefaultKey);
+        var models = TryGetPeer<IModelRegistry>(IModelRegistry.DefaultKey);
         return pipeline.AskDirectAsync(
             Id.Brain,
             () => gate ?? throw new ArgumentException("IDecisionGate is not hosted in this silo."),
@@ -84,6 +85,7 @@ internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
             userPrompt,
             role,
             explicitModel,
+            getModels: models is not null ? () => models : null,
             ct);
     }
 

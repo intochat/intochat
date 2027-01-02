@@ -1,5 +1,7 @@
 using IntoChat.Software.Assistant.Contracts;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
 using IntoChat.Sdk.Tools.Agents;
 using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Sdk.AI;
@@ -81,6 +83,31 @@ internal sealed class ModelListHandler(string[] modelIds, string[]? capabilities
         });
 }
 
+internal sealed record ModelRequest(string Host, string Model, bool HasTools);
+
+/// <summary>Stands in for every model server: notes what each chat request asks for and answers "pong".</summary>
+internal sealed class ModelServerHandler(List<ModelRequest> requests) : HttpMessageHandler
+{
+    private const string Answer = """
+        data: {"id":"c-1","object":"chat.completion.chunk","created":0,"model":"any","choices":[{"index":0,"delta":{"role":"assistant","content":"pong"},"finish_reason":"stop"}]}
+
+        data: [DONE]
+
+
+        """;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+        var hasTools = body.RootElement.TryGetProperty("tools", out var tools) && tools.GetArrayLength() > 0;
+        requests.Add(new ModelRequest(request.RequestUri!.Host, body.RootElement.GetProperty("model").GetString()!, hasTools));
+        return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(Answer, Encoding.UTF8, "text/event-stream"),
+        };
+    }
+}
+
 internal sealed class FakeProviderChatClientFactory : IProviderChatClientFactory
 {
     public bool ThrowNoProvider { get; set; }
@@ -132,6 +159,9 @@ public sealed class AssistantWorld : IAsyncDisposable
     internal string[] ClusterModels { get; set; } = [];
     internal string[] ClusterModelCapabilities { get; set; } = [];
 
+    /// <summary>What the real model clients sent.</summary>
+    internal List<ModelRequest> ModelRequests { get; } = [];
+
     public async Task BootAsync()
     {
         if (_host is not null)
@@ -155,6 +185,12 @@ public sealed class AssistantWorld : IAsyncDisposable
                 services.Replace(ServiceDescriptor.Singleton(new OpenAiModelDiscovery(new OpenAiHttpClient(modelList), new OpenAiCompatibleHttpClient(modelList), TimeProvider.System)));
                 var clusterList = Egress.InvokerClient(new ModelListHandler(ClusterModels, ClusterModelCapabilities), disposeHandler: true);
                 services.Replace(ServiceDescriptor.Singleton(new IntoChatClusterDiscovery(new IntoChatInferenceHttpClient(clusterList), TimeProvider.System)));
+                HttpClient ModelServer(string? address = null)
+                    => Egress.InvokerClient(new ModelServerHandler(ModelRequests), disposeHandler: true, address is null ? null : new Uri(address));
+                services.Replace(ServiceDescriptor.Singleton(new OpenRouterHttpClient(ModelServer("https://openrouter.ai/api/v1/"))));
+                services.Replace(ServiceDescriptor.Singleton(new OpenAiHttpClient(ModelServer("https://api.openai.com/v1/"))));
+                services.Replace(ServiceDescriptor.Singleton(new OpenAiCompatibleHttpClient(ModelServer())));
+                services.Replace(ServiceDescriptor.Singleton(new IntoChatInferenceHttpClient(ModelServer())));
                 services.Configure<AssistantOptions>(o =>
                 {
                     o.EnableSystemOneFastPath = false;

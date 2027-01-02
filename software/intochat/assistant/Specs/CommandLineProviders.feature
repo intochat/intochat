@@ -31,6 +31,28 @@ Feature: Command-line model providers
         | the configuration |
         | Settings          |
 
+    Scenario Outline: A direct request from an app goes to the custom OpenAI server, as a chat turn does
+      Given the assistant runs with its real model clients
+      And the custom OpenAI server from <place> lists the models "qwen/qwen3, llama3"
+      When only the "openai" provider is connected
+      And an app asks the assistant directly for the <wanted>
+      Then the answer is "pong"
+      And the custom OpenAI server was asked for the model "<model>"
+
+      Examples:
+        | place             | wanted             | model      |
+        | Settings          | "Light" role       | llama3     |
+        | Settings          | model "qwen/qwen3" | qwen/qwen3 |
+        | the configuration | "Light" role       | llama3     |
+
+    Scenario: A direct request from an app uses the model that the owner has chosen
+      Given the assistant runs with its real model clients
+      And the custom OpenAI server from Settings lists the models "qwen/qwen3, llama3"
+      When only the "openai" provider is connected
+      And the owner has saved the model "qwen/qwen3"
+      And an app asks the assistant directly for the "Light" role
+      Then the custom OpenAI server was asked for the model "qwen/qwen3"
+
     Scenario Outline: A model that only the IntoChat cluster has is refused when no cluster is connected
       Given the assistant runs with its real model clients
       And every cloud provider is connected
@@ -146,6 +168,27 @@ Feature: Command-line model providers
         | house-model       | chat             | no tools |
         | flux-schnell      | image_generation | no tools |
         | deepseek-v4-flash | chat             | no tools |
+
+    Scenario Outline: An IntoChat route is judged by the model that the cluster runs for it
+      Given the assistant runs with its real model clients
+      And the IntoChat cluster lists the models "<models>" with the capabilities "<reported>"
+      And the owner has chosen the model "intochat/uncensored"
+      When the owner asks "Switch to dark mode"
+      Then the cluster was asked for the model "muse-glimmer-1.5-uncensored" with <tools>
+
+      Examples:
+        | models                                           | reported    | tools    |
+        | muse-glimmer-1.5-uncensored                      | chat        | no tools |
+        | muse-glimmer-1.5-uncensored, intochat/uncensored | chat        | no tools |
+        | muse-glimmer-1.5-uncensored                      | chat, tools | tools    |
+
+    Scenario: A role bound to an IntoChat route is judged by the model that the cluster runs for it
+      Given the assistant runs with its real model clients
+      And the IntoChat cluster lists the models "deepseek-v4-flash" with the capabilities "chat"
+      When the model picker is read
+      And the owner binds the "Medium" role to "intochat/deep"
+      And the owner asks "Switch to dark mode"
+      Then the cluster was asked for the model "deepseek-v4-flash" with no tools
 
     Scenario: An Ollama model that reports no tool support gets no tools
       Given Ollama has the model "tiny-writer:1b" with the capabilities "completion"

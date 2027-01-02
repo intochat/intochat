@@ -128,6 +128,14 @@ public sealed class CommandLineProvidersSteps(AssistantWorld world) : IDisposabl
         Assert.True(_answer.Succeeded, _answer.Error);
     }
 
+    [When("an app asks the assistant directly for the {string} role")]
+    public async Task WhenAnAppAsksForTheRole(string role)
+        => _answer = await world.AskGrain("note-1").AskAsync("Extract a title.", "Say pong", Enum.Parse<ModelRole>(role));
+
+    [When("an app asks the assistant directly for the model {string}")]
+    public async Task WhenAnAppAsksForTheModel(string modelId)
+        => _answer = await world.AskGrain("note-1").AskAsync("Extract a title.", "Say pong", explicitModel: new ModelId(modelId));
+
     [When("the owner stops reading after the first words")]
     public async Task WhenTheOwnerStopsReading()
     {
@@ -274,6 +282,20 @@ public sealed class CommandLineProvidersSteps(AssistantWorld world) : IDisposabl
         Assert.NotNull(world.ClientFactory.LastOptions);
         Assert.Empty(world.ClientFactory.LastOptions.Tools ?? []);
     }
+
+    [Then("the custom OpenAI server was asked for the model {string}")]
+    public void ThenTheCustomServerWasAskedForTheModel(string model)
+    {
+        var request = Assert.Single(world.ModelRequests);
+        Assert.Equal(AssistantWorld.CustomOpenAiHost, request.Host);
+        Assert.Equal(model, request.Model);
+    }
+
+    [Then("^the cluster was asked for the model \"(.*)\" with (tools|no tools)$")]
+    public void ThenTheClusterWasAskedForTheModel(string model, string tools)
+        => Assert.Equal(
+            new ModelRequest(AssistantWorld.ClusterHost, model, HasTools: tools == "tools"),
+            Assert.Single(world.ModelRequests));
 
     [Then("the answer is {string}")]
     public void ThenTheAnswerIs(string text) => Assert.Equal(text, _answer!.Text);

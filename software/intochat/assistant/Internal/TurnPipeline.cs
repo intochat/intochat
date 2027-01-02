@@ -66,8 +66,14 @@ internal sealed partial class TurnPipeline(
         => _memoryProvider ??= new MemoryContextProvider(options.Value.MaxWokenZettels, neuronProxies);
 
     /// <summary>A model that nothing is known about keeps its tools.</summary>
-    private static bool TakesTools(string modelId, ProviderRouterSnapshotDto? router)
+    private static bool TakesTools(IChatClient client, string modelId, ProviderRouterSnapshotDto? router)
     {
+        if (modelId.StartsWith("intochat/", StringComparison.OrdinalIgnoreCase))
+        {
+            // An IntoChat route is a name. The client knows the model that the server runs for it.
+            modelId = client.GetService<ChatClientMetadata>()?.DefaultModelId ?? modelId;
+        }
+
         if (KnownModels.CommandLineId(modelId) is not null)
         {
             return false;
@@ -172,7 +178,7 @@ internal sealed partial class TurnPipeline(
                 LiveBrainProvider,
                 MemoryProvider,
             };
-            if (TakesTools(modelId, routerSnapshot))
+            if (TakesTools(rawClient, modelId, routerSnapshot))
             {
                 contextProviders.Add(new CapabilityRoutingContextProvider(
                     embedder,
@@ -474,6 +480,7 @@ internal sealed partial class TurnPipeline(
         string userPrompt,
         ModelRole role,
         ModelId? explicitModel,
+        Func<IModelRegistry>? getModels,
         CancellationToken ct)
     {
         var prompt = string.IsNullOrWhiteSpace(systemPrompt)
@@ -490,7 +497,7 @@ internal sealed partial class TurnPipeline(
             Role: role,
             ExplicitModel: explicitModel);
 
-        return ExecuteTurnAsync(brain, getDecisionGate, getMemory, req, [], sink: null, ct: ct);
+        return ExecuteTurnAsync(brain, getDecisionGate, getMemory, req, [], sink: null, getModels: getModels, ct: ct);
     }
 
     private async Task<AgentSession> LoadOrCreateSessionAsync(
