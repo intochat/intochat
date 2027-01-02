@@ -5,6 +5,7 @@ IntoChat is an AI-native Operating System built on the frozen, product-agnostic 
 ## 1. North Star & Strategy
 
 - [Product Vision (v1.0 & v2.0)](../VISION.md) — Core thesis, 4 orthogonal invariants, GoLive → AfterGoLive rollout, and v2.0 sovereign horizon.
+- [Vision and Implementation Plan](plans/VISION-AND-PLAN.md) — The one plan being built: milestones M0–M4, step cards, app cards and owner decisions.
 - [IntoChat OS v2.0 Blueprint](v2/README.md) — Sovereign Decentralized Ecosystem manifesto, 4-Ring micro-OS, `MeshValue`/`MeshRef`/`MeshCow`, `SovereignCausalLedger`, and 12-vector red-team hardening.
 
 ## 2. Normative Specs (`docs/specs/`)
