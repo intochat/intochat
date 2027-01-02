@@ -1,9 +1,5 @@
-using System.IO.Compression;
 using System.Net;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using System.Text;
-using IntoChat.Sdk.Connectors.Http;
 using Xunit;
 using Zaneris.Software.Passenger.Internal;
 
@@ -38,12 +34,11 @@ public sealed class PassengerBinaryFacts : IDisposable
     [Fact]
     public async Task FirstUse_DownloadsOnceForEveryoneWaiting_ThenReusesTheInstall()
     {
-        var (archive, release) = Release();
-        var downloads = new Downloads(archive);
-        var binary = new PassengerBinary(downloads, _root, release);
+        using var downloads = new PassengerDownloads();
+        var binary = new PassengerBinary(downloads, _root, downloads.Release);
 
         var paths = await Task.WhenAll(binary.EnsureInstalledAsync(Ct), binary.EnsureInstalledAsync(Ct));
-        var again = await new PassengerBinary(downloads, _root, release).EnsureInstalledAsync(Ct);
+        var again = await new PassengerBinary(downloads, _root, downloads.Release).EnsureInstalledAsync(Ct);
 
         Assert.Equal(1, downloads.Count);
         Assert.Equal(paths[0], paths[1]);
@@ -55,8 +50,8 @@ public sealed class PassengerBinaryFacts : IDisposable
     [Fact]
     public async Task ArchiveWithAnotherHash_IsNeverInstalled()
     {
-        var (archive, release) = Release();
-        var binary = new PassengerBinary(new Downloads(archive), _root, release with { Sha256 = new string('0', 64) });
+        using var downloads = new PassengerDownloads();
+        var binary = new PassengerBinary(downloads, _root, downloads.Release with { Sha256 = new string('0', 64) });
 
         await Assert.ThrowsAsync<InvalidDataException>(() => binary.EnsureInstalledAsync(Ct));
 
@@ -67,9 +62,8 @@ public sealed class PassengerBinaryFacts : IDisposable
     [Fact]
     public async Task FailedDownload_IsTriedAgainNextTime()
     {
-        var (archive, release) = Release();
-        var downloads = new Downloads(archive) { FailFirst = true };
-        var binary = new PassengerBinary(downloads, _root, release);
+        using var downloads = new PassengerDownloads { FirstReply = new HttpResponseMessage(HttpStatusCode.BadGateway) };
+        var binary = new PassengerBinary(downloads, _root, downloads.Release);
 
         await Assert.ThrowsAsync<HttpRequestException>(() => binary.EnsureInstalledAsync(Ct));
 
@@ -79,37 +73,5 @@ public sealed class PassengerBinaryFacts : IDisposable
     public void Dispose()
     {
         if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
-
-    private static (byte[] Archive, PassengerRelease Release) Release()
-    {
-        using var buffer = new MemoryStream();
-        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            using var entry = zip.CreateEntry("Passenger/Passenger.app/Contents/MacOS/Passenger").Open();
-            entry.Write(Encoding.UTF8.GetBytes("run me"));
-        }
-
-        var archive = buffer.ToArray();
-        return (archive, new PassengerRelease("Passenger-test.zip", Convert.ToHexStringLower(SHA256.HashData(archive)), "Passenger.app/Contents/MacOS/Passenger"));
-    }
-
-    private sealed class Downloads(byte[] archive) : HttpMessageHandler, IEgress
-    {
-        private int _count;
-
-        public int Count => _count;
-
-        public bool FailFirst { get; init; }
-
-        public HttpClient Client(string name) => new(this, disposeHandler: false);
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var failing = Interlocked.Increment(ref _count) == 1 && FailFirst;
-            return Task.FromResult(failing
-                ? new HttpResponseMessage(HttpStatusCode.BadGateway)
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive) });
-        }
     }
 }
