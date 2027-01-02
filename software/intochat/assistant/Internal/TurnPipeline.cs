@@ -12,6 +12,7 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Compute;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Software.Assistant.Internal.Capabilities;
 using IntoChat.Software.Assistant.Internal.Context;
@@ -43,7 +44,9 @@ internal sealed partial class TurnPipeline(
     ILocalFolderLeaseBroker? leaseBroker = null,
     INeuronProxies? neuronProxies = null,
     IComputeQuotaTracker? quotaTracker = null,
-    ILogger<TurnPipeline>? logger = null)
+    ILogger<TurnPipeline>? logger = null,
+    IFastCdcInformationStore? casStore = null,
+    IStorageMounts? storageMounts = null)
 {
     private const int MaxSessionMessages = 40;
     private const int MaxDetachedSessions = 256;
@@ -163,12 +166,31 @@ internal sealed partial class TurnPipeline(
                     leaseBroker,
                     options.Value.GetEffectiveEnterprisePolicy(),
                     turnPrompt: req.Prompt,
-                    neuronProxies: neuronProxies),
+                    neuronProxies: neuronProxies,
+                    casStore: casStore,
+                    storageMounts: storageMounts,
+                    clock: clock),
             };
 
             var persistSession = !string.IsNullOrWhiteSpace(req.ConversationId)
                 && !string.Equals(req.ConversationId, "direct", StringComparison.OrdinalIgnoreCase);
             var sessionKey = persistSession ? $"{req.AgentHandle}:{req.ConversationId}" : null;
+
+            ChatResponseFormat? responseFormat = null;
+            if (!string.IsNullOrWhiteSpace(req.ResponseSchemaJson))
+            {
+                try
+                {
+                    using var schemaDoc = JsonDocument.Parse(req.ResponseSchemaJson);
+                    responseFormat = ChatResponseFormat.ForJsonSchema(
+                        schemaDoc.RootElement.Clone(),
+                        schemaName: "response",
+                        schemaDescription: "Structured JSON response");
+                }
+                catch (JsonException)
+                {
+                }
+            }
 
             var baseAgent = new ChatClientAgent(rawClient, new ChatClientAgentOptions
             {
@@ -181,6 +203,7 @@ internal sealed partial class TurnPipeline(
                 {
                     Instructions = string.IsNullOrWhiteSpace(req.SystemDirective) ? null : req.SystemDirective.Trim(),
                     MaxOutputTokens = options.Value.MaxOutputTokens,
+                    ResponseFormat = responseFormat,
                 },
                 AIContextProviders = contextProviders,
             });
@@ -314,7 +337,7 @@ internal sealed partial class TurnPipeline(
                             var preview = result.Exception?.Message ?? result.Result?.ToString() ?? string.Empty;
                             var toolName = callNames.TryGetValue(result.CallId, out var tn) ? tn : "tool";
 
-                            TryAppendWorkbookCard(preview, cards);
+                            TryAppendToolCard(preview, cards);
 
                             if (sink is not null && replyId is not null)
                             {
@@ -693,7 +716,7 @@ internal sealed partial class TurnPipeline(
         return contents;
     }
 
-    private static void TryAppendWorkbookCard(string preview, List<UiCardPayload> cards)
+    private static void TryAppendToolCard(string preview, List<UiCardPayload> cards)
     {
         if (string.IsNullOrWhiteSpace(preview) || !preview.TrimStart().StartsWith('{'))
         {
@@ -704,10 +727,34 @@ internal sealed partial class TurnPipeline(
         {
             using var doc = JsonDocument.Parse(preview);
             var root = doc.RootElement;
-            if (root.ValueKind == JsonValueKind.Object
-                && root.TryGetProperty("kind", out var kindProp)
-                && (string.Equals(kindProp.GetString(), "gridcraft_workbook", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(kindProp.GetString(), "window_open", StringComparison.OrdinalIgnoreCase)))
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("kind", out var kindProp))
+            {
+                return;
+            }
+
+            var kind = kindProp.GetString();
+            if (string.Equals(kind, "generated_image", StringComparison.OrdinalIgnoreCase)
+                && root.TryGetProperty("uri", out var uriProp)
+                && uriProp.GetString() is { Length: > 0 } uri)
+            {
+                var title = root.TryGetProperty("title", out var t) && t.GetString() is { Length: > 0 } ts
+                    ? ts
+                    : "Generated image";
+                var cardId = root.TryGetProperty("cardId", out var cid) && cid.GetString() is { Length: > 0 } cids
+                    ? cids
+                    : Guid.NewGuid().ToString("N");
+                var cardMap = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["cardId"] = cardId,
+                    [title] = uri,
+                };
+                var cardJson = JsonSerializer.Serialize(cardMap, AssistantToolsJsonContext.Default.DictionaryStringString);
+                cards.Add(new UiCardPayload("image_gallery", title, cardJson));
+                return;
+            }
+
+            if (string.Equals(kind, "gridcraft_workbook", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(kind, "window_open", StringComparison.OrdinalIgnoreCase))
             {
                 var fileName = root.TryGetProperty("fileName", out var fn) ? fn.GetString() : null;
                 var appId = root.TryGetProperty("appId", out var ap) ? ap.GetString() : null;

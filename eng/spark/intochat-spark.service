@@ -1,0 +1,30 @@
+[Unit]
+Description=IntoChat OS Linux ARM64 Headless PGX Spark Cluster Service (Velopack Auto-Update Enabled)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jeff
+WorkingDirectory=/home/jeff/intochat-spark
+# Production (GitHub Releases + Velopack delta/AppImage auto-update):
+#   ExecStart=/home/jeff/bin/IntoChat-linux-arm64.AppImage --headless
+# Development (manual self-contained linux-arm64 publish during unmerged branch dev):
+ExecStart=/home/jeff/intochat-spark/IntoChat.Kernel
+Restart=on-failure
+RestartSec=3
+Environment=DOTNET_ENVIRONMENT=Production
+Environment=INTOCHAT_CHANNEL=stable
+Environment=ASPNETCORE_URLS=http://0.0.0.0:8000
+Environment=INTOCHAT_HOME=/home/jeff/.intochat-spark
+Environment=IntoChatOS__Software__nvidia__spark__HostMode=true
+Environment=IntoChatOS__Software__nvidia__spark__PublicHost=192.168.50.38
+Environment=IntoChatOS__Software__nvidia__spark__PublicPort=8000
+Environment=IntoChatOS__Software__nvidia__spark__ComposeDir=/home/jeff/spark
+Environment=IntoChatOS__Software__intochat__mesh__Enabled=true
+Environment=IntoChatOS__Storage__UseInMemory=false
+Environment=IntoChatOS__Software__postgres__postgres__Enabled=false
+Environment=IntoChatOS__Software__qdrant__qdrant__Enabled=false
+
+[Install]
+WantedBy=multi-user.target

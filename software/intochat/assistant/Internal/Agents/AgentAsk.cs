@@ -36,7 +36,10 @@ internal sealed class AgentAsk(
     public async Task<AgentAskResult> AskAgent(AgentAskRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (State.LastResult is not null && string.Equals(State.LastPromptHash, request.Prompt, StringComparison.Ordinal))
+        var promptHash = string.IsNullOrWhiteSpace(request.ResponseSchemaJson)
+            ? request.Prompt
+            : $"{request.Prompt}\0{request.ResponseSchemaJson}";
+        if (State.LastResult is not null && string.Equals(State.LastPromptHash, promptHash, StringComparison.Ordinal))
         {
             return State.LastResult;
         }
@@ -56,7 +59,8 @@ internal sealed class AgentAsk(
             Authority: AgentTurnAuthority.OwnerTrusted(),
             ReplySink: null,
             Role: ModelRole.Medium,
-            ExplicitModel: string.IsNullOrWhiteSpace(request.Model) ? null : new ModelId(request.Model));
+            ExplicitModel: string.IsNullOrWhiteSpace(request.Model) ? null : new ModelId(request.Model),
+            ResponseSchemaJson: request.ResponseSchemaJson);
 
         var gate = Get<IDecisionGate>(this.PeerId<IDecisionGate>(IDecisionGate.DefaultKey));
         var memory = Get<IMemory>(this.PeerId<IMemory>(IMemory.DefaultKey));
@@ -73,7 +77,7 @@ internal sealed class AgentAsk(
 
         var askResult = new AgentAskResult(res.Text, res.ModelId);
         State.LastResult = askResult;
-        State.LastPromptHash = request.Prompt;
+        State.LastPromptHash = promptHash;
         await Store(State);
         return askResult;
     }

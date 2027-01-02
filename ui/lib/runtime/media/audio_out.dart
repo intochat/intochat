@@ -36,6 +36,7 @@ final class AudioPlayersAudioOut implements AudioOut {
   int _sampleRate = 24000;
   int _generation = 0;
   bool _playing = false;
+  bool _disposed = true;
   final BytesBuilder _pending = BytesBuilder(copy: false);
   final Queue<Uint8List> _queue = Queue<Uint8List>();
   Timer? _flushTimer;
@@ -46,22 +47,25 @@ final class AudioPlayersAudioOut implements AudioOut {
   Future<void> start(int sampleRate) async {
     await stop();
     _sampleRate = sampleRate > 0 ? sampleRate : 24000;
+    _disposed = false;
     try {
       final player = AudioPlayer();
       await player.setReleaseMode(ReleaseMode.stop);
       _completeSub = player.onPlayerComplete.listen((_) {
+        if (_disposed) return;
         _playing = false;
         unawaited(_drainNext(_generation));
       });
       _player = player;
     } catch (_) {
+      _disposed = true;
       _player = null;
     }
   }
 
   @override
   void push(Uint8List pcm16) {
-    if (pcm16.isEmpty) return;
+    if (_disposed || pcm16.isEmpty) return;
     _pending.add(pcm16);
     if (_pending.length >= _minBatchBytes) {
       _enqueuePending();
@@ -73,7 +77,7 @@ final class AudioPlayersAudioOut implements AudioOut {
   void _enqueuePending() {
     _flushTimer?.cancel();
     _flushTimer = null;
-    if (_pending.isEmpty) return;
+    if (_disposed || _pending.isEmpty) return;
     final raw = _pending.takeBytes();
     _queue.add(_wrapWav(raw, _sampleRate));
     if (!_playing) {
@@ -82,7 +86,7 @@ final class AudioPlayersAudioOut implements AudioOut {
   }
 
   Future<void> _drainNext(int gen) async {
-    if (gen != _generation || _playing || _queue.isEmpty) return;
+    if (_disposed || gen != _generation || _playing || _queue.isEmpty) return;
     final player = _player;
     if (player == null) {
       _queue.clear();
@@ -106,22 +110,32 @@ final class AudioPlayersAudioOut implements AudioOut {
     _queue.clear();
     _playing = false;
     final player = _player;
-    if (player != null) {
+    if (!_disposed && player != null) {
       unawaited(player.stop().catchError((Object _) {}));
     }
   }
 
   @override
   Future<void> stop() async {
+    _disposed = true;
     flush();
-    await _completeSub?.cancel();
-    _completeSub = null;
     final player = _player;
     _player = null;
     if (player != null) {
       try {
+        await player.stop();
+      } catch (_) {}
+      try {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await _completeSub?.cancel();
+      } catch (_) {}
+      _completeSub = null;
+      try {
         await player.dispose();
       } catch (_) {}
+    } else {
+      await _completeSub?.cancel();
+      _completeSub = null;
     }
   }
 

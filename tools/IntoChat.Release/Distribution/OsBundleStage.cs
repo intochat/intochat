@@ -280,7 +280,7 @@ public static class OsBundleStage
         }
         else if (platform.IsLinuxDesktop())
         {
-            CompanionArchiveExtractor.CopyDirectoryPreservingLinks(await toolchain.BuildLinuxDesktopAsync(true, ct).ConfigureAwait(false), layout.ShellDir);
+            CompanionArchiveExtractor.CopyDirectoryPreservingLinks(await toolchain.BuildLinuxDesktopAsync(true, ct, platform).ConfigureAwait(false), layout.ShellDir);
             CompanionArchiveExtractor.SetExecutableIfPosix(Path.Combine(layout.ShellDir, ClientPlatformTargets.FlutterDesktopBinaryBaseName));
             var linuxIconSrc = Path.Combine(uiDir, "web", "icons", "Icon-512.png");
             if (File.Exists(linuxIconSrc))

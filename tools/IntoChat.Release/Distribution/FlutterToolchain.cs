@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using IntoChat.Host.Execution;
 
 namespace IntoChat.Release.Distribution;
@@ -15,11 +16,22 @@ public sealed class FlutterToolchain(string uiDirectory, string? flutterExecutab
             "Flutter Windows desktop build");
     }
 
-    public async Task<string> BuildLinuxDesktopAsync(bool release, CancellationToken cancellationToken)
+    public static string ResolveLinuxBundlePath(string uiDirectory, bool release, ClientPlatform? platform = null)
+    {
+        var arch = platform switch
+        {
+            ClientPlatform.LinuxArm64 => "arm64",
+            ClientPlatform.LinuxX64 => "x64",
+            _ => RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64",
+        };
+        return Path.Combine(uiDirectory, "build", "linux", arch, release ? "release" : "debug", "bundle");
+    }
+
+    public async Task<string> BuildLinuxDesktopAsync(bool release, CancellationToken cancellationToken, ClientPlatform? platform = null)
     {
         await RunBuildAsync(["build", "linux", ModeFlag(release)], cancellationToken).ConfigureAwait(false);
         return RequireDirectory(
-            Path.Combine(uiDirectory, "build", "linux", "x64", release ? "release" : "debug", "bundle"),
+            ResolveLinuxBundlePath(uiDirectory, release, platform),
             "Flutter Linux desktop build");
     }
 

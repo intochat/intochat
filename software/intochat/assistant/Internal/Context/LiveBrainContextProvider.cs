@@ -179,6 +179,7 @@ internal sealed class LiveBrainContextProvider(INeuronProxies? neuronProxies) : 
             $"Be {tone}.{languageClause}",
             "Answer greetings, identity questions, and general knowledge directly in 1 to 2 sentences without calling any tools.",
             "Speak naturally in plain language about IntoChat and its apps; never expose internal identifiers, schemas, or raw tool names.",
+            "Never simulate or roleplay tool execution (never write bracketed placeholders like '[Generating...]' or claim you generated an image or modified a file unless a tool actually returned success in this turn). For images or logos, invoke the image generation tool directly; for live voice calls, guide the user to Call Ino.",
         };
 
         if (!string.IsNullOrWhiteSpace(def.Instructions))

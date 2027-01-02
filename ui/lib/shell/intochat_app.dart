@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'package:intochat_os_flutter_shell/controls/media/ic_media_scope.dart';
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/runtime/media/call_media_controller.dart';
@@ -443,19 +444,14 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     }
   }
 
-  Widget _buildAppSurface(
-    String appId, {
-    String? documentPath,
-    String? initialPane,
-    VoidCallback? onClose,
-  }) {
+  Widget _buildAppSurface(String appId, {String? documentPath, String? initialPane, VoidCallback? onClose}) {
+    if (appId.trim().toLowerCase() == 'calls') {
+      unawaited(_callMedia.syncDevicesToCallsScreen());
+    }
     if (ArtCraftViewportScreen.isStudioApp(appId)) {
       return ArtCraftViewportScreen(
         studioId: appId,
-        documentPath:
-            documentPath ??
-            _windowDocOverride ??
-            IntoChatOSHostEnv.cliWindowUri,
+        documentPath: documentPath ?? _windowDocOverride ?? IntoChatOSHostEnv.cliWindowUri,
         kernelClient: _client,
         screenRepository: _screenRepo,
         windowService: _windows,
@@ -469,8 +465,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       repository: _screenRepo,
       onClose: onClose,
       onIntent: _handleScreenIntent,
-      onCommandDispatched: (app, cmd) =>
-          unawaited(_callMedia.handleScreenCommand(app, cmd)),
+      onCommandDispatched: (app, cmd) => unawaited(_callMedia.handleScreenCommand(app, cmd)),
     );
   }
 
@@ -577,33 +572,27 @@ final class _IntoChatAppState extends State<IntoChatApp> {
             setState(() => _consoleOpen = !_consoleOpen);
           }
         },
-      SingleActivator(
-        LogicalKeyboardKey.comma,
-        meta: isMac,
-        control: !isMac,
-      ): () =>
-          unawaited(_openSettings(null)),
-      SingleActivator(
-        LogicalKeyboardKey.keyN,
-        meta: isMac,
-        control: !isMac,
-      ): () =>
-          _handleHostCommand('newChat'),
+      SingleActivator(LogicalKeyboardKey.comma, meta: isMac, control: !isMac): () => unawaited(_openSettings(null)),
+      SingleActivator(LogicalKeyboardKey.keyN, meta: isMac, control: !isMac): () => _handleHostCommand('newChat'),
     };
 
-    return IcRootApp(
-      title: IntoChatOSHostEnv.cliWindowTitle ?? 'IntoChat',
-      themeController: _themeController,
-      transparentCanvas: _isOrb || _isConsole || _isTray,
-      home: CallbackShortcuts(
-        bindings: shortcutBindings,
-        child: Focus(
-          autofocus: true,
-          child: CompanionStageBridge(
-            onSyncStageAnchor: _syncStageAnchor,
-            onUnregisterStageAnchor: _companionStage.unregisterStageAnchor,
-            orbDockedLocally: _companionStage.orbDockedLocally,
-            child: home,
+    return IcMediaScope(
+      resolveUri: _client.resolveMediaUri,
+      headers: _client.mediaHeaders,
+      child: IcRootApp(
+        title: IntoChatOSHostEnv.cliWindowTitle ?? 'IntoChat',
+        themeController: _themeController,
+        transparentCanvas: _isOrb || _isConsole || _isTray,
+        home: CallbackShortcuts(
+          bindings: shortcutBindings,
+          child: Focus(
+            autofocus: true,
+            child: CompanionStageBridge(
+              onSyncStageAnchor: _syncStageAnchor,
+              onUnregisterStageAnchor: _companionStage.unregisterStageAnchor,
+              orbDockedLocally: _companionStage.orbDockedLocally,
+              child: home,
+            ),
           ),
         ),
       ),

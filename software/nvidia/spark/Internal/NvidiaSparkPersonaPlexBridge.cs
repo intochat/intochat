@@ -11,6 +11,9 @@ internal static class NvidiaSparkPersonaPlexBridge
 {
     private const int MoshiSampleRate = 24_000;
     private const int FrameSamples = 960; // 40 ms @ 24 kHz
+    private static readonly SemaphoreSlim SessionGate = new(1, 1);
+    private static readonly object ActiveCtsLock = new();
+    private static CancellationTokenSource? s_activeSessionCts;
 
     public static async Task RunAsync(
         WebSocket clientSocket,
@@ -24,168 +27,246 @@ internal static class NvidiaSparkPersonaPlexBridge
         var inRate = Math.Clamp(inputRate, 8_000, 48_000);
         var outRate = Math.Clamp(outputRate, 8_000, 48_000);
 
-        var targetBuilder = new UriBuilder(personaplexWsBase)
+        CancellationTokenSource? priorCts;
+        lock (ActiveCtsLock)
         {
-            Path = "/api/chat",
-            Query = $"voice_prompt={Uri.EscapeDataString(voice)}&text_prompt={Uri.EscapeDataString(prompt)}",
-        };
+            priorCts = s_activeSessionCts;
+        }
 
-        using var upstream = new ClientWebSocket();
-        upstream.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
-        await upstream.ConnectAsync(targetBuilder.Uri, ct).ConfigureAwait(false);
-
-        using var oggSink = new MemoryStream();
-        var opusEncoder = OpusCodecFactory.CreateEncoder(MoshiSampleRate, 1, OpusApplication.OPUS_APPLICATION_VOIP);
-        var oggWriter = new OpusOggWriteStream(opusEncoder, oggSink, fileTags: null, inputSampleRate: MoshiSampleRate, resamplerQuality: 5, leaveOpen: true)
+        if (priorCts is not null)
         {
-            MaxAudioLengthPerPage = TimeSpan.FromMilliseconds(40),
-        };
+            try { await priorCts.CancelAsync().ConfigureAwait(false); }
+            catch (ObjectDisposedException) { }
+        }
 
-        using var readyGate = new ManualResetEventSlim(false);
-        using var sendLock = new SemaphoreSlim(1, 1);
-        using var upstreamSendLock = new SemaphoreSlim(1, 1);
+        await SessionGate.WaitAsync(ct).ConfigureAwait(false);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-
-        var preReadyBuffer = new List<short>(MoshiSampleRate * 2);
-        var readySignaled = 0;
-
-        async Task FlushEncoderToUpstreamAsync(short[] samples24k)
+        lock (ActiveCtsLock)
         {
-            if (samples24k.Length == 0 || upstream.State != WebSocketState.Open) { return; }
-            await upstreamSendLock.WaitAsync(cts.Token).ConfigureAwait(false);
+            s_activeSessionCts = cts;
+        }
+
+        ClientWebSocket? upstream = null;
+        try
+        {
+            var targetBuilder = new UriBuilder(personaplexWsBase)
+            {
+                Path = "/api/chat",
+                Query = $"voice_prompt={Uri.EscapeDataString(voice)}&text_prompt={Uri.EscapeDataString(prompt)}",
+            };
+
+            upstream = new ClientWebSocket();
+            upstream.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
+            await upstream.ConnectAsync(targetBuilder.Uri, cts.Token).ConfigureAwait(false);
+
+            using var oggSink = new MemoryStream();
+            var opusEncoder = OpusCodecFactory.CreateEncoder(MoshiSampleRate, 1, OpusApplication.OPUS_APPLICATION_VOIP);
+            var oggWriter = new OpusOggWriteStream(opusEncoder, oggSink, fileTags: null, inputSampleRate: MoshiSampleRate, resamplerQuality: 5, leaveOpen: true)
+            {
+                MaxAudioLengthPerPage = TimeSpan.FromMilliseconds(40),
+            };
+
+            using var sendLock = new SemaphoreSlim(1, 1);
+            using var upstreamSendLock = new SemaphoreSlim(1, 1);
+
+            var preReadyBuffer = new List<short>(MoshiSampleRate * 2);
+            var readySignaled = 0;
+
+            async Task FlushEncoderToUpstreamAsync(short[] samples24k)
+            {
+                if (samples24k.Length == 0 || upstream.State != WebSocketState.Open) { return; }
+                await upstreamSendLock.WaitAsync(cts.Token).ConfigureAwait(false);
+                try
+                {
+                    if (upstream.State != WebSocketState.Open) { return; }
+                    oggWriter.WriteSamples(samples24k, 0, samples24k.Length);
+                    if (oggSink.Length > 0)
+                    {
+                        var page = oggSink.GetBuffer().AsSpan(0, (int)oggSink.Length);
+                        var packet = new byte[1 + page.Length];
+                        packet[0] = 0x01;
+                        page.CopyTo(packet.AsSpan(1));
+                        oggSink.Position = 0;
+                        oggSink.SetLength(0);
+                        await upstream.SendAsync(packet, WebSocketMessageType.Binary, true, cts.Token).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    upstreamSendLock.Release();
+                }
+            }
+
+            var pumpClient = Task.Run(async () =>
+            {
+                var buf = new byte[64 * 1024];
+                var pending = new List<short>(FrameSamples * 4);
+                try
+                {
+                    while (clientSocket.State == WebSocketState.Open && !cts.Token.IsCancellationRequested)
+                    {
+                        var (closed, msgType, payload) = await ReceiveFullMessageAsync(clientSocket, buf, cts.Token).ConfigureAwait(false);
+                        if (closed) { break; }
+
+                        if (msgType == WebSocketMessageType.Binary && payload.Length >= 2)
+                        {
+                            var samplesIn = BytesToInt16(payload);
+                            var samples24k = inRate == MoshiSampleRate ? samplesIn : ResampleLinear(samplesIn, inRate, MoshiSampleRate);
+                            if (Volatile.Read(ref readySignaled) == 0)
+                            {
+                                lock (preReadyBuffer)
+                                {
+                                    preReadyBuffer.AddRange(samples24k);
+                                    if (preReadyBuffer.Count > MoshiSampleRate * 2)
+                                    {
+                                        preReadyBuffer.RemoveRange(0, preReadyBuffer.Count - (MoshiSampleRate * 2));
+                                    }
+                                }
+                                continue;
+                            }
+
+                            pending.AddRange(samples24k);
+                            while (pending.Count >= FrameSamples)
+                            {
+                                var chunk = pending.GetRange(0, FrameSamples).ToArray();
+                                pending.RemoveRange(0, FrameSamples);
+                                await FlushEncoderToUpstreamAsync(chunk).ConfigureAwait(false);
+                            }
+                        }
+                        else if (msgType == WebSocketMessageType.Text && payload.Length > 0)
+                        {
+                            try
+                            {
+                                using var doc = JsonDocument.Parse(payload);
+                                if (doc.RootElement.TryGetProperty("type", out var t)
+                                    && string.Equals(t.GetString(), "stop", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    break;
+                                }
+                            }
+                            catch (JsonException)
+                            {
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException)
+                {
+                }
+            }, CancellationToken.None);
+
+            var pumpUpstream = Task.Run(async () =>
+            {
+                var buf = new byte[64 * 1024];
+                var opusDecoder = OpusCodecFactory.CreateDecoder(MoshiSampleRate, 1);
+                var demuxer = new OggOpusDemuxer();
+                var pcmBuf = new short[5760];
+                try
+                {
+                    while (upstream.State == WebSocketState.Open && !cts.Token.IsCancellationRequested)
+                    {
+                        var (closed, msgType, payload) = await ReceiveFullMessageAsync(upstream, buf, cts.Token).ConfigureAwait(false);
+                        if (closed) { break; }
+                        if (msgType != WebSocketMessageType.Binary || payload.Length == 0) { continue; }
+
+                        var kind = payload[0];
+                        if (kind == 0x00)
+                        {
+                            Interlocked.Exchange(ref readySignaled, 1);
+                            short[] initial;
+                            lock (preReadyBuffer)
+                            {
+                                var usable = preReadyBuffer.Count / FrameSamples * FrameSamples;
+                                initial = usable > 0 ? preReadyBuffer.GetRange(0, usable).ToArray() : [];
+                                preReadyBuffer.Clear();
+                            }
+
+                            for (var i = 0; i < initial.Length; i += FrameSamples)
+                            {
+                                await FlushEncoderToUpstreamAsync(initial[i..(i + FrameSamples)]).ConfigureAwait(false);
+                            }
+
+                            await SendJsonTextSafeAsync(clientSocket, sendLock, $"{{\"type\":\"ready\",\"sample_rate\":{outRate}}}", cts.Token).ConfigureAwait(false);
+                        }
+                        else if (kind == 0x01 && payload.Length > 1)
+                        {
+                            foreach (var pkt in demuxer.Feed(payload.AsSpan(1)))
+                            {
+                                var decoded = opusDecoder.Decode(pkt, pcmBuf, pcmBuf.Length, false);
+                                if (decoded <= 0) { continue; }
+                                var pcm24k = pcmBuf.AsSpan(0, decoded);
+                                var pcmOut = outRate == MoshiSampleRate ? pcm24k.ToArray() : ResampleLinear(pcm24k, MoshiSampleRate, outRate);
+                                await SendBinarySafeAsync(clientSocket, sendLock, Int16ToBytes(pcmOut), cts.Token).ConfigureAwait(false);
+                            }
+                        }
+                        else if (kind == 0x02 && payload.Length > 1)
+                        {
+                            var text = Encoding.UTF8.GetString(payload, 1, payload.Length - 1);
+                            if (!string.IsNullOrEmpty(text))
+                            {
+                                var json = $"{{\"type\":\"text\",\"text\":{JsonSerializer.Serialize(text, NvidiaSparkJsonContext.Default.Options.GetTypeInfo(typeof(string))!)}}}";
+                                await SendJsonTextSafeAsync(clientSocket, sendLock, json, cts.Token).ConfigureAwait(false);
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException)
+                {
+                }
+            }, CancellationToken.None);
+
             try
             {
-                if (upstream.State != WebSocketState.Open) { return; }
-                oggWriter.WriteSamples(samples24k, 0, samples24k.Length);
-                if (oggSink.Length > 0)
-                {
-                    var page = oggSink.GetBuffer().AsSpan(0, (int)oggSink.Length);
-                    var packet = new byte[1 + page.Length];
-                    packet[0] = 0x01;
-                    page.CopyTo(packet.AsSpan(1));
-                    oggSink.Position = 0;
-                    oggSink.SetLength(0);
-                    await upstream.SendAsync(packet, WebSocketMessageType.Binary, true, cts.Token).ConfigureAwait(false);
-                }
+                _ = await Task.WhenAny(pumpClient, pumpUpstream).ConfigureAwait(false);
             }
             finally
             {
-                upstreamSendLock.Release();
+                await cts.CancelAsync().ConfigureAwait(false);
+                if (upstream is not null)
+                {
+                    await CloseGracefullyAsync(upstream).ConfigureAwait(false);
+                }
+
+                await CloseGracefullyAsync(clientSocket).ConfigureAwait(false);
+                try { await Task.WhenAll(pumpClient, pumpUpstream).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException) { }
             }
         }
-
-        var pumpClient = Task.Run(async () =>
+        finally
         {
-            var buf = new byte[64 * 1024];
-            var pending = new List<short>(FrameSamples * 4);
-            while (clientSocket.State == WebSocketState.Open && !cts.Token.IsCancellationRequested)
+            upstream?.Dispose();
+            lock (ActiveCtsLock)
             {
-                var (closed, msgType, payload) = await ReceiveFullMessageAsync(clientSocket, buf, cts.Token).ConfigureAwait(false);
-                if (closed) { break; }
-
-                if (msgType == WebSocketMessageType.Binary && payload.Length >= 2)
+                if (ReferenceEquals(s_activeSessionCts, cts))
                 {
-                    var samplesIn = BytesToInt16(payload);
-                    var samples24k = inRate == MoshiSampleRate ? samplesIn : ResampleLinear(samplesIn, inRate, MoshiSampleRate);
-                    if (Volatile.Read(ref readySignaled) == 0)
-                    {
-                        lock (preReadyBuffer)
-                        {
-                            preReadyBuffer.AddRange(samples24k);
-                            if (preReadyBuffer.Count > MoshiSampleRate * 2)
-                            {
-                                preReadyBuffer.RemoveRange(0, preReadyBuffer.Count - (MoshiSampleRate * 2));
-                            }
-                        }
-                        continue;
-                    }
-
-                    pending.AddRange(samples24k);
-                    while (pending.Count >= FrameSamples)
-                    {
-                        var chunk = pending.GetRange(0, FrameSamples).ToArray();
-                        pending.RemoveRange(0, FrameSamples);
-                        await FlushEncoderToUpstreamAsync(chunk).ConfigureAwait(false);
-                    }
-                }
-                else if (msgType == WebSocketMessageType.Text && payload.Length > 0)
-                {
-                    try
-                    {
-                        using var doc = JsonDocument.Parse(payload);
-                        if (doc.RootElement.TryGetProperty("type", out var t)
-                            && string.Equals(t.GetString(), "stop", StringComparison.OrdinalIgnoreCase))
-                        {
-                            break;
-                        }
-                    }
-                    catch (JsonException)
-                    {
-                    }
+                    s_activeSessionCts = null;
                 }
             }
-        }, CancellationToken.None);
 
-        var pumpUpstream = Task.Run(async () =>
+            SessionGate.Release();
+        }
+    }
+
+    private static async Task CloseGracefullyAsync(WebSocket ws)
+    {
+        try
         {
-            var buf = new byte[64 * 1024];
-            var opusDecoder = OpusCodecFactory.CreateDecoder(MoshiSampleRate, 1);
-            var demuxer = new OggOpusDemuxer();
-            var pcmBuf = new short[5760];
-
-            while (upstream.State == WebSocketState.Open && !cts.Token.IsCancellationRequested)
+            if (ws.State is WebSocketState.Open or WebSocketState.CloseReceived)
             {
-                var (closed, msgType, payload) = await ReceiveFullMessageAsync(upstream, buf, cts.Token).ConfigureAwait(false);
-                if (closed) { break; }
-                if (msgType != WebSocketMessageType.Binary || payload.Length == 0) { continue; }
-
-                var kind = payload[0];
-                if (kind == 0x00)
-                {
-                    Interlocked.Exchange(ref readySignaled, 1);
-                    readyGate.Set();
-                    short[] initial;
-                    lock (preReadyBuffer)
-                    {
-                        var usable = preReadyBuffer.Count / FrameSamples * FrameSamples;
-                        initial = usable > 0 ? preReadyBuffer.GetRange(0, usable).ToArray() : [];
-                        preReadyBuffer.Clear();
-                    }
-
-                    for (var i = 0; i < initial.Length; i += FrameSamples)
-                    {
-                        await FlushEncoderToUpstreamAsync(initial[i..(i + FrameSamples)]).ConfigureAwait(false);
-                    }
-
-                    await SendJsonTextSafeAsync(clientSocket, sendLock, $"{{\"type\":\"ready\",\"sample_rate\":{outRate}}}", cts.Token).ConfigureAwait(false);
-                }
-                else if (kind == 0x01 && payload.Length > 1)
-                {
-                    foreach (var pkt in demuxer.Feed(payload.AsSpan(1)))
-                    {
-                        var decoded = opusDecoder.Decode(pkt, pcmBuf, pcmBuf.Length, false);
-                        if (decoded <= 0) { continue; }
-                        var pcm24k = pcmBuf.AsSpan(0, decoded);
-                        var pcmOut = outRate == MoshiSampleRate ? pcm24k.ToArray() : ResampleLinear(pcm24k, MoshiSampleRate, outRate);
-                        await SendBinarySafeAsync(clientSocket, sendLock, Int16ToBytes(pcmOut), cts.Token).ConfigureAwait(false);
-                    }
-                }
-                else if (kind == 0x02 && payload.Length > 1)
-                {
-                    var text = Encoding.UTF8.GetString(payload, 1, payload.Length - 1);
-                    if (!string.IsNullOrEmpty(text))
-                    {
-                        var json = $"{{\"type\":\"text\",\"text\":{JsonSerializer.Serialize(text, NvidiaSparkJsonContext.Default.Options.GetTypeInfo(typeof(string))!)}}}";
-                        await SendJsonTextSafeAsync(clientSocket, sendLock, json, cts.Token).ConfigureAwait(false);
-                    }
-                }
+                using var closeCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+                await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "closed", closeCts.Token).ConfigureAwait(false);
             }
-        }, CancellationToken.None);
-
-        _ = await Task.WhenAny(pumpClient, pumpUpstream).ConfigureAwait(false);
-        await cts.CancelAsync().ConfigureAwait(false);
-        try { await Task.WhenAll(pumpClient, pumpUpstream).ConfigureAwait(false); }
-        catch (OperationCanceledException) { }
+            else if (ws.State == WebSocketState.CloseSent)
+            {
+                using var closeCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+                await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "closed", closeCts.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException)
+        {
+            try { ws.Abort(); }
+            catch (ObjectDisposedException) { }
+        }
     }
 
     internal static short[] BytesToInt16(ReadOnlySpan<byte> bytes)

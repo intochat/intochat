@@ -1,5 +1,6 @@
 import AVFoundation
 import Cocoa
+import CoreAudio
 import FlutterMacOS
 import UniformTypeIdentifiers
 
@@ -68,6 +69,9 @@ class AppDelegate: FlutterAppDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+      if let window = notification.object as? NSWindow {
+        window.contentViewController = nil
+      }
       channel.setMethodCallHandler(nil)
       engine.shutDownEngine()
       onClosed(appId)
@@ -580,9 +584,116 @@ class AppDelegate: FlutterAppDelegate {
     case "stopMicCapture":
       result(stopMicCaptureAndEncodeWav())
 
+    case "listMediaDevices":
+      result(Self.listMediaDevices())
+
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  private static func listMediaDevices() -> [String: [String]] {
+    var mics: [String] = []
+    var speakers: [String] = []
+
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioHardwarePropertyDevices,
+      mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain
+    )
+    var dataSize: UInt32 = 0
+    if AudioObjectGetPropertyDataSize(
+      AudioObjectID(kAudioObjectSystemObject),
+      &address,
+      0,
+      nil,
+      &dataSize
+    ) == noErr && dataSize > 0 {
+      let count = Int(dataSize) / MemoryLayout<AudioDeviceID>.size
+      var deviceIds = [AudioDeviceID](repeating: 0, count: count)
+      if AudioObjectGetPropertyData(
+        AudioObjectID(kAudioObjectSystemObject),
+        &address,
+        0,
+        nil,
+        &dataSize,
+        &deviceIds
+      ) == noErr {
+        for deviceId in deviceIds {
+          guard let name = coreAudioDeviceName(deviceId), !name.isEmpty else { continue }
+          if coreAudioHasChannels(deviceId, scope: kAudioDevicePropertyScopeInput),
+             !mics.contains(name) {
+            mics.append(name)
+          }
+          if coreAudioHasChannels(deviceId, scope: kAudioDevicePropertyScopeOutput),
+             !speakers.contains(name) {
+            speakers.append(name)
+          }
+        }
+      }
+    }
+
+    let discovery = AVCaptureDevice.DiscoverySession(
+      deviceTypes: [.builtInWideAngleCamera, .external],
+      mediaType: .video,
+      position: .unspecified
+    )
+    var cameras: [String] = []
+    for dev in discovery.devices {
+      let name = dev.localizedName.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !name.isEmpty, !cameras.contains(name) {
+        cameras.append(name)
+      }
+    }
+
+    return [
+      "mics": mics.isEmpty ? ["System Default"] : mics,
+      "speakers": speakers.isEmpty ? ["System Default"] : speakers,
+      "cameras": cameras.isEmpty ? ["System Default"] : cameras,
+    ]
+  }
+
+  private static func coreAudioDeviceName(_ deviceId: AudioDeviceID) -> String? {
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioObjectPropertyName,
+      mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain
+    )
+    var cfName: Unmanaged<CFString>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    let status = withUnsafeMutablePointer(to: &cfName) { ptr in
+      AudioObjectGetPropertyData(deviceId, &address, 0, nil, &size, ptr)
+    }
+    guard status == noErr, let unmanaged = cfName else { return nil }
+    let value = unmanaged.takeRetainedValue() as String
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
+  private static func coreAudioHasChannels(
+    _ deviceId: AudioDeviceID,
+    scope: AudioObjectPropertyScope
+  ) -> Bool {
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioDevicePropertyStreamConfiguration,
+      mScope: scope,
+      mElement: kAudioObjectPropertyElementMain
+    )
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(deviceId, &address, 0, nil, &size) == noErr,
+          size >= UInt32(MemoryLayout<AudioBufferList>.size) else {
+      return false
+    }
+    let raw = UnsafeMutableRawPointer.allocate(
+      byteCount: Int(size),
+      alignment: MemoryLayout<AudioBufferList>.alignment
+    )
+    defer { raw.deallocate() }
+    guard AudioObjectGetPropertyData(deviceId, &address, 0, nil, &size, raw) == noErr else {
+      return false
+    }
+    let bufferList = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+    return bufferList.contains { $0.mNumberChannels > 0 }
   }
 
   private static func parseAllowedContentTypes(filterSpec: String?, defaultExt: String? = nil) -> [UTType] {

@@ -113,6 +113,10 @@ final class KernelClient {
       'cookie': _cookies.entries.map((e) => '${e.key}=${e.value}').join('; '),
   };
 
+  Map<String, String> mediaHeaders() => _authHeaders();
+  String resolveMediaUri(String uri) =>
+      uri.startsWith('/') && !uri.startsWith('//') ? baseUri.resolve(uri).toString() : uri;
+
   void _captureCookies(http.Response response) {
     final setCookie = response.headers['set-cookie'];
     if (setCookie == null || setCookie.isEmpty) return;
@@ -569,32 +573,15 @@ final class KernelClient {
     return r.replace(scheme: s);
   }
 
-  Future<Map<String, dynamic>> postJson(
-    String path,
-    Map<String, Object?> payload, {
-    Duration timeout = const Duration(seconds: 20),
-  }) => _postForJson(path, 'application/json', jsonEncode(payload), timeout);
+  Future<Map<String, dynamic>> postJson(String path, Map<String, Object?> payload, {Duration timeout = const Duration(seconds: 20)}) =>
+      _postForJson(path, 'application/json', jsonEncode(payload), timeout);
 
-  Future<Map<String, dynamic>> postAudioWav(
-    String path,
-    Uint8List wavBytes, {
-    Duration timeout = const Duration(seconds: 25),
-  }) => _postForJson(path, 'audio/wav', wavBytes, timeout);
+  Future<Map<String, dynamic>> postAudioWav(String path, Uint8List wavBytes, {Duration timeout = const Duration(seconds: 25)}) =>
+      _postForJson(path, 'audio/wav', wavBytes, timeout);
 
-  Future<Map<String, dynamic>> _postForJson(
-    String path,
-    String contentType,
-    Object body,
-    Duration timeout,
-  ) async {
+  Future<Map<String, dynamic>> _postForJson(String path, String contentType, Object body, Duration timeout) async {
     await ensureAuthenticated();
-    final res = await _http
-        .post(
-          baseUri.resolve(path),
-          headers: {'content-type': contentType, ..._authHeaders()},
-          body: body,
-        )
-        .timeout(timeout);
+    final res = await _http.post(baseUri.resolve(path), headers: {'content-type': contentType, ..._authHeaders()}, body: body).timeout(timeout);
     _captureCookies(res);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       final detail = _extractErrorMessage(res.body);

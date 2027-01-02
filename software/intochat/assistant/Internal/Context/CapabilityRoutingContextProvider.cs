@@ -5,6 +5,7 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Capabilities;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.UI.Signals;
@@ -33,7 +34,10 @@ internal sealed class CapabilityRoutingContextProvider(
     AiEnterprisePolicy? enterprisePolicy = null,
     IReadOnlyList<AITool>? additionalTools = null,
     string? turnPrompt = null,
-    INeuronProxies? neuronProxies = null) : AIContextProvider
+    INeuronProxies? neuronProxies = null,
+    IFastCdcInformationStore? casStore = null,
+    IStorageMounts? storageMounts = null,
+    TimeProvider? clock = null) : AIContextProvider
 {
     public const int MaxSelectedTools = 12;
     public const float MinSimilarityThreshold = 0.25f;
@@ -229,6 +233,7 @@ internal sealed class CapabilityRoutingContextProvider(
         if (neuronProxies is not null)
         {
             TryAdd(DigitalBrainToolFunctions.CreateModelsActive(neuronProxies, brain));
+            TryAdd(DigitalBrainToolFunctions.CreateGenerateImage(neuronProxies, brain, casStore, storageMounts, clock));
             TryAdd(DigitalBrainToolFunctions.CreateSettingsUpdate(neuronProxies, brain));
             TryAdd(DigitalBrainToolFunctions.CreateOrchestrationActive(neuronProxies, brain));
             TryAdd(DigitalBrainToolFunctions.CreateOrchestrationSteer(neuronProxies, brain));

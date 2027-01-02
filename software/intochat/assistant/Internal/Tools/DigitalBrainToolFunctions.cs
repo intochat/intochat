@@ -3,8 +3,11 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using IntoChat.Invocation;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Media;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.Tools.Work;
 using IntoChat.Sdk.UI.Screens;
@@ -18,12 +21,26 @@ namespace IntoChat.Software.Assistant.Internal.Tools;
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(int?))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(Dictionary<string, object?>))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(GeneratedImageCardPayload))]
 [JsonSerializable(typeof(DigitalBrainContractSummary[]))]
 internal sealed partial class AssistantToolsJsonContext : JsonSerializerContext;
 
 internal sealed record DigitalBrainContractSummary(string Contract, string Alias, string Description);
+
+internal sealed record GeneratedImageCardPayload(
+    string Kind,
+    string CardId,
+    string Title,
+    string Uri,
+    string? StoragePath,
+    string Model,
+    int Width,
+    int Height,
+    int Bytes);
 
 internal static class DigitalBrainToolFunctions
 {
@@ -227,6 +244,145 @@ internal static class DigitalBrainToolFunctions
                 Description = "Get the currently active AI model, provider, and routing profile.",
                 SerializerOptions = SerializerOptions,
             });
+
+    public static AIFunction CreateGenerateImage(
+        INeuronProxies proxies,
+        BrainId brain,
+        IFastCdcInformationStore? casStore = null,
+        IStorageMounts? storageMounts = null,
+        TimeProvider? clock = null)
+        => AIFunctionFactory.Create(
+            async (string prompt, int width = 512, int height = 512, CancellationToken ct = default) =>
+            {
+                if (string.IsNullOrWhiteSpace(prompt))
+                {
+                    return "Parameter 'prompt' is required.";
+                }
+
+                var fabric = proxies.Get<IModelFabric>(new NeuronId(brain, IModelFabric.TypeName, IModelFabric.DefaultKey));
+                var w = Math.Clamp(width, 256, 1024);
+                var h = Math.Clamp(height, 256, 1024);
+                var cleanPrompt = prompt.Trim();
+                var res = await fabric.GenerateImageAsync(new IntoChat.Sdk.AI.Media.ImageGenerationRequest(cleanPrompt, Size: $"{w}x{h}"), ct);
+
+                string uri;
+                if (casStore is not null)
+                {
+                    var mediaType = string.IsNullOrWhiteSpace(res.Image.MediaType) ? "image/png" : res.Image.MediaType;
+                    var put = await casStore.PutAsync(res.Image.Content, mediaType, ct).ConfigureAwait(false);
+                    uri = $"/brains/{Uri.EscapeDataString(brain.Value)}/ai/media/cas/{put.Manifest.RootCid.Value}";
+                }
+                else
+                {
+                    uri = $"data:{(string.IsNullOrWhiteSpace(res.Image.MediaType) ? "image/png" : res.Image.MediaType)};base64,{Convert.ToBase64String(res.Image.Content)}";
+                }
+
+                var storagePath = await TrySaveToDefaultStorageAsync(storageMounts, brain, cleanPrompt, res.Image.Content, clock ?? TimeProvider.System, ct).ConfigureAwait(false);
+                var title = cleanPrompt.Length > 64 ? cleanPrompt[..61] + "..." : cleanPrompt;
+                var payload = new GeneratedImageCardPayload(
+                    Kind: "generated_image",
+                    CardId: res.OperationId.ToString("N"),
+                    Title: title,
+                    Uri: uri,
+                    StoragePath: storagePath,
+                    Model: res.Model,
+                    Width: w,
+                    Height: h,
+                    Bytes: res.Image.Content.Length);
+                return JsonSerializer.Serialize(payload, AssistantToolsJsonContext.Default.GeneratedImageCardPayload);
+            },
+            new AIFunctionFactoryOptions
+            {
+                Name = "generate_image",
+                Description = "Generate an image, logo, icon, or illustration using the active IntoChat image model (e.g. FLUX.1-schnell), store it in IntoChat storage, and display it inline in chat.",
+                SerializerOptions = SerializerOptions,
+            });
+
+    private static async Task<string?> TrySaveToDefaultStorageAsync(
+        IStorageMounts? storageMounts,
+        BrainId brain,
+        string prompt,
+        byte[] content,
+        TimeProvider clock,
+        CancellationToken ct)
+    {
+        if (storageMounts is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var mounts = await storageMounts.ListAsync(brain, ct).ConfigureAwait(false);
+            var mount = mounts.FirstOrDefault(static m => m.SourceKind == StorageSourceKind.Workspace)
+                ?? mounts.FirstOrDefault(static m => m.Label.Contains("local", StringComparison.OrdinalIgnoreCase))
+                ?? mounts.FirstOrDefault();
+            if (mount is null)
+            {
+                return null;
+            }
+
+            var roots = await mount.Storage.Roots(ct).ConfigureAwait(false);
+            var rootFolderId = roots.Count > 0 ? roots[0].Id : new ItemId(mount.ConnectionKey);
+            var targetFolderId = rootFolderId;
+
+            var existingFolder = await mount.Storage.ResolvePath("Generated Images", ct).ConfigureAwait(false);
+            if (existingFolder is { Kind: ItemKind.Folder })
+            {
+                targetFolderId = existingFolder.Id;
+            }
+            else
+            {
+                _ = await mount.Storage.Write(WritePlan.CreateFolder(rootFolderId, "Generated Images"), ct).ConfigureAwait(false);
+                var created = await mount.Storage.ResolvePath("Generated Images", ct).ConfigureAwait(false);
+                if (created is { Kind: ItemKind.Folder })
+                {
+                    targetFolderId = created.Id;
+                }
+            }
+
+            var stamp = clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            var slug = SanitizeFileSlug(prompt);
+            var fileName = $"{stamp}-{slug}.png";
+            _ = await mount.Storage.Write(
+                WritePlan.WriteFile(targetFolderId, fileName, content, ConflictPolicy.Overwrite),
+                ct).ConfigureAwait(false);
+            return $"storage://{mount.Label}/Generated Images/{fileName}";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+            return null;
+        }
+    }
+
+    private static string SanitizeFileSlug(string prompt)
+    {
+        var chars = new char[Math.Min(32, prompt.Length)];
+        var len = 0;
+        var lastDash = false;
+        foreach (var ch in prompt)
+        {
+            if (len >= chars.Length)
+            {
+                break;
+            }
+
+            if (char.IsLetterOrDigit(ch))
+            {
+                chars[len++] = char.ToLowerInvariant(ch);
+                lastDash = false;
+            }
+            else if (!lastDash && len > 0)
+            {
+                chars[len++] = '-';
+                lastDash = true;
+            }
+        }
+
+        var result = new string(chars, 0, len).Trim('-');
+        return result.Length > 0 ? result : "image";
+    }
 
     public static AITool CreateSettingsUpdate(INeuronProxies proxies, BrainId brain)
     {

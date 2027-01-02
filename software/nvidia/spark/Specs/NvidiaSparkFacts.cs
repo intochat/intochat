@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text;
+using System.Text.Json;
 using Concentus;
 using Concentus.Enums;
 using Concentus.Oggfile;
@@ -146,5 +148,20 @@ public sealed class NvidiaSparkFacts
         Assert.Equal(pcm16k, NvidiaSparkPersonaPlexBridge.BytesToInt16(raw));
         var resampled = NvidiaSparkPersonaPlexBridge.ResampleLinear(pcm16k, 16_000, 24_000);
         Assert.Equal(480, resampled.Length);
+    }
+
+    [Fact]
+    public void RewriteChatPayloadClampsMaxTokensAgainstConfiguredContextLimit()
+    {
+        var bigPrompt = new string('x', 30_000); // ~10,000 est tokens
+        var json = $$"""{"model":"intochat/auto","stream":true,"max_tokens":8192,"messages":[{"role":"user","content":"{{bigPrompt}}"}]}""";
+        using var doc = JsonDocument.Parse(json);
+        var rewritten = NvidiaSparkEndpoints.RewriteChatPayload(doc.RootElement, "deepseek-v4-flash", stream: true, maxModelLen: 12_288);
+        using var outDoc = JsonDocument.Parse(rewritten);
+
+        Assert.Equal("deepseek-v4-flash", outDoc.RootElement.GetProperty("model").GetString());
+        var clamped = outDoc.RootElement.GetProperty("max_tokens").GetInt32();
+        Assert.InRange(clamped, 256, 2_200);
+        Assert.True(outDoc.RootElement.GetProperty("stream_options").GetProperty("include_usage").GetBoolean());
     }
 }

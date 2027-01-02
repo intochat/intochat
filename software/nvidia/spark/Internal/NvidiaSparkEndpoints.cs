@@ -120,7 +120,7 @@ internal static class NvidiaSparkEndpoints
             resolvedModel = "deepseek-v4-flash";
         }
 
-        var rewrittenBody = RewriteChatPayload(root, resolvedModel, stream);
+        var rewrittenBody = RewriteChatPayload(root, resolvedModel, stream, cluster.Options.MaxModelLen);
         var client = httpFactory.CreateClient(NvidiaSparkClusterService.HttpClientName);
         using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(upstreamBase, "/v1/chat/completions"))
         {
@@ -280,7 +280,13 @@ internal static class NvidiaSparkEndpoints
         var outRate = int.TryParse(http.Request.Query["output_rate"].FirstOrDefault(), out var r2) ? r2 : 24_000;
 
         using var ws = await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
-        await NvidiaSparkPersonaPlexBridge.RunAsync(ws, cluster.Options.PersonaPlexWsEndpoint, voice, prompt, inRate, outRate, ct).ConfigureAwait(false);
+        try
+        {
+            await NvidiaSparkPersonaPlexBridge.RunAsync(ws, cluster.Options.PersonaPlexWsEndpoint, voice, prompt, inRate, outRate, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or System.Net.WebSockets.WebSocketException or IOException)
+        {
+        }
         return Results.Empty;
     }
 
@@ -301,8 +307,11 @@ internal static class NvidiaSparkEndpoints
         return false;
     }
 
-    private static byte[] RewriteChatPayload(JsonElement root, string resolvedModel, bool stream)
+    internal static byte[] RewriteChatPayload(JsonElement root, string resolvedModel, bool stream, int maxModelLen = 12_288)
     {
+        var estPromptTokens = EstimatePromptTokens(root);
+        var safeMaxTokens = Math.Max(256, maxModelLen - estPromptTokens - 256);
+
         using var ms = new MemoryStream();
         using var writer = new Utf8JsonWriter(ms);
         writer.WriteStartObject();
@@ -312,6 +321,12 @@ internal static class NvidiaSparkEndpoints
             if (prop.NameEquals("model"))
             {
                 writer.WriteString("model", resolvedModel);
+            }
+            else if ((prop.NameEquals("max_tokens") || prop.NameEquals("max_completion_tokens"))
+                && prop.Value.ValueKind == JsonValueKind.Number
+                && prop.Value.TryGetInt32(out var requestedMax))
+            {
+                writer.WriteNumber(prop.Name, Math.Min(requestedMax, safeMaxTokens));
             }
             else
             {
@@ -331,6 +346,26 @@ internal static class NvidiaSparkEndpoints
         writer.WriteEndObject();
         writer.Flush();
         return ms.ToArray();
+    }
+
+    private static int EstimatePromptTokens(JsonElement root)
+    {
+        var chars = 0;
+        if (root.TryGetProperty("messages", out var msgs) && msgs.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var msg in msgs.EnumerateArray())
+            {
+                chars += 16;
+                chars += msg.GetRawText().Length;
+            }
+        }
+
+        if (root.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array)
+        {
+            chars += tools.GetRawText().Length;
+        }
+
+        return Math.Max(0, (chars + 2) / 3);
     }
 
     private static void ParseSseTelemetry(

@@ -64,6 +64,7 @@ services:
       - TP_SOCKET_IFNAME=enp1s0f1np1
       - NCCL_NET_GDR_LEVEL=3
       - VLLM_ENABLE_ROCE_ALLREDUCE=1
+      - B12X_ROCE_SPIN_LIMIT=400000000
       - DG_JIT_USE_NVRTC=0
       - VLLM_USE_BREAKABLE_CUDAGRAPH=1
       - RAY_memory_monitor_refresh_ms=0
@@ -84,13 +85,13 @@ services:
         --host 127.0.0.1 --port 8001
         --tensor-parallel-size 2
         --distributed-executor-backend ray
-        --gpu-memory-utilization 0.70
+        --gpu-memory-utilization 0.71
         --kv-cache-dtype fp8
         --block-size 256
         --max-model-len 12288
         --max-num-seqs 4
         --max-num-batched-tokens 4096
-        --max-cudagraph-capture-size 32
+        --max-cudagraph-capture-size 8
         --load-format auto
         --reasoning-parser deepseek_v4
         --tokenizer-mode deepseek_v4

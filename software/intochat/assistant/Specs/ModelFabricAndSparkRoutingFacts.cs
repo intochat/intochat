@@ -1,9 +1,12 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Capabilities;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Software.Assistant.Contracts;
+using IntoChat.Software.Assistant.Internal.Capabilities;
 using IntoChat.Software.Assistant.Internal.Context;
 using IntoChat.Software.Assistant.Internal.Providers;
 using IntoChat.Software.Assistant.Internal.Provisioning;
@@ -275,6 +278,45 @@ public sealed class ModelFabricAndSparkRoutingFacts
                 File.Delete(tempFile);
             }
         }
+    }
+
+    [Fact]
+    public void ReasoningSseAdapterHandlerTranslatesDeltaReasoningIntoThinkTags()
+    {
+        var inReasoning = false;
+        var c1 = ReasoningSseAdapterHandler.TransformLine(
+            """data: {"choices":[{"index":0,"delta":{"reasoning":"Step 1"}}]}""",
+            ref inReasoning);
+        Assert.True(inReasoning);
+        Assert.Contains("<think>Step 1", c1, StringComparison.Ordinal);
+
+        var c2 = ReasoningSseAdapterHandler.TransformLine(
+            """data: {"choices":[{"index":0,"delta":{"reasoning":" Step 2"}}]}""",
+            ref inReasoning);
+        Assert.True(inReasoning);
+        Assert.Contains("\"content\":\" Step 2\"", c2, StringComparison.Ordinal);
+
+        var c3 = ReasoningSseAdapterHandler.TransformLine(
+            """data: {"choices":[{"index":0,"delta":{"content":"Final answer"}}]}""",
+            ref inReasoning);
+        Assert.False(inReasoning);
+        Assert.Contains("</think>Final answer", c3, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CapabilityIndexIncludesGenerateImageAndScoresLogoRequestsAboveThreshold()
+    {
+        var all = CapabilityIndex.ScoreInMemory(
+            [
+                new CapabilityDescriptor("generate_image", CapabilityKind.Tool, "Generate Image", "Generate an image, logo, or illustration.", ["image", "generate", "logo", "draw", "picture", "art", "illustration", "icon", "flux"], ["Generate a logo for IntoChat"]),
+                new CapabilityDescriptor("models_active", CapabilityKind.Tool, "Active AI Model", "Get active model", ["model", "provider"], []),
+            ],
+            "generate logo of intochat",
+            top: 4,
+            minScore: CapabilityRoutingContextProvider.MinSimilarityThreshold);
+
+        Assert.NotEmpty(all);
+        Assert.Equal("generate_image", all[0].Capability.Id);
     }
 
     private static HttpResponseMessage JsonResponse(string json)

@@ -144,7 +144,8 @@ namespace IntoChat.Sdk.AI.Agents
         [property: Id(6)] ModelRole Role = ModelRole.Medium,
         [property: Id(7)] ModelId? ExplicitModel = null,
         [property: Id(8)] string[]? AttachmentPaths = null,
-        [property: Id(9)] string? SystemDirective = null) : Signal;
+        [property: Id(9)] string? SystemDirective = null,
+        [property: Id(10)] string? ResponseSchemaJson = null) : Signal;
 
     [GenerateSerializer, Signal("os.ai.turn.cancelled")]
     public sealed record AgentTurnCancelled(

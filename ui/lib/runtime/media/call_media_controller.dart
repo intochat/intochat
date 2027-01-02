@@ -22,9 +22,11 @@ final class CallMediaController {
     AudioOut? audioOut,
     LiveKitCallBridge? liveKit,
     TalkSocketConnector? connectTalk,
+    this.listNativeDevices,
   }) : _mic = mic ?? RecordMicStream(),
        _out = audioOut ?? AudioPlayersAudioOut(),
        _liveKit = liveKit ?? LiveKitCallBridge(),
+       _hasCustomLiveKit = liveKit != null,
        _connectTalk =
            connectTalk ??
            ((uri, headers) => WsTalkSocket.connect(uri, headers: headers));
@@ -36,6 +38,8 @@ final class CallMediaController {
   final MicStream _mic;
   final AudioOut _out;
   final LiveKitCallBridge _liveKit;
+  final bool _hasCustomLiveKit;
+  final Future<Map<String, List<String>>?> Function()? listNativeDevices;
   final TalkSocketConnector _connectTalk;
 
   TalkSocket? _socket;
@@ -49,19 +53,37 @@ final class CallMediaController {
   bool _cameraOn = false;
   bool _screenSharing = false;
   bool _dictating = false;
+  bool _switchingMic = false;
   String? _selectedMic;
+  String? _selectedSpeaker;
+  String? _selectedCamera;
   String? _activeRoomId;
+  Timer? _replyFlushTimer;
   final StringBuffer _replyBuffer = StringBuffer();
 
   Future<void> syncDevicesToCallsScreen() async {
     try {
-      final mics = await _mic.listInputDevices();
-      final speakers = await _liveKit.enumerateAudioOutputs();
+      Map<String, List<String>>? native;
+      try {
+        native = await (listNativeDevices ??
+            (_hasCustomLiveKit ? null : LiveKitCallBridge.readMacOsNativeDevices))
+            ?.call();
+      } catch (_) {}
+
+      final mics = native?['mics'] ?? await _mic.listInputDevices();
+      var speakers = native?['speakers'];
+      var cameras = native?['cameras'];
+      if (speakers == null || cameras == null) {
+        final dev = await _liveKit.enumerateAllDevices();
+        speakers ??= dev.outputs;
+        cameras ??= dev.cameras;
+      }
+
       await client.dispatchScreenAct(
         appId: 'calls',
         target: '.',
         signal: 'calls.screen.sync-devices',
-        value: jsonEncode({'mics': mics, 'speakers': speakers}),
+        value: jsonEncode({'mics': mics, 'speakers': speakers, 'cameras': cameras}),
       );
     } catch (_) {}
   }
@@ -85,6 +107,8 @@ final class CallMediaController {
         await joinGroupRoom(room);
       case 'calls.screen.leave':
         await endCall();
+      case 'calls.screen.toggle-device-picker':
+        unawaited(syncDevicesToCallsScreen());
       case 'calls.screen.toggle-mute':
         _micMuted = !_micMuted;
         if (_liveKit.isConnected) {
@@ -101,9 +125,52 @@ final class CallMediaController {
           await _liveKit.setScreenShareEnabled(_screenSharing);
         }
       case 'calls.screen.select-mic':
-        _selectedMic = cmd.value?.trim();
+        await _selectMic(cmd.value?.trim());
+      case 'calls.screen.select-speaker':
+        await _selectSpeaker(cmd.value?.trim());
+      case 'calls.screen.select-camera':
+        await _selectCamera(cmd.value?.trim());
       case 'calls.screen.barge-in':
         interruptAssistant();
+    }
+  }
+
+  Future<void> _selectMic(String? label) async {
+    _selectedMic = label;
+    if (_liveKit.isConnected) {
+      await _liveKit.selectAudioInput(label);
+    }
+    if (_socket == null || _switchingMic) return;
+    _switchingMic = true;
+    try {
+      await _mic.stop();
+      await _micSub?.cancel();
+      _micSub = null;
+      final frames = await _mic.start(deviceLabel: _selectedMic);
+      if (_socket == null) {
+        await _mic.stop();
+        return;
+      }
+      _micSub = frames.listen((Uint8List pcm) {
+        if (!_micMuted) {
+          _socket?.sendAudio(pcm);
+        }
+      });
+    } catch (_) {
+    } finally {
+      _switchingMic = false;
+    }
+  }
+
+  Future<void> _selectSpeaker(String? label) async {
+    _selectedSpeaker = label;
+    await _liveKit.selectAudioOutput(_selectedSpeaker);
+  }
+
+  Future<void> _selectCamera(String? label) async {
+    _selectedCamera = label;
+    if (_liveKit.isConnected) {
+      await _liveKit.selectVideoInput(_selectedCamera);
     }
   }
 
@@ -209,6 +276,9 @@ final class CallMediaController {
     required String engineLabel,
   }) async {
     final uri = client.resolveWsUri(wsPath);
+    if (_selectedSpeaker != null) {
+      await _liveKit.selectAudioOutput(_selectedSpeaker);
+    }
     final socket = await _connectTalk(uri, client.wsAuthHeaders());
     _socket = socket;
     await _out.start(_replySampleRate);
@@ -293,20 +363,31 @@ final class CallMediaController {
   void _onTalkEvent(TalkSocketEvent event) {
     switch (event) {
       case TalkStateSocketEvent(:final state):
-        if (state == 'listening' && _replyBuffer.isNotEmpty) {
-          final full = _replyBuffer.toString().trim();
-          _replyBuffer.clear();
-          if (full.isNotEmpty) {
-            unawaited(_appendTranscript('Assistant', full));
-          }
+        if (state == 'listening') {
+          _flushReplyBuffer();
         }
         unawaited(_syncMediaState(phase: 'live', agentPhase: state));
       case TalkHeardSocketEvent(:final text):
         unawaited(_appendTranscript('You', text));
       case TalkReplySocketEvent(:final delta):
         _replyBuffer.write(delta);
+        if (delta.contains('.') ||
+            delta.contains('!') ||
+            delta.contains('?') ||
+            delta.contains('\n') ||
+            _replyBuffer.length >= 160) {
+          _flushReplyBuffer();
+        } else {
+          _replyFlushTimer?.cancel();
+          _replyFlushTimer = Timer(
+            const Duration(milliseconds: 650),
+            _flushReplyBuffer,
+          );
+        }
       case TalkCancelSocketEvent():
         _out.flush();
+        _replyFlushTimer?.cancel();
+        _replyFlushTimer = null;
         _replyBuffer.clear();
         unawaited(_syncMediaState(phase: 'live', agentPhase: 'listening'));
       case TalkErrorSocketEvent(
@@ -328,6 +409,17 @@ final class CallMediaController {
             periodKey: periodKey,
           ),
         );
+    }
+  }
+
+  void _flushReplyBuffer() {
+    _replyFlushTimer?.cancel();
+    _replyFlushTimer = null;
+    if (_replyBuffer.isEmpty) return;
+    final full = _replyBuffer.toString().trim();
+    _replyBuffer.clear();
+    if (full.isNotEmpty) {
+      unawaited(_appendTranscript('Ino', full));
     }
   }
 
@@ -368,9 +460,9 @@ final class CallMediaController {
     }
 
     _dictating = false;
+    await _mic.stop();
     await _dictationSub?.cancel();
     _dictationSub = null;
-    await _mic.stop();
     final pcm = _dictationPcm.takeBytes();
     if (pcm.length < 320) return;
     final wav = _wrapWav(pcm, 16000);
@@ -440,15 +532,15 @@ final class CallMediaController {
 
   Future<void> _teardownActiveSession() async {
     _activeRoomId = null;
-    _replyBuffer.clear();
+    _flushReplyBuffer();
+    await _mic.stop();
     await _micSub?.cancel();
     _micSub = null;
+    await _out.stop();
     await _audioSub?.cancel();
     _audioSub = null;
     await _eventsSub?.cancel();
     _eventsSub = null;
-    await _mic.stop();
-    await _out.stop();
     final socket = _socket;
     _socket = null;
     if (socket != null) {

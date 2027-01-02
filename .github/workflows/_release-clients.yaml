@@ -35,15 +35,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: win-x64,   os: windows-latest, flutter_flag: '' }
-          - { platform: linux-x64, os: ubuntu-24.04,   flutter_flag: '--enable-linux-desktop' }
-          - { platform: osx-arm64, os: macos-15,       flutter_flag: '--enable-macos-desktop' }
+          - { platform: win-x64,     os: windows-latest,  flutter_flag: '' }
+          - { platform: linux-x64,   os: ubuntu-24.04,    flutter_flag: '--enable-linux-desktop' }
+          - { platform: linux-arm64, os: ubuntu-24.04-arm, flutter_flag: '--enable-linux-desktop' }
+          - { platform: osx-arm64,   os: macos-15,        flutter_flag: '--enable-macos-desktop' }
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.commit }}
 
-      - if: matrix.platform == 'linux-x64'
+      - if: startsWith(matrix.platform, 'linux-')
         run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev fuse libfuse2 dpkg-dev zstd libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libasound2-dev libepoxy-dev
 
       - uses: ./.github/actions/setup-toolchain

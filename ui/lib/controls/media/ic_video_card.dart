@@ -7,6 +7,7 @@ import 'package:naked_ui/naked_ui.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_local_image.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_media_scope.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
@@ -48,9 +49,11 @@ final class IcVideoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
+    final media = IcMediaScope.maybeOf(context);
     final poster = buildIcUriImage(
-      posterUri,
+      posterUri != null ? (media?.resolveUri(posterUri!) ?? posterUri) : null,
       fit: BoxFit.cover,
+      headers: media?.headers(),
       errorBuilder: (_, _, _) => _posterFallback(t),
     );
     return Container(
@@ -166,9 +169,11 @@ final class _IcVideoPreviewOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
+    final media = IcMediaScope.maybeOf(context);
     final poster = buildIcUriImage(
-      posterUri,
+      posterUri != null ? (media?.resolveUri(posterUri!) ?? posterUri) : null,
       fit: BoxFit.contain,
+      headers: media?.headers(),
       errorBuilder: (_, _, _) => const SizedBox.shrink(),
     );
     return GestureDetector(

@@ -6,6 +6,7 @@ using IntoChat.Software.Assistant.Internal.Activity;
 using IntoChat.Software.Assistant.Internal.Agents;
 using IntoChat.Software.Assistant.Internal.Approvals;
 using IntoChat.Software.Assistant.Internal.Capabilities;
+using IntoChat.Software.Assistant.Internal.Media;
 using IntoChat.Software.Assistant.Internal.Providers;
 using IntoChat.Software.Assistant.Internal.Provisioning;
 using IntoChat.Software.Assistant.Internal.Tools;
@@ -108,6 +109,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
 
         services.TryAddSingleton<IComputeQuotaTracker, InMemoryComputeQuotaTracker>();
         services.TryAddTransient<QuotaCapturingDelegatingHandler>();
+        services.TryAddTransient<ReasoningSseAdapterHandler>();
 
         services.AddSoftwareHttpClient<IntoChatInferenceHttpClient>(
             PackageId,
@@ -115,7 +117,8 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             SecretHeaderBinding.Bearer("provider.intochat.api_key"),
             resilience: HttpResilienceProfile.None,
             configure: static c => c.BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/openai/"))
-            .AddHttpMessageHandler<QuotaCapturingDelegatingHandler>();
+            .AddHttpMessageHandler<QuotaCapturingDelegatingHandler>()
+            .AddHttpMessageHandler<ReasoningSseAdapterHandler>();
 
         services.AddSoftwareHttpClient<HuggingFaceArtifactHttpClient>(
             PackageId,
@@ -155,7 +158,8 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             EgressPolicy.PrivateNetworkAllowed,
             SecretHeaderBinding.Bearer("provider.openai.api_key"),
             resilience: HttpResilienceProfile.None,
-            configure: static c => c.BaseAddress = new Uri("https://api.openai.com/v1/"));
+            configure: static c => c.BaseAddress = new Uri("https://api.openai.com/v1/"))
+            .AddHttpMessageHandler<ReasoningSseAdapterHandler>();
 
         services.AddSoftwareHttpClient<GoogleGeminiHttpClient>(
             PackageId,
@@ -194,6 +198,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Sdk.Settings.ISettingsContributor, AssistantSettingsContributor>());
         _ = services.AddModuleEndpoints(ProvisionerEndpoints.Map);
         _ = services.AddModuleEndpoints(BrainActivityEndpoints.Map);
+        _ = services.AddModuleEndpoints(GeneratedMediaEndpoints.Map);
 
         services.TryAddSingleton<IProviderChatClientFactory, SmartRoutingChatClientFactory>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeClientFactory, LlamaCppRuntimeClientFactory>());

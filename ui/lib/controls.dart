@@ -66,6 +66,7 @@ export 'controls/media/ic_call_dock.dart';
 export 'controls/media/ic_image_gallery_card.dart';
 export 'controls/media/ic_inline_app_card.dart';
 export 'controls/media/ic_lottie.dart';
+export 'controls/media/ic_media_scope.dart';
 export 'controls/media/ic_markdraw_card.dart';
 export 'controls/media/ic_media_grid.dart';
 export 'controls/media/ic_task_progress_card.dart';

@@ -28,6 +28,9 @@ public sealed class NvidiaSparkOptions
     [Range(0, 86_400)]
     public int MuseIdleTimeoutSeconds { get; set; } = 300;
 
+    [Range(1024, 131_072)]
+    public int MaxModelLen { get; set; } = 12_288;
+
     public bool EnableLanDiscovery { get; set; } = true;
 
     [Range(1024, 65535)]

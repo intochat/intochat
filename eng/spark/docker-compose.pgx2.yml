@@ -27,6 +27,7 @@ services:
       - TP_SOCKET_IFNAME=enp1s0f1np1
       - NCCL_NET_GDR_LEVEL=3
       - VLLM_ENABLE_ROCE_ALLREDUCE=1
+      - B12X_ROCE_SPIN_LIMIT=400000000
       - DG_JIT_USE_NVRTC=0
       - VLLM_USE_BREAKABLE_CUDAGRAPH=1
       - RAY_memory_monitor_refresh_ms=0

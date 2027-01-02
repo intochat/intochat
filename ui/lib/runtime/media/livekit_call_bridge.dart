@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:livekit_client/livekit_client.dart';
 
 typedef LiveKitParticipantsChanged = void Function(List<String> names);
@@ -36,7 +39,36 @@ final class LiveKitCallBridge {
     return tracks;
   }
 
-  Future<List<String>> enumerateAudioOutputs() async {
+  static const MethodChannel _hostShellChannel = MethodChannel(
+    'intochat.os/host_shell',
+  );
+
+  static Future<Map<String, List<String>>?> readMacOsNativeDevices() async {
+    if (kIsWeb || !Platform.isMacOS) return null;
+    final raw = await _hostShellChannel.invokeMapMethod<String, dynamic>(
+      'listMediaDevices',
+    );
+    if (raw == null) return null;
+    List<String> asList(String key) {
+      final v = raw[key];
+      if (v is! List) return const ['System Default'];
+      final list = [
+        for (final item in v)
+          if (item != null && item.toString().trim().isNotEmpty)
+            item.toString().trim(),
+      ];
+      return list.isEmpty ? const ['System Default'] : list;
+    }
+
+    return {
+      'mics': asList('mics'),
+      'speakers': asList('speakers'),
+      'cameras': asList('cameras'),
+    };
+  }
+
+  Future<({List<String> outputs, List<String> cameras})>
+      enumerateAllDevices() async {
     try {
       final devices = await Hardware.instance.enumerateDevices();
       final outputs = [
@@ -44,10 +76,77 @@ final class LiveKitCallBridge {
           if (d.kind == 'audiooutput' && d.label.trim().isNotEmpty)
             d.label.trim(),
       ];
-      return outputs.isEmpty ? const ['System Default'] : outputs;
+      final cameras = [
+        for (final d in devices)
+          if (d.kind == 'videoinput' && d.label.trim().isNotEmpty)
+            d.label.trim(),
+      ];
+      return (
+        outputs: outputs.isEmpty ? const ['System Default'] : outputs,
+        cameras: cameras.isEmpty ? const ['System Default'] : cameras,
+      );
     } catch (_) {
-      return const ['System Default'];
+      return (
+        outputs: const ['System Default'],
+        cameras: const ['System Default'],
+      );
     }
+  }
+
+  Future<List<String>> enumerateAudioOutputs() async =>
+      (await enumerateAllDevices()).outputs;
+
+  Future<List<String>> enumerateVideoInputs() async =>
+      (await enumerateAllDevices()).cameras;
+
+  Future<void> selectAudioInput(String? label) async {
+    final target = await _findDevice('audioinput', label);
+    if (target == null) return;
+    try {
+      if (_room != null) {
+        await _room!.setAudioInputDevice(target);
+      } else {
+        await Hardware.instance.selectAudioInput(target);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> selectAudioOutput(String? label) async {
+    final target = await _findDevice('audiooutput', label);
+    if (target == null) return;
+    try {
+      if (_room != null) {
+        await _room!.setAudioOutputDevice(target);
+      } else {
+        await Hardware.instance.selectAudioOutput(target);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> selectVideoInput(String? label) async {
+    final target = await _findDevice('videoinput', label);
+    if (target == null || _room == null) return;
+    try {
+      await _room!.setVideoInputDevice(target);
+    } catch (_) {}
+  }
+
+  Future<MediaDevice?> _findDevice(String kind, String? label) async {
+    if (label == null ||
+        label.trim().isEmpty ||
+        label.trim().toLowerCase() == 'system default') {
+      return null;
+    }
+    try {
+      final devices = await Hardware.instance.enumerateDevices();
+      final needle = label.trim().toLowerCase();
+      for (final d in devices) {
+        if (d.kind == kind && d.label.trim().toLowerCase() == needle) {
+          return d;
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<void> connect({

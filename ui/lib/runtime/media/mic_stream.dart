@@ -15,6 +15,7 @@ final class RecordMicStream implements MicStream {
 
   final AudioRecorder Function() _createRecorder;
   AudioRecorder? _recorder;
+  bool _stopping = false;
 
   @override
   Future<List<String>> listInputDevices() async {
@@ -33,6 +34,7 @@ final class RecordMicStream implements MicStream {
 
   @override
   Future<Stream<Uint8List>> start({String? deviceLabel}) async {
+    await stop();
     final recorder = _recorder ??= _createRecorder();
     if (!await recorder.hasPermission()) {
       throw StateError('Microphone permission was denied.');
@@ -68,14 +70,25 @@ final class RecordMicStream implements MicStream {
 
   @override
   Future<void> stop() async {
+    if (_stopping) return;
+    _stopping = true;
     final recorder = _recorder;
     _recorder = null;
-    if (recorder == null) return;
+    if (recorder == null) {
+      _stopping = false;
+      return;
+    }
     try {
-      await recorder.stop();
+      if (await recorder.isRecording()) {
+        await recorder.stop();
+      }
     } catch (_) {}
     try {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
       await recorder.dispose();
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _stopping = false;
+    }
   }
 }

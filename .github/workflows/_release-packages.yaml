@@ -34,7 +34,7 @@ jobs:
 
       - uses: ./.github/actions/setup-toolchain
 
-      - name: Publish IntoChat.Kernel binary
+      - name: Publish IntoChat.Kernel binaries (linux-x64, linux-arm64)
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
@@ -43,6 +43,10 @@ jobs:
             -c Release -r linux-x64 --self-contained \
             -o artifacts/kernel-bin "-p:IntoChatOSVersion=${RELEASE_VERSION}" -p:IntoChatOSProductionOnly=true -p:DebugType=none
           tar -I 'gzip -1' -cf artifacts/kernel-bin.tar.gz -C artifacts/kernel-bin .
+          dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj \
+            -c Release -r linux-arm64 --self-contained \
+            -o artifacts/kernel-bin-arm64 "-p:IntoChatOSVersion=${RELEASE_VERSION}" -p:IntoChatOSProductionOnly=true -p:DebugType=none
+          tar -I 'gzip -1' -cf artifacts/kernel-bin-linux-arm64.tar.gz -C artifacts/kernel-bin-arm64 .
 
       - name: Pack DigitalBrain and IntoChat SDK packages
         env:
@@ -56,7 +60,7 @@ jobs:
           set -euo pipefail
           (
             cd artifacts
-            sha256sum kernel-bin.tar.gz
+            sha256sum kernel-bin.tar.gz kernel-bin-linux-arm64.tar.gz
             (cd packages && sha256sum ./*.nupkg)
           ) | sort -k2 > artifacts/SHA256SUMS.packages
           cat artifacts/SHA256SUMS.packages
@@ -67,6 +71,7 @@ jobs:
           name: release-packages
           path: |
             artifacts/kernel-bin.tar.gz
+            artifacts/kernel-bin-linux-arm64.tar.gz
             artifacts/packages/*.nupkg
             artifacts/SHA256SUMS.packages
           compression-level: 1
@@ -104,6 +109,7 @@ jobs:
         with:
           subject-path: |
             artifacts/kernel-bin.tar.gz
+            artifacts/kernel-bin-linux-arm64.tar.gz
             artifacts/packages/*.nupkg
             artifacts/SHA256SUMS.packages
 
@@ -115,6 +121,7 @@ jobs:
           set -euo pipefail
           gh release upload "$RELEASE_TAG" \
             artifacts/kernel-bin.tar.gz \
+            artifacts/kernel-bin-linux-arm64.tar.gz \
             artifacts/packages/*.nupkg \
             artifacts/SHA256SUMS.packages \
             --repo "$GITHUB_REPOSITORY" --clobber

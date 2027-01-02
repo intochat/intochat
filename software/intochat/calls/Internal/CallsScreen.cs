@@ -45,6 +45,7 @@ internal sealed record CallsScreenState(
     [Id(14)] public long MlsEpoch { get; init; } = 1;
     [Id(15)] public string SasFingerprint { get; init; } = "";
     [Id(16)] public bool SFrameInspectorOpen { get; init; } = false;
+    [Id(17)] public string SelectedCamera { get; init; } = "System Default";
 
     public CallsScreenState()
         : this(
@@ -84,6 +85,9 @@ public sealed record CallsSelectMic(string? Value = null) : Signal;
 
 [Signal("calls.screen.select-speaker")]
 public sealed record CallsSelectSpeaker(string? Value = null) : Signal;
+
+[Signal("calls.screen.select-camera")]
+public sealed record CallsSelectCamera(string? Value = null) : Signal;
 
 [Signal("calls.screen.toggle-camera")]
 public sealed record CallsToggleCamera : Signal;
@@ -141,7 +145,8 @@ internal sealed record CallsMediaSyncPayload(
 
 internal sealed record CallsDevicesSyncPayload(
     string[]? Mics = null,
-    string[]? Speakers = null);
+    string[]? Speakers = null,
+    string[]? Cameras = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(CallsScreenState))]
@@ -168,6 +173,8 @@ internal sealed class CallsScreen(
     private string[] _remoteParticipants = [];
     private string[] _availableMics = ["System Default"];
     private string[] _availableSpeakers = ["System Default"];
+    private string[] _availableCameras = ["System Default"];
+    private const string AssistantDisplayName = "Ino";
 
     static CallsScreen()
     {
@@ -213,7 +220,7 @@ internal sealed class CallsScreen(
         var roomTitle = !inCall
             ? "Calls"
             : string.Equals(s.ActiveRoomId, "assistant", StringComparison.OrdinalIgnoreCase)
-                ? "Voice Call · Assistant"
+                ? $"Voice Call · {AssistantDisplayName}"
                 : $"Room · {s.ActiveRoomId}";
 
         var statusKind = _liveError is not null
@@ -232,8 +239,8 @@ internal sealed class CallsScreen(
                     ? "Connecting"
                     : _agentPhase switch
                     {
-                        "thinking" => "Assistant Thinking",
-                        "speaking" => "Assistant Speaking",
+                        "thinking" => $"{AssistantDisplayName} Thinking",
+                        "speaking" => $"{AssistantDisplayName} Speaking",
                         _ => "Live",
                     };
 
@@ -278,126 +285,6 @@ internal sealed class CallsScreen(
             Justify = "between",
         };
 
-        Node stageCenter;
-        if (!inCall)
-        {
-            var lobbyItems = new List<Node>();
-            if (!string.IsNullOrWhiteSpace(_liveError))
-            {
-                lobbyItems.Add(RenderCallErrorBanner("calls-lobby", s));
-            }
-
-            lobbyItems.Add(new Panel(
-                "panel:calls-lobby",
-                [
-                    Layout.VStack(
-                        Space.Md,
-                        new Heading("Voice & Group Calls", Level: 2, Subtitle: "Speak voice-to-voice with Assistant or start an E2EE group room across desktop, mobile, and web."),
-                        Layout.HStack(
-                            Space.Sm,
-                            new Button("btn:call-assistant", "Call Assistant", Command: Sends(new CallsStartAssistantCall()), Icon: "phone", Variant: ButtonVariant.Primary),
-                            new HyperlinkPill("link:ai-settings", "Configure AI & Voice", AppIcon: "settings", BrandAsset: null, Intent: new Intent(IntentKind.OpenSettings, "voice"))),
-                        new Divider("Or join a group room"),
-                        Layout.HStack(
-                            Space.Sm,
-                            new TextBox("textbox:room-id", "Room or Invite", Value: s.DraftRoomId, Placeholder: "Enter room name or invite code...", LiveChange: true).Sends(new CallsSetRoomDraft()),
-                            new Button("btn:join-room", "Join Room", Command: Sends(new CallsScreenJoinRoom(string.IsNullOrWhiteSpace(s.DraftRoomId) ? "huddle" : s.DraftRoomId)), Icon: "users", Variant: ButtonVariant.Secondary))),
-                ]));
-
-            stageCenter = new ScrollViewer(
-                "scroll:calls-lobby",
-                Layout.VStack(Space.Md, [.. lobbyItems]),
-                MaxContentWidth: 680,
-                Padding: Space.Lg);
-        }
-        else
-        {
-            var tiles = new List<Node>
-            {
-                new Panel(
-                    "tile:you",
-                    [
-                        Layout.VStack(
-                            Space.Sm,
-                            Layout.HStack(
-                                Space.Xs,
-                                new Badge("You", "accent"),
-                                new Badge(s.MicMuted ? "Muted" : "Mic Live", s.MicMuted ? "warning" : "success")),
-                            new Heading("You", Level: 3),
-                            new Text(s.CameraOff ? "Audio connected · Camera off" : "Camera active") { Tone = "muted" }),
-                    ]),
-                new Panel(
-                    "tile:assistant",
-                    [
-                        Layout.VStack(
-                            Space.Sm,
-                            Layout.HStack(
-                                Space.Xs,
-                                new Badge("Assistant", "info"),
-                                new Badge(
-                                    _agentPhase switch
-                                    {
-                                        "thinking" => "Thinking",
-                                        "speaking" => "Speaking",
-                                        _ => "Listening",
-                                    },
-                                    _agentPhase == "speaking" ? "accent" : "success")),
-                            new Heading("Assistant", Level: 3),
-                            new Text(
-                                string.IsNullOrWhiteSpace(_activeEngine)
-                                    ? (s.LiveTranscriptionEnabled ? "Listening and grounding to Brain Memory" : "Listening")
-                                    : _activeEngine)
-                            {
-                                Tone = "muted",
-                            }),
-                        .. _agentPhase == "speaking"
-                            ? (Node[])[new Button("btn:interrupt-assistant", "Interrupt", Command: Sends(new CallsInterruptAssistant()), Icon: "hand", Variant: ButtonVariant.Secondary)]
-                            : [],
-                    ]),
-            };
-
-            foreach (var participant in _remoteParticipants)
-            {
-                if (string.IsNullOrWhiteSpace(participant)) { continue; }
-                tiles.Add(new Panel(
-                    $"tile:peer:{participant}",
-                    [
-                        Layout.VStack(
-                            Space.Sm,
-                            new Badge("Participant", "neutral"),
-                            new Heading(participant, Level: 3),
-                            new Text("Connected") { Tone = "muted" }),
-                    ]));
-            }
-
-            var stageChildren = new List<Node>();
-            if (!string.IsNullOrWhiteSpace(_liveError))
-            {
-                stageChildren.Add(RenderCallErrorBanner("calls-live", s));
-            }
-            else if (!string.IsNullOrWhiteSpace(s.StatusBanner))
-            {
-                stageChildren.Add(new StatusPill(StatusKind.Done, s.StatusBanner));
-            }
-
-            stageChildren.Add(new Grid(2, tiles, Gap: 14));
-            stageCenter = new ScrollViewer(
-                "scroll:calls-stage",
-                Layout.VStack(Space.Md, [.. stageChildren]),
-                Padding: Space.Md);
-        }
-
-        var dock = new CallDock(
-            "dock:calls",
-            [
-                new CallDockAction("btn:mic", s.MicMuted ? "mic-off" : "mic", s.MicMuted ? "Unmute & Audio Devices" : "Microphone & Devices", Label: null, Tone: s.MicMuted ? "danger" : "neutral", Command: Sends(new CallsToggleDevicePicker())),
-                new CallDockAction("btn:video", s.CameraOff ? "video-off" : "video", s.CameraOff ? "Turn Camera On" : "Turn Camera Off", Label: null, Tone: s.CameraOff ? "neutral" : "accent", Command: Sends(new CallsToggleCamera())),
-                new CallDockAction("btn:share", "monitor-up", s.ScreenSharing ? "Stop Sharing" : "Share Screen", Label: null, Tone: s.ScreenSharing ? "accent" : "neutral", Command: Sends(new CallsToggleScreenShare())),
-                new CallDockAction("btn:record", "disc", s.Recording ? "Stop Recording" : "Record Call", Label: null, Tone: s.Recording ? "danger" : "neutral", Command: Sends(new CallsToggleRecord())),
-                new CallDockAction("btn:copy-link", "link-2", "Copy Invite Link", Label: "Copy Link", Command: Sends(new CallsCopyLink())),
-                new CallDockAction("btn:end", "phone-off", "End Call", Label: "End Call", Tone: "danger", Command: Sends(new CallsLeaveRoom())),
-            ]);
-
         var micOptions = _availableMics
             .Append(s.SelectedMic)
             .Where(static m => !string.IsNullOrWhiteSpace(m))
@@ -412,11 +299,248 @@ internal sealed class CallsScreen(
             .Select(static sp => new ComboBoxOption(sp, sp))
             .ToArray();
 
+        var cameraOptions = _availableCameras
+            .Append(s.SelectedCamera)
+            .Where(static c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(static c => new ComboBoxOption(c, c))
+            .ToArray();
+
         var devicePickerContent = Layout.VStack(
             Space.Sm,
             new Select("select:audio-mic", "Microphone", s.SelectedMic, micOptions, Sends(new CallsSelectMic())),
             new Select("select:audio-speaker", "Speaker", s.SelectedSpeaker, speakerOptions, Sends(new CallsSelectSpeaker())),
-            new Button("btn:toggle-mute", s.MicMuted ? "Unmute Microphone" : "Mute Microphone", Command: Sends(new CallsToggleMute()), Icon: s.MicMuted ? "mic" : "mic-off", Variant: ButtonVariant.Secondary));
+            new Select("select:video-camera", "Camera", s.SelectedCamera, cameraOptions, Sends(new CallsSelectCamera())),
+            new Button(
+                "btn:toggle-mute",
+                s.MicMuted ? "Unmute Microphone" : "Mute Microphone",
+                Command: Sends(new CallsToggleMute()),
+                Icon: s.MicMuted ? "mic" : "mic-off",
+                Variant: ButtonVariant.Secondary));
+
+        Node stageCenter;
+        if (!inCall)
+        {
+            var lobbyItems = new List<Node>();
+            if (!string.IsNullOrWhiteSpace(_liveError))
+            {
+                lobbyItems.Add(RenderCallErrorBanner("calls-lobby", s));
+            }
+
+            var preCallDevicesTrigger = new Popover(
+                "popover:audio-devices",
+                Anchor: new Button("btn:lobby-devices", "Audio & Camera Devices", Command: Sends(new CallsToggleDevicePicker()), Icon: "sliders-horizontal", Variant: ButtonVariant.Secondary),
+                Content: devicePickerContent,
+                Open: s.DevicePickerOpen,
+                Placement: "below",
+                Title: "Audio & Camera Devices",
+                OnDismiss: Sends(new CallsToggleDevicePicker()));
+
+            lobbyItems.Add(new Panel(
+                "panel:calls-lobby",
+                [
+                    Layout.VStack(
+                        Space.Lg,
+                        new Row(
+                            [
+                                new Lottie(
+                                    "lottie:calls-hero-ino",
+                                    "assets/lottie/mascots/ino/ino.lottie",
+                                    StateMarker: "idle",
+                                    Width: 64,
+                                    Height: 64,
+                                    AdaptThemeColors: true,
+                                    FallbackIcon: "sparkles",
+                                    SemanticsLabel: $"{AssistantDisplayName} voice ready"),
+                                new Column(
+                                    [
+                                        new Heading($"Voice Call with {AssistantDisplayName}", Level: 2),
+                                        new Text("Full-duplex PersonaPlex voice conversation or end-to-end encrypted group audio and video room.") { Tone = "muted" },
+                                    ])
+                                {
+                                    Gap = Space.Xs,
+                                    Align = "start",
+                                },
+                            ])
+                        {
+                            Gap = Space.Md,
+                            Extents = [0, 1],
+                        },
+                        new Panel(
+                            "panel:calls-device-summary",
+                            [
+                                new Row(
+                                    [
+                                        new Column(
+                                            [
+                                                new Text("ACTIVE AUDIO HARDWARE") { Role = "overline" },
+                                                new Text($"Mic: {s.SelectedMic}  ·  Speaker: {s.SelectedSpeaker}") { Tone = "muted" },
+                                            ])
+                                        {
+                                            Gap = Space.Xs,
+                                            Align = "start",
+                                        },
+                                        preCallDevicesTrigger,
+                                    ])
+                                {
+                                    Gap = Space.Sm,
+                                    Extents = [1, 0],
+                                },
+                            ],
+                            Surface: "subtle",
+                            Padding: 12),
+                        Layout.HStack(
+                            Space.Sm,
+                            new Button("btn:call-assistant", $"Call {AssistantDisplayName}", Command: Sends(new CallsStartAssistantCall()), Icon: "phone", Variant: ButtonVariant.Primary),
+                            new HyperlinkPill("link:ai-settings", "Configure AI & Voice", AppIcon: "settings", BrandAsset: null, Intent: new Intent(IntentKind.OpenSettings, "voice"))),
+                        new Divider("Or join a group room"),
+                        new Row(
+                            [
+                                new TextBox("textbox:room-id", "Room or Invite", Value: s.DraftRoomId, Placeholder: "Enter room name or invite code...", LiveChange: true).Sends(new CallsSetRoomDraft()),
+                                new Button("btn:join-room", "Join Room", Command: Sends(new CallsScreenJoinRoom(string.IsNullOrWhiteSpace(s.DraftRoomId) ? "huddle" : s.DraftRoomId)), Icon: "users", Variant: ButtonVariant.Secondary),
+                            ])
+                        {
+                            Gap = Space.Sm,
+                            Extents = [1, 0],
+                        }),
+                ],
+                Padding: 24));
+
+            stageCenter = new ScrollViewer(
+                "scroll:calls-lobby",
+                new Column(lobbyItems) { Gap = Space.Md, MaxWidth = 720, Align = "center" },
+                MaxContentWidth: 740,
+                Padding: Space.Lg);
+        }
+        else
+        {
+            var agentLottieMarker = _agentPhase switch
+            {
+                "speaking" => "speaking",
+                "thinking" => "thinking",
+                _ => "idle",
+            };
+
+            Node[] interruptActions = _agentPhase == "speaking"
+                ? [new Button("btn:interrupt-assistant", "Interrupt", Command: Sends(new CallsInterruptAssistant()), Icon: "hand", Variant: ButtonVariant.Secondary)]
+                : [];
+
+            var heroAgentCard = new Panel(
+                "tile:assistant",
+                [
+                    Layout.VStack(
+                        Space.Md,
+                        new Row(
+                            [
+                                new Lottie(
+                                    "lottie:calls-ino-live",
+                                    "assets/lottie/mascots/ino/ino.lottie",
+                                    StateMarker: agentLottieMarker,
+                                    Width: 72,
+                                    Height: 72,
+                                    AdaptThemeColors: true,
+                                    FallbackIcon: "sparkles",
+                                    SemanticsLabel: $"{AssistantDisplayName} voice status"),
+                                new Column(
+                                    [
+                                        Layout.HStack(
+                                            Space.Xs,
+                                            new Badge(AssistantDisplayName, "info"),
+                                            new Badge(
+                                                _agentPhase switch
+                                                {
+                                                    "thinking" => "Thinking",
+                                                    "speaking" => "Speaking",
+                                                    _ => "Listening",
+                                                },
+                                                _agentPhase == "speaking" ? "accent" : "success")),
+                                        new Heading(AssistantDisplayName, Level: 2),
+                                        new Text(
+                                            string.IsNullOrWhiteSpace(_activeEngine)
+                                                ? (s.LiveTranscriptionEnabled ? "Full-duplex voice · Live captions to Brain Memory" : "Full-duplex voice")
+                                                : _activeEngine)
+                                        {
+                                            Tone = "muted",
+                                        },
+                                    ])
+                                {
+                                    Gap = Space.Xs,
+                                    Align = "start",
+                                },
+                                .. interruptActions,
+                            ])
+                        {
+                            Gap = Space.Md,
+                            Extents = interruptActions.Length > 0 ? [0, 1, 0] : [0, 1],
+                        }),
+                ],
+                Padding: 24);
+
+            var secondaryTiles = new List<Node>
+            {
+                new Panel(
+                    "tile:you",
+                    [
+                        Layout.VStack(
+                            Space.Xs,
+                            Layout.HStack(
+                                Space.Xs,
+                                new Badge("You", "accent"),
+                                new Badge(s.MicMuted ? "Muted" : "Mic Live", s.MicMuted ? "warning" : "success")),
+                            new Heading("You", Level: 3),
+                            new Text($"Mic: {s.SelectedMic} · Speaker: {s.SelectedSpeaker}") { Tone = "muted" },
+                            new Text(s.CameraOff ? "Camera off" : $"Camera: {s.SelectedCamera}") { Tone = "muted" }),
+                    ],
+                    Surface: "subtle",
+                    Padding: 16),
+            };
+
+            foreach (var participant in _remoteParticipants)
+            {
+                if (string.IsNullOrWhiteSpace(participant)) { continue; }
+                secondaryTiles.Add(new Panel(
+                    $"tile:peer:{participant}",
+                    [
+                        Layout.VStack(
+                            Space.Xs,
+                            new Badge("Participant", "neutral"),
+                            new Heading(participant, Level: 3),
+                            new Text("Connected") { Tone = "muted" }),
+                    ],
+                    Surface: "subtle",
+                    Padding: 16));
+            }
+
+            var stageChildren = new List<Node>();
+            if (!string.IsNullOrWhiteSpace(_liveError))
+            {
+                stageChildren.Add(RenderCallErrorBanner("calls-live", s));
+            }
+            else if (!string.IsNullOrWhiteSpace(s.StatusBanner))
+            {
+                stageChildren.Add(new StatusPill(StatusKind.Done, s.StatusBanner));
+            }
+
+            stageChildren.Add(heroAgentCard);
+            stageChildren.Add(secondaryTiles.Count > 1 ? new Grid(2, secondaryTiles, Gap: 12) : secondaryTiles[0]);
+            stageCenter = new ScrollViewer(
+                "scroll:calls-stage",
+                new Column(stageChildren) { Gap = Space.Md, MaxWidth = 820, Align = "center" },
+                MaxContentWidth: 840,
+                Padding: Space.Lg);
+        }
+
+        var dock = new CallDock(
+            "dock:calls",
+            [
+                new CallDockAction("btn:mic", s.MicMuted ? "mic-off" : "mic", s.MicMuted ? "Unmute Microphone" : "Mute Microphone", Label: s.MicMuted ? "Unmute" : "Mute", Tone: s.MicMuted ? "danger" : "neutral", Command: Sends(new CallsToggleMute())),
+                new CallDockAction("btn:devices", "sliders-horizontal", "Switch Microphone, Speaker, or Camera", Label: "Devices", Tone: s.DevicePickerOpen ? "accent" : "neutral", Command: Sends(new CallsToggleDevicePicker())),
+                new CallDockAction("btn:video", s.CameraOff ? "video-off" : "video", s.CameraOff ? "Turn Camera On" : "Turn Camera Off", Label: null, Tone: s.CameraOff ? "neutral" : "accent", Command: Sends(new CallsToggleCamera())),
+                new CallDockAction("btn:share", "monitor-up", s.ScreenSharing ? "Stop Sharing" : "Share Screen", Label: null, Tone: s.ScreenSharing ? "accent" : "neutral", Command: Sends(new CallsToggleScreenShare())),
+                new CallDockAction("btn:record", "disc", s.Recording ? "Stop Recording" : "Record Call", Label: null, Tone: s.Recording ? "danger" : "neutral", Command: Sends(new CallsToggleRecord())),
+                new CallDockAction("btn:copy-link", "link-2", "Copy Invite Link", Label: "Copy Link", Command: Sends(new CallsCopyLink())),
+                new CallDockAction("btn:end", "phone-off", "End Call", Label: "End Call", Tone: "danger", Command: Sends(new CallsLeaveRoom())),
+            ]);
 
         var dockWithPopover = new Column(
             [
@@ -453,8 +577,16 @@ internal sealed class CallsScreen(
                     Justify = "between",
                 },
                 new StatusPill(
-                    s.LiveTranscriptionEnabled ? StatusKind.Done : StatusKind.Idle,
-                    s.LiveTranscriptionEnabled ? "Default ON · Recording" : "Paused"),
+                    !s.LiveTranscriptionEnabled
+                        ? StatusKind.Idle
+                        : inCall
+                            ? StatusKind.Done
+                            : StatusKind.Idle,
+                    !s.LiveTranscriptionEnabled
+                        ? "Paused"
+                        : inCall
+                            ? "Live · Indexing to Brain Memory"
+                            : "Ready · Auto-indexes on call"),
             ])
         {
             Gap = Space.Xs,
@@ -464,7 +596,9 @@ internal sealed class CallsScreen(
         var transcriptItems = new List<Node>();
         if (lines.Length == 0)
         {
-            transcriptItems.Add(new Text("Start a voice call to see real-time captions indexed into Brain Memory.") { Tone = "muted" });
+            transcriptItems.Add(new Text(inCall
+                ? $"Listening for speech... Captions from you and {AssistantDisplayName} will appear here."
+                : $"Start a voice call with {AssistantDisplayName} to stream real-time captions into Brain Memory.") { Tone = "muted" });
         }
         else
         {
@@ -477,7 +611,7 @@ internal sealed class CallsScreen(
                             Space.Xs,
                             Layout.HStack(
                                 Space.Xs,
-                                new Badge(entry.Speaker, string.Equals(entry.Speaker, "Assistant", StringComparison.OrdinalIgnoreCase) ? "success" : "info"),
+                                new Badge(entry.Speaker, string.Equals(entry.Speaker, AssistantDisplayName, StringComparison.OrdinalIgnoreCase) || string.Equals(entry.Speaker, "Assistant", StringComparison.OrdinalIgnoreCase) ? "success" : "info"),
                                 new Text(entry.TimeLabel) { Tone = "muted", Tabular = true }),
                             new Text(entry.Text)),
                     ],
@@ -569,6 +703,10 @@ internal sealed class CallsScreen(
     [On]
     public Task On(CallsSelectSpeaker msg)
         => Show(State with { SelectedSpeaker = string.IsNullOrWhiteSpace(msg.Value) ? State.SelectedSpeaker : msg.Value.Trim() });
+
+    [On]
+    public Task On(CallsSelectCamera msg)
+        => Show(State with { SelectedCamera = string.IsNullOrWhiteSpace(msg.Value) ? State.SelectedCamera : msg.Value.Trim() });
 
     [On]
     public Task On(CallsToggleCamera _)
@@ -711,6 +849,7 @@ internal sealed class CallsScreen(
             if (payload is null) { return Task.CompletedTask; }
             if (payload.Mics is { Length: > 0 }) { _availableMics = payload.Mics; }
             if (payload.Speakers is { Length: > 0 }) { _availableSpeakers = payload.Speakers; }
+            if (payload.Cameras is { Length: > 0 }) { _availableCameras = payload.Cameras; }
             return ShowEphemeral(State);
         }
         catch (JsonException)

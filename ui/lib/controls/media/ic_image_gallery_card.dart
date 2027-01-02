@@ -6,6 +6,7 @@ import 'package:naked_ui/naked_ui.dart';
 
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_local_image.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_media_scope.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
@@ -48,6 +49,8 @@ final class IcImageGalleryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
+    final media = IcMediaScope.maybeOf(context);
+    final headers = media?.headers();
     if (images.isEmpty) return const SizedBox.shrink();
     return Container(
       padding: EdgeInsets.all(t.space.p8),
@@ -94,8 +97,9 @@ final class IcImageGalleryCard extends StatelessWidget {
                         fit: StackFit.expand,
                         children: [
                           buildIcUriImage(
-                                img.uri,
+                                media?.resolveUri(img.uri) ?? img.uri,
                                 fit: BoxFit.cover,
+                                headers: headers,
                                 errorBuilder: (_, _, _) =>
                                     _fallbackTile(t, img.caption ?? img.uri),
                               ) ??
@@ -165,6 +169,9 @@ final class _IcLightboxOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
+    final media = IcMediaScope.maybeOf(context);
+    final headers = media?.headers();
+    final resolvedUri = media?.resolveUri(item.uri) ?? item.uri;
     return GestureDetector(
       onTap: onClose,
       child: Container(
@@ -222,8 +229,9 @@ final class _IcLightboxOverlay extends StatelessWidget {
                         maxScale: 4.0,
                         child:
                             buildIcUriImage(
-                              item.uri,
+                              resolvedUri,
                               fit: BoxFit.contain,
+                              headers: headers,
                               errorBuilder: (_, _, _) => Center(
                                 child: Text(item.uri, style: t.type.caption),
                               ),
