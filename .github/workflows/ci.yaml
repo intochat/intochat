@@ -68,8 +68,10 @@ jobs:
               - '*.slnx'
               - '*.csproj'
               - 'eng/**'
+              - 'tools/IntoChat.Aspire/**'
               - 'tools/IntoChat.Release/**'
-              - '.github/workflows/{ci,release}.yaml'
+              - '.github/actions/setup-toolchain/**'
+              - '.github/workflows/{ci,_ci-dotnet,release}.yaml'
               - '.github/workflows/_release-*.yaml'
             dotnet:
               - '**'

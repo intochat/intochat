@@ -58,7 +58,7 @@ export IntoChatOS__Auth__Password="$VERIFY_PASS"
 APP_PID=$!
 
 for _ in $(seq 1 60); do
-  if curl -fsS -u "${VERIFY_USER}:${VERIFY_PASS}" http://127.0.0.1:5399/api/os/updates/status | grep -q '"phase":"readyToApply"'; then
+  if curl -fsS -u "${VERIFY_USER}:${VERIFY_PASS}" http://127.0.0.1:5399/api/os/updates/status | grep -q '"phase":"ReadyToApply"'; then
     echo "    Update ${VER_NEXT} downloaded from GitHub and ReadyToApply!"
     break
   fi

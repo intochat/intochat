@@ -70,6 +70,18 @@ public sealed partial class ReleaseWorkflowFacts
         Assert.DoesNotContain("||", jobCondition, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("'tools/IntoChat.Release/**'")]
+    [InlineData("'tools/IntoChat.Aspire/**'")]
+    [InlineData("'.github/actions/setup-toolchain/**'")]
+    [InlineData("'.github/workflows/{ci,_ci-dotnet,release}.yaml'")]
+    public void PackagingFilter_StartsTheDryRunForTheFilesThatDefineIt(string pattern)
+    {
+        var filter = Regex.Match(Read("ci.yaml"), @"^ {12}packaging:\n(?<patterns>(?: {14}- .*\n)+)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+        Assert.Contains(pattern, filter.Groups["patterns"].Value.Split('\n').Select(static line => line.Trim(' ', '-')));
+    }
+
     private static string Read(string workflow)
         => File.ReadAllText(Path.Combine(Workflows, workflow)).ReplaceLineEndings("\n");
 

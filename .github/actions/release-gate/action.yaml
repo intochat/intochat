@@ -1,5 +1,5 @@
 name: Release Gate
-description: Derive release version from git tag (or 0.0.0 fallback) and verify the ci check-run succeeded
+description: Derive release version from git tag (or 0.0.0 fallback) and verify the newest ci run succeeded
 
 inputs:
   release_tag:
@@ -49,9 +49,13 @@ runs:
           version="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo '0.0.0')"
         fi
 
-        ok="$(gh api --paginate "repos/${REPO}/commits/${commit}/check-runs?per_page=100" \
-          --jq '.check_runs[] | select((.name == "ci" or .name == "ci / ci") and .conclusion == "success") | .conclusion')"
-        [ -n "${ok}" ] || { echo "::error::ci has not succeeded for commit ${commit}"; exit 1; }
+        # The newest run decides, and check run ids rise with time. GitHub creates the 'ci' check run only when that last job
+        # starts; 'changes' is the first job of the same workflow, so a 'changes' newer than every 'ci' is a run under way.
+        newest="$(gh api --paginate "repos/${REPO}/commits/${commit}/check-runs?filter=all&per_page=100" \
+          --jq '.check_runs[] | select(.name | test("^(ci / )?(ci|changes)$"))
+            | if .name | endswith("changes") then "\(.id) changes under way" else "\(.id) ci \(.conclusion // .status)" end' \
+          | sort -n | tail -n 1)"
+        [ "${newest#* }" = "ci success" ] || { echo "::error::the newest ci run for commit ${commit} did not succeed: ${newest:-no ci run}"; exit 1; }
 
         {
           echo "version=${version}"

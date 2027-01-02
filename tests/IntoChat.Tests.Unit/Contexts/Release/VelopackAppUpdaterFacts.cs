@@ -3,10 +3,12 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Identity.Accounts;
 using IntoChat.Kernel.Hosting;
 using IntoChat.OS.Supervisor.Updates;
+using IntoChat.Release.Distribution;
 using IntoChat.Sdk.Cloud.Boot;
 using IntoChat.Sdk.Identity;
 using IntoChat.Updates;
@@ -147,7 +149,7 @@ public sealed class VelopackAppUpdaterFacts
         await using var app = await StartUpdaterEndpointsAppAsync(
             IdentityPosture.Secured,
             updater,
-            proof: null,
+            proof,
             basicUsername: username,
             basicPassword: password);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
@@ -178,6 +180,22 @@ public sealed class VelopackAppUpdaterFacts
         Assert.Equal(4, updater.CallCount);
     }
 
+    [Fact]
+    public async Task MacOsUpdateScript_WaitsForThePhaseAsTheStatusRouteWritesIt()
+    {
+        var proof = new PresenceProofValidator(RandomNumberGenerator.GetBytes(PresenceProof.SecretByteCount));
+        var updater = new StubAppUpdater(AppUpdatePhase.ReadyToApply);
+        await using var app = await StartUpdaterEndpointsAppAsync(IdentityPosture.Open, updater, proof);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+        client.DefaultRequestHeaders.Add(PresenceProof.HeaderName, proof.Token);
+        var status = await client.GetStringAsync("/api/os/updates/status", Ct);
+
+        var script = await File.ReadAllTextAsync(Path.Combine(DistributionOptions.FindRepoRoot(), "eng", "verify-macos-update.sh"), Ct);
+        var awaited = Assert.Single(Regex.Matches(script, "grep -q '(?<text>\"phase\"[^']*)'")).Groups["text"].Value;
+
+        Assert.Contains(awaited, status, StringComparison.Ordinal);
+    }
+
     private static HttpRequestMessage[] CreateAllUpdaterRequests()
         =>
         [
@@ -196,7 +214,7 @@ public sealed class VelopackAppUpdaterFacts
     private static async Task<WebApplication> StartUpdaterEndpointsAppAsync(
         IdentityPosture posture,
         IAppUpdater updater,
-        IPresenceProof? proof,
+        IPresenceProof proof,
         string? basicUsername = null,
         string? basicPassword = null)
     {
@@ -220,11 +238,7 @@ public sealed class VelopackAppUpdaterFacts
         }
 
         builder.Configuration.AddInMemoryCollection(settings);
-        if (proof is not null)
-        {
-            builder.Services.AddSingleton<IPresenceProof>(proof);
-        }
-
+        builder.Services.AddSingleton(proof);
         builder.Services.AddSingleton(updater);
         builder.Services.AddIdentity();
         builder.Services.AddSingleton(IntoChat.Tests.TestEdge.Authority);
@@ -239,7 +253,7 @@ public sealed class VelopackAppUpdaterFacts
         return app;
     }
 
-    private sealed class StubAppUpdater : IAppUpdater
+    private sealed class StubAppUpdater(AppUpdatePhase statusPhase = AppUpdatePhase.UpToDate) : IAppUpdater
     {
         private int _callCount;
 
@@ -248,7 +262,7 @@ public sealed class VelopackAppUpdaterFacts
         public Task<AppUpdateStatus> GetStatusAsync(CancellationToken ct = default)
         {
             Interlocked.Increment(ref _callCount);
-            return Task.FromResult(new AppUpdateStatus(AppUpdatePhase.UpToDate, "1.0.0", AutoUpdatesEnabled: true));
+            return Task.FromResult(new AppUpdateStatus(statusPhase, "1.0.0", AutoUpdatesEnabled: true));
         }
 
         public Task<AppUpdateStatus> CheckForUpdatesAsync(CancellationToken ct = default)
