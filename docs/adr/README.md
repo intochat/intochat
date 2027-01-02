@@ -12,5 +12,6 @@ Settled architectural decisions for **IntoChat**. Autonomous coding agents (**An
 | [0006](0006-single-node-orleans-micro-silo.md) | Run one Orleans micro-silo per device; permanently forbid WAN multi-silo Orleans clustering | Accepted |
 | [0007](0007-open-core-cloud-boundary.md) | Keep `intochat/intochat` MIT (publishing SDKs via GitHub Packages) and `intochat/cloud` private | Accepted |
 | [0008](0008-zero-markup-byo-ai-cut-opencode.md) | Ship zero-markup BYO AI CLIs + local `Ollama`; cut redundant `OpenCode` provider | Accepted |
+| [0009](0009-iroh-native-mesh-transport.md) | Use Iroh QUIC through `native/intochat_net` as the only mesh transport; one tunnel to the kernel, access decided at the far end | Accepted |
 
 Use [docs/_templates/adr-template.md](../_templates/adr-template.md) and `.github/ISSUE_TEMPLATE/research-rfc.yml` to propose new ADRs.

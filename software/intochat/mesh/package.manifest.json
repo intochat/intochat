@@ -1,15 +1,19 @@
 {
   "id": {
     "owner": "intochat",
-    "name": "mesh"
+    "name": "mesh",
+    "fullName": "intochat/mesh"
   },
   "version": "1.0.0",
-  "title": "Sovereign Mesh Transport",
-  "description": "Peer-to-peer mTLS (:7443), WireGuard tunnel, LAN beacon, and BlindMeshRelay sync transport.",
+  "title": "Direct Peer Transport",
+  "description": "Devices screen, records of paired peers, and the Iroh QUIC transport that traffic between paired machines is built on.",
   "isolation": "HostTrusted",
   "allowOsNativeFallback": true,
+  "ociImage": null,
   "hosting": {
     "resourceName": "mesh",
+    "iconName": null,
+    "arguments": null,
     "endpoints": [
       {
         "name": "mesh",
@@ -18,20 +22,26 @@
         "scheme": "http"
       }
     ],
+    "volumes": null,
+    "bindMounts": null,
     "environment": {
-      "IntoChatOS__Modules__mesh__Options__Enabled": "true",
-      "IntoChatOS__Modules__mesh__Options__MeshPort": "7443",
-      "IntoChatOS__Modules__mesh__Options__Tls13Only": "true"
+      "IntoChatOS__Software__intochat__mesh__Enabled": "true",
+      "IntoChatOS__Software__intochat__mesh__MeshPort": "7443",
+      "IntoChatOS__Software__intochat__mesh__Tls13Only": "true"
     },
+    "containerRuntimeArgs": null,
     "explicitStart": true,
+    "mountLinuxCgroup": false,
+    "webBundle": null,
     "optionsSection": "IntoChatOS:Software:intochat:mesh"
   },
   "binaries": [],
+  "mcp": null,
   "providesNeuronAliases": [],
   "requires": [],
   "buildRequires": [],
   "extends": [],
-  "category": "Network",
+  "category": "App",
   "delivery": "BuiltIn",
   "requiredCapabilities": [],
   "providedCapabilities": [
@@ -39,5 +49,8 @@
   ],
   "scripts": [],
   "knowledge": [],
-  "allowedEgressSniHosts": []
+  "allowedEgressSniHosts": [],
+  "secrets": [],
+  "merkleRootCid": null,
+  "publisherEd25519Signature": null
 }

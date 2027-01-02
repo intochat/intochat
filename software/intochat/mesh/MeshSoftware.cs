@@ -39,7 +39,7 @@ public sealed partial class MeshSoftware : ISoftware
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         Title = "Direct Peer Transport",
-        Description = "Optional direct mTLS (:7443) peer-to-peer envelope transport, My Devices & Friends Mesh UI, and QR device pairing.",
+        Description = "Devices screen, records of paired peers, and the Iroh QUIC transport that traffic between paired machines is built on.",
         Category = SoftwareCategory.App,
         Delivery = SoftwareDeliveryKind.BuiltIn,
         Isolation = SoftwareIsolation.HostTrusted,
@@ -49,6 +49,7 @@ public sealed partial class MeshSoftware : ISoftware
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IMesh).Assembly,
         Provides = [new CapabilityId("mesh", 1)],
+        ProvidedCapabilities = ["mesh@1"],
         Hosting = new SoftwareHosting(
             ResourceName: ManifestName,
             Endpoints: [new(ManifestName, TargetPort: 7443, HostPort: 7443)],

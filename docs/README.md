@@ -31,7 +31,7 @@ IntoChat is an AI-native Operating System built on the frozen, product-agnostic 
 - [Hardware Market & Alternative Computation Substrates](research/hardware-and-alternative-compute.md) — Supply-chain chokepoints, 6 post-silicon substrates (photonic, ReRAM, phononic, mechanical, fluid, quantum), 5D quartz storage, and biological wave computation.
 - [Empirical Benchmarks & Hardware Proofs](research/benchmarks.md) — Local Qwen 14B cognitive gym (`5.3% → 100% Pass@1`), cold-brain transfer, and zero-drop rolling kernel proofs.
 - [Market, Persona & Founding Routing Validation](research/market-and-persona-validation.md) — Persona beachhead fit, pricing validation, and *Jeff vs. Van* routing origin.
-- [Architecture Decision Records (ADRs)](adr/README.md) — Settled decisions (`0001`–`0008`) with explicit rejected alternatives.
+- [Architecture Decision Records (ADRs)](adr/README.md) — Settled decisions (`0001`–`0009`) with explicit rejected alternatives.
 - [Authoring Templates](_templates/adr-template.md) — Reusable templates for ADRs, specs, and research notes (`docs/_templates/`).
 
 ## 5. Design System & Agent Contracts
