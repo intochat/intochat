@@ -108,6 +108,13 @@ __STAGE_HTML__
       return null;
     }
 
+    async function offers(api, command, param) {
+      if (typeof api.commands !== "function") return false;
+      const reply = await api.commands();
+      const found = ((reply && reply.commands) || reply || []).find((c) => c && c.id === command);
+      return !!found && (!param || String(found.params || "").includes(param));
+    }
+
     async function submitSaveRawBytes(rawBytes, saveId, rpcId, fileName, targetPath, isSaveAs) {
       if (!targetPath) {
         const errMsg = "No target file path specified for save.";
@@ -222,6 +229,21 @@ __STAGE_HTML__
                 return;
               }
             } catch (_) {}
+          }
+
+          try {
+            if (!isSaveAs && await offers(api, "doc.list") && (await api.execute("doc.list", {})).length > 1) {
+              sendBridgeReply(msg.rpcId, false, null, `Several files are open in ${studio}. Say which path to save the current one to.`);
+              return;
+            }
+            if (await offers(api, "file.saveAs", "data: true")) {
+              const file = await api.execute("file.saveAs", { data: true });
+              await submitSaveBytes(file.data, "", msg.rpcId, fileName, targetPath, isSaveAs);
+              return;
+            }
+          } catch (err) {
+            sendBridgeReply(msg.rpcId, false, null, err && err.message ? err.message : String(err));
+            return;
           }
 
           pendingRpcSave = { rpcId: msg.rpcId, targetPath, saveAs: isSaveAs };
@@ -490,7 +512,7 @@ __STAGE_HTML__
       const isWebKit = hasWebKitBridge || (/AppleWebKit/i.test(navigator.userAgent) && !/Chrome|Chromium|Edg/i.test(navigator.userAgent));
       const webkitNeedsWebGl = isWebKit && (studio === "vectorcraft" || studio === "figcraft" || studio === "cadcraft");
       const webgl = (navigator.webdriver || params.has("webgl") || webkitNeedsWebGl) ? "&webgl" : "";
-      const targetSrc = `./index.html?host=parent&save=managed&chrome=notitlebar&nosw=1&author=${encodeURIComponent(author)}${webgl}`;
+      const targetSrc = `./index.html?host=parent&save=managed&chrome=notitlebar&nosw=1&control=1&author=${encodeURIComponent(author)}${webgl}`;
       const loadFrame = () => {
         if (!frame.getAttribute("src")) frame.src = targetSrc;
       };

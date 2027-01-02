@@ -231,10 +231,10 @@ internal sealed partial class McpClientSession(IEgress? egress = null, ILogger? 
                 text.Append(txt.Text);
                 break;
             case ImageContentBlock img:
-                blobs.Add(new ToolBlob(img.MimeType ?? "application/octet-stream", Convert.ToBase64String(img.Data.Span)));
+                blobs.Add(new ToolBlob(img.MimeType ?? "application/octet-stream", Encoding.UTF8.GetString(img.Data.Span)));
                 break;
             case AudioContentBlock aud:
-                blobs.Add(new ToolBlob(aud.MimeType ?? "application/octet-stream", Convert.ToBase64String(aud.Data.Span)));
+                blobs.Add(new ToolBlob(aud.MimeType ?? "application/octet-stream", Encoding.UTF8.GetString(aud.Data.Span)));
                 break;
             default:
                 if (text.Length > 0) { text.Append('\n'); }

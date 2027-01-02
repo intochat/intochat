@@ -76,6 +76,7 @@ internal sealed record RelateQueryWireRequest(string? Cypher, Dictionary<string,
 [JsonSerializable(typeof(ScreenSummary))]
 [JsonSerializable(typeof(ScreenSnapshot))]
 [JsonSerializable(typeof(ScreenActionResult))]
+[JsonSerializable(typeof(SoftwareMcpEntry[]))]
 [JsonSerializable(typeof(ToolDescriptor))]
 [JsonSerializable(typeof(ToolDescriptor[]))]
 [JsonSerializable(typeof(ToolBlob))]

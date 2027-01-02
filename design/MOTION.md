@@ -1,6 +1,6 @@
 # IntoChat Motion & Lottie Authoring Runbook (`MOTION.md`)
 
-Canonical workflow for authoring 60fps vector animations, state machines, and transitions in **IntoChat OS** using **FigCraft MCP** (`http://127.0.0.1:31607/servers/figcraft/mcp`), **EffectCraft MCP** (`http://127.0.0.1:31607/servers/effectcraft/mcp`), and Flutter's **`IcLottie`** (`ui/lib/controls/media/ic_lottie.dart`).
+Canonical workflow for authoring 60fps vector animations, state machines, and transitions in **IntoChat OS** using **FigCraft MCP** (`/mcp/figcraft`), **EffectCraft MCP** (`/mcp/effectcraft`), and Flutter's **`IcLottie`** (`ui/lib/controls/media/ic_lottie.dart`).
 
 ---
 
@@ -8,8 +8,8 @@ Canonical workflow for authoring 60fps vector animations, state machines, and tr
 
 | Tool | MCP Endpoint | Owns | Output Artifacts |
 | :--- | :--- | :--- | :--- |
-| **FigCraft** | `http://127.0.0.1:31607/servers/figcraft/mcp` | V8 visual tokens (`IcFoundation`, `IcDensity`, `IcSemantic`, `IcTypography`), reusable UI Kit components, responsive Light/Dark screen layouts, Code Connect (`figcraft.connect.json`), and **static SVG vector masters** (`file.exportLayers`). | `design/IntoChat.figcraft`, `ui/lib/theme/figcraft_tokens.g.dart`, `sdk/IntoChat.Sdk.UI/Theme/DesignTokens.g.cs`, `design/exports/assets/*.svg` |
-| **EffectCraft** | `http://127.0.0.1:31607/servers/effectcraft/mcp` | 60fps motion rigs (`.ecproj`), easing curves matching V8 `IcMotion`, **named Bodymovin state markers** (`comp.addMarker`), frame-level visual verification (`render_frame`), and `.lottie` / Bodymovin v5.7.4 export (`file.exportLottie`). | `design/assets/motion/*.ecproj`, `ui/assets/lottie/*.lottie` |
+| **FigCraft** | `/mcp/figcraft` | V8 visual tokens (`IcFoundation`, `IcDensity`, `IcSemantic`, `IcTypography`), reusable UI Kit components, responsive Light/Dark screen layouts, Code Connect (`figcraft.connect.json`), and **static SVG vector masters** (`file.exportLayers`). | `design/IntoChat.figcraft`, `ui/lib/theme/figcraft_tokens.g.dart`, `sdk/IntoChat.Sdk.UI/Theme/DesignTokens.g.cs`, `design/exports/assets/*.svg` |
+| **EffectCraft** | `/mcp/effectcraft` | 60fps motion rigs (`.ecproj`), easing curves matching V8 `IcMotion`, **named Bodymovin state markers** (`comp.addMarker`), frame-level visual verification (`render_frame`), and `.lottie` / Bodymovin v5.7.4 export (`file.exportLottie`). | `design/assets/motion/*.ecproj`, `ui/assets/lottie/*.lottie` |
 
 > **Hard Rule:** FigCraft does **not** export Lottie animations. Author static vector artwork and UI specs in FigCraft, then animate and export `.lottie` rigs in EffectCraft.
 
@@ -17,16 +17,9 @@ Canonical workflow for authoring 60fps vector animations, state machines, and tr
 
 ## 2. Container Workspace Sync Rule (`artcraft-mcp`)
 
-The local `artcraft-mcp` container (`127.0.0.1:31607`) binds `C:\Users\vhorb\.intochat-aspire` to `/workspaces`.
+`/mcp/figcraft` and `/mcp/effectcraft` are served by the running IntoChat kernel (`dotnet intochat.cs --dev`), on the same address as `/mcp`. They drive the studio windows, which save straight into the folders shared with IntoChat.
 
-Whenever **FigCraft** (`save_file`) or **EffectCraft** (`save_project` / `file.exportLottie`) writes under `/workspaces/brains/owner/workspace/...`, you **MUST** copy the saved artifact back into the Git repository (`E:\intochat\intochat\...`) and verify its byte size and timestamp:
-
-```powershell
-# Example: sync FigCraft design system & EffectCraft motion artifacts back to repo
-Copy-Item "C:\Users\vhorb\.intochat-aspire\brains\owner\workspace\design\IntoChat.figcraft" "design\IntoChat.figcraft" -Force
-Copy-Item "C:\Users\vhorb\.intochat-aspire\brains\owner\workspace\design\assets\motion\welcome_intochat.ecproj" "design\assets\motion\welcome_intochat.ecproj" -Force
-Copy-Item "C:\Users\vhorb\.intochat-aspire\brains\owner\workspace\ui\assets\lottie\welcome_intochat.lottie" "ui\assets\lottie\welcome_intochat.lottie" -Force
-```
+Only when the optional container runs the studios (`IntoChatOS:Software:artcraft:suite:UseContainer`) do they write to its `/workspaces` volume, which is IntoChat's state folder. Then **copy each saved artifact back into the repository** from `<state folder>/brains/<brain>/workspace/...` and verify its byte size and timestamp.
 
 ---
 

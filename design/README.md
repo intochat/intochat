@@ -17,7 +17,7 @@ Canonical FigCraft UI kit, V8 visual design language, design tokens, and Code Co
 
 ## Dual-Agent Design Workflow (Antigravity + Stitch Loop)
 
-- **Antigravity (Local Desktop + FigCraft MCP):** Edits `design/IntoChat.figcraft` natively via the local `figcraft` MCP (`http://127.0.0.1:31607/servers/figcraft/mcp`), exports tokens (`figcraft_tokens.g.dart` + `figcraft_variables.json`), runs `dart run tool/sync_tokens.dart` in `ui/`, and verifies live visual parity against the running desktop window.
+- **Antigravity (Local Desktop + FigCraft MCP):** Edits `design/IntoChat.figcraft` natively via the local `figcraft` MCP (`/mcp/figcraft` on the running IntoChat kernel), exports tokens (`figcraft_tokens.g.dart` + `figcraft_variables.json`), runs `dart run tool/sync_tokens.dart` in `ui/`, and verifies live visual parity against the running desktop window.
 - **Stitch Loop (Cloud Linux Sandbox):** Consumes the committed design contract directly from this directory (`DESIGN.md`, `figcraft.connect.json`, `exports/figcraft_variables.json`) and [docs/specs/product-spec.md](../docs/specs/product-spec.md), verifying token/wire parity via `dart run tool/generate_wire.dart --verify` and Flutter Web tests.
 
 ## Rules

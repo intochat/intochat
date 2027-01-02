@@ -79,13 +79,13 @@ public sealed class ArtCraftSteps : IAsyncDisposable
         }
     }
 
-    private sealed class EmptyStorageMounts : IStorageMounts
+    internal sealed class EmptyStorageMounts : IStorageMounts
     {
         public Task<IReadOnlyList<StorageMount>> ListAsync(BrainId brain, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<StorageMount>>([]);
     }
 
-    private sealed class NoOpMcpToolProvider : ISoftwareMcpToolProvider
+    internal sealed class NoOpMcpToolProvider : ISoftwareMcpToolProvider
     {
         public IReadOnlyList<SoftwareDescriptor> ListMcpSoftware() => [];
 

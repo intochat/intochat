@@ -6,6 +6,8 @@ namespace ArtCraft.Software.Suite.Internal.Codecs;
 
 internal interface IArtCraftCodecRegistry
 {
+    bool Supports(string studioId, string tool);
+
     Task<byte[]> ExecuteAsync(
         string studioId,
         string tool,
@@ -17,6 +19,12 @@ internal interface IArtCraftCodecRegistry
 
 internal sealed class ArtCraftCodecRegistry : IArtCraftCodecRegistry
 {
+    private const string RecalculateTool = "sheet.recalculate";
+    private const string GenerateGlbTool = "sculta.generateGlb";
+
+    public bool Supports(string studioId, string tool)
+        => (studioId, tool) is ("gridcraft", RecalculateTool) or ("sculta", GenerateGlbTool);
+
     public Task<byte[]> ExecuteAsync(
         string studioId,
         string tool,
@@ -26,21 +34,12 @@ internal sealed class ArtCraftCodecRegistry : IArtCraftCodecRegistry
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        var normalizedStudio = studioId.Trim().ToLowerInvariant();
-        var bytes = normalizedStudio switch
+        return Task.FromResult((studioId, tool) switch
         {
-            "sculta" or "solidcraft" or "cadcraft" => Mesh3dCodec.GenerateBoxGlb(normalizedStudio),
-            "gridcraft" => GridCraftCodec.EvaluateCsv(inputBytes),
-            "vectorcraft" or "figcraft" => VectorAndDesignCodec.GenerateSvg(normalizedStudio, tool),
-            "photocraft" or "lightcraft" or "texturecraft" or "materialcraft" => RasterAndMediaCodec.GenerateMinimalPng(),
-            "soundcraft" => RasterAndMediaCodec.GenerateSilentWav(),
-            "pdfcraft" or "wordcraft" or "designcraft" or "deckcraft" => DocumentAndDeckCodec.GenerateMinimalPdf(normalizedStudio, tool),
-            _ => inputBytes.IsEmpty
-                ? Encoding.UTF8.GetBytes($"{{\"studio\":\"{normalizedStudio}\",\"tool\":\"{tool}\",\"uri\":\"{documentRef.Uri.Value}\"}}")
-                : inputBytes.ToArray(),
-        };
-
-        return Task.FromResult(bytes);
+            ("gridcraft", RecalculateTool) => GridCraftCodec.EvaluateCsv(inputBytes),
+            ("sculta", GenerateGlbTool) => Mesh3dCodec.GenerateBoxGlb(studioId),
+            _ => throw new NotSupportedException($"No embedded codec runs '{tool}' for '{studioId}'."),
+        });
     }
 }
 
@@ -139,56 +138,4 @@ internal static class GridCraftCodec
 
         return sum.ToString(CultureInfo.InvariantCulture);
     }
-}
-
-internal static class VectorAndDesignCodec
-{
-    public static byte[] GenerateSvg(string studioId, string tool)
-        => Encoding.UTF8.GetBytes(
-            $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" data-studio=\"{studioId}\" data-tool=\"{tool}\"><rect width=\"64\" height=\"64\" fill=\"#6366F1\"/></svg>");
-}
-
-internal static class RasterAndMediaCodec
-{
-    // Minimal valid 1x1 transparent PNG
-    private static readonly byte[] MinimalPng =
-    [
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-        0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-        0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-        0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-        0x42, 0x60, 0x82,
-    ];
-
-    public static byte[] GenerateMinimalPng() => [.. MinimalPng];
-
-    public static byte[] GenerateSilentWav()
-    {
-        using var ms = new MemoryStream(44);
-        using var bw = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true);
-        bw.Write("RIFF"u8);
-        bw.Write(36u);
-        bw.Write("WAVE"u8);
-        bw.Write("fmt "u8);
-        bw.Write(16u);
-        bw.Write((ushort)1);
-        bw.Write((ushort)1);
-        bw.Write(44100u);
-        bw.Write(88200u);
-        bw.Write((ushort)2);
-        bw.Write((ushort)16);
-        bw.Write("data"u8);
-        bw.Write(0u);
-        return ms.ToArray();
-    }
-}
-
-internal static class DocumentAndDeckCodec
-{
-    public static byte[] GenerateMinimalPdf(string studioId, string tool)
-        => Encoding.ASCII.GetBytes($"%PDF-2.0\n% ArtCraft {studioId} {tool}\n%%EOF\n");
 }

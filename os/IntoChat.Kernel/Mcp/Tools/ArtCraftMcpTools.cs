@@ -15,6 +15,7 @@ namespace IntoChat.Kernel.Mcp.Tools;
 internal sealed partial class ArtCraftMcpTools(
     INeuronProxies brain,
     McpCaller caller,
+    SoftwareMcpCatalog software,
     IStorageMounts storageMounts,
     IOptions<ArtCraftOptions> artCraftOptions,
     ILogger<ArtCraftMcpTools> logger) : KernelToolBase(caller, logger)
@@ -34,25 +35,10 @@ internal sealed partial class ArtCraftMcpTools(
         ? ArtCraftCatalog.DefaultMountRoot
         : Options.WorkspaceMountRoot.Trim().Replace('\\', '/').TrimEnd('/');
 
-    private IMcpToolConnection ToolConnection(BrainId brainId, string studioId)
-        => brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brainId, studioId));
-
-    private async Task<IMcpToolConnection> EnsureConnectedAsync(
-        BrainId brainId,
-        ArtCraftStudioDescriptor desc,
-        string mcpUrl,
-        CancellationToken ct)
+    private ISoftwareMcpServer StudioServer(string studio)
     {
-        var conn = ToolConnection(brainId, desc.Id);
-        if (await conn.ReadState(ct).ConfigureAwait(false) is not { Connected: true } state
-            || !string.Equals(state.Url, mcpUrl, StringComparison.Ordinal))
-        {
-            _ = await conn.ConnectServer(
-                new McpConnectionConfig(mcpUrl, desc.Title, ConfirmationMode: McpConfirmationMode.None),
-                ct).ConfigureAwait(false);
-        }
-
-        return conn;
+        var desc = ArtCraftCatalog.Find(studio) ?? throw new KeyNotFoundException($"ArtCraft studio '{studio}' was not found.");
+        return software.Find(desc.Id) ?? throw new KeyNotFoundException($"{desc.Title} has no tools to call.");
     }
 
     [McpServerTool(Name = StudiosListName), Description("List all 18 ArtCraft creative studios hosted by IntoChat OS, their local WASM readiness, upstream MCP status, web paths, and supported file extensions.")]
@@ -82,7 +68,7 @@ internal sealed partial class ArtCraftMcpTools(
                 KernelMcpJsonContext.Default.ArtCraftStudiosListResult));
         });
 
-    [McpServerTool(Name = ToolsListName), Description("Connect to an ArtCraft studio MCP engine (e.g. figcraft, effectcraft, gridcraft, photocraft, filmcraft) and list its live MCP tools and JSON input schemas.")]
+    [McpServerTool(Name = ToolsListName), Description("List the tools an ArtCraft studio (e.g. figcraft, effectcraft, gridcraft, photocraft, filmcraft) offers and their JSON input schemas. The same tools are served directly at /mcp/{studio}.")]
     public Task<CallToolResult> ListStudioTools(
         [Description("Studio identifier (e.g. figcraft, effectcraft, gridcraft, photocraft, filmcraft).")] string studio,
         [Description("Optional case-insensitive substring filter on tool name or description.")] string? filter = null,
@@ -90,28 +76,9 @@ internal sealed partial class ArtCraftMcpTools(
         => ExecuteAsync<ArtCraftMcpTools>(async () =>
         {
             var stamped = StampNonGuest(ToolsListName);
-            var desc = ArtCraftCatalog.Find(studio)
-                ?? throw new KeyNotFoundException($"ArtCraft studio '{studio}' was not found.");
+            var server = StudioServer(studio);
             var containerWorkspaceRoot = ArtCraftCatalog.ToContainerPath(stamped.Brain, string.Empty, MountRoot);
-
-            ToolDescriptor[] tools;
-            if (Options.ResolveMcpUrl(desc.Id) is { } mcpUrl)
-            {
-                var conn = await EnsureConnectedAsync(stamped.Brain, desc, mcpUrl, cancellationToken).ConfigureAwait(false);
-                var toolSet = await conn.Tools(cancellationToken).ConfigureAwait(false);
-                tools = toolSet.Tools;
-            }
-            else
-            {
-                tools =
-                [
-                    new ToolDescriptor(desc.DefaultTool, desc.DefaultTool, $"Default {desc.Title} tool.", "{\"type\":\"object\"}", false),
-                    new ToolDescriptor("command_run", "command_run", $"Run a {desc.Title} command.", "{\"type\":\"object\"}", false),
-                    new ToolDescriptor("doc_open", "doc_open", "Open a workspace document.", "{\"type\":\"object\"}", false),
-                    new ToolDescriptor("doc_save", "doc_save", "Save the active workspace document.", "{\"type\":\"object\"}", false),
-                    new ToolDescriptor("doc_inspect", "doc_inspect", "Inspect the active document.", "{\"type\":\"object\"}", true),
-                ];
-            }
+            ToolDescriptor[] tools = [.. await server.ListToolsAsync(stamped.Brain, cancellationToken).ConfigureAwait(false)];
 
             if (!string.IsNullOrWhiteSpace(filter))
             {
@@ -126,14 +93,14 @@ internal sealed partial class ArtCraftMcpTools(
             }
 
             return McpToolResults.Json(
-                new ArtCraftStudioToolsResult(desc.Id, desc.Title, $"/artcraft/{desc.Id}/", containerWorkspaceRoot, tools),
+                new ArtCraftStudioToolsResult(server.Name, server.Title, $"/artcraft/{server.Name}/", containerWorkspaceRoot, tools),
                 KernelMcpJsonContext.Default.ArtCraftStudioToolsResult);
         });
 
-    [McpServerTool(Name = ToolCallName), Description("Invoke an ArtCraft studio MCP tool directly (proxies live upstream FigCraft/EffectCraft/GridCraft MCP engines, or falls back to WebView2/embedded codecs).")]
+    [McpServerTool(Name = ToolCallName), Description("Call one of the tools artcraft_tools_list shows for a studio. Opens the studio window when it is closed.")]
     public Task<CallToolResult> CallStudioTool(
         [Description("Studio identifier (e.g. figcraft, effectcraft, gridcraft, photocraft, filmcraft).")] string studio,
-        [Description("Tool name exposed by the studio (e.g. list_commands, run_command, batch, create_node, set_properties, inspect_document, screenshot, export, open_file, save_file).")] string tool,
+        [Description("Tool name from artcraft_tools_list (e.g. list_commands, run_command, inspect_document, screenshot, open_file, save_file).")] string tool,
         [Description("JSON object string of arguments for the tool.")] string arguments = "{}",
         [Description("Optional workspace document path to notify open studio viewports after edit.")] string? notifyDocumentPath = null,
         [Description("Optional workspace-relative document path alias (used for offline codec fallback).")] string? documentPath = null,
@@ -145,24 +112,13 @@ internal sealed partial class ArtCraftMcpTools(
                 ?? throw new KeyNotFoundException($"ArtCraft studio '{studio}' was not found.");
             var argsJson = string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments;
 
-            if (Options.ResolveMcpUrl(desc.Id) is { } mcpUrl)
+            if (software.Find(desc.Id) is { } server
+                && (await server.ListToolsAsync(stamped.Brain, cancellationToken).ConfigureAwait(false)).Any(t => string.Equals(t.Name, tool, StringComparison.Ordinal)))
             {
-                var conn = await EnsureConnectedAsync(stamped.Brain, desc, mcpUrl, cancellationToken).ConfigureAwait(false);
-                ToolResult result;
-                try
-                {
-                    result = await conn.Run(tool, argsJson, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException)
-                {
-                    _ = await conn.ConnectServer(
-                        new McpConnectionConfig(mcpUrl, desc.Title, ConfirmationMode: McpConfirmationMode.None),
-                        cancellationToken).ConfigureAwait(false);
-                    result = await conn.Run(tool, argsJson, cancellationToken).ConfigureAwait(false);
-                }
-
+                var result = await server.CallToolAsync(stamped.Brain, tool, argsJson, cancellationToken).ConfigureAwait(false);
                 var docPath = notifyDocumentPath ?? documentPath;
-                if (!result.IsError && !string.IsNullOrWhiteSpace(docPath))
+                var editedOutsideTheWindow = Options.ResolveMcpUrl(desc.Id) is not null;
+                if (editedOutsideTheWindow && !result.IsError && !string.IsNullOrWhiteSpace(docPath))
                 {
                     var rel = ArtCraftCatalog.NormalizeRelativePath(docPath);
                     if (!string.IsNullOrEmpty(rel))
@@ -171,9 +127,7 @@ internal sealed partial class ArtCraftMcpTools(
                     }
                 }
 
-                return McpToolResults.Json(
-                    new ArtCraftToolCallResult(desc.Id, tool, result.IsError, result.Text, result.Blobs ?? []),
-                    KernelMcpJsonContext.Default.ArtCraftToolCallResult);
+                return ToolCallResult(new ArtCraftToolCallResult(desc.Id, tool, result.IsError, result.Text, result.Blobs ?? []));
             }
 
             var fallbackRel = ArtCraftCatalog.NormalizeRelativePath(notifyDocumentPath ?? documentPath ?? $"{desc.Id}{desc.SupportedExtensions[0]}");
@@ -181,10 +135,15 @@ internal sealed partial class ArtCraftMcpTools(
             var neuron = brain.Get<IArtCraftStudio>(new NeuronId(stamped.Brain, IArtCraftStudio.TypeName, $"{stamped.Brain.Value}/{desc.Id}"));
             var localResult = await neuron.InvokeToolAsync(tool, docRef, argsJson, cancellationToken).ConfigureAwait(false);
 
-            return McpToolResults.Json(
-                new ArtCraftToolCallResult(localResult.StudioId, localResult.Tool, !localResult.Succeeded, localResult.PayloadJson, []),
-                KernelMcpJsonContext.Default.ArtCraftToolCallResult);
+            return ToolCallResult(new ArtCraftToolCallResult(localResult.StudioId, localResult.Tool, !localResult.Succeeded, localResult.PayloadJson, []));
         });
+
+    private static CallToolResult ToolCallResult(ArtCraftToolCallResult result)
+    {
+        var wire = McpToolResults.Json(result, KernelMcpJsonContext.Default.ArtCraftToolCallResult);
+        wire.IsError = result.IsError;
+        return wire;
+    }
 
     [McpServerTool(Name = WorkspaceListName), Description("List files and folders in the authenticated brain's ArtCraft workspace, returning both stored (/work/...) and container (/workspaces/brains/{brain}/workspace/...) paths.")]
     public Task<CallToolResult> ListWorkspace(

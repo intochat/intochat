@@ -152,13 +152,10 @@ public sealed class McpClientPool(
 
         var args = ParseArguments(argumentsJson);
         var response = await client.CallToolAsync(toolName, args, cancellationToken: ct).ConfigureAwait(false);
-        var text = string.Join(
-            '\n',
-            response.Content.OfType<TextContentBlock>().Select(static b => b.Text));
-
-        return response.IsError == true
-            ? new SoftwareMcpCallResult(false, text, string.IsNullOrWhiteSpace(text) ? "MCP tool returned an error." : text)
-            : new SoftwareMcpCallResult(true, text);
+        var result = IntoChat.Mcp.McpClientSession.Result(response);
+        return result.IsError
+            ? new SoftwareMcpCallResult(false, result.Text, string.IsNullOrWhiteSpace(result.Text) ? "MCP tool returned an error." : result.Text, result.Blobs)
+            : new SoftwareMcpCallResult(true, result.Text, Blobs: result.Blobs);
     }
 
     public async Task<IReadOnlyList<AITool>> GetToolsAsync(

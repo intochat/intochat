@@ -38,7 +38,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Environment** | Local Windows workstation | Headless Linux cloud sandbox (Jules) |
 | **IDE / Semantic Tools** | Passenger IDE MCP, Dart MCP, Live Widget Inspector, Aspire | GitHub repo clone, Linux CLI (`dotnet`, `flutter`, Playwright) |
-| **FigCraft Design System** | Live `figcraft` MCP (`127.0.0.1:31607`) editing `design/IntoChat.figcraft` + exporting tokens | Reads committed design contract (`design/DESIGN.md`, `docs/specs/product-spec.md`, `design/figcraft.connect.json`, `sdk/IntoChat.Sdk.UI/Theme/figcraft_variables.json`) |
+| **FigCraft Design System** | Live `figcraft` MCP (`/mcp/figcraft` on the running kernel) editing `design/IntoChat.figcraft` + exporting tokens | Reads committed design contract (`design/DESIGN.md`, `docs/specs/product-spec.md`, `design/figcraft.connect.json`, `sdk/IntoChat.Sdk.UI/Theme/figcraft_variables.json`) |
 | **Best-Fit Work** | Multi-software refactors, Orleans/DigitalBrain changes, Windows desktop UI & screenshot parity, live FigCraft token exports, Cloud cross-repo parity | Security (CodeMender), Latency, Accessibility, Linux-testable bugs, test coverage, docs hygiene, small self-contained `agent:loop` tasks |
 
 ### Stitch Loop Linux Sandbox Bootstrap

@@ -268,10 +268,9 @@ internal sealed class ArtCraftStudio(
             }
 
             var upstreamResult = await conn.Run(tool, string.IsNullOrWhiteSpace(paramsJson) ? "{}" : paramsJson, ct);
-            if (!upstreamResult.IsError)
-            {
-                return await CommitResultAsync(studioId, tool, documentRef, documentRef, upstreamResult.Text, ct);
-            }
+            return upstreamResult.IsError
+                ? throw new InvalidOperationException($"{studioId} could not run '{tool}': {upstreamResult.Text}")
+                : await CommitResultAsync(studioId, tool, documentRef, documentRef, upstreamResult.Text, ct);
         }
 
         try
@@ -288,6 +287,11 @@ internal sealed class ArtCraftStudio(
         }
 
         // Tier 3: Real embedded artifact codec writing verifiable bytes to IStorageMounts
+        if (!codecs.Supports(studioId, tool))
+        {
+            throw new InvalidOperationException($"'{tool}' did not run: {studioId} has no open window to run it in and no offline version of it.");
+        }
+
         var outputBytes = await codecs.ExecuteAsync(studioId, tool, documentRef, existingBytes, paramsJson, ct);
         var putResult = await casStore.PutAsync(outputBytes, documentRef.MediaType ?? "application/octet-stream", ct);
         var outputRef = documentRef with { ContentCid = putResult.Manifest.RootCid };

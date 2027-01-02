@@ -3,7 +3,7 @@ using IntoChat.Chat;
 using IntoChat.Signals;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Passenger;
+using Zaneris.Software.Passenger.Contracts;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
@@ -22,7 +22,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     await Brain.SendAsync(new WorkUpdated(runId, "engineering:brainstorm", title, WorkStatus.Running, 0, 2), ct);
 
     var queryJson = JsonSerializer.Serialize(new Dictionary<string, object?> { ["query"] = goal, ["limit"] = 12 });
-    var symbolRes = await Brain.Get<IPassengerIde>().RunTool("find_symbol", queryJson, ct);
+    var symbolRes = await Brain.Get<IPassengerIde>().RunToolAsync("find_symbol", queryJson, ct);
     var symbols = symbolRes.IsError ? "none" : symbolRes.Text;
     await Brain.SendAsync(new WorkUpdated(runId, "engineering:brainstorm", title, WorkStatus.Running, 1, 2, "Grounded symbols via Passenger IDE"), ct);
 

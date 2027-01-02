@@ -10,22 +10,13 @@
   "allowOsNativeFallback": true,
   "ociImage": null,
   "binaries": [],
-  "mcp": {
-    "transport": "Stdio",
-    "commandOrEndpoint": "passenger",
-    "arguments": [
-      "--mcp"
-    ],
-    "environmentSecrets": null
-  },
+  "mcp": null,
   "providesNeuronAliases": [
     "IPassengerIde"
   ],
   "requires": [],
   "extends": [],
-  "scripts": [
-    "scripts/engineering.cs"
-  ],
+  "scripts": [],
   "knowledge": [
     "knowledge/synapses.json"
   ],

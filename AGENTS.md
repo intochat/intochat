@@ -47,7 +47,7 @@ This file is the canonical engineering contract for **all autonomous coding agen
 - Work only on **unblocked leaf issues** (`state == open`, `blocked_by == 0`, label `agent-ready`) in the **current active Milestone**.
 - Never push directly to `master`; open a PR referencing `Closes #<id>` with net LOC / trash deleted and verbatim verification outputs.
 - **Dual-Agent Routing:**
-  - `agent:antigravity`: Local Windows IDE (Passenger MCP, Dart MCP, live FigCraft MCP on `127.0.0.1:31607`, Windows desktop visual parity, Cloud cross-repo parity).
+  - `agent:antigravity`: Local Windows IDE (Passenger MCP at `/mcp/passenger`, Dart MCP, live FigCraft MCP at `/mcp/figcraft`, Windows desktop visual parity, Cloud cross-repo parity).
   - `agent:loop`: Cloud Linux sandbox (Stitch Loop / Jules — Security, Latency, Accessibility, headless `.NET 11` / Flutter Web tests, small self-contained tasks).
 
 ---

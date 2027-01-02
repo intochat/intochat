@@ -36,6 +36,7 @@ public static class McpHosting
         services.TryAddSingleton<IContractAssemblySource>(_ => new ModuleInventory(RuntimeModules.All));
         services.AddHttpContextAccessor();
         services.TryAddSingleton<McpCaller>();
+        services.TryAddSingleton<SoftwareMcpCatalog>();
         services.TryAddScoped<NeuronSurface>();
         RegisterMcpToolTypes(services);
         _ = configuration;
@@ -60,10 +61,11 @@ public static class McpHosting
                 && rest.Value is { Length: > 1 } rawTail)
             {
                 var tail = rawTail.TrimEnd('/');
-                if (tail.EndsWith("/mcp", StringComparison.OrdinalIgnoreCase) && tail.Length > 5)
+                if (tail[1..].Split('/') is [var brainSegment, var door, ..] segments
+                    && segments.Length <= 3
+                    && string.Equals(door, "mcp", StringComparison.OrdinalIgnoreCase))
                 {
-                    var brainSegment = tail[1..^4];
-                    if (!brainSegment.Contains('/', StringComparison.Ordinal) && BrainId.IsValid(brainSegment))
+                    if (BrainId.IsValid(brainSegment))
                     {
                         http.Request.RouteValues["brainId"] = brainSegment;
                         if (await RequireExistingBrainAsync(http).ConfigureAwait(false) is { } refused)
@@ -82,9 +84,19 @@ public static class McpHosting
             .RequireAuthorization(IntoChatAuthSchemes.Policy)
             .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: true));
 
+        app.MapMcp(SoftwareMcpProxy.RouteSuffix)
+            .RequireAuthorization(IntoChatAuthSchemes.Policy)
+            .AddEndpointFilter(SoftwareMcpProxy.RequireSoftwareAsync)
+            .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: true));
+
         BrainRouteGroups.Brain(app, beforeAdmission: RequireExistingBrainAsync).MapMcp("/mcp")
             .RequireAuthorization(IntoChatAuthSchemes.Policy)
             .WithMetadata(GuestSurface.Door.Instance)
+            .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: false));
+
+        BrainRouteGroups.Brain(app, beforeAdmission: RequireExistingBrainAsync).MapMcp(SoftwareMcpProxy.RouteSuffix)
+            .RequireAuthorization(IntoChatAuthSchemes.Policy)
+            .AddEndpointFilter(SoftwareMcpProxy.RequireSoftwareAsync)
             .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: false));
     }
 
@@ -105,11 +117,16 @@ public static class McpHosting
         var mcpSerializerOptions = new JsonSerializerOptions(McpJsonUtilities.DefaultOptions);
         mcpSerializerOptions.TypeInfoResolverChain.Insert(0, KernelMcpJsonContext.Default);
 
-        _ = services.AddMcpServer().WithHttpTransport(options => options.Stateless = true)
+        _ = services.AddMcpServer().WithHttpTransport(static options =>
+            {
+                options.Stateless = true;
+                options.ConfigureSessionOptions = SoftwareMcpProxy.ConfigureAsync;
+            })
             .WithTools<Tools.NeuronTools>(mcpSerializerOptions)
             .WithTools<Tools.SignalTools>(mcpSerializerOptions)
             .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
             .WithTools<Tools.ArtCraftMcpTools>(mcpSerializerOptions)
+            .WithTools<Tools.SoftwareMcpTools>(mcpSerializerOptions)
             .WithTools<McpCaller>(mcpSerializerOptions);
     }
 

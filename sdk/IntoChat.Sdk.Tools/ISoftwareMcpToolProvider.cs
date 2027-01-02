@@ -9,7 +9,8 @@ public sealed record SoftwareMcpToolInfo(
 public sealed record SoftwareMcpCallResult(
     bool Succeeded,
     string Content,
-    string? Error = null);
+    string? Error = null,
+    ToolBlob[]? Blobs = null);
 
 public interface ISoftwareMcpToolProvider
 {

@@ -119,7 +119,8 @@ internal static class ArtCraftWebEndpoints
             return Results.Json(provisioner.GetStudioStatus(desc.Id), ArtCraftBridgeJsonContext.Default.ArtCraftProvisionStatusResponse);
         }).RequireAuthorization("IntoChatOS.Policy");
 
-        app.MapGet("/artcraft/{studioId}/bridge", async (
+        // Over HTTP/2 a WebSocket opens with CONNECT, which is how WebKit reaches the HTTPS endpoint.
+        app.MapMethods("/artcraft/{studioId}/bridge", [HttpMethods.Get, HttpMethods.Connect], async (
             string studioId,
             string? brain,
             HttpContext ctx,
@@ -743,7 +744,7 @@ internal static class ArtCraftWebEndpoints
         return reader.ReadToEnd();
     }
 
-    private static string BuildHostWrapperHtml(string studioId, string studioTitle, bool hasWasmBundle)
+    internal static string BuildHostWrapperHtml(string studioId, string studioTitle, bool hasWasmBundle)
     {
         var saveHint = OperatingSystem.IsMacOS() ? "Direct ⌘S" : "Direct Ctrl+S";
         var stageHtml = hasWasmBundle

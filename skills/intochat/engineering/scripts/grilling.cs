@@ -3,7 +3,7 @@ using IntoChat.Chat;
 using IntoChat.Signals;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Passenger;
+using Zaneris.Software.Passenger.Contracts;
 
 string[] lenses = ["architecture", "codebase", "simplicity", "readiness", "inventive"];
 
@@ -24,7 +24,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     await Brain.SendAsync(new WorkUpdated(runId, "engineering:grill", title, WorkStatus.Running, 0, lenses.Length), ct);
 
     var queryJson = JsonSerializer.Serialize(new Dictionary<string, object?> { ["query"] = goal, ["limit"] = 12 });
-    var symbolRes = await Brain.Get<IPassengerIde>().RunTool("find_symbol", queryJson, ct);
+    var symbolRes = await Brain.Get<IPassengerIde>().RunToolAsync("find_symbol", queryJson, ct);
     var symbols = symbolRes.IsError ? "none" : symbolRes.Text;
     var llm = Brain.Get<ILLM>();
     var done = 0;

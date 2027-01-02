@@ -16,10 +16,13 @@ public interface IWebViewBridge : INeuron
 
     Task OpenStudioWindowAsync(string appTarget, CancellationToken ct = default);
 
+    [Orleans.ResponseTimeout("00:02:00")]
     Task<bool> WaitForReadyAsync(string studioId, TimeSpan timeout, CancellationToken ct = default);
 
+    [Orleans.ResponseTimeout("00:02:00")]
     Task<string> InvokeDomToolAsync(string studioId, string tool, string paramsJson, TimeSpan timeout, CancellationToken ct = default);
 
+    [Orleans.ResponseTimeout("00:02:00")]
     Task<StudioSaveResult> SaveActiveDocumentAsync(string studioId, string? saveAsPath, TimeSpan timeout, CancellationToken ct = default);
 
     Task NotifyDocumentUpdatedAsync(string studioId, StorageRef documentRef, CancellationToken ct = default);

@@ -1,6 +1,6 @@
 # IntoChat Design → Flutter & .NET Export Runbook
 
-Canonical, repeatable workflow for syncing [IntoChat.figcraft](IntoChat.figcraft) into `ui/lib/{theme,controls,wire}` and `sdk/IntoChat.Sdk.UI/` using **native FigCraft MCP** (`http://127.0.0.1:31607/servers/figcraft/mcp`).
+Canonical, repeatable workflow for syncing [IntoChat.figcraft](IntoChat.figcraft) into `ui/lib/{theme,controls,wire}` and `sdk/IntoChat.Sdk.UI/` using **native FigCraft MCP** (`/mcp/figcraft` on the running IntoChat kernel).
 
 > **Dual-Agent Note**: Local agents (Antigravity) run live FigCraft MCP commands directly against `design/IntoChat.figcraft`. Cloud agents (Stitch Loop) read the committed text/JSON contract (`design/DESIGN.md`, `docs/specs/product-spec.md`, `design/figcraft.connect.json`, `sdk/IntoChat.Sdk.UI/Theme/figcraft_variables.json`) and run the verification gates below.
 

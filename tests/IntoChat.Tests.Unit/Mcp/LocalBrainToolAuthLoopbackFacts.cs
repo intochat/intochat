@@ -4,6 +4,7 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Tools;
 using IntoChat.Testing;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Mcp.Tools;
@@ -81,6 +82,17 @@ public sealed class LocalBrainToolAuthLoopbackFacts
             LocalBrainToolAuth.AuthorizeBrain(caller, accessor, "codebase_open"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SoftwareMcpProxy_RefusesGuests(bool requiresLocalMachine)
+    {
+        await using var os = RingZeroTestHarness.Create(defaultBrain: OwnerBrain);
+        var (caller, accessor) = CreateLoopbackCaller(os, os.Edge.Guest("try-guest1", "try-guest1", new BrainId("try-guest1")), IPAddress.Loopback);
+
+        Assert.Throws<UnauthorizedAccessException>(() => SoftwareMcpProxy.Authorize(accessor.HttpContext!, caller, new EmptyServer(requiresLocalMachine)));
+    }
+
     private static (McpCaller Caller, IHttpContextAccessor Http) CreateLoopbackCaller(
         RingZeroTestHarness os,
         Caller sessionCaller,
@@ -102,5 +114,20 @@ public sealed class LocalBrainToolAuthLoopbackFacts
         var accessor = new HttpContextAccessor { HttpContext = ctx };
         var caller = new McpCaller(accessor, Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), EmptyBrainObserver.Instance, os.Edge);
         return (caller, accessor);
+    }
+
+    private sealed class EmptyServer(bool requiresLocalMachine) : ISoftwareMcpServer
+    {
+        public string Name => "empty";
+
+        public string Title => "Empty";
+
+        public bool RequiresLocalMachine => requiresLocalMachine;
+
+        public Task<IReadOnlyList<ToolDescriptor>> ListToolsAsync(BrainId brain, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<ToolDescriptor>>([]);
+
+        public Task<ToolResult> CallToolAsync(BrainId brain, string tool, string argumentsJson = "{}", CancellationToken ct = default)
+            => Task.FromResult(new ToolResult(false, string.Empty, []));
     }
 }

@@ -3,17 +3,18 @@ using IntoChat.Sdk.Settings;
 
 namespace Zaneris.Software.Passenger.Internal;
 
-internal sealed class PassengerDevStackContributor : IDevStackServiceContributor
+internal sealed class PassengerDevStackContributor(PassengerBinary binary) : IDevStackServiceContributor
 {
     public ValueTask<DevStackServiceDescriptor> DescribeServiceAsync(CancellationToken ct = default)
         => ValueTask.FromResult(new DevStackServiceDescriptor(
             Id: "passenger",
             DisplayName: "Zaneris Passenger IDE",
             BrandAsset: "assets/icons/brands/dotnet.png",
-            StatusSummary: "Healthy · Roslyn Semantic Index Ready",
-            EndpointUrl: "mcp://passenger/workspace",
-            AssistantAccessible: true,
-            EmbeddedUiUrl: "/devtools/passenger"));
+            StatusSummary: binary.FindInstalled() is null
+                ? $"{PassengerRelease.Version} · downloads on first use"
+                : $"{PassengerRelease.Version} · installed",
+            EndpointUrl: "/mcp/passenger",
+            AssistantAccessible: true));
 }
 
 internal sealed class PassengerSettingsContributor : ISettingsContributor
@@ -24,7 +25,7 @@ internal sealed class PassengerSettingsContributor : ISettingsContributor
         Icon: "code-xml",
         Fields:
         [
-            new SettingField("WorkspaceRoot", "Indexed Workspace Root", "string", "Primary solution directory for Roslyn symbol search."),
+            new SettingField("DefaultWorkspaceRoot", "Workspace folder", "string", "Full path of the solution folder Passenger works in."),
         ],
         Section: SettingsSectionId.Apps);
 }

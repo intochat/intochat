@@ -4,7 +4,7 @@ using IntoChat.Signals;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.Apps.DevBox;
-using IntoChat.Modules.Passenger;
+using Zaneris.Software.Passenger.Contracts;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
@@ -38,7 +38,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         ct);
     await Brain.SendAsync(new WorkUpdated(runId, "engineering:spawn-agent", title, WorkStatus.Running, 2, 3, $"Executed in {wt.WorktreeId}"), ct);
 
-    _ = await Brain.Get<IPassengerIde>().Open(wt.WorktreePath, ct);
+    _ = await Brain.Get<IPassengerIde>().OpenAsync(wt.WorktreePath, ct);
     var buildRes = await workbench.RunCommand("dotnet", ["build", "-c", "Release"], worktreeId: wt.WorktreeId, ct: ct);
     var telemetry = await Brain.Get<IAspire>(IAspire.KeyPattern).TelemetrySnapshot("os", 100);
     var passed = buildRes.ExitCode == 0 && telemetry.ErrorSpanCount == 0 && telemetry.ErrorLogCount == 0;

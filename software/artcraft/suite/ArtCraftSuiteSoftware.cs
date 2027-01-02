@@ -188,6 +188,12 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
             var title = descriptor.Title;
             services.AddSingleton<IMcpConnectionSeedProvider>(
                 sp => new ArtCraftMcpSeedProvider(studioId, title, sp.GetRequiredService<IOptions<ArtCraftOptions>>()));
+            var studio = descriptor;
+            services.AddSingleton<ISoftwareMcpServer>(sp => new ArtCraftStudioMcpServer(
+                studio,
+                sp.GetRequiredService<INeuronProxies>(),
+                sp.GetRequiredService<IOptions<ArtCraftOptions>>(),
+                sp.GetRequiredService<TimeProvider>()));
         }
     }
 }

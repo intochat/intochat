@@ -1,36 +1,34 @@
+using IntoChat.Sdk.Tools;
 using Orleans.Concurrency;
 
 namespace Zaneris.Software.Passenger.Contracts;
 
 public sealed class PassengerOptions
 {
-    public string DefaultWorkspaceRoot { get; set; } = ".";
+    /// <summary>The solution folder Passenger works in. When empty, the IntoChat checkout of a development run.</summary>
+    public string DefaultWorkspaceRoot { get; set; } = string.Empty;
 }
 
-[GenerateSerializer, Immutable, Alias("passenger.symbol.dto")]
-public sealed record PassengerSymbolDto(
-    [property: Id(0)] string Name,
-    [property: Id(1)] string Kind,
-    [property: Id(2)] string FilePath,
-    [property: Id(3)] int Line);
+[GenerateSerializer, Immutable, Alias("passenger.session")]
+public sealed record PassengerSession(
+    [property: Id(0)] string Version,
+    [property: Id(1)] string WorkspacePath,
+    [property: Id(2)] bool Connected,
+    [property: Id(3)] int ToolCount);
 
-[GenerateSerializer, Immutable, Alias("passenger.diagnostic.dto")]
-public sealed record PassengerDiagnosticDto(
-    [property: Id(0)] string Severity,
-    [property: Id(1)] string Code,
-    [property: Id(2)] string Message,
-    [property: Id(3)] string FilePath);
-
-[NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
+[NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IPassengerIde : INeuron
 {
     const string TypeName = "passenger.ide";
+    const string DefaultKey = "passenger";
 
-    Task IndexSymbolAsync(PassengerSymbolDto symbol, CancellationToken ct = default);
+    /// <summary>Starts Passenger over a folder and keeps using that folder; without one, over the folder it used last.</summary>
+    [Orleans.ResponseTimeout("00:10:00")]
+    Task<PassengerSession> OpenAsync(string? workspacePath = null, CancellationToken ct = default);
 
-    [ReadOnly]
-    Task<PassengerSymbolDto[]> FindSymbolsAsync(string query, CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:10:00")]
+    Task<ToolDescriptor[]> ListToolsAsync(CancellationToken ct = default);
 
-    [ReadOnly]
-    Task<PassengerDiagnosticDto[]> GetDiagnosticsAsync(string projectPath, CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:10:00")]
+    Task<ToolResult> RunToolAsync(string tool, string argumentsJson = "{}", CancellationToken ct = default);
 }
