@@ -59,12 +59,12 @@ internal sealed class SecureVaultWindowScreen(
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<SecureVaultWindowScreen>(
         "vault-prompt",
         "1.0.0",
-        description: "Isolated capture-guarded PIN-Vault window for adding or rotating secrets.",
+        description: "A window where you type a key to save or replace it.",
         operations:
         [
-            new("open", "Open the isolated PIN-Vault secret prompt."),
-            new("save", "Store or rotate a secret in PIN-Vault."),
-            new("cancel", "Clear staged input and close the prompt."),
+            new("open", "Open the key window."),
+            new("save", "Save the key that was typed."),
+            new("cancel", "Clear what was typed without saving it."),
         ]);
 
     protected override View Render(SecureVaultWindowState s) => new(
@@ -81,9 +81,7 @@ internal sealed class SecureVaultWindowScreen(
                 Space.Md,
                 new Banner(
                     Key: "banner:capture-guard",
-                    Title: "Isolated PIN-Vault Window",
-                    Message: "Only you see this window. Assistant never sees what you type.",
-                    Tone: "success"),
+                    Message: "The assistant never sees what you type."),
                 new TextBox(
                     Key: "textbox:secret-name",
                     Label: "Secret Name",
@@ -169,30 +167,39 @@ internal sealed class SecureVaultWindowScreen(
         var label = string.IsNullOrWhiteSpace(State.DisplayLabel) ? FormatSecretLabel(name) : State.DisplayLabel;
         var isRotation = msg.IsRotation ?? State.IsRotation;
 
-        if (vault is not null && IsAttached)
+        if (vault is null || !IsAttached)
         {
-            var res = await vault.Set(name, label, secret, CancellationToken.None);
-            if (res.Status != SecretVaultStatus.Ok)
+            await Show(State with
             {
-                await Show(State with
-                {
-                    HasDraftValue = false,
-                    LastWriteSucceeded = false,
-                    StatusMessage = "PIN-Vault requires direct owner presence. Assistant cannot write secrets.",
-                });
-                return;
+                HasDraftValue = false,
+                LastWriteSucceeded = false,
+                StatusMessage = "The vault is not available. The key was not saved.",
+            });
+            return;
+        }
+
+        var res = await vault.Set(name, label, secret, CancellationToken.None);
+        if (res.Status != SecretVaultStatus.Ok)
+        {
+            await Show(State with
+            {
+                HasDraftValue = false,
+                LastWriteSucceeded = false,
+                StatusMessage = "PIN-Vault requires direct owner presence. Assistant cannot write secrets.",
+            });
+            return;
+        }
+
+        var isCloudKey = TryMapProviderId(name, out var providerId);
+        if (isCloudKey)
+        {
+            var providerSlot = $"provider.{providerId}.api_key";
+            if (!string.Equals(name, providerSlot, StringComparison.OrdinalIgnoreCase))
+            {
+                _ = await vault.Set(providerSlot, label, secret, CancellationToken.None);
             }
 
-            if (TryMapProviderId(name, out var providerId))
-            {
-                var providerSlot = $"provider.{providerId}.api_key";
-                if (!string.Equals(name, providerSlot, StringComparison.OrdinalIgnoreCase))
-                {
-                    _ = await vault.Set(providerSlot, label, secret, CancellationToken.None);
-                }
-
-                await TryNotifyProviderConfiguredAsync(providerId, configured: true);
-            }
+            await TryNotifyProviderConfiguredAsync(providerId, configured: true);
         }
 
         var maskedTail = MaskSecretTail(secret);
@@ -204,9 +211,9 @@ internal sealed class SecureVaultWindowScreen(
 
         await TrySyncSettingsAsync(new SyncVaultSecretSummarySignal(name, label, maskedTail, isRotation));
 
-        if (TryMapProviderId(name, out var cloudProviderId))
+        if (isCloudKey)
         {
-            await TryNotifyOnboardingCloudSavedAsync(cloudProviderId, name);
+            await TryNotifyOnboardingCloudSavedAsync(providerId, name);
         }
 
         await Show(State with
@@ -229,8 +236,8 @@ internal sealed class SecureVaultWindowScreen(
         {
             HasDraftValue = false,
             IsRotation = false,
-            StatusMessage = "Cancelled.",
-            LastWriteSucceeded = true,
+            StatusMessage = null,
+            LastWriteSucceeded = false,
         });
     }
 

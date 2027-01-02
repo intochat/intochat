@@ -31,6 +31,5 @@ public interface ICompanion : IGrainWithStringKey
     Task<CompanionConfig> Read();
     Task<CompanionConfig> SetEnabled(bool enabled);
     Task<CompanionConfig> SelectMascot(string mascotId);
-    Task<CompanionConfig> Configure(string mascotId, bool enabled);
     Task<CompanionConfig> SetMatchThemeFlavor(bool enabled);
 }

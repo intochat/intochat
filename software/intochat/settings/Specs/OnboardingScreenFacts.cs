@@ -5,8 +5,12 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Manifests;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Software.Settings.Contracts;
 using IntoChat.Software.Settings.Internal;
 using IntoChat.Software.Settings.Internal.Panes;
@@ -14,6 +18,7 @@ using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orleans;
+using Orleans.Storage;
 using Xunit;
 
 namespace IntoChat.Software.Settings.Specs;
@@ -40,6 +45,8 @@ public sealed class OnboardingScreenFacts
         Assert.Contains("assets/lottie/mascots/ino/ino.lottie", json, StringComparison.Ordinal);
         Assert.Contains("textbox:companion-name", json, StringComparison.Ordinal);
         Assert.Contains("textbox:owner-name", json, StringComparison.Ordinal);
+        Assert.Contains("\"totalSteps\":3", json, StringComparison.Ordinal);
+        Assert.Contains("Step 1 of 3", json, StringComparison.Ordinal);
 
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingStepMascot(1)));
         var afterStep = await screen.Open();
@@ -68,91 +75,307 @@ public sealed class OnboardingScreenFacts
         Assert.Contains("\"arg\":\"vault-prompt\"", json, StringComparison.Ordinal);
         Assert.Contains("select:onboarding-model", json, StringComparison.Ordinal);
         Assert.Contains("Setup Needed", json, StringComparison.Ordinal);
-        Assert.Contains("VOICE-TO-VOICE", json, StringComparison.Ordinal);
-        Assert.Contains("SPEECH-TO-TEXT", json, StringComparison.Ordinal);
-        Assert.Contains("TEXT-TO-SPEECH", json, StringComparison.Ordinal);
-        Assert.Contains("EMBEDDINGS", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("orbitalNodes", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("READY", json, StringComparison.Ordinal);
         Assert.DoesNotContain("Instant Bridge", json, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task OnboardingScreen_Steps_3_4_And_5_Render_File_Access_Reject_Agreements_And_PreInstalled_Suite()
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public async Task OnboardingScreen_A_Saved_Removed_Step_Loads_As_Step_3(int savedStep)
     {
-        var provisioner = new FakeModelProvisioner();
-        var registry = new FakeModelRegistry();
-
+        var broker = new FakeFolderBroker { Scope = LocalAccessScope.SelectedFolders, Roots = ["/people/ann/Work"] };
         await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
             mode: SoftwareRuntimeMode.OrleansTestCluster,
             defaultBrain: "owner",
-            configureFakes: services => RegisterFakeAiProxies(services, provisioner, registry),
+            configureFakes: services =>
+            {
+                RegisterFakeAiProxies(services, new FakeModelProvisioner(), new FakeModelRegistry());
+                services.AddSingleton<ILocalFolderLeaseBroker>(broker);
+            },
             ct: TestContext.Current.CancellationToken);
 
         var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await host.Services.GetRequiredKeyedService<IGrainStorage>("brain-state").WriteStateAsync(
+            "onboarding",
+            screen.GetGrainId(),
+            new GrainState<OnboardingState>(new OnboardingState { CurrentStep = savedStep, CompanionName = "Saved name" }));
 
-        // Step 3: PC File Access & Cloud Privacy Notice
-        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
-        var step3 = await screen.Open();
-        Assert.NotNull(step3);
-        var json3 = step3.View.GetRawText();
-        Assert.Contains("Full Local PC Access (All Drives", json3, StringComparison.Ordinal);
-        Assert.Contains("Selected Folders Only", json3, StringComparison.Ordinal);
-        Assert.Contains("Cloud Model Privacy Notice", json3, StringComparison.Ordinal);
+        var json = await ReadViewAsync(screen);
 
-        // Toggle to Selected Folders Only
-        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetFileAccessScope("selected-folders")));
-        var step3Restricted = await screen.Open();
-        Assert.NotNull(step3Restricted);
-        Assert.Contains("Manage Folders in IntoChat Files", step3Restricted.View.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("Step 3 of 3", json, StringComparison.Ordinal);
+        Assert.Contains("Start Chatting with Saved name", json, StringComparison.Ordinal);
+        // A step that loads as the Files step shows the real setting, as if the person had walked there.
+        Assert.Contains("/people/ann/Work", json, StringComparison.Ordinal);
+    }
 
-        // Step 4: Sovereignty & Custody
-        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(4)));
-        var step4 = await screen.Open();
-        Assert.NotNull(step4);
-        var json4 = step4.View.GetRawText();
-        Assert.Contains("No Terms. No Tracking. Just Yours.", json4, StringComparison.Ordinal);
-        Assert.Contains("I Reject All Agreements", json4, StringComparison.Ordinal);
+    [Fact]
+    public async Task OnboardingScreen_Has_No_Step_After_The_Files_Step()
+    {
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services => services.AddSingleton<ILocalFolderLeaseBroker>(new FakeFolderBroker()),
+            ct: TestContext.Current.CancellationToken);
 
-        // Step 5: Suite & Launch
-        await screen.Dispatch(ScreenCommands.Sends(new OnboardingRejectAgreements()));
-        var step5 = await screen.Open();
-        Assert.NotNull(step5);
-        var json5 = step5.View.GetRawText();
-        Assert.Contains("Ino is ready", json5, StringComparison.Ordinal);
-        Assert.Contains("\"dockedExternally\":true", json5, StringComparison.Ordinal);
-        Assert.Contains("Ino is floating on your desktop", json5, StringComparison.Ordinal);
-
-        // Toggle floating companion OFF -> MascotStage docks back in-window
-        await screen.Dispatch(ScreenCommands.Sends(new OnboardingToggleFloatingCompanion()));
-        var step5Docked = await screen.Open();
-        Assert.NotNull(step5Docked);
-        Assert.Contains("\"dockedExternally\":false", step5Docked.View.GetRawText(), StringComparison.Ordinal);
-
-        // Toggle floating companion ON -> MascotStage steps back out
-        await screen.Dispatch(ScreenCommands.Sends(new OnboardingToggleFloatingCompanion()));
-        var step5Reopened = await screen.Open();
-        Assert.NotNull(step5Reopened);
-        Assert.Contains("\"dockedExternally\":true", step5Reopened.View.GetRawText(), StringComparison.Ordinal);
-
-        // Step 5 -> Step 4 recalls companion (OnboardingScreen calls ICompanion.Configure atomically)
-        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(4)));
-        var backToStep4 = await screen.Open();
-        Assert.NotNull(backToStep4);
-        Assert.Contains("No Terms. No Tracking. Just Yours.", backToStep4.View.GetRawText(), StringComparison.Ordinal);
-        Assert.Contains("\"dockedExternally\":false", backToStep4.View.GetRawText(), StringComparison.Ordinal);
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(5)));
-        Assert.Contains("ArtCraft Studios", json5, StringComparison.Ordinal);
-        Assert.Contains("IntoChat Files", json5, StringComparison.Ordinal);
-        Assert.Contains("Start Chatting with Ino", json5, StringComparison.Ordinal);
+        var json = await ReadViewAsync(screen);
+
+        Assert.Contains("\"currentStep\":3", json, StringComparison.Ordinal);
+        Assert.Contains("btn:onboarding-finish", json, StringComparison.Ordinal);
+        Assert.Contains("btn:onboarding-back", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OnboardingState_Never_Reuses_The_Retired_Serializer_Ids()
+    {
+        uint[] retired = [11, 12, 13, 14];
+        var used = typeof(OnboardingState).GetProperties()
+            .SelectMany(static p => p.GetCustomAttributes(typeof(IdAttribute), inherit: false).Cast<IdAttribute>())
+            .Select(static a => a.Id)
+            .ToArray();
+
+        Assert.Contains(15u, used);
+        Assert.Empty(used.Intersect(retired));
+    }
+
+    [Fact]
+    public async Task OnboardingScreen_Files_Step_Shows_The_Real_Setting_And_Folders()
+    {
+        var broker = new FakeFolderBroker { Scope = LocalAccessScope.FullLocal, Roots = ["/"] };
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services => services.AddSingleton<ILocalFolderLeaseBroker>(broker),
+            ct: TestContext.Current.CancellationToken);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        var full = await ReadViewAsync(screen);
+        Assert.Contains("All my files", full, StringComparison.Ordinal);
+        Assert.Contains("Only folders I allow", full, StringComparison.Ordinal);
+        Assert.Equal("btn:access-full-local", SelectedAccessButton(full));
+        Assert.DoesNotContain("btn:onboarding-manage-folders", full, StringComparison.Ordinal);
+
+        // The setting changed somewhere else, for example in Files: the step shows it the next time it is opened.
+        broker.Scope = LocalAccessScope.SelectedFolders;
+        broker.Roots = ["/people/ann/Work", "/people/ann/Photos"];
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        var selected = await ReadViewAsync(screen);
+        Assert.Equal("btn:access-selected-folders", SelectedAccessButton(selected));
+        Assert.Contains("/people/ann/Work, /people/ann/Photos", selected, StringComparison.Ordinal);
+        Assert.Contains("btn:onboarding-manage-folders", selected, StringComparison.Ordinal);
+
+        broker.Roots = [];
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        Assert.Contains("No folder is allowed yet.", await ReadViewAsync(screen), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OnboardingScreen_A_Failed_File_Access_Save_Is_Shown_And_The_Old_Setting_Stays()
+    {
+        var broker = new FakeFolderBroker { SetException = new InvalidOperationException("The disk is full.") };
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services => services.AddSingleton<ILocalFolderLeaseBroker>(broker),
+            ct: TestContext.Current.CancellationToken);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetFileAccessScope("selected-folders")));
+        var failed = await ReadViewAsync(screen);
+        Assert.Contains("banner:onboarding-error", failed, StringComparison.Ordinal);
+        Assert.Contains("The disk is full.", failed, StringComparison.Ordinal);
+        Assert.Equal("btn:access-full-local", SelectedAccessButton(failed));
+
+        broker.SetException = null;
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetFileAccessScope("selected-folders")));
+        var saved = await ReadViewAsync(screen);
+        Assert.DoesNotContain("banner:onboarding-error", saved, StringComparison.Ordinal);
+        Assert.Equal("btn:access-selected-folders", SelectedAccessButton(saved));
+        Assert.Equal(LocalAccessScope.SelectedFolders, broker.Scope);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnboardingScreen_An_Unreadable_File_Access_Setting_Is_Never_Shown_As_Chosen(bool brokerPresent)
+    {
+        var broker = new FakeFolderBroker { ReadException = new TimeoutException("No answer.") };
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services =>
+            {
+                if (brokerPresent) { services.AddSingleton<ILocalFolderLeaseBroker>(broker); }
+            },
+            ct: TestContext.Current.CancellationToken);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        var json = await ReadViewAsync(screen);
+        Assert.Contains("banner:onboarding-error", json, StringComparison.Ordinal);
+        Assert.Contains("btn:onboarding-reread-files", json, StringComparison.Ordinal);
+        Assert.Null(SelectedAccessButton(json));
+
+        if (brokerPresent)
+        {
+            broker.ReadException = null;
+            await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+            var recovered = await ReadViewAsync(screen);
+            Assert.DoesNotContain("banner:onboarding-error", recovered, StringComparison.Ordinal);
+            Assert.Equal("btn:access-full-local", SelectedAccessButton(recovered));
+        }
+    }
+
+    [Fact]
+    public async Task OnboardingScreen_Finish_Saves_Names_Mascot_Scope_And_The_Flag()
+    {
+        var broker = new FakeFolderBroker();
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services =>
+            {
+                RegisterFakeAiProxies(services, new FakeModelProvisioner(), new FakeModelRegistry());
+                services.AddSingleton<ILocalFolderLeaseBroker>(broker);
+            },
+            ct: TestContext.Current.CancellationToken);
+
+        var companion = host.Brain.Get<ICompanion>(new NeuronId(new BrainId("owner"), "os.companion", ICompanion.DefaultKey));
+        _ = await companion.SetEnabled(false);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingStepMascot(1)));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetCompanionName("Robin")));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetOwnerName("Ann")));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetFileAccessScope("selected-folders")));
+        Assert.False(await IsOnboardingCompletedAsync(host));
 
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingFinish()));
-        var done = await screen.Open();
-        Assert.NotNull(done);
-        Assert.Contains("Ino is ready.", done.View.GetRawText(), StringComparison.Ordinal);
+
+        var settings = await ReadSettingsAsync(host);
+        Assert.True(settings.OnboardingCompleted);
+        Assert.Equal("Ann", settings.DisplayName);
+        Assert.Equal("Robin", settings.AssistantName);
+        Assert.Equal(LocalAccessScope.SelectedFolders, broker.Scope);
+        var config = await ReadCompanionAsync(host);
+        Assert.Equal("sizzy", config.MascotId);
+        Assert.False(config.Enabled, "Finish saves the mascot and leaves the floating window as the person set it.");
+        Assert.Contains(host.EmittedSignals<WindowOpenRequested>(), static s => s.AppId == "onboarding:complete");
+    }
+
+    [Theory]
+    [InlineData(typeof(IUserSettings), nameof(IUserSettings.Patch), "the names")]
+    [InlineData(typeof(ICompanion), nameof(ICompanion.SelectMascot), "the mascot")]
+    public async Task OnboardingScreen_A_Failed_Save_On_Finish_Is_Shown_And_Setup_Stays_Open(Type contract, string method, string expected)
+    {
+        var failure = new FailingCallFilter(contract, method);
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services =>
+            {
+                RegisterFakeAiProxies(services, new FakeModelProvisioner(), new FakeModelRegistry());
+                services.AddSingleton<ILocalFolderLeaseBroker>(new FakeFolderBroker());
+                services.AddSingleton<IIncomingGrainCallFilter>(failure);
+            },
+            ct: TestContext.Current.CancellationToken);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingFinish()));
+
+        var failed = await ReadViewAsync(screen);
+        Assert.Contains("banner:onboarding-error", failed, StringComparison.Ordinal);
+        Assert.Contains($"Could not save {expected}.", failed, StringComparison.Ordinal);
+        Assert.Contains("The disk is full.", failed, StringComparison.Ordinal);
+        Assert.False(await IsOnboardingCompletedAsync(host));
+        Assert.DoesNotContain(host.EmittedSignals<WindowOpenRequested>(), static s => s.AppId == "onboarding:complete");
+
+        failure.Armed = false;
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingFinish()));
+        Assert.DoesNotContain("banner:onboarding-error", await ReadViewAsync(screen), StringComparison.Ordinal);
         Assert.True(await IsOnboardingCompletedAsync(host));
     }
 
     [Fact]
-    public async Task OnboardingScreen_StartLocalOnboarding_Succeeds_And_Persists_Completion()
+    public async Task OnboardingScreen_Skip_Completes_Setup_And_Saves_No_Names()
+    {
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services => RegisterFakeAiProxies(services, new FakeModelProvisioner(), new FakeModelRegistry()),
+            ct: TestContext.Current.CancellationToken);
+
+        var before = await ReadSettingsAsync(host);
+        Assert.False(before.OnboardingCompleted);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetOwnerName("Ann")));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSkip()));
+
+        var after = await ReadSettingsAsync(host);
+        Assert.True(after.OnboardingCompleted);
+        Assert.Equal(before.DisplayName, after.DisplayName);
+        Assert.Contains(host.EmittedSignals<WindowOpenRequested>(), static s => s.AppId == "onboarding:complete");
+    }
+
+    [Fact]
+    public async Task OnboardingScreen_ConnectSpark_Saves_The_Address_Without_Completing_Setup()
+    {
+        var registry = new FakeModelRegistry();
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services => RegisterFakeAiProxies(services, new FakeModelProvisioner(), registry),
+            ct: TestContext.Current.CancellationToken);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
+        await screen.Dispatch(ScreenCommands.Sends(new ConnectSparkOnboarding("http://cluster.test:8000/v1")));
+
+        Assert.Equal("http://cluster.test:8000/v1", registry.LastEndpoint);
+        Assert.DoesNotContain("Continue to Chat", await ReadViewAsync(screen), StringComparison.Ordinal);
+        Assert.False(await IsOnboardingCompletedAsync(host));
+    }
+
+    private static string? SelectedAccessButton(string viewJson)
+    {
+        using var view = JsonDocument.Parse(viewJson);
+        return Find(view.RootElement);
+
+        static string? Find(JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    if (element.TryGetProperty("key", out var key)
+                        && key.ValueKind == JsonValueKind.String
+                        && key.GetString() is { } name
+                        && name.StartsWith("btn:access-", StringComparison.Ordinal)
+                        && element.TryGetProperty("label", out var label)
+                        && label.GetString() == "Selected")
+                    {
+                        return name;
+                    }
+
+                    return element.EnumerateObject().Select(static p => Find(p.Value)).FirstOrDefault(static r => r is not null);
+                case JsonValueKind.Array:
+                    return element.EnumerateArray().Select(static e => Find(e)).FirstOrDefault(static r => r is not null);
+                default:
+                    return null;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task OnboardingScreen_StartLocalOnboarding_Installs_The_Model_Without_Completing_Setup()
     {
         var provisioner = new FakeModelProvisioner();
         var registry = new FakeModelRegistry();
@@ -172,13 +395,14 @@ public sealed class OnboardingScreenFacts
         Assert.NotNull(view);
         var json = view.View.GetRawText();
 
-        Assert.Contains("\"label\":\"Ready\"", json, StringComparison.Ordinal);
-        Assert.Contains("Private local AI ready (qwen3:8b).", json, StringComparison.Ordinal);
-        Assert.Contains("Continue to Chat", json, StringComparison.Ordinal);
-        Assert.Contains("\"intentKind\":\"CloseWindow\"", json, StringComparison.Ordinal);
+        Assert.Contains("(qwen3:8b).", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"label\":\"Ready\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Setup Needed", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Continue to Chat", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"intentKind\":\"CloseWindow\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("progress:onboarding-setup", json, StringComparison.Ordinal);
         Assert.Equal("qwen3:8b", provisioner.LastInstalledModelId);
-        Assert.True(await IsOnboardingCompletedAsync(host));
+        Assert.False(await IsOnboardingCompletedAsync(host));
     }
 
     [Fact]
@@ -222,9 +446,9 @@ public sealed class OnboardingScreenFacts
         var recoveredJson = recoveredView.View.GetRawText();
 
         Assert.DoesNotContain("banner:onboarding-error", recoveredJson, StringComparison.Ordinal);
-        Assert.Contains("\"label\":\"Ready\"", recoveredJson, StringComparison.Ordinal);
-        Assert.Contains("Continue to Chat", recoveredJson, StringComparison.Ordinal);
-        Assert.True(await IsOnboardingCompletedAsync(host));
+        Assert.DoesNotContain("Continue to Chat", recoveredJson, StringComparison.Ordinal);
+        Assert.Equal("qwen3:8b", provisioner.LastInstalledModelId);
+        Assert.False(await IsOnboardingCompletedAsync(host));
     }
 
     [Fact]
@@ -260,11 +484,10 @@ public sealed class OnboardingScreenFacts
         var okView = await screen.Open();
         Assert.NotNull(okView);
         var okJson = okView.View.GetRawText();
-        Assert.Contains("\"label\":\"Ready\"", okJson, StringComparison.Ordinal);
         Assert.Contains("Using existing local model (ollama/qwen3:8b).", okJson, StringComparison.Ordinal);
-        Assert.Contains("Continue to Chat", okJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Continue to Chat", okJson, StringComparison.Ordinal);
         Assert.Equal("ollama/qwen3:8b", registry.LastBoundModelId);
-        Assert.True(await IsOnboardingCompletedAsync(host));
+        Assert.False(await IsOnboardingCompletedAsync(host));
     }
 
     [Fact]
@@ -304,15 +527,20 @@ public sealed class OnboardingScreenFacts
     }
 
     [Fact]
-    public async Task OnboardingScreen_CloudByok_Completes_Only_After_PinVault_Saves_Provider_Key()
+    public async Task OnboardingScreen_A_Saved_Cloud_Key_Updates_Step2_Without_Completing_Setup()
     {
         var provisioner = new FakeModelProvisioner();
         var registry = new FakeModelRegistry();
+        var vault = new FakeVaultPort();
 
         await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
             mode: SoftwareRuntimeMode.OrleansTestCluster,
             defaultBrain: "owner",
-            configureFakes: services => RegisterFakeAiProxies(services, provisioner, registry),
+            configureFakes: services =>
+            {
+                RegisterFakeAiProxies(services, provisioner, registry);
+                services.AddSingleton<ISecretVaultPort>(vault);
+            },
             ct: TestContext.Current.CancellationToken);
 
         var screen = host.Brain.Get<IOnboardingScreen>(new NeuronId(new BrainId("owner"), "app.onboarding", "default"));
@@ -339,20 +567,30 @@ public sealed class OnboardingScreenFacts
         Assert.NotNull(readyView);
         var readyJson = readyView.View.GetRawText();
 
-        Assert.Contains("\"label\":\"Ready\"", readyJson, StringComparison.Ordinal);
-        Assert.Contains("Connected openai via PIN-Vault.", readyJson, StringComparison.Ordinal);
-        Assert.Contains("Continue to Chat", readyJson, StringComparison.Ordinal);
+        Assert.Contains("Saved the key for openai.", readyJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Continue to Chat", readyJson, StringComparison.Ordinal);
         Assert.DoesNotContain(secretPlaintext, readyJson, StringComparison.Ordinal);
-        Assert.True(await IsOnboardingCompletedAsync(host));
+        Assert.False(await IsOnboardingCompletedAsync(host));
     }
 
     private static async Task<bool> IsOnboardingCompletedAsync(SoftwareTestHarness<SettingsPackage> host)
     {
-        var settings = await host.Brain
-            .Get<IUserSettings>(new NeuronId(new BrainId("owner"), "os.settings", IUserSettings.DefaultKey))
-            .Read();
+        var settings = await ReadSettingsAsync(host);
         return settings.OnboardingCompleted;
     }
+
+    private static async Task<string> ReadViewAsync(IOnboardingScreen screen)
+    {
+        var view = await screen.Open();
+        Assert.NotNull(view);
+        return view.View.GetRawText();
+    }
+
+    private static Task<UserSettingsState> ReadSettingsAsync(SoftwareTestHarness<SettingsPackage> host)
+        => host.Brain.Get<IUserSettings>(new NeuronId(new BrainId("owner"), "os.settings", IUserSettings.DefaultKey)).Read();
+
+    private static Task<CompanionConfig> ReadCompanionAsync(SoftwareTestHarness<SettingsPackage> host)
+        => host.Brain.Get<ICompanion>(new NeuronId(new BrainId("owner"), "os.companion", ICompanion.DefaultKey)).Read();
 
     private static void RegisterFakeAiProxies(
         IServiceCollection services,
@@ -378,6 +616,42 @@ public sealed class OnboardingScreenFacts
             using var _ = OrleansCallerAmbient.Instance.Enter(Caller.OfPerson(new BrainId(brainId), brainId));
             await context.Invoke();
         }
+    }
+
+    private sealed class FailingCallFilter(Type contract, string method) : IIncomingGrainCallFilter
+    {
+        public bool Armed { get; set; } = true;
+
+        public Task Invoke(IIncomingGrainCallContext context)
+            => Armed && context.InterfaceMethod.DeclaringType == contract && context.InterfaceMethod.Name == method
+                ? throw new InvalidOperationException("The disk is full.")
+                : context.Invoke();
+    }
+
+    private sealed class FakeFolderBroker : ILocalFolderLeaseBroker
+    {
+        public LocalAccessScope Scope { get; set; } = LocalAccessScope.FullLocal;
+        public string[] Roots { get; set; } = [];
+        public Exception? ReadException { get; set; }
+        public Exception? SetException { get; set; }
+
+        public Task<LocalAccessScope> GetScopeAsync(BrainId brain, CancellationToken ct = default)
+            => ReadException is null ? Task.FromResult(Scope) : Task.FromException<LocalAccessScope>(ReadException);
+
+        public Task SetScopeAsync(BrainId brain, LocalAccessScope scope, CancellationToken ct = default)
+        {
+            if (SetException is not null) { return Task.FromException(SetException); }
+            Scope = scope;
+            return Task.CompletedTask;
+        }
+
+        public Task<string[]> ListRootsAsync(BrainId brain, CancellationToken ct = default)
+            => ReadException is null ? Task.FromResult(Roots) : Task.FromException<string[]>(ReadException);
+
+        public Task AllowRootAsync(BrainId brain, string folderPath, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task RevokeRootAsync(BrainId brain, string folderPath, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task GrantSessionLeaseAsync(BrainId brain, string conversationId, string path, bool readOnly = false, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<string> AuthorizePathAsync(BrainId brain, string? conversationId, string path, bool writeAccess, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private sealed class FakeAiNeuronProxies(
@@ -461,6 +735,7 @@ public sealed class OnboardingScreenFacts
     {
         public Exception? BindException { get; set; }
         public string? LastBoundModelId { get; private set; }
+        public string? LastEndpoint { get; private set; }
 
         public Task<ModelRegistrySnapshot> ReadAsync(CancellationToken ct = default)
             => Task.FromResult(new ModelRegistrySnapshot([], RoutingProfile.Balanced, [], DateTimeOffset.UnixEpoch));
@@ -500,7 +775,10 @@ public sealed class OnboardingScreenFacts
             => Task.CompletedTask;
 
         public Task<ProviderRouterSnapshotDto> SetIntoChatEndpointAsync(string? endpointUrl, CancellationToken ct = default)
-            => Task.FromResult(new ProviderRouterSnapshotDto(string.Empty, []) { IntoChatEndpoint = endpointUrl });
+        {
+            LastEndpoint = endpointUrl;
+            return Task.FromResult(new ProviderRouterSnapshotDto(string.Empty, []) { IntoChatEndpoint = endpointUrl });
+        }
 
         public Task<ProviderRouterSnapshotDto> SetOpenAiEndpointAsync(string? endpointUrl, CancellationToken ct = default)
             => Task.FromResult(new ProviderRouterSnapshotDto(string.Empty, []));

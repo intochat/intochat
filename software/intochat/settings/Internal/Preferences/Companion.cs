@@ -42,25 +42,6 @@ internal sealed partial class Companion(
         return next;
     }
 
-    public async Task<CompanionConfig> Configure(string mascotId, bool enabled)
-    {
-        this.RequireSameBrain();
-        var normalized = string.IsNullOrWhiteSpace(mascotId) ? "ino" : mascotId.Trim().ToLowerInvariant();
-        if (!ValidMascotIds.Contains(normalized))
-        {
-            normalized = "ino";
-        }
-
-        var next = State with { MascotId = normalized, Enabled = enabled };
-        if (next == State)
-        {
-            return State;
-        }
-
-        await Save(next, new CompanionChanged(next));
-        return next;
-    }
-
     public async Task<CompanionConfig> SetMatchThemeFlavor(bool enabled)
     {
         this.RequireSameBrain();
