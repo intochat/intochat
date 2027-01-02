@@ -23,16 +23,16 @@ public sealed class DpapiRootKeyStore : IRootKeyStore
     private byte[]? _cached;
 
     [SupportedOSPlatform("windows")]
-    public DpapiRootKeyStore(string? directory = null)
+    public DpapiRootKeyStore(string directory)
         : this(directory, WindowsDpapiRootKeyProtector.Instance)
     {
     }
 
-    public DpapiRootKeyStore(string? directory, IRootKeyProtector protector)
+    public DpapiRootKeyStore(string directory, IRootKeyProtector protector)
     {
         _protector = protector ?? throw new ArgumentNullException(nameof(protector));
-        var resolvedDir = string.IsNullOrWhiteSpace(directory) ? FileRootKeyStore.DefaultDirectory() : Path.GetFullPath(directory);
-        _keyFilePath = Path.Combine(resolvedDir, KeyFileName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        _keyFilePath = Path.Combine(Path.GetFullPath(directory), KeyFileName);
     }
 
     public string KeyFilePath => _keyFilePath;

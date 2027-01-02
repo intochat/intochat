@@ -4,6 +4,7 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices.Voice;
 using IntoChat.Sdk.AI.Voice;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software.Perception.Contracts;
 using Microsoft.Extensions.Options;
 
@@ -17,6 +18,7 @@ internal sealed class PersonaPlexVoiceBackend(
     IOptions<PerceptionOptions> options,
     IEgress egress,
     IOwnerVoicePreemptionHook preemptionHook,
+    SovereignHome home,
     TimeProvider? timeProvider = null)
 {
     public const string HttpClientName = "IntoChat.Perception.PersonaPlex";
@@ -28,7 +30,7 @@ internal sealed class PersonaPlexVoiceBackend(
     private bool _cachedHealthy;
     private Uri? _cachedEndpoint;
 
-    public Uri? Endpoint => options.Value.PersonaPlexEndpoint ?? SparkClusterStore.TryResolveVoiceWsUri();
+    public Uri? Endpoint => options.Value.PersonaPlexEndpoint ?? SparkClusterStore.TryResolveVoiceWsUri(home.RootPath);
 
     public async Task<bool> IsHealthyAsync(CancellationToken ct = default)
     {

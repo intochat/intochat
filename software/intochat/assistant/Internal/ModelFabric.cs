@@ -18,6 +18,7 @@ namespace IntoChat.Software.Assistant.Internal;
 [GrainType(IModelFabric.TypeName)]
 internal sealed class ModelFabric(
     IProviderChatClientFactory clientFactory,
+    IntoChat.Sdk.Sandbox.Hosting.SovereignHome home,
     IntoChatInferenceHttpClient? intoChatHttp = null,
     IOptions<AssistantOptions>? options = null,
     IPerceptionPort? perception = null) : Neuron, IModelFabric
@@ -188,7 +189,7 @@ internal sealed class ModelFabric(
         var endpoint = !string.IsNullOrWhiteSpace(router?.IntoChatEndpoint)
             && Uri.TryCreate(router.IntoChatEndpoint, UriKind.Absolute, out var parsed)
             ? parsed
-            : options?.Value.IntoChatEndpoint ?? SparkClusterStore.TryResolveStoredEndpoint();
+            : options?.Value.IntoChatEndpoint ?? SparkClusterStore.TryResolveStoredEndpoint(home.RootPath);
         if (endpoint is null || intoChatHttp is null)
         {
             throw new InvalidOperationException("image_generation_unavailable: Configure IntoChat Spark server URL in Settings -> AI & Providers to generate images.");

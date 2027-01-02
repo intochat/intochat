@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Voice;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software.Perception.Contracts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -24,6 +25,7 @@ internal sealed class KokoroSherpaTtsProvider : ITextToSpeechClient
     private readonly Func<string, float, float[]>? _testSynthesizer;
 
     public KokoroSherpaTtsProvider(
+        SovereignHome home,
         IOptions<PerceptionOptions>? options = null,
         Func<string, float, float[]>? testSynthesizer = null)
     {
@@ -31,7 +33,7 @@ internal sealed class KokoroSherpaTtsProvider : ITextToSpeechClient
         _testSynthesizer = testSynthesizer;
         if (testSynthesizer is null)
         {
-            var baseDir = OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory);
+            var baseDir = OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory, home);
             _tts = TryCreateOfflineTts(baseDir, _options.IntraOpNumThreads);
         }
     }

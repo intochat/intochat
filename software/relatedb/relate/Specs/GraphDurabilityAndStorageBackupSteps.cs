@@ -142,7 +142,6 @@ public sealed class GraphDurabilityAndStorageBackupSteps : IAsyncDisposable
     private static RelateNativeStore CreateNativeStore(string dir)
     {
         var opts = Options.Create(new RelateOptions { StorageDirectory = dir });
-        var config = new ConfigurationBuilder().AddInMemoryCollection([]).Build();
-        return new RelateNativeStore(opts, config);
+        return new RelateNativeStore(opts, IntoChat.Testing.TestSovereignHome.At(dir));
     }
 }

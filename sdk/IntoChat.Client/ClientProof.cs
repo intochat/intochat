@@ -1,4 +1,5 @@
 using IntoChat.Sdk.Cloud.Boot;
+using IntoChat.Sdk.Sandbox.Hosting;
 
 namespace IntoChat.Client;
 
@@ -40,9 +41,13 @@ public sealed record CliProof(CliProofKind Kind, string Value)
 
     private static CliProof? DiscoverLocalPresence(Func<string, string?> environment)
     {
+        var userProfile = environment("USERPROFILE") is { Length: > 0 } profile ? profile : environment("HOME") ?? "";
+        var home = SovereignHome.Resolve(key => environment(Variable(key)), environment: environment, userProfile: userProfile);
+        var requested = home.Requested is not null;
         var (path, configured) = PresenceFile.Locate(
             key => environment(Variable(key)),
-            environment("USERPROFILE") is { Length: > 0 } profile ? profile : environment("HOME") ?? "");
+            home.IsInMemory || (!requested && userProfile.Length == 0) ? null : home.RootPath,
+            requested);
         try
         {
             if (PresenceFile.ReadToken(path) is { } token)
@@ -50,9 +55,9 @@ public sealed record CliProof(CliProofKind Kind, string Value)
                 return new CliProof(CliProofKind.Presence, token);
             }
 
-            if (!configured && environment("USERPROFILE") is { Length: > 0 } userProfile)
+            if (!configured && environment("USERPROFILE") is { Length: > 0 } windowsProfile)
             {
-                var aspire = PresenceFile.Under(Path.Combine(userProfile, ".intochat-aspire"));
+                var aspire = PresenceFile.Under(Path.Combine(windowsProfile, ".intochat-aspire"));
                 if (PresenceFile.ReadToken(aspire) is { } aspireToken)
                 {
                     return new CliProof(CliProofKind.Presence, aspireToken);

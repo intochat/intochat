@@ -13,11 +13,13 @@ public sealed class SoftwareRegistry : ISoftwareRegistry
 
     public SoftwareRegistry(
         IOptions<SoftwareRegistryOptions> options,
+        SovereignHome home,
         IReadOnlyDictionary<SoftwareId, SoftwareOverride>? overrides = null)
     {
+        ArgumentNullException.ThrowIfNull(home);
         var root = !string.IsNullOrWhiteSpace(options.Value.SoftwareRoot)
             ? options.Value.SoftwareRoot
-            : ResolveDefaultRoot();
+            : ResolveDefaultRoot(home);
         _all = SoftwareCatalog.Discover(root, overrides);
         _byId = _all.ToDictionary(static item => item.Descriptor.Id, static item => item.Descriptor);
     }
@@ -28,7 +30,7 @@ public sealed class SoftwareRegistry : ISoftwareRegistry
 
     public SoftwareDescriptor? Find(SoftwareId id) => _byId.TryGetValue(id, out var descriptor) ? descriptor : null;
 
-    private static string ResolveDefaultRoot()
+    private static string ResolveDefaultRoot(SovereignHome home)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
@@ -36,6 +38,6 @@ public sealed class SoftwareRegistry : ISoftwareRegistry
             if (Directory.Exists(candidate)) { return candidate; }
         }
 
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat", "software");
+        return Path.Combine(home.RootPath, "software");
     }
 }

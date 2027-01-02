@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Sdk.AI.Voice;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software.Perception.Contracts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -15,10 +16,10 @@ internal sealed class ParakeetSherpaSttProvider : ISpeechToTextClient
 {
     private readonly OfflineRecognizer? _recognizer;
 
-    public ParakeetSherpaSttProvider(IOptions<PerceptionOptions>? options = null)
+    public ParakeetSherpaSttProvider(SovereignHome home, IOptions<PerceptionOptions>? options = null)
     {
         var opts = options?.Value ?? new PerceptionOptions();
-        var baseDir = OnnxCpuSessionFactory.ResolveModelDirectory(opts.ModelDirectory);
+        var baseDir = OnnxCpuSessionFactory.ResolveModelDirectory(opts.ModelDirectory, home);
         _recognizer = TryCreateRecognizer(baseDir, opts.IntraOpNumThreads);
     }
 

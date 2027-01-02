@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Microsoft.Extensions.Configuration;
+using IntoChat.Sdk.Sandbox.Hosting;
 
 namespace IntoChat.Software.Mesh.Runtime.Mesh.Mls;
 
@@ -24,7 +24,7 @@ internal sealed partial class ZeroKnowledgeMailboxJsonContext : JsonSerializerCo
 /// cleanly on reconnect.
 /// </summary>
 internal sealed class ZeroKnowledgeMailboxClient(
-    IConfiguration? configuration = null,
+    SovereignHome? home = null,
     TimeProvider? clock = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -120,20 +120,17 @@ internal sealed class ZeroKnowledgeMailboxClient(
 
     private string? ResolveMailboxFile(string groupId)
     {
-        if (configuration is null)
+        if (home is null)
         {
             return null;
         }
 
-        var home = configuration["IntoChatOS:Home"]
-            ?? Environment.GetEnvironmentVariable("INTOCHAT_HOME")
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
         var safe = new StringBuilder(groupId.Length);
         foreach (var ch in groupId)
         {
             safe.Append(char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_');
         }
 
-        return Path.Combine(Path.GetFullPath(home.Trim()), "state", "mls-mailbox", $"{safe}.jsonl");
+        return Path.Combine(home.RootPath, "state", "mls-mailbox", $"{safe}.jsonl");
     }
 }

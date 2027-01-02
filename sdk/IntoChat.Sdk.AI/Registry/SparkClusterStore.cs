@@ -16,12 +16,16 @@ public sealed record SparkLanDiscoveryResult(
     Uri? VoiceWsEndpoint,
     string? Summary);
 
+/// <summary>
+/// The stored address of a Spark cluster. The caller passes the resolved home folder;
+/// <c>INTOCHAT_SPARK_STATE_FILE</c> names another file.
+/// </summary>
 public static class SparkClusterStore
 {
     public const int DiscoveryPort = 41234;
     private static readonly byte[] DiscoveryProbeBytes = "INTOCHAT_SPARK_DISCOVER"u8.ToArray();
 
-    public static bool IsIsolatedTestEnvironment()
+    public static bool IsIsolatedTestEnvironment(string homePath)
     {
         if (string.Equals(Environment.GetEnvironmentVariable("INTOCHAT_DISABLE_LOCAL_DISCOVERY"), "1", StringComparison.Ordinal))
         {
@@ -34,18 +38,12 @@ public static class SparkClusterStore
             return false;
         }
 
-        var home = Environment.GetEnvironmentVariable("INTOCHAT_HOME");
-        if (string.IsNullOrWhiteSpace(home))
-        {
-            return false;
-        }
-
-        var fullHome = Path.GetFullPath(home);
+        var fullHome = Path.GetFullPath(homePath);
         var fullTemp = Path.GetFullPath(Path.GetTempPath());
         return fullHome.StartsWith(fullTemp, StringComparison.OrdinalIgnoreCase);
     }
 
-    public static string ResolveStateFilePath()
+    public static string ResolveStateFilePath(string homePath)
     {
         var overrideFile = Environment.GetEnvironmentVariable("INTOCHAT_SPARK_STATE_FILE");
         if (!string.IsNullOrWhiteSpace(overrideFile))
@@ -53,21 +51,15 @@ public static class SparkClusterStore
             return Path.GetFullPath(overrideFile);
         }
 
-        if (IsIsolatedTestEnvironment())
-        {
-            var testHome = Environment.GetEnvironmentVariable("INTOCHAT_HOME")!;
-            return Path.Combine(Path.GetFullPath(testHome), "spark-cluster.json");
-        }
-
-        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return Path.Combine(profile, ".intochat", "spark-cluster.json");
+        ArgumentException.ThrowIfNullOrWhiteSpace(homePath);
+        return Path.Combine(homePath, "spark-cluster.json");
     }
 
-    public static SparkClusterConfig? TryRead()
+    public static SparkClusterConfig? TryRead(string homePath)
     {
         try
         {
-            var path = ResolveStateFilePath();
+            var path = ResolveStateFilePath(homePath);
             if (!File.Exists(path))
             {
                 return null;
@@ -82,11 +74,11 @@ public static class SparkClusterStore
         }
     }
 
-    public static void Save(Uri? endpoint, Uri? voiceWsEndpoint = null, TimeProvider? clock = null)
+    public static void Save(string homePath, Uri? endpoint, Uri? voiceWsEndpoint = null, TimeProvider? clock = null)
     {
         try
         {
-            var path = ResolveStateFilePath();
+            var path = ResolveStateFilePath(homePath);
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrWhiteSpace(dir))
             {
@@ -110,17 +102,17 @@ public static class SparkClusterStore
         }
     }
 
-    public static Uri? TryResolveStoredEndpoint()
+    public static Uri? TryResolveStoredEndpoint(string homePath)
     {
-        var stored = TryRead()?.Endpoint;
+        var stored = TryRead(homePath)?.Endpoint;
         return !string.IsNullOrWhiteSpace(stored) && Uri.TryCreate(stored, UriKind.Absolute, out var uri)
             ? uri
             : null;
     }
 
-    public static Uri? TryResolveVoiceWsUri(Uri? fallbackEndpoint = null)
+    public static Uri? TryResolveVoiceWsUri(string homePath, Uri? fallbackEndpoint = null)
     {
-        var cfg = TryRead();
+        var cfg = TryRead(homePath);
         if (!string.IsNullOrWhiteSpace(cfg?.VoiceWsUrl) && Uri.TryCreate(cfg.VoiceWsUrl, UriKind.Absolute, out var saved))
         {
             return saved;
@@ -158,10 +150,11 @@ public static class SparkClusterStore
     }
 
     public static async Task<SparkLanDiscoveryResult?> DiscoverLanAsync(
+        string homePath,
         TimeSpan? timeout = null,
         CancellationToken ct = default)
     {
-        if (IsIsolatedTestEnvironment())
+        if (IsIsolatedTestEnvironment(homePath))
         {
             return null;
         }

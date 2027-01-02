@@ -76,7 +76,9 @@ public static class IdentityHosting
         services.TryAddSingleton<ISessionIssuer, AccountSessionIssuer>();
         services.TryAddSingleton<IPresenceProof>(provider =>
             provider.GetRequiredService<IOptions<AuthOptions>>().Value.Posture == IdentityPosture.Open
-                ? new PresenceProofValidator(provider.GetService<IConfiguration>())
+                ? new PresenceProofValidator(
+                    provider.GetRequiredService<IConfiguration>(),
+                    provider.GetRequiredService<IntoChat.Sdk.Sandbox.Hosting.SovereignHome>())
                 : DisabledPresenceProof.Instance);
     }
 

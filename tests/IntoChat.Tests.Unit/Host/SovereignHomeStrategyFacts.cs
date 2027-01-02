@@ -57,4 +57,65 @@ public sealed class SovereignHomeStrategyFacts
         Assert.False(home.IsInMemory);
         Assert.Equal(MasterKeyCustodyKind.Tpm, home.DefaultCustodyKind);
     }
+
+    [Fact]
+    public void TheHomeKeyComesBeforeTheLauncherVariableAndBothBeforeTheDefault()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "intochat-home-order");
+        var fromKey = Path.Combine(root, "key");
+        var fromLauncher = Path.Combine(root, "launcher");
+        var profile = Path.Combine(root, "profile");
+
+        Assert.Equal(fromKey, ResolveWith(fromKey, fromLauncher, profile).RootPath);
+        Assert.Equal(fromLauncher, ResolveWith(null, fromLauncher, profile).RootPath);
+        Assert.Equal(fromLauncher, ResolveWith("  ", fromLauncher, profile).RootPath);
+
+        var byDefault = ResolveWith(null, null, profile);
+        Assert.Equal(Path.Combine(profile, ".intochat"), byDefault.RootPath);
+        Assert.Null(byDefault.Requested);
+        Assert.Equal(byDefault.RootPath, byDefault.ForChildProcess);
+    }
+
+    [Fact]
+    public void WithNothingSetEverySystemUsesTheFolderInTheUserProfile()
+    {
+        var home = SovereignHome.Resolve(new ConfigurationBuilder().Build(), static _ => false, static _ => null);
+
+        Assert.Equal(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"),
+            home.RootPath);
+    }
+
+    [Theory]
+    [InlineData(":amnesic:")]
+    [InlineData(":memory:")]
+    public void AnAmnesicTokenInTheLauncherVariableIsNeverAFolderName(string token)
+    {
+        var home = ResolveWith(null, token, Path.Combine(Path.GetTempPath(), "intochat-home-token"));
+
+        Assert.True(home.IsInMemory);
+        Assert.True(Path.IsPathFullyQualified(home.RootPath));
+        Assert.DoesNotContain(':', home.RootPath[Path.GetPathRoot(home.RootPath)!.Length..]);
+        Assert.Equal(token, home.Requested);
+        Assert.Equal(token, home.ForChildProcess);
+    }
+
+    [Fact]
+    public void AChildGetsTheTokenWhenOnlyTheBootModeAsksForAmnesicAndAFullPathOtherwise()
+    {
+        var profile = Path.Combine(Path.GetTempPath(), "intochat-home-child");
+        var amnesic = SovereignHome.Resolve(
+            key => key == IntoChatOSNames.BootModeKey ? "ephemeral" : null, static _ => false, static _ => null, profile);
+        Assert.Equal(SovereignHome.AmnesicToken, amnesic.ForChildProcess);
+
+        Assert.Equal(Path.Combine(profile, "brain"), ResolveWith("~/brain", null, profile).ForChildProcess);
+        Assert.Equal(Path.GetFullPath("brain"), ResolveWith("brain", null, profile).ForChildProcess);
+    }
+
+    private static SovereignHome ResolveWith(string? key, string? launcherVariable, string profile)
+        => SovereignHome.Resolve(
+            name => name == IntoChatOSNames.HomeKey ? key : null,
+            static _ => false,
+            name => name == SovereignHome.LauncherVariable ? launcherVariable : null,
+            profile);
 }

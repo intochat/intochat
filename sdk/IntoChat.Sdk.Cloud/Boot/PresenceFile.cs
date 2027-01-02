@@ -8,7 +8,12 @@ public static class PresenceFile
 {
     public const string HomeKey = "IntoChatOS:Home";
 
-    public static (string? Path, bool Configured) Locate(Func<string, string?> setting, string? userProfile = null)
+    /// <summary>
+    /// The presence file: the one set by name, else the one under the home folder. The caller resolves the
+    /// home and passes null for a home that is only in memory. <paramref name="homeRequested"/> says whether
+    /// somebody asked for that home; the file of a default home is read, never written.
+    /// </summary>
+    public static (string? Path, bool Configured) Locate(Func<string, string?> setting, string? home, bool homeRequested)
     {
         ArgumentNullException.ThrowIfNull(setting);
         if (Usable(setting(PresenceProof.TokenFileConfigurationKey)) is { } file)
@@ -16,20 +21,7 @@ public static class PresenceFile
             return (file, true);
         }
 
-        if (Usable(setting(HomeKey)) is { } home)
-        {
-            var trimmed = home.Trim();
-            if (string.Equals(trimmed, ":amnesic:", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(trimmed, ":memory:", StringComparison.OrdinalIgnoreCase))
-            {
-                return (null, false);
-            }
-
-            return (Under(home), true);
-        }
-
-        var profile = Usable(userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        return (profile is null ? null : Under(Path.Combine(profile, ".intochat")), false);
+        return Usable(home) is { } folder ? (Under(folder), homeRequested) : (null, false);
     }
 
     public static string Under(string home) => Path.Combine(home, "run", "presence");

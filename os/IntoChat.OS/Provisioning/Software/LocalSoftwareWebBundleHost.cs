@@ -25,6 +25,7 @@ public sealed class SoftwareWebBundleOptions
 public sealed partial class LocalSoftwareWebBundleHost(
     IEgress egress,
     IOptions<SoftwareWebBundleOptions> options,
+    SovereignHome home,
     ILogger<LocalSoftwareWebBundleHost> logger,
     IHostEnvironment? hostEnvironment = null,
     TimeProvider? timeProvider = null) : ISoftwareWebBundleHost
@@ -64,7 +65,7 @@ public sealed partial class LocalSoftwareWebBundleHost(
         ArgumentNullException.ThrowIfNull(software);
         var root = !string.IsNullOrWhiteSpace(options.Value.CacheRoot)
             ? options.Value.CacheRoot
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat", "software");
+            : Path.Combine(home.RootPath, "software");
         return Path.Combine(root, software.Id.Owner, software.Id.Name, software.Version, "web");
     }
 

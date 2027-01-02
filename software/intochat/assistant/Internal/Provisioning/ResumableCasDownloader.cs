@@ -4,11 +4,11 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Telemetry;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software.Assistant.Internal.Provisioning;
@@ -38,7 +38,7 @@ internal interface IModelDownloadProgressSink
 
 internal sealed class ResumableCasDownloader(
     ArtifactDownloadHttpClient downloadClient,
-    IConfiguration? configuration = null,
+    SovereignHome home,
     IOptions<AssistantOptions>? options = null,
     IFastCdcInformationStore? cas = null,
     IPeerModelBlobSource? peerBlobSource = null,
@@ -67,10 +67,7 @@ internal sealed class ResumableCasDownloader(
             }
         }
 
-        var home = configuration?["IntoChatOS:Home"]
-            ?? Environment.GetEnvironmentVariable("INTOCHAT_HOME")
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
-        return Path.Combine(home.Trim(), "models", "cache");
+        return Path.Combine(home.RootPath, "models", "cache");
     }
 
     public string ResolveModelDirectory(ModelId modelId)

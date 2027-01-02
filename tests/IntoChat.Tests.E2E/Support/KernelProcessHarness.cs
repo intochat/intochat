@@ -37,6 +37,9 @@ public sealed record KernelProcessOptions
     public Uri? OtlpEndpoint { get; init; }
 
     public IReadOnlyDictionary<string, string?>? ExtraConfiguration { get; init; }
+
+    /// <summary>Set last on the child process; a null value removes the variable.</summary>
+    public IReadOnlyDictionary<string, string?>? ExtraEnvironment { get; init; }
 }
 
 /// <summary>
@@ -544,6 +547,12 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
             psi.Environment["IntoChatOS__Storage__Provider"] = "postgres";
             psi.Environment["IntoChatOS__Software__postgres__postgres__Enabled"] = "true";
             psi.Environment["IntoChatOS__Software__postgres__postgres__ConnectionString"] = postgresConnectionString;
+        }
+
+        foreach (var (name, value) in options.ExtraEnvironment ?? new Dictionary<string, string?>())
+        {
+            if (value is null) { _ = psi.Environment.Remove(name); }
+            else { psi.Environment[name] = value; }
         }
 
         return psi;

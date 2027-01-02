@@ -33,6 +33,7 @@ public sealed class LocalSoftwareWebBundleHostFacts
             var host = new LocalSoftwareWebBundleHost(
                 new StubEgress(client),
                 Options.Create(new SoftwareWebBundleOptions { CacheRoot = tempRoot }),
+                IntoChat.Testing.TestSovereignHome.Temporary(),
                 NullLogger<LocalSoftwareWebBundleHost>.Instance);
 
             var html = await host.ReadIndexHtmlAsync(software, TestContext.Current.CancellationToken);
@@ -66,6 +67,7 @@ public sealed class LocalSoftwareWebBundleHostFacts
             var host = new LocalSoftwareWebBundleHost(
                 new StubEgress(client),
                 Options.Create(new SoftwareWebBundleOptions { CacheRoot = tempRoot }),
+                IntoChat.Testing.TestSovereignHome.Temporary(),
                 NullLogger<LocalSoftwareWebBundleHost>.Instance);
 
             var html = await host.ReadIndexHtmlAsync(software, TestContext.Current.CancellationToken);
@@ -97,6 +99,7 @@ public sealed class LocalSoftwareWebBundleHostFacts
                 {
                     LocalDirectories = new Dictionary<string, string> { ["artcraft/gridcraft"] = tempRoot },
                 }),
+                IntoChat.Testing.TestSovereignHome.Temporary(),
                 NullLogger<LocalSoftwareWebBundleHost>.Instance);
 
             var html = await host.ReadIndexHtmlAsync(software, TestContext.Current.CancellationToken);
@@ -127,6 +130,7 @@ public sealed class LocalSoftwareWebBundleHostFacts
             var host = new LocalSoftwareWebBundleHost(
                 new StubEgress(client),
                 Options.Create(new SoftwareWebBundleOptions()),
+                IntoChat.Testing.TestSovereignHome.Temporary(),
                 NullLogger<LocalSoftwareWebBundleHost>.Instance,
                 new StubHostEnvironment(tempRoot));
 
@@ -156,6 +160,7 @@ public sealed class LocalSoftwareWebBundleHostFacts
             var host = new LocalSoftwareWebBundleHost(
                 new StubEgress(client),
                 Options.Create(new SoftwareWebBundleOptions { CacheRoot = tempRoot }),
+                IntoChat.Testing.TestSovereignHome.Temporary(),
                 NullLogger<LocalSoftwareWebBundleHost>.Instance,
                 new StubHostEnvironment(tempRoot));
 
@@ -189,6 +194,7 @@ public sealed class LocalSoftwareWebBundleHostFacts
                     CacheRoot = tempRoot,
                     FailureRetryCooldown = TimeSpan.FromMinutes(5),
                 }),
+                IntoChat.Testing.TestSovereignHome.Temporary(),
                 NullLogger<LocalSoftwareWebBundleHost>.Instance,
                 hostEnvironment: null,
                 timeProvider: clock);

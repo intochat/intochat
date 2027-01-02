@@ -48,7 +48,7 @@ echo "    Installed version: $INSTALLED_VER (expected $VER_N)"
 [ "$INSTALLED_VER" = "$VER_N" ]
 
 echo "==> 4. Launching ${TAG_N} headlessly to verify live GitHub auto-update to ${VER_NEXT}"
-export INTOCHAT_HOME="$WORK_DIR/home"
+export IntoChatOS__Home="$WORK_DIR/home"
 export INTOCHAT_UPDATE_CHECK_DELAY_MS=1000
 VERIFY_USER="verify-updater"
 VERIFY_PASS="$(openssl rand -hex 24)"

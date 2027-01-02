@@ -31,8 +31,15 @@ if (args.Any(static a => string.Equals(a, "--version", StringComparison.OrdinalI
 }
 
 var isPid1 = args.Any(static a => string.Equals(a, "--pid1", StringComparison.OrdinalIgnoreCase));
-var home = Environment.GetEnvironmentVariable("INTOCHAT_HOME")
-    ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+var kernelArgs = args
+    .Where(static a =>
+        !string.Equals(a, "--headless", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(a, "--kernel-only", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(a, "--launch", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(a, "--status", StringComparison.OrdinalIgnoreCase))
+    .ToArray();
+var sovereignHome = SupervisedProcessStart.ResolveHome(kernelArgs);
+var home = sovereignHome.RootPath;
 
 await using var os = new OperatingSystemHost(new OperatingSystemBootOptions(home, IsPid1BareMetal: isPid1));
 
@@ -65,13 +72,6 @@ var headless = args.Any(static a =>
     string.Equals(a, "--headless", StringComparison.OrdinalIgnoreCase)
     || string.Equals(a, "--kernel-only", StringComparison.OrdinalIgnoreCase));
 var flutterExe = headless ? null : ResolveBundledFlutterPath(baseDir);
-
-var kernelArgs = args
-    .Where(static a =>
-        !string.Equals(a, "--headless", StringComparison.OrdinalIgnoreCase)
-        && !string.Equals(a, "--kernel-only", StringComparison.OrdinalIgnoreCase)
-        && !string.Equals(a, "--launch", StringComparison.OrdinalIgnoreCase))
-    .ToArray();
 
 var explicitKernelUrl = ResolveExplicitKernelBaseUrl(kernelArgs);
 var kernelBaseUrl = explicitKernelUrl;
@@ -151,30 +151,13 @@ try
         try { File.Delete(endpointFile); } catch { }
     }
 
-    var kernelStart = new ProcessStartInfo(kernelExe)
-    {
-        WorkingDirectory = Path.GetDirectoryName(kernelExe) ?? baseDir,
-        UseShellExecute = false,
-        CreateNoWindow = true,
-        RedirectStandardError = true,
-    };
-    kernelStart.Environment["ASPNETCORE_URLS"] = explicitKernelUrl ?? "http://127.0.0.1:0";
-    kernelStart.Environment["INTOCHAT_ENDPOINT_FILE"] = endpointFile;
-    kernelStart.Environment[PresenceProof.TokenHashEnvironmentVariable] = presenceHash;
-    kernelStart.Environment[VelopackAppUpdater.UpdaterUrlEnvironmentVariable] = ipcUrl;
-    kernelStart.Environment[VelopackAppUpdater.UpdaterTokenEnvironmentVariable] = ipcToken;
-    if (pgSidecar is not null)
-    {
-        kernelStart.Environment["IntoChatOS__Storage__Provider"] = "postgres";
-        kernelStart.Environment["IntoChatOS__Software__postgres__postgres__Enabled"] = "true";
-        kernelStart.Environment["IntoChatOS__Software__postgres__postgres__ConnectionString"] = pgSidecar.ConnectionString;
-    }
-
-    foreach (var arg in kernelArgs)
-    {
-        kernelStart.ArgumentList.Add(arg);
-    }
-
+    var kernelStart = SupervisedProcessStart.Kernel(
+        kernelExe,
+        kernelArgs,
+        sovereignHome,
+        new KernelEndpoints(explicitKernelUrl, endpointFile, ipcUrl, ipcToken),
+        presenceHash,
+        pgSidecar?.ConnectionString);
     kernel = Process.Start(kernelStart)
         ?? throw new InvalidOperationException($"Failed to start bundled Kernel at '{kernelExe}'.");
     kernel.ErrorDataReceived += (_, e) =>
@@ -204,14 +187,7 @@ try
 
     if (flutterExe is not null)
     {
-        var flutterStart = new ProcessStartInfo(flutterExe)
-        {
-            WorkingDirectory = Path.GetDirectoryName(flutterExe) ?? baseDir,
-            UseShellExecute = false,
-        };
-        flutterStart.Environment["INTOCHATOS_UI_BASE"] = kernelBaseUrl;
-        flutterStart.Environment["INTOCHAT_PRESENCE_TOKEN"] = presenceToken;
-        flutter = Process.Start(flutterStart);
+        flutter = Process.Start(SupervisedProcessStart.Shell(flutterExe, sovereignHome, kernelBaseUrl, presenceToken));
     }
 
     if (flutter is not null)

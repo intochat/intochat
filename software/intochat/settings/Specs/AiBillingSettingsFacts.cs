@@ -80,7 +80,7 @@ public sealed class AiBillingSettingsFacts
     public async Task SettingsScreenRoutesBillingAndSubscriptionAliasesToAiPane()
     {
         var state = new InMemoryPersistentState<SettingsShellState>();
-        var screen = new SettingsScreen(state);
+        var screen = new SettingsScreen(state, IntoChat.Testing.TestSovereignHome.Temporary());
 
         await screen.On(new SettingsOpen(Section: "billing"));
         Assert.Equal("ai", state.State.ActivePane);

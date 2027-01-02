@@ -1,3 +1,4 @@
+using IntoChat.Testing;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -44,7 +45,7 @@ public sealed class ModelFabricAndSparkRoutingFacts
             IntoChatEndpoint = new Uri("http://192.168.50.38:8000/v1"),
             PreferPrivateIntoChatServer = true,
         });
-        var discovery = new IntoChatClusterDiscovery(new IntoChatInferenceHttpClient(http), clock, opts);
+        var discovery = new IntoChatClusterDiscovery(new IntoChatInferenceHttpClient(http), clock, TestSovereignHome.Temporary(), opts);
 
         var snap = await discovery.DiscoverAsync(ct: TestContext.Current.CancellationToken);
 
@@ -94,7 +95,7 @@ public sealed class ModelFabricAndSparkRoutingFacts
         try
         {
             var opts = Options.Create(new AssistantOptions { ModelCacheDirectory = tempRoot });
-            var downloader = new ResumableCasDownloader(new ArtifactDownloadHttpClient(http), options: opts);
+            var downloader = new ResumableCasDownloader(new ArtifactDownloadHttpClient(http), TestSovereignHome.At(tempRoot), options: opts);
             var manifest = new ModelManifest(
                 Id: new("personaplex-test"),
                 DisplayName: "PersonaPlex 7B",
@@ -193,7 +194,7 @@ public sealed class ModelFabricAndSparkRoutingFacts
         var clock = new FixedClock(new DateTimeOffset(2027, 1, 1, 8, 5, 0, TimeSpan.Zero));
         var discovery = new LocalInferenceDiscovery(
             new OllamaHttpClient(http),
-            new LocalLlamaCppRuntime(new LocalLlamaCppHttpClient(http)),
+            new LocalLlamaCppRuntime(new LocalLlamaCppHttpClient(http), TestSovereignHome.Temporary()),
             clock,
             Options.Create(new AssistantOptions { OllamaEndpoint = new Uri("http://localhost:11434/") }));
 
@@ -240,6 +241,7 @@ public sealed class ModelFabricAndSparkRoutingFacts
         var discovery = new IntoChatClusterDiscovery(
             new IntoChatInferenceHttpClient(http),
             clock,
+            TestSovereignHome.Temporary(),
             Options.Create(new AssistantOptions { IntoChatEndpoint = new Uri("http://192.168.50.38:8000/v1") }));
 
         var snap = await discovery.DiscoverAsync(forceRefresh: true, ct: TestContext.Current.CancellationToken);
@@ -252,30 +254,29 @@ public sealed class ModelFabricAndSparkRoutingFacts
     }
 
     [Fact]
-    public void SparkClusterStoreRoundTripsEndpointAndVoiceWsUriWhenStateFileIsScoped()
+    public void SparkClusterStoreKeepsEndpointAndVoiceWsUriInTheHomeItIsGiven()
     {
-        var tempFile = Path.Combine(Path.GetTempPath(), $"ic-spark-{Guid.NewGuid():N}.json");
-        var prev = Environment.GetEnvironmentVariable("INTOCHAT_SPARK_STATE_FILE");
-        Environment.SetEnvironmentVariable("INTOCHAT_SPARK_STATE_FILE", tempFile);
+        var home = TestSovereignHome.Temporary().RootPath;
         try
         {
             var ep = new Uri("http://192.168.50.38:8000/v1");
             var ws = new Uri("ws://192.168.50.38:8000/v1/voice/ws");
-            SparkClusterStore.Save(ep, ws, new FixedClock(new DateTimeOffset(2027, 1, 1, 8, 0, 0, TimeSpan.Zero)));
+            SparkClusterStore.Save(home, ep, ws, new FixedClock(new DateTimeOffset(2027, 1, 1, 8, 0, 0, TimeSpan.Zero)));
 
-            var loaded = SparkClusterStore.TryRead();
+            Assert.True(File.Exists(Path.Combine(home, "spark-cluster.json")));
+            var loaded = SparkClusterStore.TryRead(home);
             Assert.NotNull(loaded);
             Assert.Equal("http://192.168.50.38:8000/v1", loaded!.Endpoint);
             Assert.Equal("ws://192.168.50.38:8000/v1/voice/ws", loaded.VoiceWsUrl);
-            Assert.Equal(ep, SparkClusterStore.TryResolveStoredEndpoint());
-            Assert.Equal(ws, SparkClusterStore.TryResolveVoiceWsUri());
+            Assert.Equal(ep, SparkClusterStore.TryResolveStoredEndpoint(home));
+            Assert.Equal(ws, SparkClusterStore.TryResolveVoiceWsUri(home));
+            Assert.Null(SparkClusterStore.TryRead(TestSovereignHome.Temporary().RootPath));
         }
         finally
         {
-            Environment.SetEnvironmentVariable("INTOCHAT_SPARK_STATE_FILE", prev);
-            if (File.Exists(tempFile))
+            if (Directory.Exists(home))
             {
-                File.Delete(tempFile);
+                Directory.Delete(home, recursive: true);
             }
         }
     }

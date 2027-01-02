@@ -108,7 +108,7 @@ public sealed class Day0HydrationAndMemoryGovernorSteps : IAsyncDisposable
         using (var firstHandler = new RangeStubHandler(_artifactBytes, _cutoffBytes, failAtCutoff: true, onRange: (_, _) => { }))
         using (var firstHttp = CreateScopedHttpClient(firstHandler))
         {
-            var downloader1 = new ResumableCasDownloader(new ArtifactDownloadHttpClient(firstHttp), options: opts);
+            var downloader1 = new ResumableCasDownloader(new ArtifactDownloadHttpClient(firstHttp), IntoChat.Testing.TestSovereignHome.At(_tempCacheDir!), options: opts);
             await Assert.ThrowsAnyAsync<Exception>(() =>
                 downloader1.DownloadAndVerifyManifestAsync(_manifest!, null, sink, CancellationToken.None));
         }
@@ -124,7 +124,7 @@ public sealed class Day0HydrationAndMemoryGovernorSteps : IAsyncDisposable
             _rangeStartRequested = from;
         });
         using var secondHttp = CreateScopedHttpClient(secondHandler);
-        var downloader2 = new ResumableCasDownloader(new ArtifactDownloadHttpClient(secondHttp), options: opts);
+        var downloader2 = new ResumableCasDownloader(new ArtifactDownloadHttpClient(secondHttp), IntoChat.Testing.TestSovereignHome.At(_tempCacheDir!), options: opts);
         _downloadedDir = await downloader2.DownloadAndVerifyManifestAsync(_manifest!, "\"etag-v1\"", sink, CancellationToken.None);
     }
 

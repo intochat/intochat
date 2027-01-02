@@ -33,6 +33,7 @@ internal sealed class ModelCatalogState
 internal sealed class ModelRegistry(
     [PersistentState("model-catalog", "brain-state")] IPersistentState<ModelCatalogState> state,
     TimeProvider clock,
+    IntoChat.Sdk.Sandbox.Hosting.SovereignHome home,
     ISecretStatus? secretStatus = null,
     IOptions<AssistantOptions>? options = null,
     ILocalInferenceDiscovery? discovery = null,
@@ -296,6 +297,7 @@ internal sealed class ModelRegistry(
 
         await Save(State, []);
         SparkClusterStore.Save(
+            home.RootPath,
             string.IsNullOrWhiteSpace(State.IntoChatBaseUrl) ? null : new Uri(State.IntoChatBaseUrl),
             clock: TimeProvider.System);
         clusterDiscovery?.Invalidate();
@@ -362,7 +364,7 @@ internal sealed class ModelRegistry(
     private Uri? ResolveEffectiveIntoChatEndpoint()
         => !string.IsNullOrWhiteSpace(State.IntoChatBaseUrl) && Uri.TryCreate(State.IntoChatBaseUrl, UriKind.Absolute, out var parsed)
             ? parsed
-            : options?.Value.IntoChatEndpoint ?? SparkClusterStore.TryResolveStoredEndpoint();
+            : options?.Value.IntoChatEndpoint ?? SparkClusterStore.TryResolveStoredEndpoint(home.RootPath);
 
     private async Task<ProviderRouterSnapshotDto> BuildRouterSnapshotAsync(bool forceRefreshDiscovery, CancellationToken ct)
     {
@@ -607,7 +609,7 @@ internal sealed class ModelRegistry(
 
         effectiveIntoChatEndpoint ??= cluster?.Endpoint;
         var resolvedVoiceWsUrl = cluster?.VoiceWsUrl?.ToString()
-            ?? SparkClusterStore.TryResolveVoiceWsUri(effectiveIntoChatEndpoint)?.ToString();
+            ?? SparkClusterStore.TryResolveVoiceWsUri(home.RootPath, effectiveIntoChatEndpoint)?.ToString();
 
         var selected = string.IsNullOrWhiteSpace(State.SelectedRouterModelId) ? "auto" : State.SelectedRouterModelId;
         return new ProviderRouterSnapshotDto(

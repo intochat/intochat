@@ -4,8 +4,8 @@ using System.Text;
 using System.Text.Json;
 using Ambystech.Relate.Data;
 using IntoChat.Sdk.Data;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Telemetry;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using RelateDb.Software.Relate.Contracts;
 
@@ -17,7 +17,7 @@ namespace RelateDb.Software.Relate.Internal;
 /// </summary>
 internal sealed class RelateNativeStore(
     IOptions<RelateOptions> options,
-    IConfiguration configuration) : IGraphStore
+    SovereignHome home) : IGraphStore
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.OrdinalIgnoreCase);
 
@@ -340,18 +340,7 @@ internal sealed class RelateNativeStore(
         var dir = options.Value.StorageDirectory;
         if (string.IsNullOrWhiteSpace(dir))
         {
-            var home = configuration["IntoChatOS:Home"];
-            if (string.IsNullOrWhiteSpace(home))
-            {
-                home = Environment.GetEnvironmentVariable("INTOCHAT_HOME");
-            }
-
-            if (string.IsNullOrWhiteSpace(home))
-            {
-                home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
-            }
-
-            dir = Path.Combine(Path.GetFullPath(home.Trim()), "state", "graphs");
+            dir = Path.Combine(home.RootPath, "state", "graphs");
         }
 
         Directory.CreateDirectory(dir);

@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Settings.Notifications;
 using IntoChat.Telemetry;
@@ -72,6 +73,7 @@ internal sealed class BackupExportQueue
 internal sealed class BackupExportWorker(
     BackupExportQueue queue,
     IConfiguration configuration,
+    SovereignHome sovereignHome,
     INeuronProxies neurons,
     TimeProvider clock,
     ILogger<BackupExportWorker> logger) : BackgroundService
@@ -114,7 +116,7 @@ internal sealed class BackupExportWorker(
     internal async Task<BackupExportResult> ExportEncryptedBackupAsync(BackupExportRequest request, CancellationToken ct)
     {
         var start = Stopwatch.GetTimestamp();
-        var home = ResolveHomeDirectory(configuration);
+        var home = sovereignHome.RootPath;
         var outDir = string.IsNullOrWhiteSpace(request.OutputDirectory)
             ? Path.Combine(home, "backups")
             : request.OutputDirectory;
@@ -259,22 +261,6 @@ internal sealed class BackupExportWorker(
         using var stream = manifestEntry.Open();
         return JsonSerializer.Deserialize(stream, BackupManifestJsonContext.Default.BackupManifest)
             ?? throw new InvalidDataException("Failed to deserialize backup-manifest.json.");
-    }
-
-    internal static string ResolveHomeDirectory(IConfiguration configuration)
-    {
-        var home = configuration["IntoChatOS:Home"];
-        if (string.IsNullOrWhiteSpace(home))
-        {
-            home = Environment.GetEnvironmentVariable("INTOCHAT_HOME");
-        }
-
-        if (string.IsNullOrWhiteSpace(home))
-        {
-            home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
-        }
-
-        return Path.GetFullPath(home.Trim());
     }
 
     internal static string ResolveActiveEngineLabel(IConfiguration configuration)

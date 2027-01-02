@@ -237,7 +237,7 @@ internal static class ArtCraftCatalog
         return target;
     }
 
-    public static string? ResolveStudioWebDir(string studioId)
+    public static string? ResolveStudioWebDir(string studioId, string homePath)
     {
         if (string.IsNullOrWhiteSpace(studioId))
         {
@@ -268,31 +268,14 @@ internal static class ArtCraftCatalog
         }
 
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (!string.IsNullOrWhiteSpace(userProfile))
+        if (OperatingSystem.IsMacOS() && !string.IsNullOrWhiteSpace(userProfile))
         {
-            if (OperatingSystem.IsMacOS())
+            var macAppSupport = Path.Combine(userProfile, "Library", "Application Support", "IntoChat.OS", "artcraft-web");
+            if (Directory.Exists(macAppSupport))
             {
-                var macAppSupport = Path.Combine(userProfile, "Library", "Application Support", "IntoChat.OS", "artcraft-web");
-                if (Directory.Exists(macAppSupport))
-                {
-                    var best = Directory.EnumerateDirectories(macAppSupport, $"{normalized}-*")
-                        .Where(static d => File.Exists(Path.Combine(d, "index.html")))
-                        .OrderByDescending(static d => Path.GetFileName(d), VersionedDirectoryNameComparer.Instance)
-                        .FirstOrDefault();
-                    if (best is not null)
-                    {
-                        return Path.GetFullPath(best);
-                    }
-                }
-            }
-
-            var studioRoot = Path.Combine(userProfile, ".intochat", "software", "artcraft", normalized);
-            if (Directory.Exists(studioRoot))
-            {
-                var best = Directory.EnumerateDirectories(studioRoot)
-                    .Where(static ver => File.Exists(Path.Combine(ver, "web", "index.html")))
-                    .OrderByDescending(static ver => Path.GetFileName(ver), VersionedDirectoryNameComparer.Instance)
-                    .Select(static ver => Path.Combine(ver, "web"))
+                var best = Directory.EnumerateDirectories(macAppSupport, $"{normalized}-*")
+                    .Where(static d => File.Exists(Path.Combine(d, "index.html")))
+                    .OrderByDescending(static d => Path.GetFileName(d), VersionedDirectoryNameComparer.Instance)
                     .FirstOrDefault();
                 if (best is not null)
                 {
@@ -301,12 +284,26 @@ internal static class ArtCraftCatalog
             }
         }
 
+        var studioRoot = Path.Combine(homePath, "software", "artcraft", normalized);
+        if (Directory.Exists(studioRoot))
+        {
+            var best = Directory.EnumerateDirectories(studioRoot)
+                .Where(static ver => File.Exists(Path.Combine(ver, "web", "index.html")))
+                .OrderByDescending(static ver => Path.GetFileName(ver), VersionedDirectoryNameComparer.Instance)
+                .Select(static ver => Path.Combine(ver, "web"))
+                .FirstOrDefault();
+            if (best is not null)
+            {
+                return Path.GetFullPath(best);
+            }
+        }
+
         return null;
     }
 
-    public static string? GetInstalledVersion(string studioId)
+    public static string? GetInstalledVersion(string studioId, string homePath)
     {
-        var webDir = ResolveStudioWebDir(studioId);
+        var webDir = ResolveStudioWebDir(studioId, homePath);
         if (string.IsNullOrWhiteSpace(webDir))
         {
             return null;

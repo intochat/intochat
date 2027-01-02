@@ -22,21 +22,17 @@ internal static class KernelBootstrapHosting
         return new StandardHostBootstrapStrategy();
     }
 
-    public static EnvironmentProfile RegisterEnvironmentProfile(this WebApplicationBuilder builder, IBootstrapStrategy bootstrap)
+    public static void RegisterEnvironmentProfile(this WebApplicationBuilder builder, IBootstrapStrategy bootstrap)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(bootstrap);
 
         bootstrap.ConfigureBuilder(builder);
-        var home = SovereignHome.Resolve(builder.Configuration);
-        var profile = new EnvironmentProfile(
-            Name: $"{bootstrap.Name}:{home.Mode}",
-            Home: home,
-            Bootstrap: bootstrap);
-
-        _ = builder.Services.AddSingleton(home);
-        _ = builder.Services.AddSingleton(profile);
-        return profile;
+        _ = builder.Services.AddSingleton(services =>
+        {
+            var home = services.GetRequiredService<SovereignHome>();
+            return new EnvironmentProfile($"{bootstrap.Name}:{home.Mode}", home, bootstrap);
+        });
     }
 
     private static void ApplyBootManifest(WebApplicationBuilder builder, string manifestPath)

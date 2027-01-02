@@ -4,11 +4,9 @@ using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Host;
-using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Neurons;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Vault;
@@ -165,17 +163,8 @@ public sealed class VaultNeuron : OsStateServiceBase<VaultState>, IVault
 
     private static string? ResolveStorePath(IServiceProvider services, string principal)
     {
-        var home = services.GetService<SovereignHome>();
-        if (home is null && services.GetService<IConfiguration>() is { } config)
-        {
-            var rawHome = config[IntoChatOSNames.HomeKey]?.Trim();
-            if (!string.IsNullOrWhiteSpace(rawHome) && !SovereignHome.IsAmnesicToken(rawHome))
-            {
-                home = SovereignHome.Resolve(config);
-            }
-        }
-
-        if (home is null || home.IsInMemory || string.IsNullOrWhiteSpace(home.RootPath))
+        var home = services.GetRequiredService<SovereignHome>();
+        if (home.IsInMemory)
         {
             return null;
         }

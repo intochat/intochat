@@ -34,6 +34,7 @@ public sealed class SoftwareRegistryFacts
 
             var registry = new SoftwareRegistry(
                 Options.Create(new SoftwareRegistryOptions { SoftwareRoot = tempRoot }),
+                IntoChat.Testing.TestSovereignHome.Temporary(),
                 overrides);
 
             Assert.True(registry.IsEnabled(new SoftwareId("intochat", "chat")));

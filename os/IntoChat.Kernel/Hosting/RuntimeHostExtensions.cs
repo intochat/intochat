@@ -88,6 +88,7 @@ public static class RuntimeHostExtensions
         ArgumentNullException.ThrowIfNull(modules);
         options ??= new RuntimeHostOptions();
         RuntimeHostStorageConfiguration.LoadOptionalConfigurationFile(builder.Configuration);
+        _ = builder.Services.AddSingleton(IntoChat.Sdk.Sandbox.Hosting.SovereignHome.Resolve(builder.Configuration));
         _ = builder.AddRuntimeDefaults();
         ConfigureJsonSerialization(builder);
         RuntimeHostStorageConfiguration.ConfigureShutdownTimeout(builder);
@@ -250,10 +251,9 @@ public static class RuntimeHostExtensions
         _ = builder.Services.Configure<GzipCompressionProviderOptions>(static o => o.Level = CompressionLevel.Fastest);
         _ = builder.AddIntoChatOSPlatform();
         _ = builder.Services.AddOptions<OsBrainStoreOptions>().BindConfiguration(OsBrainStoreOptions.Key)
-            .PostConfigure<IConfiguration>((options, configuration) =>
+            .PostConfigure<IntoChat.Sdk.Sandbox.Hosting.SovereignHome>(static (options, home) =>
             {
-                var home = configuration[IntoChatOSNames.HomeKey];
-                if (!string.IsNullOrWhiteSpace(home)) { options.Directory = Path.Combine(home, "state"); }
+                if (home.IsInMemory || string.IsNullOrWhiteSpace(options.Directory)) { options.Directory = Path.Combine(home.RootPath, "state"); }
             });
         builder.Services.TryAddSingleton<IMasterKeyCustody>(provider => new ConfiguredMasterKeyCustody(
             System.Text.Encoding.UTF8.GetBytes(provider.GetRequiredService<IOptions<MasterKeyOptions>>().Value.MasterKey)));

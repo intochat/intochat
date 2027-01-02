@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software.Perception.Internal;
+using IntoChat.Testing;
 using Microsoft.Extensions.AI;
 using Reqnroll;
 using Xunit;
@@ -13,6 +15,7 @@ namespace IntoChat.Software.Perception.Specs.Steps;
 [Binding]
 public sealed class OnnxPerceptionSteps : IDisposable
 {
+    private readonly SovereignHome _home = TestSovereignHome.Temporary();
     private ArcticEmbedOnnxProvider? _embedder;
     private float[] _queryVec = [];
     private float[] _artcraftVec = [];
@@ -26,7 +29,7 @@ public sealed class OnnxPerceptionSteps : IDisposable
     [Given("an in-process ArcticEmbedOnnxProvider configured for CPU execution")]
     public async Task GivenArcticEmbedOnnxProvider()
     {
-        var probe = new ArcticEmbedOnnxProvider();
+        var probe = new ArcticEmbedOnnxProvider(_home);
         if (probe.IsRealModelLoaded)
         {
             _embedder = probe;
@@ -42,7 +45,7 @@ public sealed class OnnxPerceptionSteps : IDisposable
         probe.Dispose();
 
         // Exercise 768->256-D Matryoshka truncation + TensorPrimitives L2-normalization deterministically.
-        _embedder = new ArcticEmbedOnnxProvider(testRawEncoder: static text =>
+        _embedder = new ArcticEmbedOnnxProvider(_home, testRawEncoder: static text =>
         {
             var raw = new float[768];
             if (text.Contains("spreadsheet", StringComparison.OrdinalIgnoreCase)
@@ -97,11 +100,11 @@ public sealed class OnnxPerceptionSteps : IDisposable
     [Given("an active CascadedTalkPipeline streaming Kokoro-82M audio")]
     public async Task GivenActiveCascadedTalkPipeline()
     {
-        _vad = new SileroVadDetector();
-        var moonshine = new MoonshineSttProvider();
-        var parakeet = new ParakeetSherpaSttProvider();
+        _vad = new SileroVadDetector(_home);
+        var moonshine = new MoonshineSttProvider(_home);
+        var parakeet = new ParakeetSherpaSttProvider(_home);
         var stt = new CompositeOnnxSttClient(moonshine, parakeet);
-        var tts = new KokoroSherpaTtsProvider(testSynthesizer: static (text, _) => new float[Math.Max(4800, text.Length * 240)]);
+        var tts = new KokoroSherpaTtsProvider(_home, testSynthesizer: static (text, _) => new float[Math.Max(4800, text.Length * 240)]);
         var preemption = new OwnerVoicePreemptionTracker();
         _pipeline = new CascadedTalkPipeline(_vad, stt, tts, preemption);
 

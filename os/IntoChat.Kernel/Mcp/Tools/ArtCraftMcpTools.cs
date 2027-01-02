@@ -18,6 +18,7 @@ internal sealed partial class ArtCraftMcpTools(
     SoftwareMcpCatalog software,
     IStorageMounts storageMounts,
     IOptions<ArtCraftOptions> artCraftOptions,
+    IntoChat.Sdk.Sandbox.Hosting.SovereignHome home,
     ILogger<ArtCraftMcpTools> logger) : KernelToolBase(caller, logger)
 {
     private const long MaxReadBytes = 16 * 1024 * 1024;
@@ -55,7 +56,7 @@ internal sealed partial class ArtCraftMcpTools(
                     d.Title,
                     d.Subtitle,
                     d.Category,
-                    ArtCraftCatalog.ResolveStudioWebDir(d.Id) is not null,
+                    ArtCraftCatalog.ResolveStudioWebDir(d.Id, home.RootPath) is not null,
                     d.HasUpstreamMcp,
                     opts.ResolveMcpUrl(d.Id) is not null,
                     $"/artcraft/{d.Id}/",

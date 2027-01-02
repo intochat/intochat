@@ -4,6 +4,7 @@ using ArtCraft.Software.Suite.Internal.Codecs;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.Tools.Agents.Tools;
@@ -114,19 +115,11 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddOptions<ArtCraftOptions>()
             .Bind(configuration.GetSection("IntoChatOS:Software:artcraft:suite"))
-            .PostConfigure(opts =>
+            .PostConfigure<SovereignHome>(static (opts, home) =>
             {
                 if (string.IsNullOrWhiteSpace(opts.HostWorkspaceRoot))
                 {
-                    var home = configuration["IntoChatOS:Home"];
-                    if (string.IsNullOrWhiteSpace(home))
-                    {
-                        home = Path.Combine(
-                            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                            ".intochat");
-                    }
-
-                    var workspacesDir = Path.Combine(Path.GetFullPath(home), "artcraft-workspaces");
+                    var workspacesDir = Path.Combine(home.RootPath, "artcraft-workspaces");
                     Directory.CreateDirectory(workspacesDir);
                     opts.HostWorkspaceRoot = workspacesDir;
                 }

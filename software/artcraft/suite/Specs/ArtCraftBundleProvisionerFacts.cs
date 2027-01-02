@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Text;
 using ArtCraft.Software.Suite.Internal;
+using IntoChat.Testing;
 using Xunit;
 
 namespace ArtCraft.Software.Suite.Specs;
@@ -107,7 +108,7 @@ public sealed class ArtCraftBundleProvisionerFacts : IDisposable
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
-        var provisioner = new ArtCraftBundleProvisioner(factory, _tempRoot);
+        var provisioner = new ArtCraftBundleProvisioner(factory, TestSovereignHome.At(_tempRoot));
         Assert.True(provisioner.CanHandle("photocraft"));
         Assert.False(provisioner.CanHandle("solidcraft"));
         Assert.False(provisioner.CanHandle("sculta"));
@@ -118,7 +119,7 @@ public sealed class ArtCraftBundleProvisionerFacts : IDisposable
 
         Assert.True(result.IsInstalled);
         Assert.Equal("0.25.0", result.InstalledVersion);
-        Assert.True(File.Exists(Path.Combine(_tempRoot, "photocraft", "0.25.0", "web", "index.html")));
+        Assert.True(File.Exists(Path.Combine(_tempRoot, "software", "artcraft", "photocraft", "0.25.0", "web", "index.html")));
         Assert.True(provisioner.GetStatus("photocraft").IsInstalled);
         Assert.Equal("0.25.0", provisioner.GetStatus("photocraft").InstalledVersion);
     }

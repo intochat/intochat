@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Text;
 using IntoChat.Sdk.AI.Voice;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software.Perception.Contracts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -17,10 +18,10 @@ internal sealed class MoonshineSttProvider : ISpeechToTextClient
 {
     private readonly OfflineRecognizer? _recognizer;
 
-    public MoonshineSttProvider(IOptions<PerceptionOptions>? options = null)
+    public MoonshineSttProvider(SovereignHome home, IOptions<PerceptionOptions>? options = null)
     {
         var opts = options?.Value ?? new PerceptionOptions();
-        var baseDir = OnnxCpuSessionFactory.ResolveModelDirectory(opts.ModelDirectory);
+        var baseDir = OnnxCpuSessionFactory.ResolveModelDirectory(opts.ModelDirectory, home);
         _recognizer = TryCreateRecognizer(baseDir, opts.IntraOpNumThreads);
     }
 

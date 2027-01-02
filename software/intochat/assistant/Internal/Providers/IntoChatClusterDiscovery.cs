@@ -1,5 +1,6 @@
 using System.Text.Json;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software.Assistant.Contracts;
 using Microsoft.Extensions.Options;
 
@@ -18,6 +19,7 @@ internal sealed record IntoChatClusterSnapshot(
 internal sealed class IntoChatClusterDiscovery(
     IntoChatInferenceHttpClient intoChatHttp,
     TimeProvider clock,
+    SovereignHome home,
     IOptions<AssistantOptions>? options = null)
 {
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(15);
@@ -31,14 +33,14 @@ internal sealed class IntoChatClusterDiscovery(
         bool forceRefresh = false,
         CancellationToken ct = default)
     {
-        var endpoint = runtimeEndpoint ?? options?.Value.IntoChatEndpoint ?? SparkClusterStore.TryResolveStoredEndpoint();
+        var endpoint = runtimeEndpoint ?? options?.Value.IntoChatEndpoint ?? SparkClusterStore.TryResolveStoredEndpoint(home.RootPath);
         if (endpoint is null)
         {
-            var lan = await SparkClusterStore.DiscoverLanAsync(ct: ct).ConfigureAwait(false);
+            var lan = await SparkClusterStore.DiscoverLanAsync(home.RootPath, ct: ct).ConfigureAwait(false);
             if (lan is not null)
             {
                 endpoint = lan.GatewayEndpoint;
-                SparkClusterStore.Save(endpoint, lan.VoiceWsEndpoint, clock);
+                SparkClusterStore.Save(home.RootPath, endpoint, lan.VoiceWsEndpoint, clock);
             }
         }
 
@@ -152,15 +154,15 @@ internal sealed class IntoChatClusterDiscovery(
 
             if (persistDiscovered)
             {
-                SparkClusterStore.Save(endpoint, voiceWsUrl, clock);
+                SparkClusterStore.Save(home.RootPath, endpoint, voiceWsUrl, clock);
             }
-            else if (voiceWsUrl is not null && !SparkClusterStore.IsIsolatedTestEnvironment())
+            else if (voiceWsUrl is not null && !SparkClusterStore.IsIsolatedTestEnvironment(home.RootPath))
             {
-                var existing = SparkClusterStore.TryRead();
+                var existing = SparkClusterStore.TryRead(home.RootPath);
                 if (existing is null || !string.Equals(existing.Endpoint, endpoint.ToString().TrimEnd('/'), StringComparison.OrdinalIgnoreCase)
                     || !string.Equals(existing.VoiceWsUrl, voiceWsUrl.ToString(), StringComparison.OrdinalIgnoreCase))
                 {
-                    SparkClusterStore.Save(endpoint, voiceWsUrl, clock);
+                    SparkClusterStore.Save(home.RootPath, endpoint, voiceWsUrl, clock);
                 }
             }
         }

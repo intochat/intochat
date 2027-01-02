@@ -14,7 +14,6 @@ using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.Cloud.Devices.Routing;
 using IntoChat.Neurons;
-using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Host.Execution;
 
@@ -32,8 +31,8 @@ internal sealed record HostAccessState
 internal sealed class HostAccessNeuron(
     NeuronId id,
     IServiceProvider services,
-    CallerAuthority? edge = null,
-    IConfiguration? configuration = null)
+    SovereignHome home,
+    CallerAuthority? edge = null)
     : OsStateServiceBase<HostAccessState>(id, services, "host.access"), IHostAccess
 {
     private readonly Dictionary<string, List<RootLease>> _leases = new(StringComparer.Ordinal);
@@ -116,7 +115,7 @@ internal sealed class HostAccessNeuron(
             throw new UnauthorizedAccessException("Only an in-person owner, module, or kernel caller may grant session root leases.");
         }
 
-        var normalized = ResolveConfined([PathConfinement.Normalize(path)], path, configuration);
+        var normalized = ResolveConfined([PathConfinement.Normalize(path)], path, home);
         var root = File.Exists(normalized) ? Path.GetDirectoryName(normalized) ?? normalized : normalized;
         var key = conversationId.Trim();
         if (!_leases.TryGetValue(key, out var list))
@@ -159,7 +158,7 @@ internal sealed class HostAccessNeuron(
             roots = GetEffectiveRootsCore(conversationId, writeAccess);
         }
 
-        var resolved = ResolveConfined(roots, path, configuration);
+        var resolved = ResolveConfined(roots, path, home);
         if (writeAccess && State.Scope != LocalAccessScope.FullLocal && !IsWritable(conversationId, resolved))
         {
             throw new ConfinementDenied(ConfinementReason.Outside);
@@ -220,19 +219,19 @@ internal sealed class HostAccessNeuron(
         await Save(State with { Roots = nextRoots, DownloadsAutoSeeded = true }, []).ConfigureAwait(true);
     }
 
-    internal static string ResolveConfined(IReadOnlyList<string> roots, string path, IConfiguration? configuration)
+    internal static string ResolveConfined(IReadOnlyList<string> roots, string path, SovereignHome home)
     {
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var defaultHome = Path.Combine(userProfile, ".intochat");
+        var defaultHome = SovereignHome.DefaultPath();
         var legacyHome = Path.Combine(userProfile, ".digitalbrain");
         var osStateDir = Path.Combine(defaultHome, "state");
         var secretsDir = Path.Combine(defaultHome, "secrets");
         var resolved = PathConfinement.Resolve(roots, path, PathConfinement.Current, osStateDir, secretsDir);
-        string[] extraDenied = [defaultHome, secretsDir, legacyHome, Path.Combine(legacyHome, "secrets")];
-        if (configuration is not null && SovereignHome.Resolve(configuration) is { IsInMemory: false, RootPath.Length: > 0 } home)
-        {
-            extraDenied = [.. extraDenied, home.RootPath, Path.Combine(home.RootPath, "secrets")];
-        }
+        string[] extraDenied =
+        [
+            defaultHome, secretsDir, legacyHome, Path.Combine(legacyHome, "secrets"),
+            home.RootPath, Path.Combine(home.RootPath, "secrets"),
+        ];
 
         foreach (var denied in extraDenied)
         {

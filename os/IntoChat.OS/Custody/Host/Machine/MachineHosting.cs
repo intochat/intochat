@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -11,13 +12,15 @@ public static class MachineHosting
     public static IServiceCollection AddMachineId(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.TryAddSingleton(provider => new MachineId(IdFile(provider.GetService<IConfiguration>()?[IdFileKey])));
+        services.TryAddSingleton(provider => new MachineId(IdFile(
+            provider.GetService<IConfiguration>()?[IdFileKey], provider.GetRequiredService<SovereignHome>())));
         return services;
     }
 
-    internal static string IdFile(string? configured)
+    internal static string IdFile(string? configured, SovereignHome sovereignHome)
     {
         if (!string.IsNullOrWhiteSpace(configured)) { return configured; }
+        if (sovereignHome.IsInMemory) { return Path.Combine(sovereignHome.RootPath, "machine-id"); }
         if (OperatingSystem.IsWindows())
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IntoChatOS", "machine-id");

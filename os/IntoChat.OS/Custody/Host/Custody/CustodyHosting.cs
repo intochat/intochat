@@ -26,12 +26,12 @@ public static class CustodyHosting
         }
 
         services.RemoveAll<IMasterKeyCustody>();
-        services.TryAddSingleton<IRootKeyStore>(_ => ResolveRootKeyStore(configuration));
+        services.TryAddSingleton<IRootKeyStore>(sp => ResolveRootKeyStore(configuration, sp.GetRequiredService<SovereignHome>()));
         services.AddSingleton<IMasterKeyCustody, MasterKeyCustody>();
         return services;
     }
 
-    private static IRootKeyStore ResolveRootKeyStore(IConfiguration configuration)
+    internal static IRootKeyStore ResolveRootKeyStore(IConfiguration configuration, SovereignHome home)
     {
         var configuredMasterKey = configuration[IntoChatOSNames.MasterKeyConfigurationKey];
         if (!string.IsNullOrWhiteSpace(configuredMasterKey))
@@ -39,15 +39,14 @@ public static class CustodyHosting
             return new ConfiguredRootKeyStore(configuredMasterKey);
         }
 
-        var home = SovereignHome.Resolve(configuration);
-        var custodyDir = home.IsInMemory ? null : Path.Combine(home.RootPath, "custody");
-
+        var custodyDir = Path.Combine(home.RootPath, "custody");
         if (OperatingSystem.IsWindows())
         {
             return new DpapiRootKeyStore(custodyDir);
         }
 
-        if (OperatingSystem.IsMacOS())
+        // A Keychain item outlives the process, so an amnesic home keeps its key under the RAM root.
+        if (OperatingSystem.IsMacOS() && !home.IsInMemory)
         {
             return new MacOsKeychainRootKeyStore();
         }

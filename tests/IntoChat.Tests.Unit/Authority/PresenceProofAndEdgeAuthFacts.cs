@@ -61,14 +61,7 @@ public sealed class PresenceProofAndEdgeAuthFacts
             var raw = RandomNumberGenerator.GetBytes(32);
             File.WriteAllBytes(Path.Combine(runDir, "presence"), raw);
 
-            var config = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["IntoChatOS:Home"] = tempHome,
-                })
-                .Build();
-
-            var validator = new PresenceProofValidator(config);
+            var validator = new PresenceProofValidator(new ConfigurationBuilder().Build(), IntoChat.Testing.TestSovereignHome.At(tempHome));
             Assert.True(validator.MatchesHeader(Convert.ToBase64String(raw)));
             Assert.True(validator.MatchesHeader(validator.Token));
         }

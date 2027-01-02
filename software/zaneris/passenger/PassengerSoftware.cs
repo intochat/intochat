@@ -1,5 +1,6 @@
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools;
 using Zaneris.Software.Passenger.Contracts;
@@ -41,15 +42,10 @@ public sealed class PassengerSoftware : ISoftware<PassengerOptions, PassengerOpt
         services.AddEgressClient(PassengerBinary.HttpClientName, EgressPolicy.Public);
         services.TryAddSingleton(static sp => new PassengerBinary(
             sp.GetRequiredService<IEgress>(),
-            Path.Combine(HomeOf(sp.GetRequiredService<IConfiguration>()), "tools", "passenger"),
+            Path.Combine(sp.GetRequiredService<SovereignHome>().RootPath, "tools", "passenger"),
             PassengerRelease.ForThisComputer()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareMcpServer, PassengerMcpServer>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDevStackServiceContributor, PassengerDevStackContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, PassengerSettingsContributor>());
     }
-
-    private static string HomeOf(IConfiguration configuration)
-        => configuration["IntoChatOS:Home"] is { Length: > 0 } home
-            ? Path.GetFullPath(home)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
 }

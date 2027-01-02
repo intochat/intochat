@@ -126,7 +126,7 @@ public sealed class ArtCraftHostBridgeSteps : IAsyncDisposable
     {
         Assert.Equal("app.artcraft", screenAlias);
         var state = new InMemoryPersistentState<ArtCraftHubState>();
-        var hub = new ArtCraftHubScreen(state);
+        var hub = new ArtCraftHubScreen(state, IntoChat.Testing.TestSovereignHome.Temporary());
         await hub.On(new ArtCraftHubOpen("all"));
         _hubJson = ViewValidation.Serialize(hub.Render()).Replace("\\u00B7", "·", StringComparison.OrdinalIgnoreCase);
 

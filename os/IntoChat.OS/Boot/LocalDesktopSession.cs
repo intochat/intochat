@@ -5,6 +5,7 @@ using IntoChat.Boot.Contracts;
 using IntoChat.Sdk.Cloud.Boot;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Host.Execution;
+using IntoChat.OS.Supervisor;
 
 namespace IntoChat.LocalSetup;
 
@@ -35,6 +36,8 @@ internal static class LocalDesktopSession
 
         var kernelStart = CreateDotnetRunStartInfo(kernelProject, kernelArgs, productionOnly: true);
         kernelStart.Environment[PresenceProof.TokenHashEnvironmentVariable] = presenceHash;
+        var home = SupervisedProcessStart.ResolveHome(kernelArgs).ForChildProcess;
+        kernelStart.Environment[SupervisedProcessStart.HomeVariable] = home;
 
         using var kernel = Process.Start(kernelStart)
             ?? throw new InvalidOperationException($"Could not start '{kernelProject}'.");
@@ -68,7 +71,7 @@ internal static class LocalDesktopSession
             }
 
             (definesDir, var definesPath) = WritePresenceDefinesFile(presenceToken);
-            flutter = StartFlutterDesktop(uiDir, kernelBaseUrl, definesPath);
+            flutter = StartFlutterDesktop(uiDir, home, kernelBaseUrl, definesPath);
             if (flutter is null)
             {
                 await kernel.WaitForExitAsync(cts.Token);
@@ -191,12 +194,13 @@ internal static class LocalDesktopSession
         }
     }
 
-    private static Process? StartFlutterDesktop(string uiDir, string kernelBaseUrl, string definesPath)
+    private static Process? StartFlutterDesktop(string uiDir, string home, string kernelBaseUrl, string definesPath)
     {
         var flutterCmd = ResolveFlutterCommand();
         var target = OperatingSystem.IsMacOS() ? "macos" : OperatingSystem.IsLinux() ? "linux" : "windows";
         var start = new ProcessStartInfo(flutterCmd) { WorkingDirectory = uiDir, UseShellExecute = false };
         ChildEnvironmentPolicy.Scrub(start);
+        start.Environment[SupervisedProcessStart.HomeVariable] = home;
         start.Environment["INTOCHATOS_UI_BASE"] = kernelBaseUrl;
         start.ArgumentList.Add("run");
         start.ArgumentList.Add("-d");

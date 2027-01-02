@@ -69,9 +69,7 @@ public static class GiScorecardCommand
 
     private static async Task<int> RenderLocalScorecardAsync(ScorecardArgs options, TextWriter output)
     {
-        var cfgDict = new Dictionary<string, string?>();
-        if (!string.IsNullOrWhiteSpace(options.HomePath)) { cfgDict[IntoChatOSNames.HomeKey] = options.HomePath; }
-        var home = SovereignHome.Resolve(new ConfigurationBuilder().AddInMemoryCollection(cfgDict).Build());
+        var home = SovereignHome.ResolveForProcess(options.HomePath);
         _ = options.MasterKeyBase64;
 
         var nowUtc = TimeProvider.System.GetUtcNow();

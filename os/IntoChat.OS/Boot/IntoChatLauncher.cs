@@ -86,8 +86,7 @@ public static class IntoChatLauncher
 
     private static async Task<int> ShowOperatingSystemStatusAsync()
     {
-        var home = Environment.GetEnvironmentVariable("INTOCHAT_HOME")
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+        var home = SovereignHome.ResolveForProcess().RootPath;
         await using var os = new OperatingSystemHost(new OperatingSystemBootOptions(home));
         var doc = os.LockStore.Read();
         Console.WriteLine($"IntoChat.OS Supervisor (Home={home}, ActiveSoftware={doc.Entries.Count})");

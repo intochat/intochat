@@ -218,9 +218,7 @@ internal static class SkillCliBootstrap
         string? homePath, string brainId, string normalizedSkillId, string slug, string? masterKeyBase64, bool isShippedNull, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(homePath) && !isShippedNull) { return Task.FromResult<GiExportedExpertisePack?>(null); }
-        var cfgDict = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        if (!string.IsNullOrWhiteSpace(homePath)) { cfgDict[IntoChatOSNames.HomeKey] = homePath; }
-        var home = SovereignHome.Resolve(new ConfigurationBuilder().AddInMemoryCollection(cfgDict).Build());
+        var home = SovereignHome.ResolveForProcess(homePath);
         if (!File.Exists(home.BrainGraphBCsrPath(brainId))) { return Task.FromResult<GiExportedExpertisePack?>(null); }
         _ = (masterKeyBase64, normalizedSkillId, slug, ct);
         return Task.FromResult<GiExportedExpertisePack?>(null);

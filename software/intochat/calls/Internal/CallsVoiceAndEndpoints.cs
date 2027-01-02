@@ -879,7 +879,8 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
         ILogger<SdkVoiceClients>? logger = null,
         CallsOpenAiAudioHttpClient? openAiAudioHttp = null,
         ISecretStatus? secretStatus = null,
-        INeuronProxies? neuronProxies = null) : IVoiceClients
+        INeuronProxies? neuronProxies = null,
+        IntoChat.Sdk.Sandbox.Hosting.SovereignHome? home = null) : IVoiceClients
     {
         private const string VoiceDirective =
             "You are Assistant in a live voice call. Reply in concise, natural spoken sentences (1 to 3 sentences unless asked for detail). Avoid markdown tables or code blocks unless requested.";
@@ -1072,12 +1073,7 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
                 return routerWs;
             }
 
-            if (neuronProxies is not null)
-            {
-                return SparkClusterStore.TryResolveVoiceWsUri();
-            }
-
-            return null;
+            return home is null ? null : SparkClusterStore.TryResolveVoiceWsUri(home.RootPath);
         }
 
         private async Task<ProviderRouterSnapshotDto?> ReadRouterSnapshotSafeAsync(string brain, CancellationToken ct)

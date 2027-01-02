@@ -23,7 +23,7 @@ try
         builder.WebHost.UseStaticWebAssets();
     }
 #endif
-    _ = builder.RegisterEnvironmentProfile(bootstrap);
+    builder.RegisterEnvironmentProfile(bootstrap);
     builder.AddIntoChatOSKernel();
 
     app = builder.Build();

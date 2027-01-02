@@ -12,9 +12,10 @@ public sealed class FileRootKeyStore : IRootKeyStore
     private readonly string _keyFile;
     private byte[]? _cached;
 
-    public FileRootKeyStore(string? directory = null, string fileName = DefaultFileName)
+    public FileRootKeyStore(string directory, string fileName = DefaultFileName)
     {
-        _directory = string.IsNullOrWhiteSpace(directory) ? DefaultDirectory() : Path.GetFullPath(directory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        _directory = Path.GetFullPath(directory);
         _keyFile = Path.Combine(_directory, fileName);
     }
 
@@ -64,13 +65,5 @@ public sealed class FileRootKeyStore : IRootKeyStore
         {
             System.IO.Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
-    }
-
-    internal static string DefaultDirectory()
-    {
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return string.IsNullOrWhiteSpace(localAppData)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat", "custody")
-            : Path.Combine(localAppData, "IntoChat", "custody");
     }
 }

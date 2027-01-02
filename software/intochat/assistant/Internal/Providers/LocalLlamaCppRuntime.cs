@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software.Assistant.Internal.Provisioning;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,7 @@ internal sealed record DiscoveredGgufModel(string Alias, string FullPath, long S
 
 internal sealed class LocalLlamaCppRuntime(
     LocalLlamaCppHttpClient probeClient,
+    SovereignHome home,
     IConfiguration? configuration = null,
     ILogger<LocalLlamaCppRuntime>? logger = null,
     LocalMemoryGovernor? memoryGovernor = null) : IAsyncDisposable
@@ -34,28 +36,15 @@ internal sealed class LocalLlamaCppRuntime(
     public bool HasServerBinary => TryFindServerExe(out _);
 
     public string PrimaryModelDirectory
-    {
-        get
-        {
-            var userHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
-            var configuredHome = configuration?["IntoChatOS:Home"];
-            var primaryHome = string.IsNullOrWhiteSpace(configuredHome) ? userHome : configuredHome.Trim();
-            return configuration?["IntoChatOS:Software:intochat:assistant:Devices:LlamaCpp:ModelDirectory"]
-                ?? Path.Combine(primaryHome, "models", "llama-cpp");
-        }
-    }
+        => configuration?["IntoChatOS:Software:intochat:assistant:Devices:LlamaCpp:ModelDirectory"]
+            ?? Path.Combine(home.RootPath, "models", "llama-cpp");
 
     public IReadOnlyList<DiscoveredGgufModel> DiscoverModels()
     {
-        var userHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
-        var configuredHome = configuration?["IntoChatOS:Home"];
-        var primaryHome = string.IsNullOrWhiteSpace(configuredHome) ? userHome : configuredHome.Trim();
-
         var modelDirs = new[]
         {
             configuration?["IntoChatOS:Software:intochat:assistant:Devices:LlamaCpp:ModelDirectory"],
-            Path.Combine(primaryHome, "models", "llama-cpp"),
-            Path.Combine(userHome, "models", "llama-cpp"),
+            Path.Combine(home.RootPath, "models", "llama-cpp"),
         };
 
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -320,15 +309,10 @@ internal sealed class LocalLlamaCppRuntime(
     private bool TryFindServerExe(out string serverExePath)
     {
         serverExePath = string.Empty;
-        var userHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
-        var configuredHome = configuration?["IntoChatOS:Home"];
-        var primaryHome = string.IsNullOrWhiteSpace(configuredHome) ? userHome : configuredHome.Trim();
-
         var binaryDirs = new[]
         {
             configuration?["IntoChatOS:Software:intochat:assistant:Devices:LlamaCpp:BinaryDirectory"],
-            Path.Combine(primaryHome, "runtimes", "llama-cpp"),
-            Path.Combine(userHome, "runtimes", "llama-cpp"),
+            Path.Combine(home.RootPath, "runtimes", "llama-cpp"),
         };
 
         var exeName = OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server";

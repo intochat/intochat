@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics.Tensors;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software.Perception.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.AI;
@@ -26,6 +27,7 @@ internal sealed class ArcticEmbedOnnxProvider : IEmbeddingGenerator<string, Embe
     private readonly Func<string, float[]>? _testRawEncoder;
 
     public ArcticEmbedOnnxProvider(
+        SovereignHome home,
         IOptions<PerceptionOptions>? options = null,
         Func<string, float[]>? testRawEncoder = null)
     {
@@ -33,7 +35,7 @@ internal sealed class ArcticEmbedOnnxProvider : IEmbeddingGenerator<string, Embe
         _testRawEncoder = testRawEncoder;
         if (_testRawEncoder is null)
         {
-            var modelDir = OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory);
+            var modelDir = OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory, home);
             var modelPath = Path.Combine(modelDir, "arctic_embed_m_v2_int8.onnx");
             if (File.Exists(modelPath))
             {

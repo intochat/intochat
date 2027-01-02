@@ -5,6 +5,7 @@ using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Sdk.Cloud.Organisations;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Storage.Confinement;
@@ -165,6 +166,7 @@ public sealed record RefreshTeamInvitesSignal() : Signal;
 [Screen("app.settings", Title = "Settings", Icon = "sliders", Category = "System", Dock = 5, Role = WindowRole.Inspector, Width = 940, Height = 660, MinWidth = 720, MinHeight = 520, Placement = WindowPlacement.CenterParent)]
 internal sealed class SettingsScreen(
     [PersistentState("settings-shell", "brain-state")] IPersistentState<SettingsShellState> state,
+    SovereignHome sovereignHome,
     ISecretVaultPort? vault = null,
     ILocalFolderLeaseBroker? leaseBroker = null,
     BackupExportQueue? backupQueue = null,
@@ -496,9 +498,7 @@ internal sealed class SettingsScreen(
     {
         _ = msg;
         var jobId = Guid.NewGuid().ToString("N");
-        var home = configuration is not null
-            ? BackupExportWorker.ResolveHomeDirectory(configuration)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+        var home = sovereignHome.RootPath;
         var outDir = Path.Combine(home, "backups");
 
         if (backupQueue is not null && backupQueue.TryEnqueue(new BackupExportRequest(jobId, Id.Brain, outDir)))
@@ -520,9 +520,7 @@ internal sealed class SettingsScreen(
     [On]
     public async Task On(RestoreEncryptedBackupSignal msg)
     {
-        var home = configuration is not null
-            ? BackupExportWorker.ResolveHomeDirectory(configuration)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+        var home = sovereignHome.RootPath;
 
         string? archivePath = msg.ArchivePath;
         if (string.IsNullOrWhiteSpace(archivePath)
@@ -624,9 +622,7 @@ internal sealed class SettingsScreen(
         var engine = configuration is not null
             ? BackupExportWorker.ResolveActiveEngineLabel(configuration)
             : State.ActiveDbEngine;
-        var home = configuration is not null
-            ? BackupExportWorker.ResolveHomeDirectory(configuration)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+        var home = sovereignHome.RootPath;
 
         var graphMb = ComputeDirectoryMb(Path.Combine(home, "state", "graphs"));
         var modelsMb = ComputeDirectoryMb(Path.Combine(home, "models"));

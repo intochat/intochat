@@ -4,6 +4,7 @@ using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Theme;
 using IntoChat.Sdk.UI.Controls;
@@ -61,6 +62,7 @@ internal sealed partial class ArtCraftHubJsonContext : JsonSerializerContext;
 [Screen("app.artcraft", Title = "ArtCraft", Icon = "layers", Category = "Creative", Dock = 6, Role = WindowRole.Studio)]
 internal sealed class ArtCraftHubScreen(
     [PersistentState("artcraft-hub", "brain-state")] IPersistentState<ArtCraftHubState> state,
+    SovereignHome home,
     ArtCraftBundleProvisioner? provisioner = null)
     : Screen<ArtCraftHubState>(state), IArtCraftHubScreen
 {
@@ -126,11 +128,11 @@ internal sealed class ArtCraftHubScreen(
             rootNodes.Add(new Banner("banner:artcraft-status", banner, Tone: "info"));
         }
 
-        rootNodes.Add(tab == "recent" ? RenderRecentFiles(s) : RenderStudioGrid(s, provisioner));
+        rootNodes.Add(tab == "recent" ? RenderRecentFiles(s) : RenderStudioGrid(s, provisioner, home.RootPath));
         return new View("ArtCraft", Layout.VStack(Space.Md, [.. rootNodes]));
     }
 
-    private static Node RenderStudioGrid(ArtCraftHubState s, ArtCraftBundleProvisioner? provisioner)
+    private static Node RenderStudioGrid(ArtCraftHubState s, ArtCraftBundleProvisioner? provisioner, string homePath)
     {
         var query = (s.SearchQuery ?? string.Empty).Trim();
         var ordered = FeaturedStudioOrder
@@ -162,7 +164,7 @@ internal sealed class ArtCraftHubScreen(
                 ? "1.6.0"
                 : status?.Installed == true
                     ? status.Version
-                    : ArtCraftCatalog.GetInstalledVersion(d.Id);
+                    : ArtCraftCatalog.GetInstalledVersion(d.Id, homePath);
             var isInstalled = isBuiltInCodec || !string.IsNullOrWhiteSpace(installedVersion);
             Node statusNode = isBuiltInCodec
                 ? new StatusPill(StatusKind.Done, "Built-in · 3D Codec")

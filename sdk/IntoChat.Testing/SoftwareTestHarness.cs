@@ -8,6 +8,7 @@ using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Neurons;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,7 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
     private readonly InMemorySoftwareRuntime? _inMemoryRuntime;
     private readonly TestBrainHost? _inMemoryHost;
     private readonly TestCluster? _cluster;
+    private readonly SovereignHome _home;
 
     private SoftwareTestHarness(
         SoftwareRuntimeMode mode,
@@ -42,8 +44,10 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
         FakeSecretStore secretStore,
         InMemorySoftwareRuntime? inMemoryRuntime,
         TestBrainHost? inMemoryHost,
-        TestCluster? cluster)
+        TestCluster? cluster,
+        SovereignHome home)
     {
+        _home = home;
         _mode = mode;
         _defaultBrain = defaultBrain;
         _signalRecorder = signalRecorder;
@@ -73,6 +77,7 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
         var recorder = new RecordingSignalStream();
         var callerContext = new FakeCallerContext(brainId, defaultBrain);
         var secretStore = new FakeSecretStore();
+        var home = TestSovereignHome.Temporary();
 
         if (mode == SoftwareRuntimeMode.InMemory)
         {
@@ -81,14 +86,15 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
             runtime = InMemorySoftwareRuntime.Build<TSoftware>(recorder, callerContext, secretStore, services =>
             {
                 services.AddSingleton<IGrainBrainResolver>(new DelegateBrainResolver(() => new ContractResolvingBrain(host!.Brain, runtime!.Services)));
+                services.AddSingleton(home);
                 configureFakes?.Invoke(services);
             });
             host = TestBrainHost.Create(brainId.Value, neuronRuntime: runtime.Runtime, signalStream: recorder);
-            return new SoftwareTestHarness<TSoftware>(mode, brainId, recorder, callerContext, secretStore, runtime, host, cluster: null);
+            return new SoftwareTestHarness<TSoftware>(mode, brainId, recorder, callerContext, secretStore, runtime, host, cluster: null, home);
         }
 
         var token = Guid.NewGuid().ToString("N");
-        PendingClusterHooks[token] = (recorder, configureFakes);
+        PendingClusterHooks[token] = (recorder, home, configureFakes);
         CurrentClusterToken.Value = token;
         try
         {
@@ -108,7 +114,7 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
                 }).ConfigureAwait(false);
             }
 
-            return new SoftwareTestHarness<TSoftware>(mode, brainId, recorder, callerContext, secretStore, inMemoryRuntime: null, inMemoryHost: null, cluster);
+            return new SoftwareTestHarness<TSoftware>(mode, brainId, recorder, callerContext, secretStore, inMemoryRuntime: null, inMemoryHost: null, cluster, home);
         }
         finally
         {
@@ -130,7 +136,7 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
     }
 
     private static readonly AsyncLocal<string?> CurrentClusterToken = new();
-    private static readonly ConcurrentDictionary<string, (RecordingSignalStream Recorder, Action<IServiceCollection>? ConfigureFakes)> PendingClusterHooks = new();
+    private static readonly ConcurrentDictionary<string, (RecordingSignalStream Recorder, SovereignHome Home, Action<IServiceCollection>? ConfigureFakes)> PendingClusterHooks = new();
 
     private sealed class HarnessSiloConfigurator : ISiloConfigurator
     {
@@ -144,6 +150,7 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
                 {
                     services.Replace(ServiceDescriptor.Singleton<ISignalStream>(hooks.Recorder));
                     services.Replace(ServiceDescriptor.Singleton<IGrainSignalSink>(new RecordingGrainSignalSink(hooks.Recorder)));
+                    services.AddSingleton(hooks.Home);
                     hooks.ConfigureFakes?.Invoke(services);
                 }
             });
@@ -199,6 +206,11 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
         {
             await _cluster.StopAllSilosAsync().ConfigureAwait(false);
             await _cluster.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (Directory.Exists(_home.RootPath))
+        {
+            Directory.Delete(_home.RootPath, recursive: true);
         }
     }
 

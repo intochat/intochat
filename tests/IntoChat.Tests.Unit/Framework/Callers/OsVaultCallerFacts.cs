@@ -31,6 +31,7 @@ public sealed class OsVaultCallerFacts : IAsyncLifetime
     {
         var services = new ServiceCollection()
             .AddSingleton<IMasterKeyCustody>(new ConfiguredMasterKeyCustody(Encoding.UTF8.GetBytes("test-master-key-for-os-vault-caller-facts")))
+            .AddSingleton(IntoChat.Testing.TestSovereignHome.Amnesic)
             .BuildServiceProvider();
         _os = RingZeroTestHarness.Create(services: services);
         return ValueTask.CompletedTask;

@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.ML.OnnxRuntime;
 
 namespace IntoChat.Software.Perception.Internal;
@@ -25,23 +26,10 @@ internal static class OnnxCpuSessionFactory
         return opts;
     }
 
-    public static string ResolveModelDirectory(string? configured)
+    public static string ResolveModelDirectory(string? configured, SovereignHome home)
     {
-        if (!string.IsNullOrWhiteSpace(configured))
-        {
-            return configured.Trim();
-        }
-
-        var home = Environment.GetEnvironmentVariable("INTOCHAT_HOME");
-        if (!string.IsNullOrWhiteSpace(home))
-        {
-            return Path.Combine(home, "models", "perception");
-        }
-
-        return Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".intochat",
-            "models",
-            "perception");
+        return string.IsNullOrWhiteSpace(configured)
+            ? Path.Combine(home.RootPath, "models", "perception")
+            : configured.Trim();
     }
 }

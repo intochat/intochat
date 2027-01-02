@@ -137,7 +137,9 @@ int main(int argc, char** argv) {
   char* const kernel_argv[] = {arg0, arg1, nullptr};
   char env0[] = "PATH=/usr/lib/intochat:/usr/sbin:/usr/bin";
   char env1[] = "INTOCHAT_OS_BARE_METAL=1";
-  char* const kernel_envp[] = {env0, env1, nullptr};
+  // The data partition (or the tmpfs of an ephemeral boot) is mounted there.
+  char env2[] = "IntoChatOS__Home=/var/lib/intochat";
+  char* const kernel_envp[] = {env0, env1, env2, nullptr};
 
   ::execve(arg0, kernel_argv, kernel_envp);
   ::sync();

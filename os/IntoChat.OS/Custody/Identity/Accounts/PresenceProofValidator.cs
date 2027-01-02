@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Boot.Contracts;
 using IntoChat.Sdk.Cloud.Boot;
+using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using static IntoChat.Sdk.Cloud.Boot.PresenceProof;
@@ -27,8 +28,8 @@ public sealed class PresenceProofValidator : IPresenceProof
     private readonly string? _canonicalToken;
     private readonly byte[] _cookieHmacUtf8;
 
-    public PresenceProofValidator(IConfiguration? configuration = null)
-        : this(LoadMaterial(configuration))
+    public PresenceProofValidator(IConfiguration configuration, SovereignHome home)
+        : this(LoadMaterial(configuration, home))
     {
     }
 
@@ -118,9 +119,9 @@ public sealed class PresenceProofValidator : IPresenceProof
         return Base64Url.EncodeToString(mac);
     }
 
-    private static (byte[] SecretHash, string? CanonicalToken) LoadMaterial(IConfiguration? configuration)
+    private static (byte[] SecretHash, string? CanonicalToken) LoadMaterial(IConfiguration configuration, SovereignHome home)
     {
-        var configuredHash = configuration?[TokenHashConfigurationKey];
+        var configuredHash = configuration[TokenHashConfigurationKey];
         if (!string.IsNullOrWhiteSpace(configuredHash))
         {
             var trimmedHash = configuredHash.AsSpan().Trim();
@@ -132,12 +133,13 @@ public sealed class PresenceProofValidator : IPresenceProof
             return (Convert.FromHexString(trimmedHash), null);
         }
 
-        if (configuration?[ConfigurationKey] is { Length: > 0 } configured && !string.IsNullOrWhiteSpace(configured))
+        if (configuration[ConfigurationKey] is { Length: > 0 } configured && !string.IsNullOrWhiteSpace(configured))
         {
             return ParseTextMaterial(configured);
         }
 
-        var (filePath, configuredLocation) = PresenceFile.Locate(key => configuration?[key]);
+        var (filePath, configuredLocation) = PresenceFile.Locate(
+            key => configuration[key], home.IsInMemory ? null : home.RootPath, home.Requested is not null);
         if (PresenceFile.ReadToken(filePath) is { } fileToken) { return ParseTextMaterial(fileToken); }
 
         var generated = RandomNumberGenerator.GetBytes(SecretByteCount);

@@ -4,6 +4,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.Configuration;
@@ -27,6 +28,7 @@ internal sealed record RuntimeBinaryInstallResult(
 
 internal sealed class RuntimeBinaryProvisioner(
     ArtifactDownloadHttpClient downloadClient,
+    SovereignHome home,
     IConfiguration? configuration = null,
     IOptions<AssistantOptions>? options = null,
     ILogger<RuntimeBinaryProvisioner>? logger = null,
@@ -43,10 +45,7 @@ internal sealed class RuntimeBinaryProvisioner(
             return Path.GetFullPath(configured.Trim());
         }
 
-        var home = configuration?["IntoChatOS:Home"]
-            ?? Environment.GetEnvironmentVariable("INTOCHAT_HOME")
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
-        return Path.Combine(home.Trim(), "runtime-bin");
+        return Path.Combine(home.RootPath, "runtime-bin");
     }
 
     public Task<RuntimeBinaryInstallResult> EnsureLlamaServerAsync(Hardware hardware, CancellationToken ct = default)

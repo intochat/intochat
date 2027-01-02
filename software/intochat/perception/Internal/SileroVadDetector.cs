@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using IntoChat.Sdk.AI.Devices.Voice;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software.Perception.Contracts;
 using Microsoft.Extensions.Options;
 using SherpaOnnx;
@@ -15,11 +16,11 @@ internal sealed class SileroVadDetector : IVoiceActivityDetector, IDisposable
     private readonly PerceptionOptions _options;
     private readonly string? _modelPath;
 
-    public SileroVadDetector(IOptions<PerceptionOptions>? options = null)
+    public SileroVadDetector(SovereignHome home, IOptions<PerceptionOptions>? options = null)
     {
         _options = options?.Value ?? new PerceptionOptions();
         var candidate = Path.Combine(
-            OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory),
+            OnnxCpuSessionFactory.ResolveModelDirectory(_options.ModelDirectory, home),
             "silero_vad_v5.onnx");
         if (File.Exists(candidate))
         {

@@ -5,12 +5,14 @@ using System.Text;
 using System.Text.Json;
 using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage.Confinement;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
@@ -35,7 +37,7 @@ internal static class ArtCraftWebEndpoints
                 ? Results.Redirect($"/artcraft/{studioId.Trim().ToLowerInvariant()}/host.html")
                 : Results.NotFound()).AllowAnonymous();
 
-        app.MapGet("/artcraft/{studioId}/host.html", (string studioId, HttpContext ctx) =>
+        app.MapGet("/artcraft/{studioId}/host.html", (string studioId, HttpContext ctx, [FromServices] SovereignHome home) =>
         {
             var desc = ArtCraftCatalog.Find(studioId);
             if (desc is null || string.Equals(desc.Id, "artcraft", StringComparison.OrdinalIgnoreCase))
@@ -43,7 +45,7 @@ internal static class ArtCraftWebEndpoints
                 return Results.NotFound();
             }
 
-            var hasWasmBundle = ArtCraftCatalog.ResolveStudioWebDir(desc.Id) is not null;
+            var hasWasmBundle = ArtCraftCatalog.ResolveStudioWebDir(desc.Id, home.RootPath) is not null;
             ctx.Response.Headers["Cache-Control"] = "no-cache";
             ctx.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
             ctx.Response.Headers["Cross-Origin-Embedder-Policy"] = "require-corp";
@@ -53,6 +55,7 @@ internal static class ArtCraftWebEndpoints
 
         app.MapGet("/api/artcraft/{studioId}/status", (
             string studioId,
+            [FromServices] SovereignHome home,
             ArtCraftBundleProvisioner? provisioner) =>
         {
             var desc = ArtCraftCatalog.Find(studioId);
@@ -80,7 +83,7 @@ internal static class ArtCraftWebEndpoints
                 return Results.Json(provisioner.GetStudioStatus(desc.Id), ArtCraftBridgeJsonContext.Default.ArtCraftProvisionStatusResponse);
             }
 
-            var ver = ArtCraftCatalog.GetInstalledVersion(desc.Id);
+            var ver = ArtCraftCatalog.GetInstalledVersion(desc.Id, home.RootPath);
             var fallback = new ArtCraftProvisionStatusResponse(
                 desc.Id,
                 Installed: ver is not null,
@@ -144,9 +147,9 @@ internal static class ArtCraftWebEndpoints
             await hub.AcceptWebSocketAsync(brainId, desc.Id, socket, ctx.RequestAborted).ConfigureAwait(false);
         }).RequireAuthorization("IntoChatOS.Policy");
 
-        app.MapGet("/artcraft/{studioId}/{**asset}", (string studioId, string? asset, HttpContext ctx) =>
+        app.MapGet("/artcraft/{studioId}/{**asset}", (string studioId, string? asset, HttpContext ctx, [FromServices] SovereignHome home) =>
         {
-            var root = ArtCraftCatalog.ResolveStudioWebDir(studioId);
+            var root = ArtCraftCatalog.ResolveStudioWebDir(studioId, home.RootPath);
             if (root is null)
             {
                 return Results.NotFound();

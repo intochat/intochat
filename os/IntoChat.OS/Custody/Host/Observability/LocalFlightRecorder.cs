@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.Sdk.Sandbox.Hosting;
 
 namespace IntoChat.Host.Observability;
 
@@ -32,12 +33,14 @@ public sealed class LocalFlightRecorder
     private readonly TimeProvider _clock;
 
     public LocalFlightRecorder(
+        SovereignHome home,
         string? logPath = null,
         long maxBytes = DefaultMaxBytes,
         int ringCapacity = DefaultRingCapacity,
         TimeProvider? clock = null)
     {
-        _logPath = string.IsNullOrWhiteSpace(logPath) ? ResolveDefaultLogPath() : logPath;
+        ArgumentNullException.ThrowIfNull(home);
+        _logPath = string.IsNullOrWhiteSpace(logPath) ? Path.Combine(home.RootPath, "logs", "flight-recorder.ndjson") : logPath;
         _maxBytes = Math.Max(1024L, maxBytes);
         _ringCapacity = Math.Max(16, ringCapacity);
         _ring = new Queue<FlightRecordEntry>(_ringCapacity);
@@ -107,11 +110,5 @@ public sealed class LocalFlightRecorder
         if (info.Length + incomingBytes <= _maxBytes) { return; }
         var rotatedPath = _logPath + ".1";
         File.Move(_logPath, rotatedPath, overwrite: true);
-    }
-
-    public static string ResolveDefaultLogPath()
-    {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return Path.Combine(home, ".intochat", "logs", "flight-recorder.ndjson");
     }
 }

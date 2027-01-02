@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Identity.Accounts;
 using IntoChat.Sdk.Identity;
+using IntoChat.Testing;
 using Microsoft.Extensions.Configuration;
 using IntoChat.Boot.Contracts;
 using IntoChat.Sdk.Cloud.Boot;
@@ -86,24 +87,21 @@ public sealed class PresenceFileFacts : IDisposable
     }
 
     [Fact]
-    public void Locate_PrefersTheFileSetting_ThenTheHome_ThenTheUserProfile()
+    public void Locate_PrefersTheFileSetting_ThenTheHome_AndOnlyARequestedHomeIsWritten()
     {
         var settings = new Dictionary<string, string?>
         {
             [PresenceProof.TokenFileConfigurationKey] = Path.Combine(_home, "explicit"),
-            [PresenceFile.HomeKey] = _home,
         };
-        var profile = Path.Combine(_home, "profile");
 
-        Assert.Equal((Path.Combine(_home, "explicit"), true), PresenceFile.Locate(settings.GetValueOrDefault, profile));
+        Assert.Equal((Path.Combine(_home, "explicit"), true), PresenceFile.Locate(settings.GetValueOrDefault, _home, homeRequested: false));
 
         settings.Remove(PresenceProof.TokenFileConfigurationKey);
-        Assert.Equal((Path.Combine(_home, "run", "presence"), true), PresenceFile.Locate(settings.GetValueOrDefault, profile));
+        var underHome = Path.Combine(_home, "run", "presence");
+        Assert.Equal((underHome, true), PresenceFile.Locate(settings.GetValueOrDefault, _home, homeRequested: true));
+        Assert.Equal((underHome, false), PresenceFile.Locate(settings.GetValueOrDefault, _home, homeRequested: false));
 
-        settings.Remove(PresenceFile.HomeKey);
-        Assert.Equal((Path.Combine(profile, ".intochat", "run", "presence"), false), PresenceFile.Locate(settings.GetValueOrDefault, profile));
-
-        Assert.Null(PresenceFile.Locate(settings.GetValueOrDefault, "").Path);
+        Assert.Null(PresenceFile.Locate(settings.GetValueOrDefault, home: null, homeRequested: true).Path);
     }
 
     private string Write(byte[] bytes)
@@ -114,7 +112,5 @@ public sealed class PresenceFileFacts : IDisposable
         return path;
     }
 
-    private PresenceProofValidator ValidatorOverHome() => new(new ConfigurationBuilder()
-        .AddInMemoryCollection(new Dictionary<string, string?> { [PresenceFile.HomeKey] = _home })
-        .Build());
+    private PresenceProofValidator ValidatorOverHome() => new(new ConfigurationBuilder().Build(), TestSovereignHome.At(_home));
 }

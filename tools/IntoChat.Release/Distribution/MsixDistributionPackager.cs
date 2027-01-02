@@ -123,10 +123,8 @@ public static class MsixDistributionPackager
             return Path.Combine(appData, "Packages", packageFamilyName.Trim(), "LocalCache", "IntoChat", "models");
         }
 
-        var profile = string.IsNullOrWhiteSpace(userProfile)
-            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-            : userProfile.Trim();
-        return Path.Combine(profile, ".intochat", "models");
+        var profile = string.IsNullOrWhiteSpace(userProfile) ? null : userProfile.Trim();
+        return Path.Combine(IntoChat.Sdk.Sandbox.Hosting.SovereignHome.DefaultPath(profile), "models");
     }
 
     public static string GenerateAppxManifestXml(
