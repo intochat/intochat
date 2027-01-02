@@ -70,6 +70,11 @@ final class _IcChatComposerState extends State<IcChatComposer> {
   final OverlayPortalController _portal = OverlayPortalController();
   bool _focused = false;
 
+  /// The newest draft this box has taken in, by the kernel's count.
+  late int _takenRevision;
+  late String _takenDraft;
+  bool _countMayHaveRestarted = false;
+
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.arrowUp &&
@@ -86,6 +91,8 @@ final class _IcChatComposerState extends State<IcChatComposer> {
   @override
   void initState() {
     super.initState();
+    _takenRevision = widget.draftRevision;
+    _takenDraft = widget.value ?? '';
     _focus.addListener(() {
       if (mounted) setState(() => _focused = _focus.hasFocus);
     });
@@ -95,34 +102,59 @@ final class _IcChatComposerState extends State<IcChatComposer> {
   @override
   void didUpdateWidget(IcChatComposer old) {
     super.didUpdateWidget(old);
-    final draftAppended = widget.draftRevision != old.draftRevision;
-    if (draftAppended && widget.value != null && widget.value!.isNotEmpty) {
-      // A new revision adds text at the end of the draft. Only that part goes
-      // in the box, so what the person typed, corrected or deleted stays so.
-      final draft = widget.value!;
-      final previous = old.value ?? '';
-      final added = draft.startsWith(previous)
-          ? draft.substring(previous.length).trimLeft()
-          : draft;
-      if (added.isNotEmpty) {
-        final existing = _controller.text.trimRight();
-        final merged = existing.isEmpty ? added : '$existing\n$added';
-        _controller.value = TextEditingValue(
-          text: merged,
-          selection: TextSelection.collapsed(offset: merged.length),
-        );
-      }
-      _focus.requestFocus();
+    if (widget.draftRevision != old.draftRevision) {
+      _takeDraft();
     } else if (widget.value != null &&
         widget.value != old.value &&
         !_focused &&
         _controller.text != widget.value) {
       _controller.text = widget.value!;
     }
+    if (widget.draftRevision == _takenRevision) {
+      _takenDraft = widget.value ?? '';
+    }
     if (old.popoverOpen != widget.popoverOpen ||
         old.popoverContent != widget.popoverContent) {
       _syncPortal();
     }
+  }
+
+  /// Adds the new part of the draft at the end of the box, so what the person
+  /// typed, corrected or deleted stays so.
+  ///
+  /// Only a higher revision brings new text. A lower one is a view that arrived
+  /// late: it changes nothing, and neither does the newest view after it. The
+  /// kernel counts from 0 again when it restarts, so after a 0 a low revision is
+  /// new too, unless it is the draft this box already took.
+  void _takeDraft() {
+    final revision = widget.draftRevision;
+    final draft = widget.value ?? '';
+    if (revision == 0) {
+      _countMayHaveRestarted = true;
+      return;
+    }
+    final higher = revision > _takenRevision;
+    final alreadyTaken = revision == _takenRevision && draft == _takenDraft;
+    final countedAgain = _countMayHaveRestarted && !alreadyTaken;
+    _countMayHaveRestarted = false;
+    if (!higher && !countedAgain) return;
+
+    final previous = higher ? _takenDraft : '';
+    _takenRevision = revision;
+    _takenDraft = draft;
+    if (draft.isEmpty) return;
+    final added = draft.startsWith(previous)
+        ? draft.substring(previous.length).trimLeft()
+        : draft;
+    if (added.isNotEmpty) {
+      final existing = _controller.text.trimRight();
+      final merged = existing.isEmpty ? added : '$existing\n$added';
+      _controller.value = TextEditingValue(
+        text: merged,
+        selection: TextSelection.collapsed(offset: merged.length),
+      );
+    }
+    _focus.requestFocus();
   }
 
   void _syncPortal() {

@@ -83,4 +83,64 @@ void main() {
     await pumpDraft(tester, value: 'so', revision: 1);
     expect(boxText(tester), 'I think so\nso');
   });
+
+  testWidgets(
+    'a late view changes nothing, nor does the newest view after it',
+    (tester) async {
+      await pumpDraft(tester, revision: 0);
+      await pumpDraft(tester, value: 'Call Vlad', revision: 1);
+      await pumpDraft(tester, value: 'Call Vlad\nand Ana', revision: 2);
+      await tester.enterText(find.byType(IcEditableText), 'Call Vlad and Anna');
+
+      await pumpDraft(tester, value: 'Call Vlad', revision: 1);
+      expect(boxText(tester), 'Call Vlad and Anna');
+      await pumpDraft(tester, value: 'Call Vlad\nand Ana', revision: 2);
+      expect(boxText(tester), 'Call Vlad and Anna');
+
+      await pumpDraft(tester, value: 'Call Vlad', revision: 1);
+      await pumpDraft(tester, value: 'Call Vlad\nand Ana\ntoday', revision: 3);
+      expect(boxText(tester), 'Call Vlad and Anna\ntoday');
+    },
+  );
+
+  testWidgets('a late view from before the first draft repeats nothing', (
+    tester,
+  ) async {
+    await pumpDraft(tester, revision: 0);
+    await pumpDraft(tester, value: 'Call Vlad', revision: 1);
+    await pumpDraft(tester, revision: 0);
+    await pumpDraft(tester, value: 'Call Vlad', revision: 1);
+    expect(boxText(tester), 'Call Vlad');
+
+    await pumpDraft(tester, revision: 0);
+    await pumpDraft(tester, value: 'Call Vlad\nand Ana', revision: 2);
+    expect(boxText(tester), 'Call Vlad\nand Ana');
+  });
+
+  testWidgets('after a kernel restart the count starts at 0 and words are '
+      'still added', (tester) async {
+    await pumpDraft(tester, revision: 0);
+    await pumpDraft(tester, value: 'Call Vlad', revision: 1);
+    await pumpDraft(tester, value: 'Call Vlad\nand Ana', revision: 2);
+
+    await pumpDraft(tester, revision: 0);
+    expect(boxText(tester), 'Call Vlad\nand Ana');
+    await pumpDraft(tester, value: 'today', revision: 1);
+    await pumpDraft(tester, value: 'today\nat noon', revision: 2);
+    expect(boxText(tester), 'Call Vlad\nand Ana\ntoday\nat noon');
+  });
+
+  testWidgets('after a send and a restart the same words can be said again', (
+    tester,
+  ) async {
+    await pumpDraft(tester, revision: 0);
+    await pumpDraft(tester, value: 'Yes', revision: 1);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await pumpDraft(tester, revision: 1);
+    expect(boxText(tester), isEmpty);
+
+    await pumpDraft(tester, revision: 0);
+    await pumpDraft(tester, value: 'Yes', revision: 1);
+    expect(boxText(tester), 'Yes');
+  });
 }
