@@ -1,7 +1,9 @@
 using System.Diagnostics.Metrics;
+using System.Text.Json;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Software.Chat.Internal;
 using IntoChat.Telemetry;
@@ -14,6 +16,8 @@ namespace IntoChat.Software.Chat.Specs.Steps;
 public sealed class ChatV5ExperienceSteps(ChatWorld world) : IDisposable
 {
     private ChatScreen? _screen;
+    private IScreen? _workspaceScreen;
+    private Exception? _refusal;
     private string _viewJson = string.Empty;
     private MeterListener? _listener;
     private long _messagesSent;
@@ -58,6 +62,57 @@ public sealed class ChatV5ExperienceSteps(ChatWorld world) : IDisposable
         Assert.Contains(autoLabel, _viewJson, StringComparison.Ordinal);
         Assert.Contains("\"kind\":\"providerModelPicker\"", _viewJson, StringComparison.Ordinal);
         Assert.Contains("picker:models", _viewJson, StringComparison.Ordinal);
+    }
+
+    [Given("the owner opens the chat screen of that workspace")]
+    public async Task GivenTheOwnerOpensTheChatScreenOfThatWorkspace()
+    {
+        _workspaceScreen = world.Screen;
+        Assert.NotNull(await _workspaceScreen.Open());
+    }
+
+    [Given("the owner opens the model picker in that chat screen")]
+    public async Task GivenTheOwnerOpensTheModelPickerInThatChatScreen()
+    {
+        await _workspaceScreen!.Dispatch(new Command(".", "chat.screen.toggle-router"));
+        Assert.True((await ReadComposerAsync()).GetProperty("popoverOpen").GetBoolean());
+    }
+
+    [When("the owner presses Manage AI Providers in the model picker")]
+    public async Task WhenTheOwnerPressesManageAiProviders()
+    {
+        var picker = (await ReadComposerAsync()).GetProperty("popoverContent");
+        Assert.Equal("picker:models", picker.GetProperty("key").GetString());
+        var manage = picker.GetProperty("onManageProviders");
+        var command = new Command(
+            manage.GetProperty("target").GetString()!,
+            manage.GetProperty("signal").GetString()!,
+            manage.TryGetProperty("args", out var args) && args.ValueKind == JsonValueKind.Object ? args.Clone() : null);
+        _refusal = await Record.ExceptionAsync(() => _workspaceScreen!.Dispatch(command));
+    }
+
+    [Then("the chat screen accepts the action and closes the model picker")]
+    public async Task ThenTheChatScreenAcceptsTheActionAndClosesTheModelPicker()
+    {
+        Assert.Null(_refusal);
+        var composer = await ReadComposerAsync();
+        Assert.False(composer.TryGetProperty("popoverOpen", out var open) && open.GetBoolean());
+    }
+
+    [Then("the owner's shell is asked once to open {string}")]
+    public void ThenTheOwnersShellIsAskedOnceToOpen(string target)
+    {
+        var published = Assert.Single(world.SignalSink.Published, static p => p.Signal is WindowOpenRequested);
+        Assert.Equal(new WindowOpenRequested(target), published.Signal);
+        Assert.Equal(world.OwnerBrain, published.Source.Brain);
+        Assert.True(published.Ephemeral);
+    }
+
+    private async Task<JsonElement> ReadComposerAsync()
+    {
+        var view = await _workspaceScreen!.Read();
+        Assert.NotNull(view);
+        return ViewValidation.Find(view!.View, "composer:chat") ?? throw new InvalidOperationException("The chat view has no composer.");
     }
 
     [When("an assistant reply streams TaskProgressUpdated and completes with a GridCraft hyperlink and ChartCard")]

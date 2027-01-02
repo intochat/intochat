@@ -1,4 +1,5 @@
 using System.Globalization;
+using IntoChat.Invocation;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Compute;
@@ -10,6 +11,7 @@ using IntoChat.Sdk.Tools.Work;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Sdk.UI.Theme;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Telemetry;
@@ -76,6 +78,9 @@ public sealed record ChatScreenSelectModel(string Value = "") : Signal;
 [Signal("chat.screen.install-model")]
 public sealed record ChatScreenInstallModel(string Value = "") : Signal;
 
+[Signal("chat.screen.manage-providers")]
+public sealed record ChatScreenManageProviders : Signal;
+
 [Signal("chat.screen.approve-card")]
 public sealed record ChatScreenApproveCard(string Value = "") : Signal;
 
@@ -122,6 +127,8 @@ public sealed record ChatScreenDeleteMessage(string Value = "") : Signal;
 [Screen("app.ino", Title = "Chat", Icon = "messages-square", Category = "System", Dock = 0)]
 internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversationObserver
 {
+    private const string AiSettingsPane = "ai";
+
     private ILogger? _logger;
     private ILogger Logger => _logger ??= (IsAttached ? Services.GetService<ILoggerFactory>()?.CreateLogger<ChatScreen>() : null) ?? (ILogger)NullLogger.Instance;
     private string _searchQuery = string.Empty;
@@ -634,6 +641,21 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
         }
 
         await RefreshFromDomainAsync(State with { Status = $"Installing {modelId}…" }, persistState: false);
+    }
+
+    [On]
+    public async Task On(ChatScreenManageProviders _)
+    {
+        _routerPopoverOpen = false;
+        await ShowEphemeral(State);
+        if (IsAttached && Services.GetService<IGrainSignalSink>() is { } sink)
+        {
+            await sink.PublishAsync(
+                Id,
+                new WindowOpenRequested($"settings/{AiSettingsPane}"),
+                ephemeral: true,
+                CancellationToken.None);
+        }
     }
 
     [On]
@@ -1488,7 +1510,7 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             Providers: pickerGroups,
             SelectedModelId: s.SelectedModelId,
             OnSelectModel: Sends(new ChatScreenSelectModel()),
-            OnManageProviders: new Command("app.settings", "settings.open", System.Text.Json.JsonDocument.Parse("""{"section":"ai"}""").RootElement.Clone()),
+            OnManageProviders: Sends(new ChatScreenManageProviders()),
             OnClose: Sends(new ChatScreenToggleRouter()));
 
         var canEditLast = _activeRunId is null
@@ -1541,13 +1563,13 @@ internal sealed partial class ChatScreen : Screen<ChatScreenState>, IConversatio
             new Button(
                 "btn:quota-upgrade",
                 "Upgrade plan",
-                Intent: new Intent(IntentKind.OpenSettings, "ai"),
+                Intent: new Intent(IntentKind.OpenSettings, AiSettingsPane),
                 Variant: isHard ? ButtonVariant.Primary : ButtonVariant.Secondary,
                 Icon: "sparkles").WithSize(ControlSize.Sm),
             new Button(
                 "btn:quota-byo-key",
                 "Add BYO key",
-                Intent: new Intent(IntentKind.OpenSettings, "ai"),
+                Intent: new Intent(IntentKind.OpenSettings, AiSettingsPane),
                 Variant: ButtonVariant.Secondary,
                 Icon: "key-round").WithSize(ControlSize.Sm),
             new Button(

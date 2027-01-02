@@ -5,6 +5,7 @@ using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -73,6 +74,8 @@ public sealed class ChatWorld : IAsyncDisposable
     public IChatHistory History => _host!.Brain.Get<IChatHistory>(new NeuronId(OwnerBrain, IChatHistory.TypeName, ChatDefaults.HistoryDefaultKey));
 
     public IConversation Conversation(string threadId) => _host!.Brain.Get<IConversation>(new NeuronId(OwnerBrain, IConversation.TypeName, threadId));
+
+    public IScreen Screen => _host!.Brain.Get<IScreen>(new NeuronId(OwnerBrain, "app.ino", "default"));
 
     public ValueTask DisposeAsync() => _host?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

@@ -234,14 +234,13 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       }
     } else if (cmd.startsWith('openApp:')) {
       final app = cmd.substring('openApp:'.length).trim();
-      if (app.toLowerCase().startsWith('settings/')) {
-        unawaited(_openSettings(app.substring('settings/'.length).trim()));
-      } else if (app.isNotEmpty) {
-        unawaited(_openApp(app));
-      }
+      if (app.isNotEmpty) unawaited(_openApp(app));
     } else if (cmd.startsWith('openDocument:')) {
       final nextDoc = cmd.substring('openDocument:'.length).trim();
-      if (mounted && nextDoc.isNotEmpty) {
+      if (_windowApp == 'settings' && nextDoc.startsWith('settings/')) {
+        final pane = nextDoc.substring('settings/'.length);
+        unawaited(_screenRepo.dispatch('settings', selectSettingsPane(pane)));
+      } else if (mounted && nextDoc.isNotEmpty) {
         setState(() => _windowDocOverride = nextDoc);
       }
     } else if (cmd.startsWith('ask:')) {
@@ -301,6 +300,9 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       if (opened) return;
     }
     if (mounted) {
+      if (pane != null && _dockedSurface?.appId == 'settings') {
+        unawaited(_screenRepo.dispatch('settings', selectSettingsPane(pane)));
+      }
       setState(() {
         _dockedSurface = DockedSurface(
           appId: 'settings',
@@ -321,6 +323,9 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       appId = appId.substring(0, docSep).trim();
     }
     final norm = ScreenWindowCatalog.normalizeAppId(appId);
+    if (norm.startsWith('settings/')) {
+      return _openSettings(norm.substring('settings/'.length).trim());
+    }
     if (norm == 'onboarding') {
       if (mounted) {
         setState(() => _onboardingActive = true);

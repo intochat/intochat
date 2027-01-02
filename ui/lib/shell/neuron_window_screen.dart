@@ -15,6 +15,12 @@ import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
 
+UiCommand selectSettingsPane(String pane) => UiCommand(
+  target: '.',
+  signal: 'settings.select-pane',
+  args: {'pane': pane},
+);
+
 final class NeuronWindowScreen extends StatefulWidget {
   const NeuronWindowScreen({
     super.key,
@@ -68,13 +74,7 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
               ? uri.substring('settings/'.length).trim()
               : '');
     if (_normApp == 'settings' && pane.isNotEmpty) {
-      await _vm.dispatch(
-        UiCommand(
-          target: '.',
-          signal: 'settings.select-pane',
-          args: {'pane': pane},
-        ),
-      );
+      await _vm.dispatch(selectSettingsPane(pane));
     }
   }
 
