@@ -68,7 +68,8 @@ internal static class OnboardingViewBuilder
     {
         var retry = step switch
         {
-            2 => new Button("btn:onboarding-retry", "Retry", Variant: ButtonVariant.Secondary).Sends(new RetryOnboardingSetup()),
+            2 when s.ActiveSetupPath is not null
+                => new Button("btn:onboarding-retry", "Retry", Variant: ButtonVariant.Secondary).Sends(new RetryOnboardingSetup()),
             OnboardingState.LastStep when s.FileAccessScope == OnboardingState.UnknownScope
                 => new Button("btn:onboarding-reread-files", "Try again", Variant: ButtonVariant.Secondary).Sends(new OnboardingGoStep(step)),
             _ => null,
@@ -262,7 +263,7 @@ internal static class OnboardingViewBuilder
         var allFiles = s.FileAccessScope == OnboardingState.FullLocalScope;
         var selectedOnly = s.FileAccessScope == OnboardingState.SelectedFoldersScope;
         var folders = !selectedOnly
-            ? "IntoChat can open and change only the folders that you add."
+            ? "IntoChat can open and change only the folders on a list. A new list holds your Downloads folder."
             : s.SelectedFolders is { Length: > 0 }
                 ? $"IntoChat can open and change only: {string.Join(", ", s.SelectedFolders)}"
                 : "No folder is allowed yet.";
@@ -277,13 +278,13 @@ internal static class OnboardingViewBuilder
                     new SettingRow(
                         Key: "row:access-full-local",
                         Title: "All my files",
-                        Description: "IntoChat can open and change the files on this computer.",
-                        Control: AccessButton("btn:access-full-local", OnboardingState.FullLocalScope, allFiles).WithTabIndex(0)),
+                        Description: AccessDescription("IntoChat can open and change the files on this computer.", OnboardingState.FullLocalScope, s.UnsavedFileAccessScope),
+                        Control: AccessButton("btn:access-full-local", OnboardingState.FullLocalScope, allFiles, s.UnsavedFileAccessScope).WithTabIndex(0)),
                     new SettingRow(
                         Key: "row:access-selected-folders",
                         Title: "Only folders I allow",
-                        Description: folders,
-                        Control: AccessButton("btn:access-selected-folders", OnboardingState.SelectedFoldersScope, selectedOnly).WithTabIndex(1),
+                        Description: AccessDescription(folders, OnboardingState.SelectedFoldersScope, s.UnsavedFileAccessScope),
+                        Control: AccessButton("btn:access-selected-folders", OnboardingState.SelectedFoldersScope, selectedOnly, s.UnsavedFileAccessScope).WithTabIndex(1),
                         ShowDivider: false),
                 ]),
             new Banner(
@@ -291,23 +292,6 @@ internal static class OnboardingViewBuilder
                 "When a cloud model answers, the files used in that chat may be sent to its provider.",
                 Tone: "warning"),
         };
-
-        if (selectedOnly)
-        {
-            cards.Add(new Row([
-                new Button(
-                    "btn:onboarding-manage-folders",
-                    "Choose folders in Files",
-                    Intent: new Intent(IntentKind.OpenWindow, "files"),
-                    Variant: ButtonVariant.Secondary,
-                    Icon: "folder-open").WithSize(ControlSize.Sm),
-                new Button(
-                    "btn:onboarding-refresh-folders",
-                    "Refresh list",
-                    Variant: ButtonVariant.Ghost).Sends(new OnboardingGoStep(OnboardingState.LastStep)).WithSize(ControlSize.Sm),
-            ])
-            { Justify = "center", Gap = 8 });
-        }
 
         return new Column([
             new MascotStage(
@@ -323,10 +307,13 @@ internal static class OnboardingViewBuilder
         { Align = "center", Gap = 16 };
     }
 
-    private static Button AccessButton(string key, string scope, bool selected)
+    private static string AccessDescription(string text, string scope, string? unsavedScope)
+        => scope == unsavedScope ? $"This choice is not saved. {text}" : text;
+
+    private static Button AccessButton(string key, string scope, bool selected, string? unsavedScope)
         => new Button(
             key,
-            selected ? "Selected" : "Use this",
+            scope == unsavedScope ? "Try again" : selected ? "Selected" : "Use this",
             Variant: selected ? ButtonVariant.Primary : ButtonVariant.Secondary)
             .Sends(new OnboardingSetFileAccessScope(scope))
             .WithSize(ControlSize.Sm);

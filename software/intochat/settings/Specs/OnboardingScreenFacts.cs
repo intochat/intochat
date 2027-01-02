@@ -157,9 +157,9 @@ public sealed class OnboardingScreenFacts
         Assert.Contains("All my files", full, StringComparison.Ordinal);
         Assert.Contains("Only folders I allow", full, StringComparison.Ordinal);
         Assert.Equal("btn:access-full-local", SelectedAccessButton(full));
-        Assert.DoesNotContain("btn:onboarding-manage-folders", full, StringComparison.Ordinal);
+        Assert.Contains("A new list holds your Downloads folder.", full, StringComparison.Ordinal);
 
-        // The setting changed somewhere else, for example in Files: the step shows it the next time it is opened.
+        // The setting changed somewhere else: the step shows it the next time it is opened.
         broker.Scope = LocalAccessScope.SelectedFolders;
         broker.Roots = ["/people/ann/Work", "/people/ann/Photos"];
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
@@ -167,7 +167,7 @@ public sealed class OnboardingScreenFacts
         var selected = await ReadViewAsync(screen);
         Assert.Equal("btn:access-selected-folders", SelectedAccessButton(selected));
         Assert.Contains("/people/ann/Work, /people/ann/Photos", selected, StringComparison.Ordinal);
-        Assert.Contains("btn:onboarding-manage-folders", selected, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"intentKind\":\"OpenWindow\"", selected, StringComparison.Ordinal); // no app has a control to add a folder
 
         broker.Roots = [];
         await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
@@ -198,6 +198,81 @@ public sealed class OnboardingScreenFacts
         Assert.DoesNotContain("banner:onboarding-error", saved, StringComparison.Ordinal);
         Assert.Equal("btn:access-selected-folders", SelectedAccessButton(saved));
         Assert.Equal(LocalAccessScope.SelectedFolders, broker.Scope);
+        Assert.Null(AccessButtonLabelled(saved, "Try again"));
+    }
+
+    [Fact]
+    public async Task OnboardingScreen_Finish_Saves_A_File_Access_Choice_That_Failed_Before_And_Stays_Open_Until_It_Is_Saved()
+    {
+        var broker = new FakeFolderBroker { SetException = new InvalidOperationException("The disk is full.") };
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services =>
+            {
+                RegisterFakeAiProxies(services, new FakeModelProvisioner(), new FakeModelRegistry());
+                services.AddSingleton<ILocalFolderLeaseBroker>(broker);
+            },
+            ct: TestContext.Current.CancellationToken);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetFileAccessScope("selected-folders")));
+
+        // Leaving the step removes the message, but the choice that was not saved stays visible.
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        var unsaved = await ReadViewAsync(screen);
+        Assert.DoesNotContain("banner:onboarding-error", unsaved, StringComparison.Ordinal);
+        Assert.Equal("btn:access-full-local", SelectedAccessButton(unsaved));
+        Assert.Equal("btn:access-selected-folders", AccessButtonLabelled(unsaved, "Try again"));
+        Assert.Contains("This choice is not saved.", unsaved, StringComparison.Ordinal);
+
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingFinish()));
+        Assert.Contains("Could not save the file access setting. The disk is full.", await ReadViewAsync(screen), StringComparison.Ordinal);
+        Assert.False(await IsOnboardingCompletedAsync(host));
+        Assert.DoesNotContain(host.EmittedSignals<WindowOpenRequested>(), static s => s.AppId == "onboarding:complete");
+
+        broker.SetException = null;
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingFinish()));
+        Assert.Equal(LocalAccessScope.SelectedFolders, broker.Scope);
+        Assert.True(await IsOnboardingCompletedAsync(host));
+        Assert.DoesNotContain("banner:onboarding-error", await ReadViewAsync(screen), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OnboardingScreen_A_Later_File_Access_Choice_Replaces_One_That_Was_Not_Saved()
+    {
+        var broker = new FakeFolderBroker { SetException = new InvalidOperationException("The disk is full.") };
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services =>
+            {
+                RegisterFakeAiProxies(services, new FakeModelProvisioner(), new FakeModelRegistry());
+                services.AddSingleton<ILocalFolderLeaseBroker>(broker);
+            },
+            ct: TestContext.Current.CancellationToken);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetFileAccessScope("selected-folders")));
+
+        // The choice was made somewhere else in the meantime, so nothing is left to save.
+        broker.Scope = LocalAccessScope.SelectedFolders;
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(3)));
+        var settled = await ReadViewAsync(screen);
+        Assert.Equal("btn:access-selected-folders", SelectedAccessButton(settled));
+        Assert.Null(AccessButtonLabelled(settled, "Try again"));
+
+        broker.Scope = LocalAccessScope.FullLocal;
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetFileAccessScope("selected-folders")));
+        broker.SetException = null;
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSetFileAccessScope("full-local")));
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingFinish()));
+
+        Assert.Equal(LocalAccessScope.FullLocal, broker.Scope);
+        Assert.True(await IsOnboardingCompletedAsync(host));
     }
 
     [Theory]
@@ -233,7 +308,7 @@ public sealed class OnboardingScreenFacts
     }
 
     [Fact]
-    public async Task OnboardingScreen_Finish_Saves_Names_Mascot_Scope_And_The_Flag()
+    public async Task OnboardingScreen_Finish_Saves_Names_Mascot_And_The_Flag_And_Keeps_The_Saved_Scope()
     {
         var broker = new FakeFolderBroker();
         await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
@@ -345,12 +420,71 @@ public sealed class OnboardingScreenFacts
         Assert.False(await IsOnboardingCompletedAsync(host));
     }
 
-    private static string? SelectedAccessButton(string viewJson)
+    [Fact]
+    public async Task OnboardingScreen_A_Failed_Cluster_Connection_Is_Retried_With_The_Same_Address()
+    {
+        var provisioner = new FakeModelProvisioner();
+        var registry = new FakeModelRegistry { EndpointException = new InvalidOperationException("The disk is full.") };
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services => RegisterFakeAiProxies(services, provisioner, registry),
+            ct: TestContext.Current.CancellationToken);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
+        await screen.Dispatch(ScreenCommands.Sends(new ConnectSparkOnboarding("http://cluster.test:8000/v1")));
+        Assert.Contains("\"btn:onboarding-retry\"", await ReadViewAsync(screen), StringComparison.Ordinal);
+
+        registry.EndpointException = null;
+        await screen.Dispatch(ScreenCommands.Sends(new RetryOnboardingSetup()));
+        Assert.Equal("http://cluster.test:8000/v1", registry.LastEndpoint);
+        Assert.Null(provisioner.LastInstalledModelId);
+        Assert.DoesNotContain("banner:onboarding-error", await ReadViewAsync(screen), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OnboardingScreen_A_Failed_Skip_Offers_No_Retry_That_Starts_A_Download()
+    {
+        var provisioner = new FakeModelProvisioner { InstallException = new InvalidOperationException("No network.") };
+        var failure = new FailingCallFilter(typeof(IUserSettings), nameof(IUserSettings.SetOnboardingCompleted));
+        await using var host = await SoftwareTestHarness<SettingsPackage>.StartAsync(
+            mode: SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: "owner",
+            configureFakes: services =>
+            {
+                RegisterFakeAiProxies(services, provisioner, new FakeModelRegistry());
+                services.AddSingleton<IIncomingGrainCallFilter>(failure);
+            },
+            ct: TestContext.Current.CancellationToken);
+
+        var screen = host.Brain.Get<IOnboardingScreen>("default");
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingGoStep(2)));
+        await screen.Dispatch(ScreenCommands.Sends(new StartLocalOnboarding("qwen3:8b")));
+        provisioner.InstallException = null;
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSkip()));
+
+        var failed = await ReadViewAsync(screen);
+        Assert.Contains("Could not skip setup.", failed, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"btn:onboarding-retry\"", failed, StringComparison.Ordinal);
+        Assert.False(await IsOnboardingCompletedAsync(host));
+
+        await screen.Dispatch(ScreenCommands.Sends(new RetryOnboardingSetup()));
+        Assert.Null(provisioner.LastInstalledModelId);
+
+        failure.Armed = false;
+        await screen.Dispatch(ScreenCommands.Sends(new OnboardingSkip()));
+        Assert.True(await IsOnboardingCompletedAsync(host));
+    }
+
+    private static string? SelectedAccessButton(string viewJson) => AccessButtonLabelled(viewJson, "Selected");
+
+    private static string? AccessButtonLabelled(string viewJson, string wanted)
     {
         using var view = JsonDocument.Parse(viewJson);
         return Find(view.RootElement);
 
-        static string? Find(JsonElement element)
+        string? Find(JsonElement element)
         {
             switch (element.ValueKind)
             {
@@ -360,14 +494,14 @@ public sealed class OnboardingScreenFacts
                         && key.GetString() is { } name
                         && name.StartsWith("btn:access-", StringComparison.Ordinal)
                         && element.TryGetProperty("label", out var label)
-                        && label.GetString() == "Selected")
+                        && label.GetString() == wanted)
                     {
                         return name;
                     }
 
-                    return element.EnumerateObject().Select(static p => Find(p.Value)).FirstOrDefault(static r => r is not null);
+                    return element.EnumerateObject().Select(p => Find(p.Value)).FirstOrDefault(static r => r is not null);
                 case JsonValueKind.Array:
-                    return element.EnumerateArray().Select(static e => Find(e)).FirstOrDefault(static r => r is not null);
+                    return element.EnumerateArray().Select(Find).FirstOrDefault(static r => r is not null);
                 default:
                     return null;
             }
@@ -735,6 +869,7 @@ public sealed class OnboardingScreenFacts
     {
         public Exception? BindException { get; set; }
         public string? LastBoundModelId { get; private set; }
+        public Exception? EndpointException { get; set; }
         public string? LastEndpoint { get; private set; }
 
         public Task<ModelRegistrySnapshot> ReadAsync(CancellationToken ct = default)
@@ -776,6 +911,11 @@ public sealed class OnboardingScreenFacts
 
         public Task<ProviderRouterSnapshotDto> SetIntoChatEndpointAsync(string? endpointUrl, CancellationToken ct = default)
         {
+            if (EndpointException is not null)
+            {
+                throw EndpointException;
+            }
+
             LastEndpoint = endpointUrl;
             return Task.FromResult(new ProviderRouterSnapshotDto(string.Empty, []) { IntoChatEndpoint = endpointUrl });
         }

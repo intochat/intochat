@@ -38,7 +38,8 @@ internal sealed record OnboardingState(
     [property: Id(17)] string? ErrorMessage = null,
     [property: Id(18)] string? ActiveSetupPath = null,
     [property: Id(19)] bool HardwareProbeFailed = false,
-    [property: Id(20)] string SparkEndpointUrl = "")
+    [property: Id(20)] string SparkEndpointUrl = "",
+    [property: Id(21)] string? UnsavedFileAccessScope = null)
 {
     internal const int LastStep = 3;
     internal const string FullLocalScope = "full-local";
@@ -184,6 +185,7 @@ internal sealed partial class OnboardingScreen(
             ? LocalAccessScope.SelectedFolders
             : LocalAccessScope.FullLocal;
         string? error = null;
+        string? unsaved = null;
         try
         {
             await RequireLeaseBroker().SetScopeAsync(Id.Brain, scope);
@@ -192,9 +194,10 @@ internal sealed partial class OnboardingScreen(
         {
             LogOnboardingWarning(_logger, "set local file access scope", ex);
             error = $"Could not save the file access setting. {ex.Message}";
+            unsaved = scope == LocalAccessScope.SelectedFolders ? OnboardingState.SelectedFoldersScope : OnboardingState.FullLocalScope;
         }
 
-        await Show(await ReadFileAccessAsync(State with { ErrorMessage = error }, CancellationToken.None));
+        await Show(await ReadFileAccessAsync(State with { ErrorMessage = error, UnsavedFileAccessScope = unsaved }, CancellationToken.None));
     }
 
     [On]
@@ -438,9 +441,13 @@ internal sealed partial class OnboardingScreen(
 
     [On]
     public Task On(RetryOnboardingSetup _)
-        => string.Equals(State.ActiveSetupPath, "existing_runtime", StringComparison.OrdinalIgnoreCase)
-            ? On(new UseDetectedLocalModel(State.SelectedModelId))
-            : On(new StartLocalOnboarding(State.SelectedModelId));
+        => State.ActiveSetupPath switch
+        {
+            "existing_runtime" => On(new UseDetectedLocalModel(State.SelectedModelId)),
+            "local_download" => On(new StartLocalOnboarding(State.SelectedModelId)),
+            "spark_cluster" => On(new ConnectSparkOnboarding(State.SparkEndpointUrl)),
+            _ => Task.CompletedTask,
+        };
 
     [On]
     public Task On(DismissOnboardingError _)
@@ -449,11 +456,20 @@ internal sealed partial class OnboardingScreen(
     [On]
     public async Task On(OnboardingFinish _)
     {
+        // A file access choice is saved when it is made. One that failed is saved here, and setup stays open until it is.
+        if (State.UnsavedFileAccessScope is { } unsaved)
+        {
+            await On(new OnboardingSetFileAccessScope(unsaved));
+            if (State.UnsavedFileAccessScope is not null)
+            {
+                return;
+            }
+        }
+
         var mascot = MascotCatalog.Find(State.MascotId);
         var companionName = string.IsNullOrWhiteSpace(State.CompanionName) ? mascot.DefaultName : State.CompanionName.Trim();
         var ownerName = string.IsNullOrWhiteSpace(State.OwnerName) ? "Owner" : State.OwnerName.Trim();
 
-        // The file access setting needs no write here: it is saved when it is chosen, and the step shows what was read back.
         var saving = "the names";
         try
         {
@@ -492,7 +508,8 @@ internal sealed partial class OnboardingScreen(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogOnboardingWarning(_logger, "skip onboarding", ex);
-            await Show(State with { ErrorMessage = FormatSetupError("Could not skip setup.", ex) });
+            // No setup path failed, so the step 2 retry has nothing to repeat; the Skip button is the retry.
+            await Show(State with { ActiveSetupPath = null, ErrorMessage = FormatSetupError("Could not skip setup.", ex) });
             return;
         }
 
@@ -510,11 +527,13 @@ internal sealed partial class OnboardingScreen(
         {
             var broker = RequireLeaseBroker();
             var selectedOnly = await broker.GetScopeAsync(Id.Brain, ct) == LocalAccessScope.SelectedFolders;
+            var scope = selectedOnly ? OnboardingState.SelectedFoldersScope : OnboardingState.FullLocalScope;
 
             // With every file allowed the broker lists whole drives, which are not folders that a person chose.
             return next with
             {
-                FileAccessScope = selectedOnly ? OnboardingState.SelectedFoldersScope : OnboardingState.FullLocalScope,
+                FileAccessScope = scope,
+                UnsavedFileAccessScope = next.UnsavedFileAccessScope == scope ? null : next.UnsavedFileAccessScope,
                 SelectedFolders = selectedOnly ? await broker.ListRootsAsync(Id.Brain, ct) : null,
             };
         }
