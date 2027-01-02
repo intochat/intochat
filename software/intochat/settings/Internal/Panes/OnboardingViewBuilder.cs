@@ -247,7 +247,8 @@ internal static class OnboardingViewBuilder
                         "Retry",
                         Variant: ButtonVariant.Secondary).Sends(new RetryOnboardingSetup()),
                     OnDismiss: ScreenCommands.Sends(new DismissOnboardingError())),
-            ]) { MaxWidth = 600 });
+            ])
+            { MaxWidth = 600 });
         }
 
         children.Add(new MascotStage(
@@ -271,7 +272,8 @@ internal static class OnboardingViewBuilder
                 surface: SurfaceKind.Elevated,
                 padding: 16,
                 children: [.. primaryActions]),
-        ]) { MaxWidth = 600 });
+        ])
+        { MaxWidth = 600 });
 
         if (!string.IsNullOrWhiteSpace(s.StatusMessage))
         {
@@ -286,7 +288,8 @@ internal static class OnboardingViewBuilder
                     "Continue to Chat",
                     Intent: new Intent(IntentKind.CloseWindow),
                     Variant: ButtonVariant.Primary),
-            ]) { Justify = "center", Gap = 8 });
+            ])
+            { Justify = "center", Gap = 8 });
         }
 
         return new Column([.. children]) { Align = "center", Gap = 16 };

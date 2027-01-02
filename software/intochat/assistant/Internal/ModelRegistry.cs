@@ -525,13 +525,15 @@ internal sealed class ModelRegistry(
                 "IntoChat Uncensored",
                 sparkConnected
                     ? "Muse Glimmer 1.5 Uncensored (1M Multimodal · PGX Spark)"
-                    : "Uncensored local/private route") { Tags = ["Uncensored"] });
+                    : "Uncensored local/private route")
+            { Tags = ["Uncensored"] });
         }
 
         intoChatModels.Add(new(
             "intochat/vision",
             "IntoChat Vision",
-            visionBinding.IsReady ? $"Vision · {visionBinding.ResolvedDisplayName}" : "Multimodal vision analysis") { Tags = ["Vision"] });
+            visionBinding.IsReady ? $"Vision · {visionBinding.ResolvedDisplayName}" : "Multimodal vision analysis")
+        { Tags = ["Vision"] });
 
         if (cluster is { DiscoveredModelIds.Length: > 0 })
         {

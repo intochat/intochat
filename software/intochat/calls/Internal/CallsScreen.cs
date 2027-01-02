@@ -598,7 +598,8 @@ internal sealed class CallsScreen(
         {
             transcriptItems.Add(new Text(inCall
                 ? $"Listening for speech... Captions from you and {AssistantDisplayName} will appear here."
-                : $"Start a voice call with {AssistantDisplayName} to stream real-time captions into Brain Memory.") { Tone = "muted" });
+                : $"Start a voice call with {AssistantDisplayName} to stream real-time captions into Brain Memory.")
+            { Tone = "muted" });
         }
         else
         {
