@@ -347,7 +347,8 @@ final class _IcChatComposerState extends State<IcChatComposer> {
     );
 
     Widget buildPopoverCard() {
-      if (widget.popoverHasOwnChrome || widget.popoverContent is IcProviderModelPicker) {
+      if (widget.popoverHasOwnChrome ||
+          widget.popoverContent is IcProviderModelPicker) {
         return ConstrainedBox(
           constraints: BoxConstraints(maxWidth: widget.maxWidth ?? 760),
           child: DecoratedBox(

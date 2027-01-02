@@ -231,6 +231,37 @@ void main() {
     expect(first['documentPath'], r'C:\Users\test\Book1.xlsx');
     expect(first['popOut'], isTrue);
   });
+
+  test('KernelClient opens each event stream at its own brain route', () async {
+    final opened = <String>[];
+    final client = KernelClient(
+      baseUri: Uri.parse('http://127.0.0.1:5310/'),
+      autoAuthenticate: false,
+      httpClient: MockClient.streaming((request, _) async {
+        opened.add(request.url.path);
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('event: view\ndata: {"generation":1}\n\n')),
+          200,
+          headers: {'content-type': 'text/event-stream'},
+        );
+      }),
+    )..brainId = 'my brain';
+    addTearDown(client.dispose);
+
+    for (final events in [
+      client.watchScreenView('a/b'),
+      client.watchWorkspaceEvents(),
+      client.watchChildScreenView('ino', 'composer/main'),
+    ]) {
+      expect(await events.first, {'generation': 1, 'event': 'view'});
+    }
+
+    expect(opened, [
+      '/brains/my%20brain/apps/a%2Fb/events',
+      '/brains/my%20brain/workspace/events',
+      '/brains/my%20brain/apps/ino/children/composer/main/events',
+    ]);
+  });
 }
 
 final class _FailingDispatchRepo implements ScreenRepository {

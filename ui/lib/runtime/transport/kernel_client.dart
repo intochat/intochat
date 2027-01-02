@@ -115,7 +115,9 @@ final class KernelClient {
 
   Map<String, String> mediaHeaders() => _authHeaders();
   String resolveMediaUri(String uri) =>
-      uri.startsWith('/') && !uri.startsWith('//') ? baseUri.resolve(uri).toString() : uri;
+      uri.startsWith('/') && !uri.startsWith('//')
+      ? baseUri.resolve(uri).toString()
+      : uri;
 
   void _captureCookies(http.Response response) {
     final setCookie = response.headers['set-cookie'];
@@ -186,55 +188,23 @@ final class KernelClient {
     return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
   }
 
-  Stream<Map<String, dynamic>> watchScreenView(String appId) async* {
-    await ensureAuthenticated();
-    final encodedBrain = Uri.encodeComponent(brainId);
-    final encodedApp = Uri.encodeComponent(appId);
-    final uri = baseUri.resolve(
-      '/brains/$encodedBrain/apps/$encodedApp/events',
-    );
-    final sse = _sse ??= SseClient(_http);
-    await for (final ev in sse.connect(uri, headers: _authHeaders)) {
-      if (ev.data.isEmpty) continue;
-      try {
-        final decoded = jsonDecode(ev.data);
-        if (decoded is Map) {
-          final map = Map<String, dynamic>.from(decoded);
-          map['event'] = ev.event;
-          yield map;
-        }
-      } catch (_) {}
-    }
-  }
+  Stream<Map<String, dynamic>> watchScreenView(String appId) =>
+      _watchBrainEvents('apps/${Uri.encodeComponent(appId)}/events');
 
-  Stream<Map<String, dynamic>> watchWorkspaceEvents() async* {
-    await ensureAuthenticated();
-    final encodedBrain = Uri.encodeComponent(brainId);
-    final uri = baseUri.resolve('/brains/$encodedBrain/workspace/events');
-    final sse = _sse ??= SseClient(_http);
-    await for (final ev in sse.connect(uri, headers: _authHeaders)) {
-      if (ev.data.isEmpty) continue;
-      try {
-        final decoded = jsonDecode(ev.data);
-        if (decoded is Map) {
-          final map = Map<String, dynamic>.from(decoded);
-          map['event'] = ev.event;
-          yield map;
-        }
-      } catch (_) {}
-    }
-  }
+  Stream<Map<String, dynamic>> watchWorkspaceEvents() =>
+      _watchBrainEvents('workspace/events');
 
   Stream<Map<String, dynamic>> watchChildScreenView(
     String parentAppId,
     String childPath,
-  ) async* {
+  ) => _watchBrainEvents(
+    'apps/${Uri.encodeComponent(parentAppId)}/children/$childPath/events',
+  );
+
+  Stream<Map<String, dynamic>> _watchBrainEvents(String path) async* {
     await ensureAuthenticated();
     final encodedBrain = Uri.encodeComponent(brainId);
-    final encodedApp = Uri.encodeComponent(parentAppId);
-    final uri = baseUri.resolve(
-      '/brains/$encodedBrain/apps/$encodedApp/children/$childPath/events',
-    );
+    final uri = baseUri.resolve('/brains/$encodedBrain/$path');
     final sse = _sse ??= SseClient(_http);
     await for (final ev in sse.connect(uri, headers: _authHeaders)) {
       if (ev.data.isEmpty) continue;
@@ -573,15 +543,32 @@ final class KernelClient {
     return r.replace(scheme: s);
   }
 
-  Future<Map<String, dynamic>> postJson(String path, Map<String, Object?> payload, {Duration timeout = const Duration(seconds: 20)}) =>
-      _postForJson(path, 'application/json', jsonEncode(payload), timeout);
+  Future<Map<String, dynamic>> postJson(
+    String path,
+    Map<String, Object?> payload, {
+    Duration timeout = const Duration(seconds: 20),
+  }) => _postForJson(path, 'application/json', jsonEncode(payload), timeout);
 
-  Future<Map<String, dynamic>> postAudioWav(String path, Uint8List wavBytes, {Duration timeout = const Duration(seconds: 25)}) =>
-      _postForJson(path, 'audio/wav', wavBytes, timeout);
+  Future<Map<String, dynamic>> postAudioWav(
+    String path,
+    Uint8List wavBytes, {
+    Duration timeout = const Duration(seconds: 25),
+  }) => _postForJson(path, 'audio/wav', wavBytes, timeout);
 
-  Future<Map<String, dynamic>> _postForJson(String path, String contentType, Object body, Duration timeout) async {
+  Future<Map<String, dynamic>> _postForJson(
+    String path,
+    String contentType,
+    Object body,
+    Duration timeout,
+  ) async {
     await ensureAuthenticated();
-    final res = await _http.post(baseUri.resolve(path), headers: {'content-type': contentType, ..._authHeaders()}, body: body).timeout(timeout);
+    final res = await _http
+        .post(
+          baseUri.resolve(path),
+          headers: {'content-type': contentType, ..._authHeaders()},
+          body: body,
+        )
+        .timeout(timeout);
     _captureCookies(res);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       final detail = _extractErrorMessage(res.body);

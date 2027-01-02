@@ -73,6 +73,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       widget.isTrayOverride ?? IntoChatOSHostEnv.isTrayFlyoutWindow;
   String? get _windowApp =>
       widget.windowAppOverride ?? IntoChatOSHostEnv.windowApp;
+  bool get _isMainWindow =>
+      _windowApp == null && !_isOrb && !_isConsole && !_isTray;
 
   @override
   void initState() {
@@ -109,7 +111,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       setState(() => _desktopTiles = projection.tiles);
     }
     _activeMascot = projection.companionMascotId;
-    if (mounted && _windowApp == null && !_isOrb && !_isConsole && !_isTray) {
+    if (mounted && _isMainWindow) {
       _workspaceEventsSub ??= _client.watchWorkspaceEvents().listen(
         _handleWorkspaceEvent,
         onError: (_) {},
@@ -211,9 +213,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (cmd == 'openSettings') {
       unawaited(_openSettings(null));
     } else if (cmd == 'openConsole') {
-      if (mounted && _windowApp == null && !_isOrb && !_isConsole && !_isTray) {
-        setState(() => _consoleOpen = !_consoleOpen);
-      }
+      _toggleConsole();
     } else if (cmd == 'toggleTheme') {
       _toggleTheme();
     } else if (cmd == 'toggleCompanionOrb') {
@@ -261,6 +261,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
           const UiCommand(target: '.', signal: 'chat.screen.new'),
         ),
       );
+    }
+  }
+
+  void _toggleConsole() {
+    if (mounted && _isMainWindow) {
+      setState(() => _consoleOpen = !_consoleOpen);
     }
   }
 
@@ -444,14 +450,22 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     }
   }
 
-  Widget _buildAppSurface(String appId, {String? documentPath, String? initialPane, VoidCallback? onClose}) {
+  Widget _buildAppSurface(
+    String appId, {
+    String? documentPath,
+    String? initialPane,
+    VoidCallback? onClose,
+  }) {
     if (appId.trim().toLowerCase() == 'calls') {
       unawaited(_callMedia.syncDevicesToCallsScreen());
     }
     if (ArtCraftViewportScreen.isStudioApp(appId)) {
       return ArtCraftViewportScreen(
         studioId: appId,
-        documentPath: documentPath ?? _windowDocOverride ?? IntoChatOSHostEnv.cliWindowUri,
+        documentPath:
+            documentPath ??
+            _windowDocOverride ??
+            IntoChatOSHostEnv.cliWindowUri,
         kernelClient: _client,
         screenRepository: _screenRepo,
         windowService: _windows,
@@ -465,7 +479,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       repository: _screenRepo,
       onClose: onClose,
       onIntent: _handleScreenIntent,
-      onCommandDispatched: (app, cmd) => unawaited(_callMedia.handleScreenCommand(app, cmd)),
+      onCommandDispatched: (app, cmd) =>
+          unawaited(_callMedia.handleScreenCommand(app, cmd)),
     );
   }
 
@@ -549,31 +564,23 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
     final isMac = defaultTargetPlatform == TargetPlatform.macOS;
     final shortcutBindings = <ShortcutActivator, VoidCallback>{
+      SingleActivator(LogicalKeyboardKey.keyK, meta: isMac, control: !isMac):
+          _toggleConsole,
+      if (!isMac)
+        const SingleActivator(LogicalKeyboardKey.slash, control: true):
+            _toggleConsole,
       SingleActivator(
-        LogicalKeyboardKey.keyK,
+        LogicalKeyboardKey.comma,
         meta: isMac,
         control: !isMac,
-      ): () {
-        if (mounted &&
-            _windowApp == null &&
-            !_isOrb &&
-            !_isConsole &&
-            !_isTray) {
-          setState(() => _consoleOpen = !_consoleOpen);
-        }
-      },
-      if (!isMac)
-        const SingleActivator(LogicalKeyboardKey.slash, control: true): () {
-          if (mounted &&
-              _windowApp == null &&
-              !_isOrb &&
-              !_isConsole &&
-              !_isTray) {
-            setState(() => _consoleOpen = !_consoleOpen);
-          }
-        },
-      SingleActivator(LogicalKeyboardKey.comma, meta: isMac, control: !isMac): () => unawaited(_openSettings(null)),
-      SingleActivator(LogicalKeyboardKey.keyN, meta: isMac, control: !isMac): () => _handleHostCommand('newChat'),
+      ): () =>
+          unawaited(_openSettings(null)),
+      SingleActivator(
+        LogicalKeyboardKey.keyN,
+        meta: isMac,
+        control: !isMac,
+      ): () =>
+          _handleHostCommand('newChat'),
     };
 
     return IcMediaScope(

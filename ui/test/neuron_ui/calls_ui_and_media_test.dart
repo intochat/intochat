@@ -243,74 +243,68 @@ void main() {
     expect(dispatchedSignal, isNull);
   });
 
-  test(
-    'CallMediaController hot-swaps mic during call and flushes incremental captions under Ino',
-    () async {
-      final mic = _FakeMicStream();
-      final out = _FakeAudioOut();
-      final socket = _FakeTalkSocket();
-      final acts = <(String signal, String? value)>[];
+  test('CallMediaController hot-swaps mic during call and flushes incremental captions under Ino', () async {
+    final mic = _FakeMicStream();
+    final out = _FakeAudioOut();
+    final socket = _FakeTalkSocket();
+    final acts = <(String signal, String? value)>[];
 
-      final mockHttp = MockClient((req) async {
-        if (req.url.path == '/ai/calls/start') {
-          return http.Response(
-            jsonEncode({
-              'kind': 'websocket_talk',
-              'webSocketUrl': '/ai/talk?conversation=main&ticket=t1',
-            }),
-            200,
-          );
-        }
-        if (req.url.path.endsWith('/act')) {
-          final body = jsonDecode(req.body) as Map<String, dynamic>;
-          acts.add((
-            body['signal']?.toString() ?? '',
-            body['value']?.toString(),
-          ));
-        }
-        return http.Response('{}', 200);
-      });
+    final mockHttp = MockClient((req) async {
+      if (req.url.path == '/ai/calls/start') {
+        return http.Response(
+          jsonEncode({
+            'kind': 'websocket_talk',
+            'webSocketUrl': '/ai/talk?conversation=main&ticket=t1',
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/act')) {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        acts.add((body['signal']?.toString() ?? '', body['value']?.toString()));
+      }
+      return http.Response('{}', 200);
+    });
 
-      final client = KernelClient(
-        baseUri: Uri.parse('http://127.0.0.1:5000'),
-        httpClient: mockHttp,
-        autoAuthenticate: false,
-      );
-      final controller = CallMediaController(
-        client: client,
-        mic: mic,
-        audioOut: out,
-        connectTalk: (_, _) async => socket,
-      );
+    final client = KernelClient(
+      baseUri: Uri.parse('http://127.0.0.1:5000'),
+      httpClient: mockHttp,
+      autoAuthenticate: false,
+    );
+    final controller = CallMediaController(
+      client: client,
+      mic: mic,
+      audioOut: out,
+      connectTalk: (_, _) async => socket,
+    );
 
-      await controller.startAssistantVoiceCall();
-      expect(mic.startedDevices.last, isNull);
+    await controller.startAssistantVoiceCall();
+    expect(mic.startedDevices.last, isNull);
 
-      await controller.handleScreenCommand(
-        'calls',
-        const UiCommand(
-          target: '.',
-          signal: 'calls.screen.select-mic',
-          value: 'Studio USB Mic',
-        ),
-      );
-      expect(mic.stopCount, greaterThanOrEqualTo(1));
-      expect(mic.startedDevices.last, 'Studio USB Mic');
+    await controller.handleScreenCommand(
+      'calls',
+      const UiCommand(
+        target: '.',
+        signal: 'calls.screen.select-mic',
+        value: 'Studio USB Mic',
+      ),
+    );
+    expect(mic.stopCount, greaterThanOrEqualTo(1));
+    expect(mic.startedDevices.last, 'Studio USB Mic');
 
-      socket.emitEvent(const TalkReplySocketEvent('Hello from PGX Spark.'));
-      await Future<void>.delayed(Duration.zero);
-      expect(
-        acts.any(
-          (a) =>
-              a.$1 == 'calls.screen.append-utterance' &&
-              a.$2 == 'Ino|Hello from PGX Spark.',
-        ),
-        isTrue,
-      );
+    socket.emitEvent(const TalkReplySocketEvent('Hello from PGX Spark.'));
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      acts.any(
+        (a) =>
+            a.$1 == 'calls.screen.append-utterance' &&
+            a.$2 == 'Ino|Hello from PGX Spark.',
+      ),
+      isTrue,
+    );
 
-      await controller.endCall();
-    },
-  );
+    await controller.endCall();
+  });
 
   testWidgets(
     'IcViewHost renders Calls lobby and active stage Rows with Align=start Columns and zero BoxConstraints infinite-width exceptions',
@@ -342,8 +336,7 @@ void main() {
                   },
                   {
                     'kind': 'text',
-                    'value':
-                        'Full-duplex PersonaPlex voice conversation or end-to-end encrypted group audio and video room.',
+                    'value': 'Full-duplex PersonaPlex voice conversation or end-to-end encrypted group audio and video room.',
                   },
                 ],
               },
@@ -362,8 +355,7 @@ void main() {
                   {'kind': 'text', 'value': 'ACTIVE AUDIO HARDWARE'},
                   {
                     'kind': 'text',
-                    'value':
-                        'Mic: Loop120 by Shokz Studio Array · Speaker: System Default',
+                    'value': 'Mic: Loop120 by Shokz Studio Array · Speaker: System Default',
                   },
                 ],
               },
@@ -385,10 +377,7 @@ void main() {
             child: SizedBox(
               width: 780,
               height: 600,
-              child: IcViewHost(
-                node: lobbyView,
-                onDispatch: (_) {},
-              ),
+              child: IcViewHost(node: lobbyView, onDispatch: (_) {}),
             ),
           ),
         ),
@@ -410,7 +399,10 @@ final class _FakeMicStream implements MicStream {
   void emit(Uint8List bytes) => _ctrl.add(bytes);
 
   @override
-  Future<List<String>> listInputDevices() async => const ['Test Mic', 'Studio USB Mic'];
+  Future<List<String>> listInputDevices() async => const [
+    'Test Mic',
+    'Studio USB Mic',
+  ];
 
   @override
   Future<Stream<Uint8List>> start({String? deviceLabel}) async {

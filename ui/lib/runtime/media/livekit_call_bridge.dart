@@ -68,7 +68,7 @@ final class LiveKitCallBridge {
   }
 
   Future<({List<String> outputs, List<String> cameras})>
-      enumerateAllDevices() async {
+  enumerateAllDevices() async {
     try {
       final devices = await Hardware.instance.enumerateDevices();
       final outputs = [

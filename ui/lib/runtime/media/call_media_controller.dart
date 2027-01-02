@@ -65,9 +65,12 @@ final class CallMediaController {
     try {
       Map<String, List<String>>? native;
       try {
-        native = await (listNativeDevices ??
-            (_hasCustomLiveKit ? null : LiveKitCallBridge.readMacOsNativeDevices))
-            ?.call();
+        native =
+            await (listNativeDevices ??
+                    (_hasCustomLiveKit
+                        ? null
+                        : LiveKitCallBridge.readMacOsNativeDevices))
+                ?.call();
       } catch (_) {}
 
       final mics = native?['mics'] ?? await _mic.listInputDevices();
@@ -83,7 +86,11 @@ final class CallMediaController {
         appId: 'calls',
         target: '.',
         signal: 'calls.screen.sync-devices',
-        value: jsonEncode({'mics': mics, 'speakers': speakers, 'cameras': cameras}),
+        value: jsonEncode({
+          'mics': mics,
+          'speakers': speakers,
+          'cameras': cameras,
+        }),
       );
     } catch (_) {}
   }
