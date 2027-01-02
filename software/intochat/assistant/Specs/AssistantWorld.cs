@@ -10,6 +10,7 @@ using IntoChat.Sdk.Tools.Work;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Testing;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,7 +42,7 @@ public sealed class ScriptedChatClient(params ChatResponseUpdate[] updates) : IC
     public void Dispose() { }
 }
 
-internal sealed class NullLocalInferenceDiscovery : ILocalInferenceDiscovery
+internal sealed class FakeLocalInferenceDiscovery(ModelDescriptorDto[] ollamaModels) : ILocalInferenceDiscovery
 {
     private static readonly Uri DefaultOllama = new("http://127.0.0.1:11434/");
 
@@ -50,16 +51,41 @@ internal sealed class NullLocalInferenceDiscovery : ILocalInferenceDiscovery
         bool forceRefresh = false,
         CancellationToken ct = default)
         => Task.FromResult(new LocalDiscoverySnapshot(
-            Ollama: new LocalRuntimeStatusDto("ollama", "Ollama Local", "http://127.0.0.1:11434", false, []),
+            Ollama: new LocalRuntimeStatusDto("ollama", "Ollama Local", "http://127.0.0.1:11434", ollamaModels.Length > 0, ollamaModels),
             LlamaCpp: new LocalRuntimeStatusDto("llamacpp", "On-Device Local (llama.cpp)", "", false, []),
             OllamaUri: DefaultOllama,
             CapturedUtc: TimeProvider.System.GetUtcNow()));
+}
+
+internal sealed class RecordingChatClient(IChatClient inner, Action<ChatOptions?> record) : DelegatingChatClient(inner)
+{
+    public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        record(options);
+        return base.GetResponseAsync(messages, options, cancellationToken);
+    }
+
+    public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        record(options);
+        return base.GetStreamingResponseAsync(messages, options, cancellationToken);
+    }
+}
+
+internal sealed class ModelListHandler(string[] modelIds) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent($$"""{"data":[{{string.Join(',', modelIds.Select(static id => $$"""{"id":"{{id}}"}"""))}}]}"""),
+        });
 }
 
 internal sealed class FakeProviderChatClientFactory : IProviderChatClientFactory
 {
     public bool ThrowNoProvider { get; set; }
     public string ModelId { get; set; } = "openrouter/auto";
+    public ChatOptions? LastOptions { get; private set; }
     public ChatResponseUpdate[] Updates { get; set; } =
     [
         new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent("Analyzing prompt...")]),
@@ -78,7 +104,7 @@ internal sealed class FakeProviderChatClientFactory : IProviderChatClientFactory
             throw new NoProviderConfiguredException();
         }
 
-        return Task.FromResult<(IChatClient, string)>((new ScriptedChatClient(Updates), explicitModel?.Value ?? ModelId));
+        return Task.FromResult<(IChatClient, string)>((new RecordingChatClient(new ScriptedChatClient(Updates), o => LastOptions = o), explicitModel?.Value ?? ModelId));
     }
 }
 
@@ -90,6 +116,15 @@ public sealed class AssistantWorld : IAsyncDisposable
     public AiAskResult? LastResult { get; set; }
     public ToolApprovalStatus? LastApproval { get; set; }
     public OrchestrationRunDto? ActiveRun { get; set; }
+
+    internal const string CustomOpenAiHost = "models.example.test";
+
+    /// <summary>Where the assistant looks for the Antigravity program. Empty by default: a spec never starts the real one.</summary>
+    internal string AntigravitySearchPath { get; set; } = string.Empty;
+    internal bool CommandLineProviders { get; set; } = true;
+    internal bool UseRealClients { get; set; }
+    internal ModelDescriptorDto[] OllamaModels { get; set; } = [];
+    internal string[] CustomOpenAiModels { get; set; } = [];
 
     public async Task BootAsync()
     {
@@ -103,14 +138,28 @@ public sealed class AssistantWorld : IAsyncDisposable
             defaultBrain: "owner",
             configureFakes: services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<IProviderChatClientFactory>(ClientFactory));
-                services.Replace(ServiceDescriptor.Singleton<ILocalInferenceDiscovery>(new NullLocalInferenceDiscovery()));
-                services.Configure<AssistantOptions>(o => o.EnableSystemOneFastPath = false);
+                if (!UseRealClients)
+                {
+                    services.Replace(ServiceDescriptor.Singleton<IProviderChatClientFactory>(ClientFactory));
+                }
+
+                services.Replace(ServiceDescriptor.Singleton<ILocalInferenceDiscovery>(new FakeLocalInferenceDiscovery(OllamaModels)));
+                services.Replace(ServiceDescriptor.Singleton(new AntigravityCliDiscovery(TimeProvider.System, AntigravitySearchPath)));
+                var modelList = Egress.InvokerClient(new ModelListHandler(CustomOpenAiModels), disposeHandler: true);
+                services.Replace(ServiceDescriptor.Singleton(new OpenAiModelDiscovery(new OpenAiHttpClient(modelList), new OpenAiCompatibleHttpClient(modelList), TimeProvider.System)));
+                services.Configure<AssistantOptions>(o =>
+                {
+                    o.EnableSystemOneFastPath = false;
+                    o.EnableCommandLineProviders = CommandLineProviders;
+                    o.OpenAiEndpoint = CustomOpenAiModels.Length > 0 ? new Uri($"https://{CustomOpenAiHost}/v1/") : null;
+                });
             });
     }
 
     public IAiAsk AskGrain(string conversationId = "c-1")
         => _host!.Brain.Get<IAiAsk>(Internal.Assistant.KeyFor(ChatDefaults.DefaultAgentId, conversationId));
+
+    internal IProviderChatClientFactory Clients => _host!.Services.GetRequiredService<IProviderChatClientFactory>();
 
     public IToolApprovalPolicy ToolPolicy(string conversationId = "c-1")
         => _host!.Brain.Get<IToolApprovalPolicy>(IToolApprovalPolicy.Key(conversationId));

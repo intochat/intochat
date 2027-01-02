@@ -76,18 +76,14 @@ internal sealed class ModelRegistry(
         ]),
     ];
 
-    private static readonly ModelDescriptorDto[] FallbackOllamaModels =
-    [
-        new("ollama/qwen2.5-coder", "Ollama · qwen2.5-coder", "Local GPU · Private", IsLocal: true),
-        new("ollama/llama3.2", "Ollama · llama3.2", "Local · Fast", IsLocal: true),
-    ];
+    private const string AntigravityProviderId = "antigravity";
 
     private AiEnterprisePolicy EffectivePolicy => options?.Value.GetEffectiveEnterprisePolicy() ?? new AiEnterprisePolicy();
 
     public async Task<ModelRegistrySnapshot> ReadAsync(CancellationToken ct = default)
     {
         var router = await BuildRouterSnapshotAsync(forceRefreshDiscovery: false, ct);
-        var models = State.Models.Count > 0 ? State.Models.ToArray() : [.. KnownModels.All];
+        ModelCard[] models = [.. (State.Models.Count > 0 ? State.Models : KnownModels.All).Where(c => CommandLineProviders.IsShown(c, options?.Value))];
         var profile = RoutingProfiles.Parse(State.RoutingProfile);
         var manifests = await ListManifestsAsync(ct);
         return new ModelRegistrySnapshot(models, profile, router.RoleBindings ?? [], clock.GetUtcNow(), manifests);
@@ -375,7 +371,7 @@ internal sealed class ModelRegistry(
             ? ReadLocalOrNullAsync(discovery, forceRefreshDiscovery, ct)
             : Task.FromResult<LocalDiscoverySnapshot?>(null);
 
-        Task<AntigravityDiscoverySnapshot?> agyTask = antigravity is not null
+        Task<AntigravityDiscoverySnapshot?> agyTask = antigravity is not null && CommandLineProviders.AreOn(options?.Value)
             ? ReadAntigravityOrNullAsync(antigravity, forceRefreshDiscovery, ct)
             : Task.FromResult<AntigravityDiscoverySnapshot?>(null);
 
@@ -423,22 +419,9 @@ internal sealed class ModelRegistry(
         var agy = await agyTask;
         var liveOpenAiModels = await openAiModelsTask;
         var cluster = await clusterTask;
-        if (liveOpenAiModels is { Length: > 0 })
-        {
-            var oIdx = cloudStatuses.FindIndex(static p => string.Equals(p.ProviderId, "openai", StringComparison.OrdinalIgnoreCase));
-            if (oIdx >= 0)
-            {
-                cloudStatuses[oIdx] = cloudStatuses[oIdx] with
-                {
-                    Models = liveOpenAiModels,
-                    StatusDetail = $"Connected · {liveOpenAiModels.Length} models",
-                };
-            }
-        }
-
         var ollamaModels = local is { Ollama.Models.Length: > 0 }
             ? local.Ollama.Models.Where(IsChatCapable).ToArray()
-            : FallbackOllamaModels;
+            : [];
         var ollamaConfigured = ResolveOllamaConfigured(local);
         var ollamaStatus = new ModelProviderStatusDto(
             ProviderId: "ollama",
@@ -450,7 +433,7 @@ internal sealed class ModelRegistry(
         {
             StatusDetail = ollamaConfigured && ollamaModels.Length > 0
                 ? $"{ollamaModels.Length} local model(s)"
-                : "Not running",
+                : local is { Ollama.IsAvailable: true } ? "No models installed" : "Not running",
         };
 
         var llamaModels = local is { LlamaCpp.Models.Length: > 0 }
@@ -461,31 +444,45 @@ internal sealed class ModelRegistry(
         var sparkConnected = cluster is { IsReachable: true };
         var preferSpark = sparkConnected && (options?.Value.PreferPrivateIntoChatServer ?? true);
         var hasCloudIntoChat = await HasDedicatedIntoChatCloudAsync(ct);
-        var anyCloud = hasCloudIntoChat || cloudStatuses.Any(static p => p.IsConfigured);
-        var anyLocal = sparkConnected || ollamaConfigured || llamaConfigured;
-        var anyReady = anyCloud || anyLocal;
 
-        if (agy is not null)
+        if (agy is { IsSignedIn: true, Models.Length: > 0 })
         {
-            var gIdx = cloudStatuses.FindIndex(static p => string.Equals(p.ProviderId, "google", StringComparison.OrdinalIgnoreCase));
-            if (gIdx >= 0)
+            // Last in the list, so Auto picks a connected API key first.
+            cloudStatuses.Add(new ModelProviderStatusDto(
+                ProviderId: AntigravityProviderId,
+                DisplayName: "Antigravity",
+                BrandAsset: "assets/icons/svg/google.svg",
+                IsConfigured: true,
+                IsLocal: false,
+                Models: agy.Models)
             {
-                var existing = cloudStatuses[gIdx];
-                cloudStatuses[gIdx] = agy.IsSignedIn && agy.Models.Length > 0
-                    ? existing with
-                    {
-                        IsConfigured = true,
-                        Models = agy.Models,
-                        AuthMode = "antigravity-cli",
-                        StatusDetail = agy.StatusDetail,
-                    }
-                    : existing with
-                    {
-                        AuthMode = existing.IsConfigured ? "api-key" : "antigravity-cli",
-                        StatusDetail = existing.IsConfigured ? "API Key · PIN-Vault" : agy.StatusDetail,
-                    };
-            }
+                AuthMode = "antigravity-cli",
+                StatusDetail = agy.StatusDetail,
+            });
         }
+
+        if (liveOpenAiModels is { Length: > 0 })
+        {
+            // A custom server may list any id. A choice is saved by id alone, so an id that another provider
+            // owns stays with that provider.
+            var oIdx = cloudStatuses.FindIndex(static p => string.Equals(p.ProviderId, "openai", StringComparison.OrdinalIgnoreCase));
+            var taken = cloudStatuses.Where((_, i) => i != oIdx).SelectMany(static p => p.Models)
+                .Concat(ollamaModels)
+                .Concat(llamaModels)
+                .Select(static m => m.ModelId)
+                .Concat(cluster?.DiscoveredModelIds ?? [])
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            ModelDescriptorDto[] own = [.. liveOpenAiModels.Where(m => !taken.Contains(m.ModelId) && KnownModels.CommandLineId(m.ModelId) is null)];
+            cloudStatuses[oIdx] = cloudStatuses[oIdx] with
+            {
+                Models = own,
+                StatusDetail = $"Connected · {own.Length} models",
+            };
+        }
+
+        var anyCloud = hasCloudIntoChat || cloudStatuses.Any(static p => p.IsConfigured);
+        var anyLocal = sparkConnected || (ollamaConfigured && ollamaModels.Length > 0) || llamaConfigured;
+        var anyReady = anyCloud || anyLocal;
 
         var profile = RoutingProfiles.ToWire(RoutingProfiles.Parse(State.RoutingProfile));
         var allProvidersForLookup = new List<ModelProviderStatusDto>(cloudStatuses) { ollamaStatus };
@@ -611,7 +608,7 @@ internal sealed class ModelRegistry(
         var resolvedVoiceWsUrl = cluster?.VoiceWsUrl?.ToString()
             ?? SparkClusterStore.TryResolveVoiceWsUri(home.RootPath, effectiveIntoChatEndpoint)?.ToString();
 
-        var selected = string.IsNullOrWhiteSpace(State.SelectedRouterModelId) ? "auto" : State.SelectedRouterModelId;
+        var selected = string.IsNullOrWhiteSpace(State.SelectedRouterModelId) ? "auto" : KnownModels.CommandLineId(State.SelectedRouterModelId) ?? State.SelectedRouterModelId;
         return new ProviderRouterSnapshotDto(
             SelectedModelId: selected,
             Providers: ordered,
@@ -645,6 +642,8 @@ internal sealed class ModelRegistry(
 
         if (!string.Equals(configured, "auto", StringComparison.OrdinalIgnoreCase))
         {
+            var commandLineId = KnownModels.CommandLineId(configured);
+            configured = commandLineId ?? configured;
             var match = allProviders.SelectMany(p => p.Models.Select(m => (Provider: p, Model: m)))
                 .FirstOrDefault(x => string.Equals(x.Model.ModelId, configured, StringComparison.OrdinalIgnoreCase));
             if (match.Model is not null)
@@ -652,7 +651,7 @@ internal sealed class ModelRegistry(
                 return new ModelRoleBindingDto(role, configured, match.Model.ModelId, match.Model.DisplayName, match.Provider.DisplayName, true);
             }
 
-            return new ModelRoleBindingDto(role, configured, configured, configured, InferEngineLabel(configured), true);
+            return new ModelRoleBindingDto(role, configured, configured, configured, InferEngineLabel(configured), IsReady: commandLineId is null);
         }
 
         if (preferSpark && TryPickSpark(role, cluster) is { } sparkPick)
@@ -785,20 +784,14 @@ internal sealed class ModelRegistry(
             }
         }
 
-        if (pool.Count > 0)
+        if (pool.Count == 0)
         {
-            var ordered = pool.OrderByDescending(static x => x.Rank).ToArray();
-            var chosen = role == ModelRole.Light ? ordered[^1] : ordered[0];
-            return new ModelRoleBindingDto(role, "auto", chosen.Model.ModelId, chosen.Model.DisplayName, chosen.Engine, true);
+            return null;
         }
 
-        if (ollamaConfigured)
-        {
-            var fallback = FallbackOllamaModels[0];
-            return new ModelRoleBindingDto(role, "auto", fallback.ModelId, fallback.DisplayName, "Ollama", true);
-        }
-
-        return null;
+        var ordered = pool.OrderByDescending(static x => x.Rank).ToArray();
+        var chosen = role == ModelRole.Light ? ordered[^1] : ordered[0];
+        return new ModelRoleBindingDto(role, "auto", chosen.Model.ModelId, chosen.Model.DisplayName, chosen.Engine, true);
     }
 
     private static bool IsChatCapable(ModelDescriptorDto model)
@@ -831,7 +824,7 @@ internal sealed class ModelRegistry(
             return new ModelRoleBindingDto(role, "auto", model, model, "IntoChat Cloud", true);
         }
 
-        foreach (var provider in cloudStatuses.Where(static p => p.IsConfigured))
+        foreach (var provider in cloudStatuses.Where(p => p.IsConfigured && (role != ModelRole.Vision || p.ProviderId != AntigravityProviderId)))
         {
             var model = provider.ProviderId switch
             {
@@ -950,6 +943,7 @@ internal sealed class ModelRegistry(
 
     private static string InferEngineLabel(string modelId)
     {
+        if (ProviderTable.CommandLineProviderOf(modelId) is { } commandLine) { return commandLine.DisplayName; }
         if (modelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase)) { return "Ollama"; }
         if (modelId.StartsWith("llamacpp/", StringComparison.OrdinalIgnoreCase)) { return "Local"; }
         if (modelId.StartsWith("claude", StringComparison.OrdinalIgnoreCase)) { return "Anthropic"; }

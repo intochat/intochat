@@ -56,7 +56,6 @@ public static class ModelCards
             AiProvider.FoundryLocal or AiProvider.AzureFoundry => "provider:foundry",
             AiProvider.TypeSafe or AiProvider.Host => "brand:intochat",
             AiProvider.LlamaCpp => "provider:llamacpp",
-            AiProvider.GeminiCli => "provider:geminicli",
             _ => "provider:" + card.Provider.ToString().ToLowerInvariant(),
         };
     }

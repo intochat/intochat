@@ -18,6 +18,12 @@ public sealed class AssistantOptions
     public Uri? OllamaEndpoint { get; set; }
     public Uri? OpenAiEndpoint { get; set; }
 
+    /// <summary>
+    /// Lists and runs the command-line providers (Antigravity). These tools use the subscription of the
+    /// person who is signed in on this machine, so a shared server turns them off.
+    /// </summary>
+    public bool EnableCommandLineProviders { get; set; } = true;
+
     [Range(1, 1024)]
     public int MaxConcurrentRequests { get; set; } = 32;
 

@@ -95,7 +95,8 @@ internal sealed class SmartRoutingChatClientFactory(
     TimeProvider? clock = null,
     OpenAiCompatibleHttpClient? openAiCompatible = null,
     IEnumerable<IRuntimeClientFactory>? runtimeFactories = null,
-    ILoggerFactory? loggerFactory = null) : IProviderChatClientFactory
+    ILoggerFactory? loggerFactory = null,
+    AntigravityCliDiscovery? antigravity = null) : IProviderChatClientFactory
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILoggerFactory? _loggerFactory = loggerFactory;
@@ -227,6 +228,11 @@ internal sealed class SmartRoutingChatClientFactory(
             return BuildExplicit(bound.ResolvedModelId, routerSnapshot);
         }
 
+        if (KnownModels.CommandLineId(bound?.ConfiguredModelId) is { } boundCommandLineModel)
+        {
+            return BuildExplicit(boundCommandLineModel, routerSnapshot);
+        }
+
         var local = discovery is not null
             ? await discovery.DiscoverAsync(ct: ct).ConfigureAwait(false)
             : null;
@@ -351,11 +357,6 @@ internal sealed class SmartRoutingChatClientFactory(
                 : chosen.ModelId;
             candidates.Add((CreateOllamaClient(local.OllamaUri, tag), $"ollama/{tag}"));
         }
-        else if (options?.Value.OllamaEndpoint is { } explicitOllamaUri)
-        {
-            const string fallbackTag = "llama3.2";
-            candidates.Add((CreateOllamaClient(explicitOllamaUri, fallbackTag), $"ollama/{fallbackTag}"));
-        }
 
         if (localLlama is { HasLocalAssets: true } && localLlamaHttp is not null)
         {
@@ -369,6 +370,22 @@ internal sealed class SmartRoutingChatClientFactory(
 
     private (IChatClient Client, string ModelId) BuildExplicit(string modelId, ProviderRouterSnapshotDto? routerSnapshot)
     {
+        if (KnownModels.CommandLineId(modelId) is { } commandLineId)
+        {
+            return (CreateCommandLineClient(commandLineId), commandLineId);
+        }
+
+        if (modelId.StartsWith("gemini-cli", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("command_line_provider_unavailable: Gemini CLI models were removed. Pick another model.");
+        }
+
+        if (IsListedBy("openai", modelId, routerSnapshot))
+        {
+            ThrowIfUncensoredIsBlocked(modelId);
+            return (CreateOpenAiClient(modelId), modelId);
+        }
+
         var policy = options?.Value.GetEffectiveEnterprisePolicy();
         var endpoint = ResolveIntoChatEndpoint(routerSnapshot);
 
@@ -407,19 +424,8 @@ internal sealed class SmartRoutingChatClientFactory(
 
         if (IsIntoChatClusterModel(modelId, routerSnapshot, endpoint))
         {
-            if (policy?.DisallowUncensoredModels == true
-                && modelId.Contains("uncensored", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException($"enterprise_policy_blocked: Model '{modelId}' is disallowed by enterprise policy.");
-            }
-
+            ThrowIfUncensoredIsBlocked(modelId);
             return (CreateIntoChatClient(modelId, routerSnapshot), modelId);
-        }
-
-        if (modelId.StartsWith("antigravity/", StringComparison.OrdinalIgnoreCase))
-        {
-            var trimmed = modelId["antigravity/".Length..];
-            return (BuildGuardedChatClient(new AntigravityCliChatClient(trimmed), GetPipeline("google"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory), modelId);
         }
 
         if (modelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase))
@@ -455,6 +461,15 @@ internal sealed class SmartRoutingChatClientFactory(
         return (CreateOpenAiCompatible(cloudPro.Http, modelId, "cloudpro"), modelId);
     }
 
+    private void ThrowIfUncensoredIsBlocked(string modelId)
+    {
+        if (options?.Value.GetEffectiveEnterprisePolicy().DisallowUncensoredModels == true
+            && modelId.Contains("uncensored", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"enterprise_policy_blocked: Model '{modelId}' is disallowed by enterprise policy.");
+        }
+    }
+
     private Uri? ResolveIntoChatEndpoint(ProviderRouterSnapshotDto? routerSnapshot)
     {
         if (!string.IsNullOrWhiteSpace(routerSnapshot?.IntoChatEndpoint)
@@ -488,11 +503,13 @@ internal sealed class SmartRoutingChatClientFactory(
             return true;
         }
 
-        var intoChatModels = routerSnapshot?.Providers?
-            .FirstOrDefault(static p => string.Equals(p.ProviderId, "intochat", StringComparison.OrdinalIgnoreCase))
-            ?.Models;
-        return intoChatModels?.Any(m => string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase)) == true;
+        return IsListedBy("intochat", modelId, routerSnapshot);
     }
+
+    private static bool IsListedBy(string providerId, string modelId, ProviderRouterSnapshotDto? routerSnapshot)
+        => routerSnapshot?.Providers?
+            .FirstOrDefault(p => string.Equals(p.ProviderId, providerId, StringComparison.OrdinalIgnoreCase))
+            ?.Models.Any(m => string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase)) == true;
 
     private async Task<bool> HasIntoChatInferenceAsync(
         BrainId brain,
@@ -575,6 +592,22 @@ internal sealed class SmartRoutingChatClientFactory(
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
         return BuildGuardedChatClient(sdkClient.GetChatClient(upstreamModel).AsIChatClient(), GetPipeline("intochat"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
+    }
+
+    private IChatClient CreateCommandLineClient(string modelId)
+    {
+        var provider = ProviderTable.CommandLineProviderOf(modelId)!;
+        if (!CommandLineProviders.AreOn(options?.Value))
+        {
+            throw new InvalidOperationException($"command_line_providers_off: {provider.DisplayName} is switched off on this server. Pick another model.");
+        }
+
+        if (!CommandLineProviders.HasClient(provider.Id) || antigravity is null)
+        {
+            throw new InvalidOperationException($"command_line_provider_unavailable: IntoChat cannot use {provider.DisplayName} yet. Pick another model.");
+        }
+
+        return BuildGuardedChatClient(new AntigravityCliChatClient(modelId, antigravity), GetPipeline("antigravity"), applyOllamaContextFloor: false, loggerFactory: _loggerFactory);
     }
 
     private IChatClient CreateAnthropicClient(string modelId)

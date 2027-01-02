@@ -10,7 +10,7 @@ internal sealed record AntigravityDiscoverySnapshot(
     ModelDescriptorDto[] Models,
     DateTimeOffset CapturedUtc);
 
-internal sealed class AntigravityCliDiscovery(TimeProvider clock)
+internal sealed class AntigravityCliDiscovery(TimeProvider clock, string? searchPath = null)
 {
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(3);
@@ -35,13 +35,13 @@ internal sealed class AntigravityCliDiscovery(TimeProvider clock)
                 return hit2;
             }
 
-            var agyExe = ResolveAgyExecutable();
+            var agyExe = ResolveExecutable();
             if (agyExe is null)
             {
                 return _cached = new AntigravityDiscoverySnapshot(
                     IsInstalled: false,
                     IsSignedIn: false,
-                    StatusDetail: "Install agy CLI or add Gemini API key",
+                    StatusDetail: "Install the agy CLI",
                     Models: [],
                     CapturedUtc: now);
             }
@@ -98,7 +98,7 @@ internal sealed class AntigravityCliDiscovery(TimeProvider clock)
             list.Add(new ModelDescriptorDto(
                 ModelId: $"antigravity/{id}",
                 DisplayName: display,
-                Subtitle: "Google · Antigravity CLI",
+                Subtitle: "Text only, no attachments",
                 IsLocal: false)
             {
                 Tags = ["Antigravity CLI"],
@@ -115,9 +115,9 @@ internal sealed class AntigravityCliDiscovery(TimeProvider clock)
         ];
     }
 
-    internal static string? ResolveAgyExecutable()
+    internal string? ResolveExecutable()
     {
-        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        var pathEnv = searchPath ?? Environment.GetEnvironmentVariable("PATH");
         if (string.IsNullOrWhiteSpace(pathEnv))
         {
             return null;
@@ -131,7 +131,7 @@ internal sealed class AntigravityCliDiscovery(TimeProvider clock)
         {
             foreach (var name in candidates)
             {
-                var full = Path.Combine(dir, name);
+                var full = Path.GetFullPath(Path.Combine(dir, name));
                 if (File.Exists(full))
                 {
                     return full;
@@ -146,12 +146,14 @@ internal sealed class AntigravityCliDiscovery(TimeProvider clock)
     {
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(ProbeTimeout);
+        using var folder = new EmptyWorkingFolder();
         using var process = new Process
         {
             StartInfo = new ProcessStartInfo
             {
                 FileName = exe,
                 Arguments = arguments,
+                WorkingDirectory = folder.Path,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,

@@ -66,15 +66,13 @@ public static class KnownModels
     public static readonly ModelCard FoundryGptRealtime = new(new("foundry/gpt-realtime"), AiProvider.AzureFoundry, "GPT Realtime", "GPT Realtime (Azure AI Foundry)", Where.Cloud, ModelAbilities.Talk, ModelRole.Talk);
     public static readonly ModelCard FoundryTextEmbedding3Small = new(new("foundry/text-embedding-3-small"), AiProvider.AzureFoundry, "Text Embedding 3", "Text Embedding 3 Small (Azure AI Foundry)", Where.Cloud, ModelAbilities.Embed, ModelRole.Embed);
     public static readonly ModelCard FoundryGptImage1 = new(new("foundry/gpt-image-1"), AiProvider.AzureFoundry, "GPT Image", "GPT Image 1 (Azure AI Foundry)", Where.Cloud, ModelAbilities.Vision | ModelAbilities.Image, ModelRole.Vision);
-    public static readonly ModelCard GeminiNeon = new(new("gemini-4-neon-low"), AiProvider.Antigravity, "Antigravity", "Gemini Neon", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
-    public static readonly ModelCard GeminiCarbon = new(new("gemini-4-carbon-low"), AiProvider.Antigravity, "Antigravity", "Gemini Carbon", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
-    public static readonly ModelCard GeminiHelium = new(new("gemini-helium-low"), AiProvider.Antigravity, "Antigravity", "Gemini Helium", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Medium);
-    public static readonly ModelCard ClaudeCliSonnet = new(new("claude-sonnet-4-6"), AiProvider.ClaudeCli, "Claude Code CLI", "Claude Sonnet 4.6 (CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Medium);
-    public static readonly ModelCard ClaudeCliOpus = new(new("claude-opus-4-6"), AiProvider.ClaudeCli, "Claude Code CLI", "Claude Opus 4.6 (CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
-    public static readonly ModelCard CodexCliGpt54 = new(new("gpt-5.4"), AiProvider.CodexCli, "Codex CLI", "GPT-5.4 (Codex CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
-    public static readonly ModelCard CodexCliO4Mini = new(new("o4-mini-codex"), AiProvider.CodexCli, "Codex CLI", "o4-mini (Codex CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Medium);
-    public static readonly ModelCard GeminiCliPro = new(new("gemini-2.5-pro"), AiProvider.GeminiCli, "Gemini CLI", "Gemini 2.5 Pro (CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
-    public static readonly ModelCard GeminiCliFlash = new(new("gemini-2.5-flash"), AiProvider.GeminiCli, "Gemini CLI", "Gemini 2.5 Flash (CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Medium);
+    public static readonly ModelCard GeminiNeon = new(new("antigravity/gemini-4-neon-low"), AiProvider.Antigravity, "Antigravity", "Gemini Neon", Where.Cloud, ModelAbilities.Text | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard GeminiCarbon = new(new("antigravity/gemini-4-carbon-low"), AiProvider.Antigravity, "Antigravity", "Gemini Carbon", Where.Cloud, ModelAbilities.Text | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard GeminiHelium = new(new("antigravity/gemini-helium-low"), AiProvider.Antigravity, "Antigravity", "Gemini Helium", Where.Cloud, ModelAbilities.Text | ModelAbilities.Reasoning, ModelRole.Medium);
+    public static readonly ModelCard ClaudeCliSonnet = new(new("claude-cli/claude-sonnet-4-6"), AiProvider.ClaudeCli, "Claude Code CLI", "Claude Sonnet 4.6 (CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Reasoning, ModelRole.Medium);
+    public static readonly ModelCard ClaudeCliOpus = new(new("claude-cli/claude-opus-4-6"), AiProvider.ClaudeCli, "Claude Code CLI", "Claude Opus 4.6 (CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard CodexCliGpt54 = new(new("codex-cli/gpt-5.4"), AiProvider.CodexCli, "Codex CLI", "GPT-5.4 (Codex CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard CodexCliO4Mini = new(new("codex-cli/o4-mini-codex"), AiProvider.CodexCli, "Codex CLI", "o4-mini (Codex CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Reasoning, ModelRole.Medium);
 
     private static readonly ConcurrentDictionary<string, ModelCard> Registry = BuildInitialRegistry();
 
@@ -121,6 +119,13 @@ public static class KnownModels
             if (key.Length == 0) { return null; }
         }
         return Registry.TryGetValue(key, out var card) ? card : null;
+    }
+
+    /// <summary>The prefixed id of a command-line model, also for an older saved id; null for every other model.</summary>
+    public static string? CommandLineId(string? idOrAlias)
+    {
+        var id = Find(idOrAlias)?.Id.Value ?? idOrAlias?.Trim();
+        return ProviderTable.CommandLineProviderOf(id) is null ? null : id;
     }
 
     private static ConcurrentDictionary<string, ModelCard> BuildInitialRegistry()
@@ -191,15 +196,14 @@ public static class KnownModels
         Add(FoundryGptRealtime, "FoundryGptRealtime");
         Add(FoundryTextEmbedding3Small, "FoundryTextEmbedding3Small");
         Add(FoundryGptImage1, "FoundryGptImage1");
-        Add(GeminiNeon, "neon", "antigravity/neon");
-        Add(GeminiCarbon, "carbon", "antigravity/carbon");
-        Add(GeminiHelium, "helium", "antigravity/helium");
+        // Ids saved before the provider prefixes. The bare Claude and "gpt-5.4" ids are not here: they belong to the API-key clients.
+        Add(GeminiNeon, "gemini-4-neon-low", "neon", "antigravity/neon");
+        Add(GeminiCarbon, "gemini-4-carbon-low", "carbon", "antigravity/carbon");
+        Add(GeminiHelium, "gemini-helium-low", "helium", "antigravity/helium");
         Add(ClaudeCliSonnet, "claude-cli/sonnet", "claude-cli");
         Add(ClaudeCliOpus, "claude-cli/opus");
-        Add(CodexCliGpt54, "codex-cli", "codex-cli/gpt-5.4");
-        Add(CodexCliO4Mini, "codex-cli/o4-mini");
-        Add(GeminiCliPro, "gemini-cli", "gemini-cli/pro");
-        Add(GeminiCliFlash, "gemini-cli/flash");
+        Add(CodexCliGpt54, "codex-cli");
+        Add(CodexCliO4Mini, "o4-mini-codex", "codex-cli/o4-mini");
         return map;
     }
 }

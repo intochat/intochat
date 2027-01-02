@@ -6,7 +6,7 @@ using Microsoft.Extensions.AI;
 
 namespace IntoChat.Software.Assistant.Internal.Providers;
 
-internal sealed class AntigravityCliChatClient(string modelId) : IChatClient
+internal sealed class AntigravityCliChatClient(string modelId, AntigravityCliDiscovery cli) : IChatClient
 {
     private readonly string _rawModelId = modelId.StartsWith("antigravity/", StringComparison.OrdinalIgnoreCase)
         ? modelId["antigravity/".Length..]
@@ -34,16 +34,18 @@ internal sealed class AntigravityCliChatClient(string modelId) : IChatClient
         ChatOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var exe = AntigravityCliDiscovery.ResolveAgyExecutable()
+        var exe = cli.ResolveExecutable()
             ?? throw new InvalidOperationException("Antigravity CLI ('agy') is not installed on PATH.");
 
         var prompt = BuildPrompt(messages, options);
+        using var folder = new EmptyWorkingFolder();
         using var process = new Process
         {
             StartInfo = new ProcessStartInfo
             {
                 FileName = exe,
-                Arguments = $"--print --model \"{_rawModelId}\" --output-format stream-json --disable-slash-commands",
+                ArgumentList = { "--print", "--model", _rawModelId, "--output-format", "stream-json", "--disable-slash-commands" },
+                WorkingDirectory = folder.Path,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -57,42 +59,63 @@ internal sealed class AntigravityCliChatClient(string modelId) : IChatClient
             throw new InvalidOperationException("Failed to start Antigravity CLI process.");
         }
 
-        using var cancelReg = cancellationToken.Register(() =>
+        try
         {
-            try { if (!process.HasExited) { process.Kill(entireProcessTree: true); } }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { _ = ex; }
-        });
+            using var cancelReg = cancellationToken.Register(() => Stop(process));
 
-        await process.StandardInput.WriteAsync(prompt.AsMemory(), cancellationToken).ConfigureAwait(false);
-        await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
-        process.StandardInput.Close();
+            await process.StandardInput.WriteAsync(prompt.AsMemory(), cancellationToken).ConfigureAwait(false);
+            await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
+            process.StandardInput.Close();
 
-        while (await process.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
-        {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0)
+            while (await process.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
             {
-                continue;
-            }
-
-            if (TryParseStreamLine(trimmed, out var reasoning, out var text))
-            {
-                if (!string.IsNullOrEmpty(reasoning))
+                var trimmed = line.Trim();
+                if (trimmed.Length == 0)
                 {
-                    yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(reasoning)]) { ModelId = $"antigravity/{_rawModelId}" };
+                    continue;
                 }
 
-                if (!string.IsNullOrEmpty(text))
+                if (TryParseStreamLine(trimmed, out var reasoning, out var text))
                 {
-                    yield return new ChatResponseUpdate(ChatRole.Assistant, text) { ModelId = $"antigravity/{_rawModelId}" };
+                    if (!string.IsNullOrEmpty(reasoning))
+                    {
+                        yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(reasoning)]) { ModelId = $"antigravity/{_rawModelId}" };
+                    }
+
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        yield return new ChatResponseUpdate(ChatRole.Assistant, text) { ModelId = $"antigravity/{_rawModelId}" };
+                    }
                 }
             }
+
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         }
-
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        finally
+        {
+            // The reader may stop early. The program must be gone before its folder is deleted.
+            Stop(process);
+        }
     }
 
-    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+    private static void Stop(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                _ = process.WaitForExit(TimeSpan.FromSeconds(2));
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)
+        {
+            _ = ex;
+        }
+    }
+
+    public object? GetService(Type serviceType, object? serviceKey = null)
+        => serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
 
     public void Dispose() { }
 

@@ -65,6 +65,22 @@ internal sealed partial class TurnPipeline(
     private MemoryContextProvider MemoryProvider
         => _memoryProvider ??= new MemoryContextProvider(options.Value.MaxWokenZettels, neuronProxies);
 
+    /// <summary>A model that nothing is known about keeps its tools.</summary>
+    private static bool TakesTools(string modelId, ProviderRouterSnapshotDto? router)
+    {
+        if (KnownModels.CommandLineId(modelId) is not null)
+        {
+            return false;
+        }
+
+        var listed = router?.Providers
+            .FirstOrDefault(static p => string.Equals(p.ProviderId, "ollama", StringComparison.OrdinalIgnoreCase))
+            ?.Models.FirstOrDefault(m => string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase));
+        return listed is { Capabilities.Length: > 0 }
+            ? listed.HasCapability("tools")
+            : KnownModels.Find(modelId)?.Can.HasFlag(ModelAbilities.Tools) ?? true;
+    }
+
     public async Task<AiAskResult> ExecuteTurnAsync(
         BrainId brain,
         Func<IDecisionGate> getDecisionGate,
@@ -155,7 +171,10 @@ internal sealed partial class TurnPipeline(
             {
                 LiveBrainProvider,
                 MemoryProvider,
-                new CapabilityRoutingContextProvider(
+            };
+            if (TakesTools(modelId, routerSnapshot))
+            {
+                contextProviders.Add(new CapabilityRoutingContextProvider(
                     embedder,
                     brain,
                     req.Authority,
@@ -169,8 +188,8 @@ internal sealed partial class TurnPipeline(
                     neuronProxies: neuronProxies,
                     casStore: casStore,
                     storageMounts: storageMounts,
-                    clock: clock),
-            };
+                    clock: clock));
+            }
 
             var persistSession = !string.IsNullOrWhiteSpace(req.ConversationId)
                 && !string.Equals(req.ConversationId, "direct", StringComparison.OrdinalIgnoreCase);

@@ -463,7 +463,7 @@ internal sealed class AiProvidersScreen(
         var moreCloudBadge = extraCloudCount > 0 ? $"{extraCloudCount} connected" : "Optional";
         var moreCloudContent = Layout.VStack(
             Space.Md,
-            BuildProviderRow("google", "Google Gemini", "Antigravity CLI auto-detect or Gemini 2.5 Pro & Flash API key", "assets/icons/svg/google.svg", s.HasGoogleKey),
+            BuildProviderRow("google", "Google Gemini", "Gemini 2.5 Pro & Flash API key", "assets/icons/svg/google.svg", s.HasGoogleKey),
             BuildProviderRow("anthropic", "Anthropic", "Claude Sonnet 4.6 & Opus 4.6", "assets/icons/svg/anthropic.svg", s.HasAnthropicKey),
             BuildProviderRow("openrouter", "OpenRouter", "Multi-provider smart failover via a single API key", "assets/icons/svg/openrouter.svg", s.HasOpenRouterKey));
 

@@ -20,5 +20,5 @@ public enum AiProvider
     Antigravity,
     ClaudeCli,
     CodexCli,
-    GeminiCli,
+    // 17 retired (previously GeminiCli) — never reuse this value.
 }
