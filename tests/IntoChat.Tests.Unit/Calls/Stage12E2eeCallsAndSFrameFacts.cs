@@ -26,6 +26,7 @@ public sealed class Stage12E2eeCallsAndSFrameFacts
         Assert.StartsWith("p2p-mls:", joinToken.Token, StringComparison.Ordinal);
 
         transport.SendEncryptedSignal(
+            new BrainId("peer-a"),
             callId.Value,
             "dm:peer-a:peer-b",
             "peer-a",
@@ -33,7 +34,7 @@ public sealed class Stage12E2eeCallsAndSFrameFacts
             "sdp-offer",
             "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=IntoChat-P2P\r\n");
 
-        var received = transport.DrainDecryptedSignals(callId.Value, "dm:peer-a:peer-b", "peer-b");
+        var received = transport.DrainDecryptedSignals(new BrainId("peer-a"), callId.Value, "dm:peer-a:peer-b", "peer-b");
         Assert.Single(received);
         Assert.Equal("sdp-offer", received[0].Kind);
         Assert.Contains("IntoChat-P2P", received[0].Payload, StringComparison.Ordinal);

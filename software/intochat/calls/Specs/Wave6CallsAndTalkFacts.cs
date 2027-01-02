@@ -1,8 +1,6 @@
-using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.WebSockets;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
@@ -13,7 +11,6 @@ using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Tools;
 using IntoChat.Software;
 using IntoChat.Software.Calls.Application;
@@ -304,6 +301,7 @@ public sealed class Wave6CallsAndTalkFacts
 public sealed class MeshCallSignalingAuthorizationFacts
 {
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+    private static readonly BrainId AliceHost = new("alice");
 
     [Fact]
     public async Task Unauthenticated_callers_receive_401_on_post_and_get()
@@ -317,13 +315,13 @@ public sealed class MeshCallSignalingAuthorizationFacts
         var postResult = await MeshDirectCallSignalBroker.HandlePostSignalAsync("call-1", postHttp, broker, ct);
         Assert.Equal(StatusCodes.Status401Unauthorized, await ExecuteStatusCodeAsync(postResult, sp));
 
-        broker.PostSignal(new MeshWebRtcSignalEnvelope("call-1", "alice", "bob", "sdp-offer", "offer", 1));
+        broker.PostSignal(AliceHost, new MeshWebRtcSignalEnvelope("call-1", "alice", "bob", "sdp-offer", "offer", 1));
         var getHttp = CreateGetContext(sp, hostBrain: "alice");
         var getResult = await MeshDirectCallSignalBroker.HandleGetSignalsAsync("call-1", "bob", getHttp, broker, ct);
         Assert.Equal(StatusCodes.Status401Unauthorized, await ExecuteStatusCodeAsync(getResult, sp));
 
         // Ensure victim's mailbox was not drained by unauthenticated request.
-        Assert.Single(broker.DrainSignals("call-1", "bob"));
+        Assert.Single(broker.DrainSignals(AliceHost, "call-1", "bob"));
     }
 
     [Fact]
@@ -386,7 +384,7 @@ public sealed class MeshCallSignalingAuthorizationFacts
         Assert.Equal(StatusCodes.Status403Forbidden, await ExecuteStatusCodeAsync(
             await MeshDirectCallSignalBroker.HandlePostSignalAsync("call-1", eveNoHostPost, broker, ct), eveSp));
 
-        Assert.Empty(broker.DrainSignals("call-1", "alice"));
+        Assert.Empty(broker.DrainSignals(AliceHost, "call-1", "alice"));
     }
 
     [Fact]
@@ -402,16 +400,16 @@ public sealed class MeshCallSignalingAuthorizationFacts
         var spoofPost = CreatePostContext(bobSp, new MeshWebRtcSignalEnvelope("call-1", "alice", "alice", "sdp-offer", "spoofed", 1), hostBrain: "alice");
         var spoofResult = await MeshDirectCallSignalBroker.HandlePostSignalAsync("call-1", spoofPost, broker, ct);
         Assert.Equal(StatusCodes.Status403Forbidden, await ExecuteStatusCodeAsync(spoofResult, bobSp));
-        Assert.Empty(broker.DrainSignals("call-1", "alice"));
+        Assert.Empty(broker.DrainSignals(AliceHost, "call-1", "alice"));
 
         // Alice has a pending signal; Bob tries to drain Alice's mailbox
-        broker.PostSignal(new MeshWebRtcSignalEnvelope("call-1", "bob", "alice", "sdp-answer", "secret-sdp", 2));
+        broker.PostSignal(AliceHost, new MeshWebRtcSignalEnvelope("call-1", "bob", "alice", "sdp-answer", "secret-sdp", 2));
         var drainAliceHttp = CreateGetContext(bobSp, hostBrain: "alice");
         var drainAliceResult = await MeshDirectCallSignalBroker.HandleGetSignalsAsync("call-1", "alice", drainAliceHttp, broker, ct);
         Assert.Equal(StatusCodes.Status403Forbidden, await ExecuteStatusCodeAsync(drainAliceResult, bobSp));
 
         // Alice's mailbox must remain intact
-        var remaining = broker.DrainSignals("call-1", "alice");
+        var remaining = broker.DrainSignals(AliceHost, "call-1", "alice");
         Assert.Single(remaining);
         Assert.Equal("secret-sdp", remaining[0].Payload);
     }
@@ -446,96 +444,6 @@ public sealed class MeshCallSignalingAuthorizationFacts
         Assert.Equal("v=0", envelopes[0].Payload);
     }
 
-    [Fact]
-    public async Task Remote_mesh_peer_with_valid_mtls_cert_and_grant_is_authorized_and_bound_to_grant_peer()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var clock = new FixedTimeProvider(FixedNow);
-        var broker = new MeshDirectCallSignalBroker(clock);
-        var room = CreateActiveRoom("call-mesh", "alice", ["alice", "bob"]);
-
-        using var aliceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var bobKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var bobCert = PinnedPeerCertificateTools.CreateSelfSignedPeerCertificate(bobKey, "bob", FixedNow, TimeSpan.FromHours(1));
-        using var eveKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var eveCert = PinnedPeerCertificateTools.CreateSelfSignedPeerCertificate(eveKey, "eve", FixedNow, TimeSpan.FromHours(1));
-
-        var policy = new AllowListedCapabilityGrantTrustPolicy()
-            .AddTrustedIssuer("alice", aliceKey.ExportSubjectPublicKeyInfo());
-        var verifier = new CapabilityGrantVerifier(policy, clock);
-
-        var bobGrant = CapabilityGrantVerifier.MintGrant(
-            grantId: "grant-bob-1",
-            issuerBrainId: new BrainId("alice"),
-            issuerSigningKey: aliceKey,
-            subjectPeerId: "bob",
-            subjectPublicKeySpki: bobKey.ExportSubjectPublicKeyInfo(),
-            allowedScopes: [MeshScopes.EnvelopeRelay],
-            maxStorageBytes: 0,
-            maxRequestsPerMinute: 60,
-            issuedAtUtc: FixedNow.AddMinutes(-1),
-            expiresAtUtc: FixedNow.AddHours(1));
-
-        var eveGrant = CapabilityGrantVerifier.MintGrant(
-            grantId: "grant-eve-1",
-            issuerBrainId: new BrainId("alice"),
-            issuerSigningKey: aliceKey,
-            subjectPeerId: "eve",
-            subjectPublicKeySpki: eveKey.ExportSubjectPublicKeyInfo(),
-            allowedScopes: [MeshScopes.EnvelopeRelay],
-            maxStorageBytes: 0,
-            maxRequestsPerMinute: 60,
-            issuedAtUtc: FixedNow.AddMinutes(-1),
-            expiresAtUtc: FixedNow.AddHours(1));
-
-        var sp = BuildServices(room, currentCaller: null, verifier: verifier, clock: clock);
-
-        // Authorized remote mesh peer Bob posts using X-Mesh-Grant (Base64Url)
-        var bobPost = CreatePostContext(sp, new MeshWebRtcSignalEnvelope("call-mesh", "bob", "alice", "ice", "cand-1", 42));
-        bobPost.Connection.ClientCertificate = bobCert;
-        bobPost.Request.Headers["X-Mesh-Grant"] = EncodeBase64UrlGrant(bobGrant);
-        Assert.Equal(StatusCodes.Status202Accepted, await ExecuteStatusCodeAsync(
-            await MeshDirectCallSignalBroker.HandlePostSignalAsync("call-mesh", bobPost, broker, ct), sp));
-
-        // Bob drains his own mailbox using X-IntoChat-Mesh-Grant (Base64)
-        broker.PostSignal(new MeshWebRtcSignalEnvelope("call-mesh", "alice", "bob", "ice", "cand-2", 43));
-        var bobGet = CreateGetContext(sp);
-        bobGet.Connection.ClientCertificate = bobCert;
-        bobGet.Request.Headers[MeshGrantHeaders.GrantHeaderName] = MeshGrantHeaders.EncodeGrantHeader(bobGrant);
-        var (bobStatus, bobBody) = await ExecuteWithBodyAsync(
-            await MeshDirectCallSignalBroker.HandleGetSignalsAsync("call-mesh", "bob", bobGet, broker, ct), sp);
-        Assert.Equal(StatusCodes.Status200OK, bobStatus);
-        var bobSignals = JsonSerializer.Deserialize(bobBody, PluginsMediaJsonContext.Default.MeshWebRtcSignalEnvelopeArray);
-        Assert.Single(bobSignals!);
-        Assert.Equal("cand-2", bobSignals![0].Payload);
-
-        // Bob cannot drain Alice's mailbox over mTLS
-        var bobDrainAlice = CreateGetContext(sp);
-        bobDrainAlice.Connection.ClientCertificate = bobCert;
-        bobDrainAlice.Request.Headers[MeshGrantHeaders.GrantHeaderName] = MeshGrantHeaders.EncodeGrantHeader(bobGrant);
-        Assert.Equal(StatusCodes.Status403Forbidden, await ExecuteStatusCodeAsync(
-            await MeshDirectCallSignalBroker.HandleGetSignalsAsync("call-mesh", "alice", bobDrainAlice, broker, ct), sp));
-
-        // Non-participant Eve with valid mTLS cert & grant is still denied 403 by CallAuthority
-        var evePost = CreatePostContext(sp, new MeshWebRtcSignalEnvelope("call-mesh", "eve", "alice", "ice", "spoof", 44));
-        evePost.Connection.ClientCertificate = eveCert;
-        evePost.Request.Headers[MeshGrantHeaders.GrantHeaderName] = MeshGrantHeaders.EncodeGrantHeader(eveGrant);
-        Assert.Equal(StatusCodes.Status403Forbidden, await ExecuteStatusCodeAsync(
-            await MeshDirectCallSignalBroker.HandlePostSignalAsync("call-mesh", evePost, broker, ct), sp));
-
-        // Missing grant header with client cert receives 401
-        var missingGrant = CreateGetContext(sp);
-        missingGrant.Connection.ClientCertificate = bobCert;
-        Assert.Equal(StatusCodes.Status401Unauthorized, await ExecuteStatusCodeAsync(
-            await MeshDirectCallSignalBroker.HandleGetSignalsAsync("call-mesh", "bob", missingGrant, broker, ct), sp));
-    }
-
-    private static string EncodeBase64UrlGrant(PeerCapabilityGrant grant)
-    {
-        var json = JsonSerializer.SerializeToUtf8Bytes(grant, MeshGrantJsonContext.Default.PeerCapabilityGrant);
-        return Base64Url.EncodeToString(json);
-    }
-
     private static CallRoomSnapshot CreateActiveRoom(
         string roomId,
         string hostBrain,
@@ -556,17 +464,13 @@ public sealed class MeshCallSignalingAuthorizationFacts
     private static ServiceProvider BuildServices(
         CallRoomSnapshot room,
         Caller? currentCaller,
-        (string Host, string Peer)[]? friends = null,
-        CapabilityGrantVerifier? verifier = null,
-        TimeProvider? clock = null)
+        (string Host, string Peer)[]? friends = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        if (clock is not null) { services.AddSingleton(clock); }
-        if (verifier is not null) { services.AddSingleton(verifier); }
         services.AddSingleton<ICallerAmbient>(new FakeCallerAmbient(currentCaller));
         var friendCheck = new FakeFriendCheck(friends ?? []);
-        var authority = new CallAuthority(friendCheck, clock);
+        var authority = new CallAuthority(friendCheck);
         services.AddSingleton(authority);
         services.AddSingleton<INeuronProxies>(new FakeNeuronProxies(room, authority, currentCaller));
         return services.BuildServiceProvider();

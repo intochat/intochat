@@ -162,6 +162,7 @@ namespace IntoChat.Software.Calls.Internal
             => Task.FromResult(new AgentDispatchResult(Dispatched: true));
 
         public void SendEncryptedSignal(
+            BrainId hostBrain,
             string callId,
             string mlsGroupId,
             string fromPeerId,
@@ -182,7 +183,7 @@ namespace IntoChat.Software.Calls.Internal
                 wirePayload = "mls:" + Convert.ToBase64String(ciphertext);
             }
 
-            broker.PostSignal(new MeshWebRtcSignalEnvelope(
+            broker.PostSignal(hostBrain, new MeshWebRtcSignalEnvelope(
                 CallId: callId,
                 FromPeerId: fromPeerId,
                 ToPeerId: toPeerId,
@@ -192,11 +193,12 @@ namespace IntoChat.Software.Calls.Internal
         }
 
         public MeshWebRtcSignalEnvelope[] DrainDecryptedSignals(
+            BrainId hostBrain,
             string callId,
             string mlsGroupId,
             string recipientPeerId)
         {
-            var raw = broker.DrainSignals(callId, recipientPeerId);
+            var raw = broker.DrainSignals(hostBrain, callId, recipientPeerId);
             if (mls is null || raw.Length == 0)
             {
                 return raw;
@@ -381,26 +383,29 @@ namespace IntoChat.Software.Calls.Infrastructure
         private const string MeshGrantHeaderAlias = "X-Mesh-Grant";
         private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
-        private readonly ConcurrentDictionary<string, ConcurrentQueue<MeshWebRtcSignalEnvelope>> _mailboxes = new(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<MailboxKey, ConcurrentQueue<MeshWebRtcSignalEnvelope>> _mailboxes = new();
         private readonly ConcurrentDictionary<string, (string ServerUrl, DateTimeOffset AdvertisedAt)> _meshSfuCapabilities = new(StringComparer.Ordinal);
 
-        public void PostSignal(MeshWebRtcSignalEnvelope signal)
+        // A call id is unique only within its host brain, so two hosts may each run a "call-main" with separate mailboxes.
+        private readonly record struct MailboxKey(BrainId HostBrain, string CallId, string PeerId);
+
+        public void PostSignal(BrainId hostBrain, MeshWebRtcSignalEnvelope signal)
         {
             ArgumentNullException.ThrowIfNull(signal);
             ArgumentException.ThrowIfNullOrWhiteSpace(signal.CallId);
             ArgumentException.ThrowIfNullOrWhiteSpace(signal.ToPeerId);
 
-            var queue = _mailboxes.GetOrAdd($"{signal.CallId}:{signal.ToPeerId}", static _ => new ConcurrentQueue<MeshWebRtcSignalEnvelope>());
+            var queue = _mailboxes.GetOrAdd(new MailboxKey(hostBrain, signal.CallId, signal.ToPeerId), static _ => new ConcurrentQueue<MeshWebRtcSignalEnvelope>());
             queue.Enqueue(signal);
             while (queue.Count > MaxSignalsPerCall) { queue.TryDequeue(out _); }
         }
 
-        public MeshWebRtcSignalEnvelope[] DrainSignals(string callId, string recipientPeerId)
+        public MeshWebRtcSignalEnvelope[] DrainSignals(BrainId hostBrain, string callId, string recipientPeerId)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(callId);
             ArgumentException.ThrowIfNullOrWhiteSpace(recipientPeerId);
 
-            if (!_mailboxes.TryGetValue($"{callId}:{recipientPeerId}", out var queue)) { return []; }
+            if (!_mailboxes.TryGetValue(new MailboxKey(hostBrain, callId, recipientPeerId), out var queue)) { return []; }
             var drained = new List<MeshWebRtcSignalEnvelope>();
             while (queue.TryDequeue(out var item)) { drained.Add(item); }
             return [.. drained];
@@ -441,10 +446,8 @@ namespace IntoChat.Software.Calls.Infrastructure
         {
             if (string.IsNullOrWhiteSpace(callId)) { return Results.BadRequest(); }
             if (!TryAuthenticateSignalPeer(http, broker._clock, out var peer, out var authDenial)) { return authDenial!; }
-            if (await AuthorizeCallParticipantAsync(http, callId.Trim(), peer!, ct).ConfigureAwait(false) is { } callDenial)
-            {
-                return callDenial;
-            }
+            var (hostBrain, callDenial) = await AuthorizeCallParticipantAsync(http, callId.Trim(), peer!, ct).ConfigureAwait(false);
+            if (callDenial is not null) { return callDenial; }
 
             MeshWebRtcSignalEnvelope? body;
             try
@@ -467,7 +470,7 @@ namespace IntoChat.Software.Calls.Infrastructure
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            broker.PostSignal(body with { CallId = callId.Trim(), FromPeerId = peer!.CanonicalPeerId });
+            broker.PostSignal(hostBrain, body with { CallId = callId.Trim(), FromPeerId = peer!.CanonicalPeerId });
             return Results.Accepted();
         }
 
@@ -481,19 +484,19 @@ namespace IntoChat.Software.Calls.Infrastructure
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            if (await AuthorizeCallParticipantAsync(http, callId.Trim(), peer, ct).ConfigureAwait(false) is { } callDenial)
-            {
-                return callDenial;
-            }
+            var (hostBrain, callDenial) = await AuthorizeCallParticipantAsync(http, callId.Trim(), peer, ct).ConfigureAwait(false);
+            if (callDenial is not null) { return callDenial; }
 
-            var pending = broker.DrainSignals(callId.Trim(), peer.CanonicalPeerId);
+            var pending = broker.DrainSignals(hostBrain, callId.Trim(), peer.CanonicalPeerId);
             return Results.Json(pending, PluginsMediaJsonContext.Default.MeshWebRtcSignalEnvelopeArray);
         }
 
         private sealed record AuthenticatedSignalPeer(
             string CanonicalPeerId,
             Caller Caller,
-            BrainId DefaultHostBrain);
+            BrainId DefaultHostBrain,
+            CallerAuthority? RemoteEdge = null,
+            bool OnlyDefaultHost = false);
 
         private static bool TryAuthenticateSignalPeer(
             HttpContext http,
@@ -517,7 +520,8 @@ namespace IntoChat.Software.Calls.Infrastructure
             }
 
             var verifier = http.RequestServices?.GetService<CapabilityGrantVerifier>();
-            if (verifier is null || http.Connection.ClientCertificate is null)
+            var edge = http.RequestServices?.GetService<CallerAuthority>();
+            if (verifier is null || edge is null || http.Connection.ClientCertificate is null)
             {
                 denial = Results.Unauthorized();
                 return false;
@@ -545,22 +549,23 @@ namespace IntoChat.Software.Calls.Infrastructure
                 return false;
             }
 
-            var verifiedPeerId = CryptographicOperations.FixedTimeEquals(peerSpki, grant!.SubjectPublicKeySpki)
-                ? grant.SubjectPeerId
-                : grant.IssuerBrainId;
-            if (string.IsNullOrWhiteSpace(verifiedPeerId) || !BrainId.IsValid(verifiedPeerId))
+            // The trust policy pins only the issuer's key. A peer that holds that key is the issuer, whatever subject name
+            // it wrote into its own grant. A subject name is the issuer's word alone, so it counts only in calls that the
+            // issuer hosts.
+            var isIssuer = CryptographicOperations.FixedTimeEquals(peerSpki, grant!.IssuerPublicKeySpki);
+            var verifiedPeerId = isIssuer ? grant.IssuerBrainId : grant.SubjectPeerId;
+            if (!BrainId.IsValid(verifiedPeerId) || !BrainId.IsValid(grant.IssuerBrainId))
             {
                 denial = Results.StatusCode(StatusCodes.Status403Forbidden);
                 return false;
             }
 
-            var defaultHostBrain = BrainId.IsValid(grant.IssuerBrainId)
-                ? new BrainId(grant.IssuerBrainId)
-                : new BrainId(verifiedPeerId);
             peer = new AuthenticatedSignalPeer(
                 verifiedPeerId,
-                Caller.OfPerson(new BrainId(verifiedPeerId), verifiedPeerId),
-                defaultHostBrain);
+                edge.VerifiedRemotePerson(verifiedPeerId, verifiedPeerId, new BrainId(verifiedPeerId)),
+                new BrainId(grant.IssuerBrainId),
+                RemoteEdge: edge,
+                OnlyDefaultHost: !isIssuer);
             denial = null;
             return true;
         }
@@ -592,7 +597,7 @@ namespace IntoChat.Software.Calls.Infrastructure
             }
         }
 
-        private static async Task<IResult?> AuthorizeCallParticipantAsync(
+        private static async Task<(BrainId HostBrain, IResult? Denial)> AuthorizeCallParticipantAsync(
             HttpContext http,
             string callId,
             AuthenticatedSignalPeer peer,
@@ -600,39 +605,29 @@ namespace IntoChat.Software.Calls.Infrastructure
         {
             if (!CallTargetResolver.TryResolveHostBrain(http.Request.Query["hostBrain"].FirstOrDefault(), peer.DefaultHostBrain, out var hostBrain))
             {
-                return CallsEndpoints.BadError("Invalid hostBrain.");
+                return (default, CallsEndpoints.BadError("Invalid hostBrain."));
             }
 
             var brains = http.RequestServices?.GetService<INeuronProxies>();
-            if (brains is null)
+            if (brains is null || (peer.OnlyDefaultHost && hostBrain != peer.DefaultHostBrain))
             {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
+                return (hostBrain, Results.StatusCode(StatusCodes.Status403Forbidden));
             }
 
-            CallRoomSnapshot? snapshot;
+            // A peer that came in by certificate has no session, so nothing has stamped it as the caller yet.
+            using var remoteCaller = peer.RemoteEdge?.Enter(peer.Caller);
             try
             {
-                snapshot = await brains.Get<ICallRoom>(ICallRoom.IdOf(hostBrain, callId)).GetSnapshotAsync(ct).ConfigureAwait(false);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                return CallsEndpoints.Forbidden(ex);
-            }
+                var snapshot = await brains.Get<ICallRoom>(ICallRoom.IdOf(hostBrain, callId)).GetSnapshotAsync(ct).ConfigureAwait(false);
+                if (snapshot is null) { return (hostBrain, Results.StatusCode(StatusCodes.Status403Forbidden)); }
 
-            if (snapshot is null)
-            {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
-
-            var authority = http.RequestServices?.GetService<CallAuthority>() ?? new CallAuthority();
-            try
-            {
+                var authority = http.RequestServices?.GetService<CallAuthority>() ?? new CallAuthority();
                 _ = await authority.RequireAsync(snapshot, hostBrain, peer.Caller, CallAct.Signal, inviteCode: null, ct).ConfigureAwait(false);
-                return null;
+                return (hostBrain, null);
             }
             catch (UnauthorizedAccessException ex)
             {
-                return CallsEndpoints.Forbidden(ex);
+                return (hostBrain, CallsEndpoints.Forbidden(ex));
             }
         }
     }
