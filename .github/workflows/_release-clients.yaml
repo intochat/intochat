@@ -39,6 +39,8 @@ jobs:
           - { platform: linux-x64,   os: ubuntu-24.04,    flutter_flag: '--enable-linux-desktop' }
           - { platform: linux-arm64, os: ubuntu-24.04-arm, flutter_flag: '--enable-linux-desktop' }
           - { platform: osx-arm64,   os: macos-15,        flutter_flag: '--enable-macos-desktop' }
+    env:
+      HAS_APPLE_CREDENTIALS: ${{ secrets.APPLE_SIGN_APP_CERT_P12_BASE64 != '' || secrets.APPLE_NOTARY_APPLE_ID != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,7 +58,7 @@ jobs:
       - run: dotnet tool restore
 
       - name: Import macOS signing & notarization credentials
-        if: matrix.platform == 'osx-arm64' && (secrets.APPLE_SIGN_APP_CERT_P12_BASE64 != '' || secrets.APPLE_NOTARY_APPLE_ID != '')
+        if: matrix.platform == 'osx-arm64' && env.HAS_APPLE_CREDENTIALS == 'true'
         shell: bash
         env:
           APPLE_SIGN_APP_CERT_P12_BASE64: ${{ secrets.APPLE_SIGN_APP_CERT_P12_BASE64 }}
@@ -74,7 +76,11 @@ jobs:
           security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
-          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+          keychains=("$KEYCHAIN_PATH")
+          while IFS= read -r existing; do
+            keychains+=("$existing")
+          done < <(security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//')
+          security list-keychains -d user -s "${keychains[@]}"
 
           import_p12() {
             local b64="$1" pw="$2" out="$3"
@@ -249,47 +255,6 @@ jobs:
           java: ${{ matrix.java }}
 
       - run: dotnet tool restore
-
-      - name: Import macOS signing & notarization credentials
-        if: matrix.platform == 'osx-arm64' && (secrets.APPLE_SIGN_APP_CERT_P12_BASE64 != '' || secrets.APPLE_NOTARY_APPLE_ID != '')
-        shell: bash
-        env:
-          APPLE_SIGN_APP_CERT_P12_BASE64: ${{ secrets.APPLE_SIGN_APP_CERT_P12_BASE64 }}
-          APPLE_SIGN_APP_CERT_PASSWORD: ${{ secrets.APPLE_SIGN_APP_CERT_PASSWORD }}
-          APPLE_SIGN_INSTALL_CERT_P12_BASE64: ${{ secrets.APPLE_SIGN_INSTALL_CERT_P12_BASE64 }}
-          APPLE_SIGN_INSTALL_CERT_PASSWORD: ${{ secrets.APPLE_SIGN_INSTALL_CERT_PASSWORD }}
-          APPLE_NOTARY_PROFILE: ${{ secrets.APPLE_NOTARY_PROFILE }}
-          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
-          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
-          APPLE_NOTARY_APP_PASSWORD: ${{ secrets.APPLE_NOTARY_APP_PASSWORD }}
-        run: |
-          set -euo pipefail
-          KEYCHAIN_PATH="$RUNNER_TEMP/intochat-build.keychain-db"
-          KEYCHAIN_PW="$(openssl rand -hex 24)"
-          security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
-          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
-
-          import_p12() {
-            local b64="$1" pw="$2" out="$3"
-            [ -n "$b64" ] || return 0
-            echo "$b64" | base64 --decode > "$out"
-            security import "$out" -k "$KEYCHAIN_PATH" -P "$pw" -T /usr/bin/codesign -T /usr/bin/productsign -T /usr/bin/security
-            rm -f "$out"
-          }
-
-          import_p12 "${APPLE_SIGN_APP_CERT_P12_BASE64:-}" "${APPLE_SIGN_APP_CERT_PASSWORD:-}" "$RUNNER_TEMP/app-cert.p12"
-          import_p12 "${APPLE_SIGN_INSTALL_CERT_P12_BASE64:-}" "${APPLE_SIGN_INSTALL_CERT_PASSWORD:-}" "$RUNNER_TEMP/install-cert.p12"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
-
-          if [ -n "${APPLE_NOTARY_PROFILE:-}" ] && [ -n "${APPLE_NOTARY_APPLE_ID:-}" ] && [ -n "${APPLE_NOTARY_TEAM_ID:-}" ] && [ -n "${APPLE_NOTARY_APP_PASSWORD:-}" ]; then
-            xcrun notarytool store-credentials "$APPLE_NOTARY_PROFILE" \
-              --apple-id "$APPLE_NOTARY_APPLE_ID" \
-              --team-id "$APPLE_NOTARY_TEAM_ID" \
-              --password "$APPLE_NOTARY_APP_PASSWORD" \
-              --keychain "$KEYCHAIN_PATH"
-          fi
 
       - name: Package ${{ matrix.platform }} via Aspire pipeline
         shell: pwsh
