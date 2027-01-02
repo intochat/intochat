@@ -22,6 +22,7 @@ final class _Shell {
       StreamController<List<int>>.broadcast();
   final List<Map<Object?, Object?>> opened = [];
   final List<Map<String, dynamic>> acts = [];
+  bool refuseActs = false;
 
   Future<void> start({String? windowApp}) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
@@ -64,6 +65,12 @@ final class _Shell {
     }
     if (path.endsWith('/act')) {
       acts.add(jsonDecode(await body.bytesToString()) as Map<String, dynamic>);
+      if (refuseActs) {
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('{"error":"Busy."}')),
+          503,
+        );
+      }
       return _json({'delivered': true});
     }
     if (path.endsWith('/view')) {
@@ -161,6 +168,49 @@ void main() {
     await shell.sendHostCommand('openDocument:settings/ai');
 
     expect(shell.selectedPanes, ['ai']);
+    await shell.close();
+  });
+
+  testWidgets('a pane the kernel refuses is reported in an open Settings '
+      'window, and the person can try again', (tester) async {
+    final shell = _Shell(tester, hostOpensWindows: true);
+    await shell.start(windowApp: 'settings');
+    shell.refuseActs = true;
+
+    await shell.sendHostCommand('openDocument:settings/ai');
+    expect(tester.takeException(), isNull);
+    expect(find.text('Action failed'), findsOneWidget);
+
+    shell.refuseActs = false;
+    await tester.tap(find.text('Try again'));
+    await shell.settle();
+    expect(find.text('Action failed'), findsNothing);
+    expect(shell.selectedPanes, ['ai', 'ai']);
+    await shell.close();
+  });
+
+  testWidgets('a pane the kernel refuses is reported in docked Settings', (
+    tester,
+  ) async {
+    final shell = _Shell(tester, hostOpensWindows: false);
+    await shell.start();
+    await shell.askToOpen('settings/files');
+    shell.refuseActs = true;
+
+    await shell.askToOpen('settings/ai');
+    expect(tester.takeException(), isNull);
+    expect(find.text('Action failed'), findsOneWidget);
+    await shell.close();
+  });
+
+  testWidgets('asking twice for the same pane selects it twice', (
+    tester,
+  ) async {
+    final shell = _Shell(tester, hostOpensWindows: false);
+    await shell.start();
+    await shell.askToOpen('settings/ai');
+    await shell.askToOpen('settings/ai');
+    expect(shell.selectedPanes, ['ai', 'ai']);
     await shell.close();
   });
 }

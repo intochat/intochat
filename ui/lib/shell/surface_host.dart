@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
+import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
@@ -16,14 +17,14 @@ final class DockedSurface {
     required this.title,
     required this.spec,
     this.uri = '',
-    this.initialPane,
+    this.settingsPane,
   });
 
   final String appId;
   final String title;
   final WindowSpec spec;
   final String uri;
-  final String? initialPane;
+  final SettingsPaneRequest? settingsPane;
 }
 
 final class SurfaceHost extends StatelessWidget {

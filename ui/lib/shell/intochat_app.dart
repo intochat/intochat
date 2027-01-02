@@ -62,6 +62,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   bool _onboardingActive = false;
   String _activeMascot = 'ino';
   String? _windowDocOverride;
+  SettingsPaneRequest? _windowPane;
   StreamSubscription<Map<String, dynamic>>? _workspaceEventsSub;
   late final CompanionStageController _companionStage;
 
@@ -239,7 +240,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       final nextDoc = cmd.substring('openDocument:'.length).trim();
       if (_windowApp == 'settings' && nextDoc.startsWith('settings/')) {
         final pane = nextDoc.substring('settings/'.length);
-        unawaited(_screenRepo.dispatch('settings', selectSettingsPane(pane)));
+        if (mounted) setState(() => _windowPane = SettingsPaneRequest(pane));
       } else if (mounted && nextDoc.isNotEmpty) {
         setState(() => _windowDocOverride = nextDoc);
       }
@@ -300,15 +301,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       if (opened) return;
     }
     if (mounted) {
-      if (pane != null && _dockedSurface?.appId == 'settings') {
-        unawaited(_screenRepo.dispatch('settings', selectSettingsPane(pane)));
-      }
       setState(() {
         _dockedSurface = DockedSurface(
           appId: 'settings',
           title: 'IntoChat Settings',
           spec: spec,
-          initialPane: pane,
+          settingsPane: pane == null ? null : SettingsPaneRequest(pane),
         );
       });
     }
@@ -458,7 +456,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   Widget _buildAppSurface(
     String appId, {
     String? documentPath,
-    String? initialPane,
+    SettingsPaneRequest? settingsPane,
     VoidCallback? onClose,
   }) {
     if (appId.trim().toLowerCase() == 'calls') {
@@ -480,7 +478,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     return NeuronWindowScreen(
       appId: appId,
       title: IntoChatOSHostEnv.cliWindowTitle,
-      initialPane: appId == 'settings' ? initialPane : null,
+      settingsPane: settingsPane,
       repository: _screenRepo,
       onClose: onClose,
       onIntent: _handleScreenIntent,
@@ -521,7 +519,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         onDismiss: () => unawaited(_windows.hideConsoleWindow()),
       );
     } else if (_windowApp != null && _windowApp!.isNotEmpty) {
-      home = _buildAppSurface(_windowApp!);
+      home = _buildAppSurface(_windowApp!, settingsPane: _windowPane);
     } else {
       final primary = NeuronWindowScreen(
         appId: _onboardingActive ? 'onboarding' : 'ino',
@@ -549,7 +547,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         buildSurface: (surface, {onClose}) => _buildAppSurface(
           surface.appId,
           documentPath: surface.uri.isEmpty ? null : surface.uri,
-          initialPane: surface.initialPane,
+          settingsPane: surface.settingsPane,
           onClose: onClose,
         ),
         consoleBuilder: (_) => NeuronWindowScreen(

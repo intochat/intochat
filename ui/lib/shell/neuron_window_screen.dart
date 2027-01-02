@@ -15,11 +15,19 @@ import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
 
-UiCommand selectSettingsPane(String pane) => UiCommand(
-  target: '.',
-  signal: 'settings.select-pane',
-  args: {'pane': pane},
-);
+/// One request to show a Settings pane. Each request is its own object, so the
+/// same pane can be asked for again after the person went elsewhere.
+final class SettingsPaneRequest {
+  SettingsPaneRequest(String pane) : pane = pane.trim().toLowerCase();
+
+  final String pane;
+
+  UiCommand get command => UiCommand(
+    target: '.',
+    signal: 'settings.select-pane',
+    args: {'pane': pane},
+  );
+}
 
 final class NeuronWindowScreen extends StatefulWidget {
   const NeuronWindowScreen({
@@ -27,7 +35,7 @@ final class NeuronWindowScreen extends StatefulWidget {
     required this.appId,
     required this.repository,
     this.title,
-    this.initialPane,
+    this.settingsPane,
     this.onClose,
     this.onIntent,
     this.onCommandDispatched,
@@ -37,7 +45,10 @@ final class NeuronWindowScreen extends StatefulWidget {
   final String appId;
   final ScreenRepository repository;
   final String? title;
-  final String? initialPane;
+
+  /// The pane Settings opens on. A new request moves the open screen there, and
+  /// a refused one is shown on that screen as any failed action is.
+  final SettingsPaneRequest? settingsPane;
   final VoidCallback? onClose;
   final UiIntentHandler? onIntent;
   final void Function(String appId, UiCommand command)? onCommandDispatched;
@@ -68,14 +79,19 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
     await _vm.load();
     _vm.startWatching();
     final uri = IntoChatOSHostEnv.cliWindowUri?.trim().toLowerCase() ?? '';
-    final pane = widget.initialPane?.trim().isNotEmpty == true
-        ? widget.initialPane!.trim().toLowerCase()
-        : (uri.startsWith('settings/')
-              ? uri.substring('settings/'.length).trim()
-              : '');
-    if (_normApp == 'settings' && pane.isNotEmpty) {
-      await _vm.dispatch(selectSettingsPane(pane));
+    final request =
+        widget.settingsPane ??
+        (uri.startsWith('settings/')
+            ? SettingsPaneRequest(uri.substring('settings/'.length))
+            : null);
+    await _showPane(request);
+  }
+
+  Future<void> _showPane(SettingsPaneRequest? request) async {
+    if (_normApp != 'settings' || request == null || request.pane.isEmpty) {
+      return;
     }
+    await _vm.dispatch(request.command);
   }
 
   @override
@@ -87,6 +103,8 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
       if (!ArtCraftViewportScreen.isStudioApp(_normApp)) {
         unawaited(_loadInitial());
       }
+    } else if (!identical(old.settingsPane, widget.settingsPane)) {
+      unawaited(_showPane(widget.settingsPane));
     }
   }
 
