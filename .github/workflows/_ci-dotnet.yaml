@@ -265,7 +265,7 @@ jobs:
   aot-kernel:
     name: aot-kernel
     runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/free-disk
@@ -281,6 +281,13 @@ jobs:
         run: |
           test -x artifacts/publish/IntoChat.Kernel/release_linux-x64/IntoChat.Kernel
           ls -lh artifacts/publish/IntoChat.Kernel/release_linux-x64/IntoChat.Kernel
+      - name: Start the Native AOT Kernel, read a screen, write and read back
+        env:
+          INTOCHATOS__AOT_KERNEL_BINARY: ${{ github.workspace }}/artifacts/publish/IntoChat.Kernel/release_linux-x64/IntoChat.Kernel
+        run: |
+          dotnet build tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj -c Release -p:DebugType=none
+          dotnet test --no-build -c Release --project tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj \
+            --filter-class IntoChat.Tests.E2E.Kernel.AotKernelFacts
 
   package-dry-run:
     name: package-dry-run

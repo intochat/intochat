@@ -24,7 +24,7 @@ Follow this runbook for every refactoring slice in the `intochat` repository.
 Before modifying or deleting any symbol:
 1. Trace all references with `passenger:find_symbol`, `passenger:usages`, `passenger:hierarchy`, and `passenger:clones`.
 2. Run scoped `passenger:diagnostics` on the target `path` or `project` (never empty solution-wide diagnostics).
-3. Check `tests/IntoChat.Architecture.Tests.Unit/` (`NamespacePurityFacts`, `ContractBoundaryFacts`, `OsTestTierFacts`, `ZeroTrashArchitectureFacts`, `OrleansAotRegistrationCompletenessFacts`) so edits respect all ratchets.
+3. Check `tests/IntoChat.Architecture.Tests.Unit/` (`NamespacePurityFacts`, `ContractBoundaryFacts`, `OsTestTierFacts`, `ZeroTrashArchitectureFacts`, `OrleansAotClosureFacts`) so edits respect all ratchets.
 
 ## 3. Execute Minimal, Zero-Trash Edits
 

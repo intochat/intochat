@@ -225,6 +225,12 @@ public static class RuntimeHostExtensions
         }
 
         RuntimeHostStorageConfiguration.ConfigureOrleansStorageProvider(silo, builder.Configuration);
+        // Native AOT cannot build the codecs Orleans closes over value types. The compiler keeps the ones these two name.
+        if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
+        {
+            IntoChat.Generated.OrleansAotClosures.AddServices(silo.Services);
+            _ = IntoChat.Generated.OrleansAotClosures.Implementations();
+        }
     }
 
     private static void ConfigureSandboxAndComputeServices(IHostApplicationBuilder builder)

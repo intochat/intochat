@@ -6,6 +6,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
+    <!-- OrleansAotClosureGenerator reads which codecs a codec asks for. Reference assemblies leave that out. -->
+    <CompileUsingReferenceAssemblies>false</CompileUsingReferenceAssemblies>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>IntoChat.Kernel</PackageId>

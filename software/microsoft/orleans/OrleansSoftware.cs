@@ -88,7 +88,7 @@ public sealed class OrleansSoftware : ISoftware<OrleansOptions, OrleansOptionsVa
         services.TryAddSingleton<IGrainSignalSink, OrleansGrainSignalSink>();
         services.TryAddSingleton<IGrainBrainResolver, OrleansGrainBrainResolver>();
         services.Replace(ServiceDescriptor.Singleton<IIntoChatOSBrains, OrleansBrainProvider>());
-        services.AddIntoChatOSValueTypeOrleansAotCodecs();
+        services.AddSerializer();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Sdk.Connectors.IDevStackServiceContributor, OrleansDevStackContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Sdk.Settings.ISettingsContributor, OrleansSettingsContributor>());
     }

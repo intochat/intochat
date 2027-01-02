@@ -23,8 +23,7 @@ public sealed class SoftwareCatalogGenerator : IIncrementalGenerator
 
         var composed = context.CompilationProvider.Select(static (compilation, ct) =>
         {
-            var compose = compilation.Assembly.GetAttributes().Any(static a =>
-                a.AttributeClass?.ToDisplayString() == "IntoChat.Software.ComposeSoftwareCatalogAttribute");
+            var compose = OsSymbolHelpers.IsCompositionRoot(compilation);
             if (!compose)
             {
                 return (Compose: false, AssemblyName: compilation.AssemblyName ?? "Assembly", Referenced: ImmutableArray<SoftwarePackageEntry>.Empty);

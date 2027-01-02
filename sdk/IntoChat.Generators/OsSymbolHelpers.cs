@@ -74,6 +74,10 @@ namespace IntoChat.Generators
             return false;
         }
 
+        /// <summary>The assembly that composes every package into one process, which is the kernel.</summary>
+        public static bool IsCompositionRoot(Compilation compilation)
+            => HasAttribute(compilation.Assembly, "IntoChat.Software.ComposeSoftwareCatalogAttribute");
+
         public static bool HasAttribute(ISymbol symbol, string attributeFullName)
         {
             foreach (var data in symbol.GetAttributes())

@@ -12,7 +12,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orleans.Hosting;
-using Orleans.Serialization;
 using Orleans.Storage;
 using Orleans.TestingHost;
 
@@ -41,56 +40,11 @@ public sealed class SoftwareSiloConfigurator<TSoftware> : ISiloConfigurator
                 services.TryAddSingleton<INeuronProxies>(static sp => new InMemorySoftwareRuntime.BridgeNeuronProxies(sp, sp.GetService<IInvocationSink>()));
                 services.TryAddSingleton<IGrainBrainResolver, SiloGrainBrainResolver>();
                 services.TryAddSingleton<IGrainSignalSink, SiloGrainSignalSink>();
-                RegisterLoadedOrleansAotCodecs(services);
                 if (descriptor.ConfigureServicesAction is { } configure)
                 {
                     configure(services, new ConfigurationBuilder().Build());
                 }
             });
-    }
-
-    internal static void RegisterLoadedOrleansAotCodecs(IServiceCollection services)
-    {
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            if (assembly.IsDynamic)
-            {
-                continue;
-            }
-
-            Type[] types;
-            try
-            {
-                types = assembly.GetTypes();
-            }
-            catch (System.Reflection.ReflectionTypeLoadException ex)
-            {
-                types = [.. ex.Types.OfType<Type>()];
-            }
-
-            foreach (var type in types)
-            {
-                if (!type.IsClass || !type.IsAbstract || !type.IsSealed)
-                {
-                    continue;
-                }
-
-                foreach (var method in type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly))
-                {
-                    if (!method.Name.StartsWith("Add", StringComparison.Ordinal)
-                        || !method.Name.EndsWith("OrleansAotCodecs", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    var parameters = method.GetParameters();
-                    if (parameters.Length == 1 && parameters[0].ParameterType == typeof(IServiceCollection))
-                    {
-                        _ = method.Invoke(null, [services]);
-                    }
-                }
-            }
-        }
     }
 
     private sealed class SiloGrainBrainResolver(OrleansBrainFactory factory, IServiceProvider services) : IGrainBrainResolver
